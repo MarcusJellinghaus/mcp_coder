@@ -32,11 +32,9 @@ from mcp_coder.workflow_steps.merge_alerts import run_alert_gate
 from mcp_coder.workflow_steps.rebase import (
     BRANCH_MOVED_NEXT_STEP,
     RebaseOutcome,
-    _attempt_rebase_and_push,
-    _poll_mergeable_state,
-    _reset_hard,
     comment_reason,
-    rebase_outcome_line,
+    poll_mergeable_state,
+    rebase_and_push_or_reset,
 )
 from mcp_coder.workflow_utils.branch_linkage import is_branch_linked_to_issue
 from mcp_coder.workflow_utils.failure_handling import CommentField, exception_summary
@@ -405,7 +403,7 @@ def run_auto_merge(  # pylint: disable=too-many-return-statements  # noqa: C901 
                     extra=extra,
                 )
 
-            state = _poll_mergeable_state(target, branch)
+            state = poll_mergeable_state(target, branch)
             if state not in ("dirty", "behind"):
                 return _failed(result, state, extra=extra)
             if not isinstance(target, Path):
@@ -415,17 +413,12 @@ def run_auto_merge(  # pylint: disable=too-many-return-statements  # noqa: C901 
                 )
 
             logger.log(OUTPUT, "Auto-merge: PR is %s, rebasing once", state)
-            before = get_latest_commit_sha(target)
-            rebase = _attempt_rebase_and_push(target)
-            if not rebase.ok:
-                logger.log(
-                    OUTPUT, "%s", rebase_outcome_line(rebase, branch, "Auto-merge: ")
-                )
+            rebase = rebase_and_push_or_reset(
+                target, branch, "Auto-merge: ", warn=False
+            )
             if rebase.reason == "conflict":
                 return MergeOutcome("pr_merge_conflict", _conflict_fields(rebase))
             if not rebase.ok:
-                if rebase.reason == "push_failed" and before:
-                    _reset_hard(target, before)
                 return _failed(result, state, rebase)
             sha = None  # re-poll CI on the new HEAD
     except Exception as exc:

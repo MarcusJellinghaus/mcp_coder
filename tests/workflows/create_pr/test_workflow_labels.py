@@ -467,7 +467,6 @@ class TestPhaseB:
         mock_post_creation.assert_called_once_with(
             Path("/test"),
             "feature-branch",
-            "abc123",
             issue_number=123,
             post_issue_comments=False,
         )

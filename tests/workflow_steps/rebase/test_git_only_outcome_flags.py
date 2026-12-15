@@ -1,4 +1,4 @@
-"""Tests for the branch_unchanged flag and the start line of _attempt_rebase_and_push."""
+"""Tests for the branch_unchanged flag and the start line of attempt_rebase_and_push."""
 
 import logging
 from collections.abc import Iterator
@@ -8,9 +8,9 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from mcp_coder.utils.log_utils import OUTPUT
-from mcp_coder.workflow_steps.rebase import RebaseOutcome, _attempt_rebase_and_push
+from mcp_coder.workflow_steps.rebase import RebaseOutcome, attempt_rebase_and_push
 
-_MODULE = "mcp_coder.workflow_steps.rebase"
+_MODULE = "mcp_coder.workflow_steps.rebase.git_only"
 _FULL_SHA = "abc1234def5678abc1234def5678abc1234def56"
 
 
@@ -91,7 +91,7 @@ class TestBranchUnchanged:
         mock_status.return_value = self._CLEAN
         mock_detect.return_value = "main"
         mock_rebase.return_value = False
-        return _attempt_rebase_and_push(tmp_path)
+        return attempt_rebase_and_push(tmp_path)
 
     @pytest.mark.parametrize(
         ("probe_status", "reason"),
@@ -191,7 +191,7 @@ class TestBranchUnchanged:
         mock_push.return_value = True
         mock_rebase_in_progress.return_value = False
 
-        outcome = _attempt_rebase_and_push(tmp_path)
+        outcome = attempt_rebase_and_push(tmp_path)
 
         assert outcome.ok
         assert outcome.branch_unchanged is False
@@ -205,7 +205,7 @@ class TestBranchUnchanged:
     return_value={"staged": [], "modified": [], "untracked": []},
 )
 class TestStartLine:
-    """Tests for the configurable start line of _attempt_rebase_and_push."""
+    """Tests for the configurable start line of attempt_rebase_and_push."""
 
     def test_default_info_line(
         self,
@@ -218,7 +218,7 @@ class TestStartLine:
     ) -> None:
         """Test the default start line is INFO 'Rebasing onto origin/<base>...'."""
         with caplog.at_level(logging.DEBUG, logger=_MODULE):
-            _attempt_rebase_and_push(tmp_path)
+            attempt_rebase_and_push(tmp_path)
 
         assert any(
             r.levelno == logging.INFO
@@ -237,7 +237,7 @@ class TestStartLine:
     ) -> None:
         """Test start_level / start_message replace the default start line."""
         with caplog.at_level(logging.DEBUG, logger=_MODULE):
-            _attempt_rebase_and_push(
+            attempt_rebase_and_push(
                 tmp_path,
                 start_level=OUTPUT,
                 start_message="Rebase 1/2: git-only rebase onto origin/%s",

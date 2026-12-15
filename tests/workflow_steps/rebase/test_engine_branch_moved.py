@@ -1,4 +1,4 @@
-"""Tests for the checks that stop ``run_rebase_workflow`` on a moved branch."""
+"""Tests for the checks that stop ``run_llm_rebase`` on a moved branch."""
 
 from pathlib import Path
 from types import SimpleNamespace
@@ -6,10 +6,10 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from mcp_coder.workflows import rebase as rebase_module
-from mcp_coder.workflows.rebase import run_rebase_workflow
+from mcp_coder.workflow_steps.rebase import engine as rebase_module
+from mcp_coder.workflow_steps.rebase.engine import run_llm_rebase
 from tests.conftest import BareRemote
-from tests.workflows.rebase.conftest import _run
+from tests.rebase_fixtures import _run
 
 
 class TestFirstCheck:
@@ -22,7 +22,7 @@ class TestFirstCheck:
 
         result = _run(tmp_path)
 
-        assert (result.exit_code, result.branch_check) == (2, "moved")
+        assert (result.reason, result.needs_human) == ("branch_moved", False)
         patched.all_checks.assert_not_called()
         patched.reset.assert_not_called()
         patched.push.assert_not_called()
@@ -34,7 +34,7 @@ class TestFirstCheck:
 
         result = _run(tmp_path)
 
-        assert (result.exit_code, result.branch_check) == (2, "error")
+        assert (result.reason, result.needs_human) == ("push_failed", False)
         patched.all_checks.assert_not_called()
         patched.reset.assert_not_called()
         patched.push.assert_not_called()
@@ -50,7 +50,7 @@ class TestSecondCheck:
 
         result = _run(tmp_path)
 
-        assert (result.exit_code, result.branch_check) == (2, "moved")
+        assert (result.reason, result.needs_human) == ("branch_moved", False)
         patched.reset.assert_called_once()
         assert patched.reset.call_args.args[1] == "presha"
         patched.push.assert_not_called()
@@ -62,7 +62,7 @@ class TestSecondCheck:
 
         result = _run(tmp_path)
 
-        assert (result.exit_code, result.branch_check) == (2, "error")
+        assert (result.reason, result.needs_human) == ("push_failed", False)
         patched.reset.assert_called_once()
         assert patched.reset.call_args.args[1] == "presha"
         patched.push.assert_not_called()
@@ -71,7 +71,7 @@ class TestSecondCheck:
 def test_both_checks_pass_pushes(patched: SimpleNamespace, tmp_path: Path) -> None:
     result = _run(tmp_path)
 
-    assert (result.exit_code, result.branch_check) == (0, None)
+    assert result.reason == "ok"
     assert patched.merge_base.call_count == 2
     patched.reset.assert_not_called()
     patched.push.assert_called_once()
@@ -90,13 +90,13 @@ def all_checks(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
     return checks
 
 
-def _run_real(remote: BareRemote) -> int:
-    return run_rebase_workflow(remote.local_dir, provider="claude").exit_code
+def _run_real(remote: BareRemote) -> str:
+    return run_llm_rebase(remote.local_dir, provider="claude").reason
 
 
 @pytest.mark.git_integration
 class TestRealGit:
-    """Every case moves the base: otherwise ``needs_rebase`` exits 0 early."""
+    """Every case moves the base: otherwise ``needs_rebase`` ends ``ok`` early."""
 
     def test_foreign_commit_before_the_run(
         self, bare_remote: BareRemote, all_checks: MagicMock
@@ -104,10 +104,10 @@ class TestRealGit:
         bare_remote.move_base("base2")
         foreign_sha = bare_remote.push_foreign("foreign1")
 
-        exit_code = _run_real(bare_remote)
+        reason = _run_real(bare_remote)
 
-        # One comparison, so that a failure shows the exit code and the remote together.
-        assert (exit_code, bare_remote.remote_sha()) == (2, foreign_sha)
+        # One comparison, so that a failure shows the reason and the remote together.
+        assert (reason, bare_remote.remote_sha()) == ("branch_moved", foreign_sha)
         all_checks.assert_not_called()
 
     def test_foreign_commit_fetched_just_before_the_push(
@@ -127,13 +127,13 @@ class TestRealGit:
 
         all_checks.side_effect = foreign_push_on_second_call
 
-        exit_code = _run_real(bare_remote)
+        reason = _run_real(bare_remote)
 
         assert (
-            exit_code,
+            reason,
             bare_remote.remote_sha(),
             bare_remote.local.head.commit.hexsha,
-        ) == (2, pushed[0], pre_sha)
+        ) == ("branch_moved", pushed[0], pre_sha)
 
     def test_normal_rebase_pushes(
         self, bare_remote: BareRemote, all_checks: MagicMock
@@ -141,9 +141,9 @@ class TestRealGit:
         base_sha = bare_remote.move_base("base2")
         bare_remote.commit_local("local1")
 
-        exit_code = _run_real(bare_remote)
+        reason = _run_real(bare_remote)
 
         local_head = bare_remote.local.head.commit.hexsha
-        assert (exit_code, bare_remote.remote_sha()) == (0, local_head)
+        assert (reason, bare_remote.remote_sha()) == ("ok", local_head)
         assert base_sha in bare_remote.remote_log()
         assert all_checks.call_count == 2

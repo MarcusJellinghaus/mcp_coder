@@ -19,7 +19,7 @@ from ...mcp_workspace_github import PRFeedback, PullRequestData, PullRequestMana
 from ...utils.repo_config import resolve_repo_url
 from ...workflow_steps.merge import check_ci_on_sha, pr_head_sha, squash_merge
 from ...workflow_steps.merge_alerts import run_alert_gate
-from ...workflow_steps.rebase import _poll_mergeable_state
+from ...workflow_steps.rebase import poll_mergeable_state
 from ...workflow_utils.github_target import Target, manager_kwargs
 from ...workflow_utils.rate_limit import as_rate_limit
 from ...workflows.utils import resolve_project_dir
@@ -186,7 +186,7 @@ def _decide(  # pylint: disable=too-many-return-statements
     if gate.verdict == "alerts":
         return "refused: alerts"
 
-    token = _mergeable_token(_poll_mergeable_state(target, branch))
+    token = _mergeable_token(poll_mergeable_state(target, branch))
     if token is not None:
         return f"refused: {token}"
 

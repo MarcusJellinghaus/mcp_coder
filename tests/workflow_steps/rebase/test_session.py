@@ -1,4 +1,4 @@
-"""Unit tests for the resumable rebase LLM turn in ``workflows/rebase_session.py``.
+"""Unit tests for the resumable rebase LLM turn in ``workflow_steps/rebase/session.py``.
 
 ``prompt_llm``, ``store_session`` and ``get_branch_name_for_logging`` are
 mocked.
@@ -12,7 +12,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from mcp_coder.workflow_steps.constants import LLM_INACTIVITY_TIMEOUT_SECONDS
-from mcp_coder.workflows.rebase_session import _prompt_in_session
+from mcp_coder.workflow_steps.rebase.session import _prompt_in_session
 
 
 def _response(text: str = "done", session_id: str | None = "sid-new") -> dict[str, Any]:
@@ -35,16 +35,16 @@ def _call_prompt_in_session(
     """
     with (
         patch(
-            "mcp_coder.workflows.rebase_session.prompt_llm",
+            "mcp_coder.workflow_steps.rebase.session.prompt_llm",
             return_value=response if response is not None else _response(),
         ) as mock_prompt,
         patch(
-            "mcp_coder.workflows.rebase_session.store_session",
+            "mcp_coder.workflow_steps.rebase.session.store_session",
             side_effect=store_side_effect,
             return_value=store_return,
         ) as mock_store,
         patch(
-            "mcp_coder.workflows.rebase_session.get_branch_name_for_logging",
+            "mcp_coder.workflow_steps.rebase.session.get_branch_name_for_logging",
             return_value="feature-branch",
         ),
     ):
@@ -84,12 +84,12 @@ class TestPromptInSession:
 
         with (
             patch(
-                "mcp_coder.workflows.rebase_session.prompt_llm",
+                "mcp_coder.workflow_steps.rebase.session.prompt_llm",
                 return_value=_response(),
             ) as granted,
-            patch("mcp_coder.workflows.rebase_session.store_session"),
+            patch("mcp_coder.workflow_steps.rebase.session.store_session"),
             patch(
-                "mcp_coder.workflows.rebase_session.get_branch_name_for_logging",
+                "mcp_coder.workflow_steps.rebase.session.get_branch_name_for_logging",
                 return_value="b",
             ),
         ):
@@ -139,7 +139,7 @@ class TestPromptInSession:
         context-free conversation instead of the rebase session.
         """
         with caplog.at_level(
-            logging.WARNING, logger="mcp_coder.workflows.rebase_session"
+            logging.WARNING, logger="mcp_coder.workflow_steps.rebase.session"
         ):
             result, _, _ = _call_prompt_in_session(
                 tmp_path,
@@ -173,7 +173,9 @@ class TestPromptInSession:
         self, tmp_path: Path, caplog: pytest.LogCaptureFixture
     ) -> None:
         """The stored session file path is logged at INFO with the step name."""
-        with caplog.at_level(logging.INFO, logger="mcp_coder.workflows.rebase_session"):
+        with caplog.at_level(
+            logging.INFO, logger="mcp_coder.workflow_steps.rebase.session"
+        ):
             _call_prompt_in_session(tmp_path, store_return="/x/session.json")
         assert any(
             r.levelno == logging.INFO
@@ -187,7 +189,7 @@ class TestPromptInSession:
     ) -> None:
         """A store_session failure is logged as a warning, never raised."""
         with caplog.at_level(
-            logging.WARNING, logger="mcp_coder.workflows.rebase_session"
+            logging.WARNING, logger="mcp_coder.workflow_steps.rebase.session"
         ):
             result, _, _ = _call_prompt_in_session(
                 tmp_path, store_side_effect=OSError("disk full")

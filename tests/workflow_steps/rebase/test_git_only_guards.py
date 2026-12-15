@@ -1,4 +1,4 @@
-"""Tests for the dirty-tree and missing-base guards of _attempt_rebase_and_push."""
+"""Tests for the dirty-tree and missing-base guards of attempt_rebase_and_push."""
 
 import logging
 from collections.abc import Iterator
@@ -9,10 +9,10 @@ import pytest
 
 from mcp_coder.workflow_steps.rebase import (
     RebaseOutcome,
-    _attempt_rebase_and_push,
+    attempt_rebase_and_push,
 )
 
-_MODULE = "mcp_coder.workflow_steps.rebase"
+_MODULE = "mcp_coder.workflow_steps.rebase.git_only"
 _FULL_SHA = "abc1234def5678abc1234def5678abc1234def56"
 
 
@@ -75,12 +75,12 @@ def mock_branch_check() -> Iterator[None]:
 
 
 class TestDirtyWorkingTreeGuard:
-    """Tests for the dirty-working-tree guard in _attempt_rebase_and_push."""
+    """Tests for the dirty-working-tree guard in attempt_rebase_and_push."""
 
-    @patch("mcp_coder.workflow_steps.rebase.push_changes")
-    @patch("mcp_coder.workflow_steps.rebase.rebase_onto_branch")
-    @patch("mcp_coder.workflow_steps.rebase._get_rebase_target_branch")
-    @patch("mcp_coder.workflow_steps.rebase.get_full_status")
+    @patch("mcp_coder.workflow_steps.rebase.git_only.push_changes")
+    @patch("mcp_coder.workflow_steps.rebase.git_only.rebase_onto_branch")
+    @patch("mcp_coder.workflow_steps.rebase.git_only._get_rebase_target_branch")
+    @patch("mcp_coder.workflow_steps.rebase.git_only.get_full_status")
     def test_dirty_tree_skips_rebase(
         self,
         mock_status: MagicMock,
@@ -98,7 +98,7 @@ class TestDirtyWorkingTreeGuard:
         }
 
         with caplog.at_level(logging.INFO):
-            result = _attempt_rebase_and_push(tmp_path)
+            result = attempt_rebase_and_push(tmp_path)
 
         assert result == RebaseOutcome("dirty_tree", files=("src/foo.py",))
         mock_get_target.assert_not_called()
@@ -107,10 +107,10 @@ class TestDirtyWorkingTreeGuard:
         assert any(r.levelno == logging.INFO for r in caplog.records)
         assert not any(r.levelno >= logging.WARNING for r in caplog.records)
 
-    @patch("mcp_coder.workflow_steps.rebase.push_changes")
-    @patch("mcp_coder.workflow_steps.rebase.rebase_onto_branch")
-    @patch("mcp_coder.workflow_steps.rebase._get_rebase_target_branch")
-    @patch("mcp_coder.workflow_steps.rebase.get_full_status")
+    @patch("mcp_coder.workflow_steps.rebase.git_only.push_changes")
+    @patch("mcp_coder.workflow_steps.rebase.git_only.rebase_onto_branch")
+    @patch("mcp_coder.workflow_steps.rebase.git_only._get_rebase_target_branch")
+    @patch("mcp_coder.workflow_steps.rebase.git_only.get_full_status")
     def test_ignored_artifact_alone_still_skips_rebase(
         self,
         mock_status: MagicMock,
@@ -128,7 +128,7 @@ class TestDirtyWorkingTreeGuard:
         }
 
         with caplog.at_level(logging.INFO):
-            result = _attempt_rebase_and_push(tmp_path)
+            result = attempt_rebase_and_push(tmp_path)
 
         assert result.reason == "dirty_tree"
         assert result.files == ("uv.lock",)
@@ -137,10 +137,10 @@ class TestDirtyWorkingTreeGuard:
         assert any(r.levelno == logging.INFO for r in caplog.records)
         assert not any(r.levelno >= logging.WARNING for r in caplog.records)
 
-    @patch("mcp_coder.workflow_steps.rebase.push_changes")
-    @patch("mcp_coder.workflow_steps.rebase.rebase_onto_branch")
-    @patch("mcp_coder.workflow_steps.rebase._get_rebase_target_branch")
-    @patch("mcp_coder.workflow_steps.rebase.get_full_status")
+    @patch("mcp_coder.workflow_steps.rebase.git_only.push_changes")
+    @patch("mcp_coder.workflow_steps.rebase.git_only.rebase_onto_branch")
+    @patch("mcp_coder.workflow_steps.rebase.git_only._get_rebase_target_branch")
+    @patch("mcp_coder.workflow_steps.rebase.git_only.get_full_status")
     def test_untracked_only_proceeds_to_rebase(
         self,
         mock_status: MagicMock,
@@ -159,15 +159,15 @@ class TestDirtyWorkingTreeGuard:
         mock_rebase.return_value = True
         mock_push.return_value = True
 
-        result = _attempt_rebase_and_push(tmp_path)
+        result = attempt_rebase_and_push(tmp_path)
 
         assert result.ok
         mock_rebase.assert_called_once_with(tmp_path, "main")
 
-    @patch("mcp_coder.workflow_steps.rebase.push_changes")
-    @patch("mcp_coder.workflow_steps.rebase.rebase_onto_branch")
-    @patch("mcp_coder.workflow_steps.rebase._get_rebase_target_branch")
-    @patch("mcp_coder.workflow_steps.rebase.get_full_status")
+    @patch("mcp_coder.workflow_steps.rebase.git_only.push_changes")
+    @patch("mcp_coder.workflow_steps.rebase.git_only.rebase_onto_branch")
+    @patch("mcp_coder.workflow_steps.rebase.git_only._get_rebase_target_branch")
+    @patch("mcp_coder.workflow_steps.rebase.git_only.get_full_status")
     def test_clean_tree_proceeds_to_rebase(
         self,
         mock_status: MagicMock,
@@ -182,19 +182,19 @@ class TestDirtyWorkingTreeGuard:
         mock_rebase.return_value = True
         mock_push.return_value = True
 
-        result = _attempt_rebase_and_push(tmp_path)
+        result = attempt_rebase_and_push(tmp_path)
 
         assert result.ok
         mock_rebase.assert_called_once_with(tmp_path, "main")
 
 
 class TestMissingBaseGuard:
-    """Tests for the missing-on-origin guard in _attempt_rebase_and_push."""
+    """Tests for the missing-on-origin guard in attempt_rebase_and_push."""
 
-    @patch("mcp_coder.workflow_steps.rebase.push_changes")
-    @patch("mcp_coder.workflow_steps.rebase.rebase_onto_branch")
-    @patch("mcp_coder.workflow_steps.rebase._get_rebase_target_branch")
-    @patch("mcp_coder.workflow_steps.rebase.get_full_status")
+    @patch("mcp_coder.workflow_steps.rebase.git_only.push_changes")
+    @patch("mcp_coder.workflow_steps.rebase.git_only.rebase_onto_branch")
+    @patch("mcp_coder.workflow_steps.rebase.git_only._get_rebase_target_branch")
+    @patch("mcp_coder.workflow_steps.rebase.git_only.get_full_status")
     def test_missing_base_skips_rebase(
         self,
         mock_status: MagicMock,
@@ -213,7 +213,7 @@ class TestMissingBaseGuard:
         )
 
         with caplog.at_level(logging.INFO):
-            result = _attempt_rebase_and_push(tmp_path)
+            result = attempt_rebase_and_push(tmp_path)
 
         assert result == RebaseOutcome("base_missing", "epic/x")
         mock_check_base_on_origin.assert_called_once_with(tmp_path, "epic/x")

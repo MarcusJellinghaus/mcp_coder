@@ -16,7 +16,7 @@ Deliberately narrow:
 - **no ``run_format_code``** — ``run_formatters`` runs after each fix turn, so
   the LLM never formats.
 - **no ``push``** — Python performs the final ``--force-with-lease`` push, so the
-  LLM never needs a push grant (see summary.md, "Python executes the force-push").
+  LLM never needs a push grant.
 - **no ``uv lock``** — lockfile handling is out of scope for this repo (no tracked
   lockfile exists).
 - **no reference-project tools** — the rebase session works on this repo only.

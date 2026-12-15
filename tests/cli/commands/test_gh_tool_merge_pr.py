@@ -143,7 +143,7 @@ def _mocks() -> Iterator[Mocks]:
             f"{_MODULE}.run_alert_gate",
             return_value=AlertGateResult("clear", feedback=_feedback()),  # type: ignore[arg-type]
         ) as gate,
-        patch(f"{_MODULE}._poll_mergeable_state", return_value="clean") as poll,
+        patch(f"{_MODULE}.poll_mergeable_state", return_value="clean") as poll,
         patch(f"{_MODULE}.pr_head_sha", return_value=_SHA) as head_sha,
         patch(f"{_MODULE}.squash_merge", return_value=_merge_result()) as merge,
     ):

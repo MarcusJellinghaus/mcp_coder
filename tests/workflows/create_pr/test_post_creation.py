@@ -14,6 +14,7 @@ from mcp_coder.workflow_steps.rebase import (
     BRANCH_MOVED_NEXT_STEP,
     BRANCH_MOVED_REASON,
     RebaseOutcome,
+    rebase_and_push_or_reset,
 )
 from mcp_coder.workflows.create_pr.post_creation import (
     apply_post_creation_label,
@@ -21,6 +22,7 @@ from mcp_coder.workflows.create_pr.post_creation import (
 )
 
 _MODULE = "mcp_coder.workflows.create_pr.post_creation"
+_REBASE = "mcp_coder.workflow_steps.rebase.git_only"
 _PROJECT = Path("/test")
 _BRANCH = "feat"
 _PROVIDER = "claude"
@@ -46,9 +48,9 @@ def mocks() -> Iterator[_Mocks]:
     order = MagicMock()
     with (
         patch(f"{_MODULE}.apply_post_creation_label", return_value=0) as apply_label,
-        patch(f"{_MODULE}._poll_mergeable_state", return_value="clean") as poll,
+        patch(f"{_MODULE}.poll_mergeable_state", return_value="clean") as poll,
         patch(
-            f"{_MODULE}._attempt_rebase_and_push",
+            f"{_MODULE}.rebase_and_push_or_reset",
             return_value=RebaseOutcome(reason="ok", base_branch="main"),
         ) as rebase,
         patch(f"{_MODULE}.CIResultsManager") as ci_manager_cls,
@@ -72,6 +74,16 @@ def mocks() -> Iterator[_Mocks]:
             apply_label=apply_label,
             order=order,
         )
+
+
+def _assert_rebased_once(mocks: _Mocks) -> None:
+    """Assert one git-only rebase with the post-creation outcome line."""
+    mocks.rebase.assert_called_once_with(
+        _PROJECT,
+        _BRANCH,
+        "After PR creation: ",
+        suffix="; continuing without rebase",
+    )
 
 
 def _label(mocks: _Mocks, *args: str | None) -> str:
@@ -131,7 +143,7 @@ class TestRunPostCreation:
 
         assert _label(mocks) == "pr_created"
 
-        mocks.rebase.assert_called_once_with(_PROJECT)
+        _assert_rebased_once(mocks)
         assert mocks.poll.call_count == 2
         mocks.ci_poll.assert_called_once()
 
@@ -142,7 +154,7 @@ class TestRunPostCreation:
 
         assert _label(mocks) == "merge_conflict"
 
-        mocks.rebase.assert_called_once_with(_PROJECT)
+        _assert_rebased_once(mocks)
         mocks.ci_manager_cls.assert_not_called()
         mocks.ci_poll.assert_not_called()
 
@@ -171,7 +183,7 @@ class TestRunPostCreation:
         """Rebase push fails → HEAD reset; CI waits on the PR's SHA; no refresh."""
         head = {"sha": "pushed-sha"}
 
-        def rebase(_project_dir: Path) -> RebaseOutcome:
+        def attempt(_project_dir: Path) -> RebaseOutcome:
             head["sha"] = "unpushed-sha"
             return RebaseOutcome(reason="push_failed", base_branch="main")
 
@@ -179,11 +191,18 @@ class TestRunPostCreation:
             head["sha"] = sha
             return True
 
-        mocks.poll.side_effect = ["dirty", "clean"]
-        mocks.rebase.side_effect = rebase
-        mocks.sha.side_effect = lambda _project_dir: head["sha"]
+        def read_head(_project_dir: Path) -> str:
+            return head["sha"]
 
-        with patch(f"{_MODULE}._reset_hard", side_effect=reset) as mock_reset:
+        mocks.poll.side_effect = ["dirty", "clean"]
+        mocks.rebase.side_effect = rebase_and_push_or_reset
+        mocks.sha.side_effect = read_head
+
+        with (
+            patch(f"{_REBASE}.attempt_rebase_and_push", side_effect=attempt),
+            patch(f"{_REBASE}.get_latest_commit_sha", side_effect=read_head),
+            patch(f"{_REBASE}._reset_hard", side_effect=reset) as mock_reset,
+        ):
             assert _label(mocks) == "pr_created"
 
         mock_reset.assert_called_once_with(_PROJECT, "pushed-sha")
@@ -443,10 +462,7 @@ class TestRunPostCreationBranchMoved:
         """Only branch_moved comments; other reasons stay as they were."""
         mocks.rebase.return_value = RebaseOutcome(reason, "main")  # type: ignore[arg-type]
 
-        with (
-            patch(f"{_MODULE}.post_issue_comment") as mock_post,
-            patch(f"{_MODULE}._reset_hard", return_value=True),
-        ):
+        with patch(f"{_MODULE}.post_issue_comment") as mock_post:
             self._run()
 
         mock_post.assert_not_called()

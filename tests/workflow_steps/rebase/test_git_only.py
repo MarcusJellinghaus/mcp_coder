@@ -7,16 +7,16 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from mcp_coder.workflow_steps.rebase import (
+from mcp_coder.workflow_steps.rebase.git_only import (
     RebaseOutcome,
-    _attempt_rebase_and_push,
     _base_sha,
     _classify_failed_rebase,
     _get_rebase_target_branch,
     _reset_hard,
+    attempt_rebase_and_push,
 )
 
-_MODULE = "mcp_coder.workflow_steps.rebase"
+_MODULE = "mcp_coder.workflow_steps.rebase.git_only"
 _FULL_SHA = "abc1234def5678abc1234def5678abc1234def56"
 
 
@@ -163,7 +163,7 @@ class TestClassifyFailedRebase:
 @patch(f"{_MODULE}.detect_base_branch")
 @patch(f"{_MODULE}.get_full_status")
 class TestAttemptRebaseOutcomes:
-    """One test per RebaseOutcome reason from _attempt_rebase_and_push."""
+    """One test per RebaseOutcome reason from attempt_rebase_and_push."""
 
     _CLEAN: dict[str, list[str]] = {"staged": [], "modified": [], "untracked": []}
 
@@ -183,7 +183,7 @@ class TestAttemptRebaseOutcomes:
         mock_push.return_value = True
         mock_remote_sha.side_effect = lambda _d, b: _FULL_SHA if b == "main" else None
 
-        outcome = _attempt_rebase_and_push(tmp_path)
+        outcome = attempt_rebase_and_push(tmp_path)
 
         assert outcome == RebaseOutcome("ok", "main", "abc1234")
         assert outcome.ok
@@ -206,7 +206,7 @@ class TestAttemptRebaseOutcomes:
         }
 
         with caplog.at_level(logging.INFO):
-            outcome = _attempt_rebase_and_push(tmp_path)
+            outcome = attempt_rebase_and_push(tmp_path)
 
         assert outcome == RebaseOutcome("dirty_tree", files=("src/a.py", "src/b.py"))
         mock_detect.assert_not_called()
@@ -229,7 +229,7 @@ class TestAttemptRebaseOutcomes:
         mock_status.return_value = self._CLEAN
         mock_detect.return_value = None
 
-        outcome = _attempt_rebase_and_push(tmp_path)
+        outcome = attempt_rebase_and_push(tmp_path)
 
         assert outcome == RebaseOutcome("no_base")
         mock_rebase.assert_not_called()
@@ -250,7 +250,7 @@ class TestAttemptRebaseOutcomes:
         mock_detect.return_value = "epic/x"
         mock_check_base_on_origin.return_value = "missing"
 
-        outcome = _attempt_rebase_and_push(tmp_path)
+        outcome = attempt_rebase_and_push(tmp_path)
 
         assert outcome == RebaseOutcome("base_missing", "epic/x")
         assert outcome.base_sha is None
@@ -274,7 +274,7 @@ class TestAttemptRebaseOutcomes:
         mock_remote_sha.return_value = _FULL_SHA
         mock_probe.return_value = _probe("conflict", ["a.py"])
 
-        outcome = _attempt_rebase_and_push(tmp_path)
+        outcome = attempt_rebase_and_push(tmp_path)
 
         assert outcome == RebaseOutcome("conflict", "main", "abc1234", ("a.py",))
         mock_push.assert_not_called()
@@ -296,7 +296,7 @@ class TestAttemptRebaseOutcomes:
         mock_remote_sha.return_value = _FULL_SHA
         mock_probe.return_value = _probe("clean")
 
-        outcome = _attempt_rebase_and_push(tmp_path)
+        outcome = attempt_rebase_and_push(tmp_path)
 
         assert outcome == RebaseOutcome("rebase_failed", "main", "abc1234")
         mock_push.assert_not_called()
@@ -319,7 +319,7 @@ class TestAttemptRebaseOutcomes:
         mock_remote_sha.side_effect = lambda _d, b: _FULL_SHA if b == "main" else None
 
         with caplog.at_level(logging.INFO):
-            outcome = _attempt_rebase_and_push(tmp_path)
+            outcome = attempt_rebase_and_push(tmp_path)
 
         assert outcome == RebaseOutcome("push_failed", "main", "abc1234")
         assert any(
@@ -342,7 +342,7 @@ class TestAttemptRebaseOutcomes:
         mock_rebase.return_value = True
         mock_push.return_value = True
 
-        outcome = _attempt_rebase_and_push(tmp_path)
+        outcome = attempt_rebase_and_push(tmp_path)
 
         assert outcome == RebaseOutcome("ok", "main", None)
 
@@ -350,7 +350,7 @@ class TestAttemptRebaseOutcomes:
 class TestGetRebaseTargetBranch:
     """Tests for _get_rebase_target_branch function."""
 
-    @patch("mcp_coder.workflow_steps.rebase.detect_base_branch")
+    @patch("mcp_coder.workflow_steps.rebase.git_only.detect_base_branch")
     def test_returns_pr_base_branch(
         self, mock_detect_base: MagicMock, tmp_path: Path
     ) -> None:
@@ -360,7 +360,7 @@ class TestGetRebaseTargetBranch:
         result = _get_rebase_target_branch(tmp_path)
         assert result == "develop"
 
-    @patch("mcp_coder.workflow_steps.rebase.detect_base_branch")
+    @patch("mcp_coder.workflow_steps.rebase.git_only.detect_base_branch")
     def test_returns_none_when_detection_fails(
         self, mock_detect_base: MagicMock, tmp_path: Path
     ) -> None:
@@ -370,7 +370,7 @@ class TestGetRebaseTargetBranch:
         result = _get_rebase_target_branch(tmp_path)
         assert result is None
 
-    @patch("mcp_coder.workflow_steps.rebase.detect_base_branch")
+    @patch("mcp_coder.workflow_steps.rebase.git_only.detect_base_branch")
     def test_returns_valid_branch_from_detection(
         self, mock_detect_base: MagicMock, tmp_path: Path
     ) -> None:

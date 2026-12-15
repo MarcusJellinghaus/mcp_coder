@@ -257,7 +257,7 @@ class TestWorkflowPhases:
             patch(f"{_STEPS}.check_git_clean", return_value=True),
             patch(f"{_STEPS}.check_main_branch", return_value=True),
             patch(f"{_STEPS}.check_prerequisites", return_value=True),
-            patch(f"{_STEPS}._attempt_rebase_and_push"),
+            patch(f"{_STEPS}.attempt_rebase_and_push"),
             patch(
                 f"{_STEPS}.prepare_task_tracker",
                 side_effect=TrackerPrepError("task_tracker_prep_failed", "failed"),

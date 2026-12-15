@@ -18,6 +18,7 @@ from mcp_coder.workflow_steps.rebase import RebaseOutcome
 
 _MODULE = "mcp_coder.workflow_steps.merge"
 _ALERTS = "mcp_coder.workflow_steps.merge_alerts"
+_REBASE = "mcp_coder.workflow_steps.rebase.git_only"
 _PROJECT = Path("/fake/project")
 _BRANCH = "123-feature"
 _SHA = "a" * 40
@@ -65,12 +66,13 @@ def _pr_manager() -> Iterator[MagicMock]:
         patch(f"{_MODULE}.CIResultsManager"),
         patch(f"{_MODULE}.get_latest_commit_sha", return_value=_SHA),
         patch(f"{_MODULE}._poll_for_ci_completion", return_value=(None, True)),
-        patch(f"{_MODULE}._poll_mergeable_state", return_value="blocked"),
+        patch(f"{_MODULE}.poll_mergeable_state", return_value="blocked"),
+        patch(f"{_REBASE}.get_latest_commit_sha", return_value=_SHA),
         patch(
-            f"{_MODULE}._attempt_rebase_and_push",
+            f"{_REBASE}.attempt_rebase_and_push",
             return_value=RebaseOutcome("rebase_failed", "main"),
         ),
-        patch(f"{_MODULE}._reset_hard", return_value=True),
+        patch(f"{_REBASE}._reset_hard", return_value=True),
         patch(f"{_MODULE}._check_alert_gate", return_value=None),
         patch(f"{_ALERTS}.time.sleep"),
     ):
@@ -187,7 +189,7 @@ class TestRunAutoMergeReasons:
     def test_failed_rebase_is_merge_failed(self, pr_manager: MagicMock) -> None:
         pr_manager.merge_pull_request.return_value = _merge("refused", 405)
 
-        with patch(f"{_MODULE}._poll_mergeable_state", return_value="dirty"):
+        with patch(f"{_MODULE}.poll_mergeable_state", return_value="dirty"):
             outcome = run_auto_merge(_PROJECT, _BRANCH, verified_sha=_SHA)
 
         assert outcome.label_id == "merge_failed"
@@ -210,9 +212,9 @@ class TestRunAutoMergeReasons:
         elif label == "pr_created":
             verified = None  # soft pass: no CI run found
         with (
-            patch(f"{_MODULE}._poll_mergeable_state", return_value="dirty"),
+            patch(f"{_MODULE}.poll_mergeable_state", return_value="dirty"),
             patch(
-                f"{_MODULE}._attempt_rebase_and_push",
+                f"{_REBASE}.attempt_rebase_and_push",
                 return_value=RebaseOutcome("conflict", "main"),
             ),
             patch(f"{_MODULE}._poll_for_ci_completion", return_value=ci_result),

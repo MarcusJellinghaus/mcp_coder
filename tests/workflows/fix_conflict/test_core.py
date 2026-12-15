@@ -14,7 +14,7 @@ from mcp_coder.workflow_steps.rebase import (
 from mcp_coder.workflows.fix_conflict.core import run_fix_conflict_workflow
 
 MODULE = "mcp_coder.workflows.fix_conflict.core"
-_REBASE_MODULE = "mcp_coder.workflow_steps.rebase"
+_REBASE_MODULE = "mcp_coder.workflow_steps.rebase.git_only"
 _SHARED_HANDLER = "mcp_coder.workflow_utils.failure_handling.handle_workflow_failure"
 _BRANCH_HEAD = "mcp_coder.workflow_utils.failure_handling._branch_head"
 PROJECT_DIR = Path("/fake/project")

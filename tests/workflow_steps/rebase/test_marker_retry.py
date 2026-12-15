@@ -7,8 +7,8 @@ resumes the same session once with a marker-retry prompt before aborting.
 from pathlib import Path
 from types import SimpleNamespace
 
-from mcp_coder.workflows import rebase as rebase_module
-from tests.workflows.rebase.conftest import (
+from mcp_coder.workflow_steps.rebase import engine as rebase_module
+from tests.rebase_fixtures import (
     _COMPLETED,
     _STOPPED,
     _blob_info,
@@ -29,25 +29,26 @@ def test_markers_fixed_by_retry_completes(
     patched.blob_info.return_value = _blob_info("src/a.py")
     patched.has_markers.side_effect = [True, False]
 
-    assert _run(tmp_path).exit_code == 0
+    assert _run(tmp_path).reason == "ok"
     assert _step_names(patched) == ["conflict_1", "conflict_1_retry"]
     retry_prompt = patched.prompt.call_args_list[1].args[0]
     assert retry_prompt == rebase_module._MARKER_RETRY_PROMPT.format(files="src/a.py")
     patched.push.assert_called_once()
 
 
-def test_markers_survive_retry_returns_1(
+def test_markers_survive_retry_needs_human(
     patched: SimpleNamespace, tmp_path: Path
 ) -> None:
-    """Markers surviving the retry abort with ``1`` and name the file."""
+    """Markers surviving the retry abort for a human and name the file."""
     _start_conflict_loop(patched)
     patched.blob_info.return_value = _blob_info("src/a.py")
     patched.has_markers.return_value = True
 
     result = _run(tmp_path)
 
-    assert result.exit_code == 1
-    assert "conflict markers remain in src/a.py" in result.reason
+    assert (result.reason, result.needs_human) == ("rebase_failed", True)
+    assert result.llm_detail is not None
+    assert "conflict markers remain in src/a.py" in result.llm_detail
     assert _step_names(patched) == ["conflict_1", "conflict_1_retry"]
     patched.push.assert_not_called()
 
@@ -61,7 +62,7 @@ def test_retry_only_rechecks_unresolved_files(
     # First scan: a clean, b marked. Retry re-scan: b clean.
     patched.has_markers.side_effect = [False, True, False]
 
-    assert _run(tmp_path).exit_code == 0
+    assert _run(tmp_path).reason == "ok"
     retry_prompt = patched.prompt.call_args_list[1].args[0]
     assert retry_prompt == rebase_module._MARKER_RETRY_PROMPT.format(files="src/b.py")
 
@@ -81,7 +82,7 @@ def test_one_retry_per_stop_resumes_session(
         ("ok", "sid-4"),
     ]
 
-    assert _run(tmp_path).exit_code == 0
+    assert _run(tmp_path).reason == "ok"
     assert _step_names(patched) == [
         "conflict_1",
         "conflict_1_retry",
@@ -97,5 +98,5 @@ def test_no_markers_no_retry(patched: SimpleNamespace, tmp_path: Path) -> None:
     _start_conflict_loop(patched)
     patched.blob_info.return_value = _blob_info("src/a.py")
 
-    assert _run(tmp_path).exit_code == 0
+    assert _run(tmp_path).reason == "ok"
     assert _step_names(patched) == ["conflict_1"]

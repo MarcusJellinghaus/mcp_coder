@@ -14,13 +14,13 @@ from mcp_coder.workflow_steps.merge import resolve_merge_issue_number, run_auto_
 from mcp_coder.workflow_steps.merge_alerts import _wait_for_code_scanning
 from mcp_coder.workflow_steps.pr_description import refresh_pr_description
 from mcp_coder.workflow_steps.rebase import (
-    _attempt_rebase_and_push,
-    _poll_mergeable_state,
+    attempt_rebase_and_push,
+    poll_mergeable_state,
 )
 
 PhaseLines = Callable[[], list[dict[str, str]]]
 
-_REBASE = "mcp_coder.workflow_steps.rebase"
+_REBASE = "mcp_coder.workflow_steps.rebase.git_only"
 _MERGE = "mcp_coder.workflow_steps.merge"
 _ALERTS = "mcp_coder.workflow_steps.merge_alerts"
 _PR_DESC = "mcp_coder.workflow_steps.pr_description"
@@ -64,7 +64,7 @@ class TestRebasePhases:
             patch(f"{_REBASE}.git_merge_base", return_value="true"),
             patch(f"{_REBASE}.push_changes") as push,
         ):
-            outcome = _attempt_rebase_and_push(tmp_path)
+            outcome = attempt_rebase_and_push(tmp_path)
 
         assert outcome.ok
         push.assert_not_called()
@@ -80,7 +80,7 @@ class TestRebasePhases:
             patch(f"{_REBASE}.PullRequestManager", return_value=manager),
             patch(f"{_REBASE}.time.sleep"),
         ):
-            assert _poll_mergeable_state(tmp_path, "feature") == "clean"
+            assert poll_mergeable_state(tmp_path, "feature") == "clean"
 
         _assert_one_pair(phase_lines(), "mergeable_wait")
 

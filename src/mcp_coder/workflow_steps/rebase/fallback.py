@@ -1,8 +1,6 @@
 """Git-only rebase with the LLM rebase as fallback, for automated workflows.
 
-Lives in ``workflows`` rather than in ``workflow_steps/rebase.py``: it composes
-``run_rebase_workflow``, and ``workflow_steps`` sits below ``workflows`` in the
-import-linter layers.
+Composes ``run_llm_rebase`` from ``engine.py``.
 """
 
 import logging
@@ -12,16 +10,17 @@ from pathlib import Path
 from mcp_coder.mcp_workspace_git import git_check_ignore
 from mcp_coder.utils.log_utils import OUTPUT
 from mcp_coder.workflow_steps.commit import push_changes
-from mcp_coder.workflow_steps.rebase import (
-    LlmRebaseStats,
-    RebaseOutcome,
-    _attempt_rebase_and_push,
-    rebase_outcome_line,
-)
 from mcp_coder.workflow_utils.failure_handling import exception_summary
 from mcp_coder.workflow_utils.phase_log import log_phase
-from mcp_coder.workflows.rebase import run_rebase_workflow
-from mcp_coder.workflows.rebase_permissions import rebase_settings_file
+
+from .engine import run_llm_rebase
+from .git_only import (
+    LlmRebaseStats,
+    RebaseOutcome,
+    attempt_rebase_and_push,
+    rebase_outcome_line,
+)
+from .permissions import rebase_settings_file
 
 logger = logging.getLogger(__name__)
 
@@ -82,7 +81,7 @@ def rebase_with_llm_fallback(
         not have), or the git-only reason with ``llm_detail`` explaining the
         hand-off.
     """
-    outcome = _attempt_rebase_and_push(
+    outcome = attempt_rebase_and_push(
         project_dir,
         start_level=OUTPUT,
         start_message="Rebase 1/2: git-only rebase onto origin/%s",
@@ -102,7 +101,7 @@ def rebase_with_llm_fallback(
             with rebase_settings_file(
                 project_dir, "rebase_automated", settings_override
             ) as settings:
-                result = run_rebase_workflow(
+                result = run_llm_rebase(
                     project_dir,
                     provider,
                     outcome.base_branch,
@@ -117,24 +116,16 @@ def rebase_with_llm_fallback(
             )
 
         # branch_unchanged describes only a git-only conflict / rebase_failed.
-        if result.push_rejected or result.branch_check == "error":
+        if result.reason in ("push_failed", "branch_moved"):
             return replace(
                 outcome,
-                reason="push_failed",
+                reason=result.reason,
                 files=(),
-                llm_detail=result.reason,
+                llm_detail=result.llm_detail,
                 branch_unchanged=False,
             )
-        if result.branch_check == "moved":
-            return replace(
-                outcome,
-                reason="branch_moved",
-                files=(),
-                llm_detail=result.reason,
-                branch_unchanged=False,
-            )
-        if result.exit_code != 0:
-            return replace(outcome, llm_detail=result.reason)
+        if not result.ok:
+            return replace(outcome, llm_detail=result.llm_detail)
         if not push_changes(project_dir):
             logger.warning("LLM rebase succeeded, but the plain push was rejected")
             return replace(
@@ -148,7 +139,7 @@ def rebase_with_llm_fallback(
             outcome,
             reason="ok",
             files=(),
-            llm_detail=result.reason,
+            llm_detail=result.llm_detail,
             branch_unchanged=False,
-            llm_stats=result.stats or LlmRebaseStats(0, 0, 0.0),
+            llm_stats=result.llm_stats or LlmRebaseStats(0, 0, 0.0),
         )

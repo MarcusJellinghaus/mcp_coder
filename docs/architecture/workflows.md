@@ -37,6 +37,8 @@ def create_plan(run: RunContext) -> None:
 - **Technical helpers** do the work (git, GitHub, LLM, files). They never receive the run context. They may raise `WorkflowAbort` when that is the simplest contract — the prompt chain (`run_planning_prompts`) returns `None` or raises, and logs steps 4–6 itself through `log_step(CREATE_PLAN, …)`.
 - **Step wrappers** (`steps.py`) take the run context, call one helper, translate its outcome: return the result the script needs, or raise `WorkflowAbort` with the reason, stage and message.
 
+Rebasing is a technical helper package: `workflow_steps/rebase/` (git-only rebase, LLM rebase engine, git-only-then-LLM fallback) returns one result type, `RebaseOutcome`, and never raises `WorkflowAbort`. Its public names are the re-exports of `workflow_steps/rebase/__init__.py`. `cli/commands/rebase.py` (`mcp-coder rebase`) is a script without the runtime: it calls `run_llm_rebase` and maps the outcome to exit code 0 (ok), 1 (`needs_human`) or 2 (any other failure).
+
 ## Contracts
 
 - **Step** — returns its result or raises `WorkflowAbort(reason, stage, message, next_step=None, *, fields=())`. Never returns an exit code, never touches labels or comments — except *terminal outcome steps* (review's `finish_dismissed`, `hand_off`), which return the run's exit code and may set the final label or post a hand-off comment; the script returns that rc (see [Script return value](#script-return-value)). Raises only after the helper's `log_phase` block has ended, so the phase end line comes before the failure report (`commit_and_push`, `require_formatter_config`).
@@ -110,4 +112,3 @@ Backward-compatible; each added by the named issue:
 - `auto_merge` in the run context; `dataclasses.replace` for `create_pr`'s two runtime calls — #1889.
 - Notice steps (#1889) — besides terminal outcome steps, the only steps allowed to touch labels or comments.
 - Entry-point steps never raise `WorkflowAbort`.
-- #1890 needs nothing from the runtime.

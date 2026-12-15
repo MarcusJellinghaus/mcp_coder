@@ -64,7 +64,7 @@ page covers only how mcp-coder uses the contract.
 - On `cap`, `implement_task` commits and continues (`task_processing.py`);
   `implement_final` fails with `checks_exhausted` (`core.py`).
 
-**Rebase** (`workflows/rebase_checks.py`, `workflows/rebase.py`):
+**Rebase** (`workflow_steps/rebase/checks.py`, `workflow_steps/rebase/engine.py`):
 
 - An `error` result, or a toolkit that fails to load, raises `CheckRunError`.
 - Each finding becomes the key `"<action>: <Finding.key>"`. `skipped` adds no
@@ -92,8 +92,8 @@ warning on `False` or an exception and never raises.
 
 ### Prompt slots and fragments
 
-`utils/prompt_slots.py`, `workflows/rebase_prompt.py`,
-`workflows/rebase_automated.py`, `llm/interface.py`:
+`utils/prompt_slots.py`, `workflow_steps/rebase/prompt.py`,
+`workflow_steps/rebase/fallback.py`, `llm/interface.py`:
 
 - Slots: `[language_context]` and `[check_instructions]`, filled from the
   matching fragments. Neutral defaults when the toolkit has none:
@@ -116,7 +116,7 @@ warning on `False` or an exception and never raises.
 
 ### LLM permissions
 
-`utils/toolkit_runner.py::llm_permissions`, `workflows/rebase_permissions.py`,
+`utils/toolkit_runner.py::llm_permissions`, `workflow_steps/rebase/permissions.py`,
 `cli/utils.py::resolve_claude_settings_path`,
 `llm/providers/claude/claude_code_cli.py`:
 

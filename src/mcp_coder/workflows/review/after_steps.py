@@ -27,13 +27,12 @@ from mcp_coder.mcp_workspace_github import detect_base_branch
 from mcp_coder.utils.log_utils import OUTPUT
 from mcp_coder.workflow_steps.ci import check_and_fix_ci
 from mcp_coder.workflow_steps.commit import PushRejectedError
-from mcp_coder.workflow_steps.rebase import RebaseOutcome
+from mcp_coder.workflow_steps.rebase import RebaseOutcome, rebase_with_llm_fallback
 from mcp_coder.workflow_utils.failure_handling import (
     exception_summary,
     llm_failure_reason,
 )
 from mcp_coder.workflow_utils.phase_log import log_phase
-from mcp_coder.workflows.rebase_automated import rebase_with_llm_fallback
 
 from .config import ReviewConfig
 from .handoff import _REBASE_HANDOFF

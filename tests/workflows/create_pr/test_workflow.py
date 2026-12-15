@@ -446,6 +446,7 @@ class TestRunCreatePrWorkflowAfterCreation:
     ) -> None:
         """Pre-PR rebase push fails → HEAD restored, PR still created, no 09f."""
         pre = "mcp_coder.workflows.create_pr.pre_creation"
+        rebase = "mcp_coder.workflow_steps.rebase.git_only"
         mock_prereqs.return_value = True
         mock_generate.return_value = ("Title", "Body")
         mock_push.return_value = {"success": True}
@@ -462,12 +463,12 @@ class TestRunCreatePrWorkflowAfterCreation:
             patch(f"{pre}.get_current_branch_name", return_value="feature-branch"),
             patch(f"{pre}.detect_base_branch", return_value="main"),
             patch(f"{pre}.needs_rebase", return_value=(True, "behind")),
-            patch(f"{pre}.get_latest_commit_sha", return_value="before"),
+            patch(f"{rebase}.get_latest_commit_sha", return_value="before"),
             patch(
-                f"{pre}._attempt_rebase_and_push",
+                f"{rebase}.attempt_rebase_and_push",
                 return_value=RebaseOutcome(reason="push_failed", base_branch="main"),
             ),
-            patch(f"{pre}._reset_hard", return_value=True) as mock_reset,
+            patch(f"{rebase}._reset_hard", return_value=True) as mock_reset,
         ):
             result = run_create_pr_workflow(Path("/test"), "claude")
 

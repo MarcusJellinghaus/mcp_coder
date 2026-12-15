@@ -11,7 +11,7 @@ from mcp_coder.workflows.implement.task_tracker_prep import TrackerPrepError
 
 _PREP_FAILED = TrackerPrepError("task_tracker_prep_failed", "prep failed")
 
-_MODULE = "mcp_coder.workflow_steps.rebase"
+_MODULE = "mcp_coder.workflow_steps.rebase.git_only"
 _FULL_SHA = "abc1234def5678abc1234def5678abc1234def56"
 
 
@@ -76,9 +76,9 @@ def mock_branch_check() -> Iterator[None]:
 class TestRebaseIntegration:
     """Tests for rebase integration in workflow."""
 
-    @patch("mcp_coder.workflow_steps.rebase.push_changes")
-    @patch("mcp_coder.workflow_steps.rebase.rebase_onto_branch")
-    @patch("mcp_coder.workflow_steps.rebase._get_rebase_target_branch")
+    @patch("mcp_coder.workflow_steps.rebase.git_only.push_changes")
+    @patch("mcp_coder.workflow_steps.rebase.git_only.rebase_onto_branch")
+    @patch("mcp_coder.workflow_steps.rebase.git_only._get_rebase_target_branch")
     @patch("mcp_coder.workflows.implement.steps.prepare_task_tracker")
     @patch("mcp_coder.workflows.implement.steps.check_prerequisites")
     @patch("mcp_coder.workflows.implement.steps.check_main_branch")
@@ -107,9 +107,9 @@ class TestRebaseIntegration:
         mock_get_target.assert_called_once()
         mock_rebase.assert_called_once_with(Path("/test"), "main")
 
-    @patch("mcp_coder.workflow_steps.rebase.push_changes")
-    @patch("mcp_coder.workflow_steps.rebase.rebase_onto_branch")
-    @patch("mcp_coder.workflow_steps.rebase._get_rebase_target_branch")
+    @patch("mcp_coder.workflow_steps.rebase.git_only.push_changes")
+    @patch("mcp_coder.workflow_steps.rebase.git_only.rebase_onto_branch")
+    @patch("mcp_coder.workflow_steps.rebase.git_only._get_rebase_target_branch")
     @patch("mcp_coder.workflows.implement.steps.prepare_task_tracker")
     @patch("mcp_coder.workflows.implement.steps.check_prerequisites")
     @patch("mcp_coder.workflows.implement.steps.check_main_branch")
@@ -138,9 +138,9 @@ class TestRebaseIntegration:
         # Verify push was called with force_with_lease=True
         mock_push.assert_called_once_with(Path("/test"), force_with_lease=True)
 
-    @patch("mcp_coder.workflow_steps.rebase.push_changes")
-    @patch("mcp_coder.workflow_steps.rebase.rebase_onto_branch")
-    @patch("mcp_coder.workflow_steps.rebase._get_rebase_target_branch")
+    @patch("mcp_coder.workflow_steps.rebase.git_only.push_changes")
+    @patch("mcp_coder.workflow_steps.rebase.git_only.rebase_onto_branch")
+    @patch("mcp_coder.workflow_steps.rebase.git_only._get_rebase_target_branch")
     @patch("mcp_coder.workflows.implement.steps.prepare_task_tracker")
     @patch("mcp_coder.workflows.implement.steps.check_prerequisites")
     @patch("mcp_coder.workflows.implement.steps.check_main_branch")
@@ -173,8 +173,8 @@ class TestRebaseIntegration:
         # Result is 1 because prepare_task_tracker raises TrackerPrepError, not because of rebase
         assert result == 1
 
-    @patch("mcp_coder.workflow_steps.rebase.rebase_onto_branch")
-    @patch("mcp_coder.workflow_steps.rebase._get_rebase_target_branch")
+    @patch("mcp_coder.workflow_steps.rebase.git_only.rebase_onto_branch")
+    @patch("mcp_coder.workflow_steps.rebase.git_only._get_rebase_target_branch")
     @patch("mcp_coder.workflows.implement.steps.check_prerequisites")
     @patch("mcp_coder.workflows.implement.steps.check_main_branch")
     @patch("mcp_coder.workflows.implement.steps.check_git_clean")
@@ -196,9 +196,9 @@ class TestRebaseIntegration:
 
         mock_rebase.assert_not_called()
 
-    @patch("mcp_coder.workflow_steps.rebase.push_changes")
-    @patch("mcp_coder.workflow_steps.rebase.rebase_onto_branch")
-    @patch("mcp_coder.workflow_steps.rebase._get_rebase_target_branch")
+    @patch("mcp_coder.workflow_steps.rebase.git_only.push_changes")
+    @patch("mcp_coder.workflow_steps.rebase.git_only.rebase_onto_branch")
+    @patch("mcp_coder.workflow_steps.rebase.git_only._get_rebase_target_branch")
     @patch("mcp_coder.workflows.implement.steps.prepare_task_tracker")
     @patch("mcp_coder.workflows.implement.steps.check_prerequisites")
     @patch("mcp_coder.workflows.implement.steps.check_main_branch")

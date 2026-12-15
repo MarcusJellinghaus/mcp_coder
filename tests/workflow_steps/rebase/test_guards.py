@@ -1,4 +1,4 @@
-"""Git-backed tests for the three deterministic guards in ``workflows/rebase_guards.py``.
+"""Git-backed tests for the three deterministic guards in ``workflow_steps/rebase/guards.py``.
 
 Covers ``_preflight``, ``_resolve_base_branch`` and
 ``_check_pr_info_absent_on_base``. ``_preflight`` and the pr_info guard touch a
@@ -15,15 +15,15 @@ import pytest
 from git import Repo
 
 from mcp_coder.mcp_workspace_git import BaseBranchSource
-from mcp_coder.workflows import rebase_guards as guards_module
-from mcp_coder.workflows.rebase_guards import (
+from mcp_coder.workflow_steps.rebase import guards as guards_module
+from mcp_coder.workflow_steps.rebase.guards import (
     _check_pr_info_absent_on_base,
     _preflight,
     _resolve_base_branch,
 )
 
 # Reuse the local git-config helper for consistent commit identities.
-from tests.workflows.rebase.conftest import setup_git_config
+from tests.workflow_steps.rebase.conftest import setup_git_config
 
 
 @pytest.fixture

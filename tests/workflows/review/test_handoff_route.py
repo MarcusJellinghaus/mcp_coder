@@ -180,7 +180,7 @@ _FILES = ("src/a.py", "src/b.py")
 
 
 def _rebase_outcome(reason: str) -> RebaseOutcome:
-    """Build the outcome ``_attempt_rebase_and_push`` returns for ``reason``."""
+    """Build the outcome ``attempt_rebase_and_push`` returns for ``reason``."""
     if reason == "dirty_tree":
         return RebaseOutcome("dirty_tree", files=_FILES)
     if reason == "no_base":

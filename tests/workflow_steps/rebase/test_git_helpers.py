@@ -1,7 +1,7 @@
-"""Git-backed tests for the low-level git helpers in ``workflows/rebase.py``.
+"""Git-backed tests for the low-level git helpers in ``workflow_steps/rebase/engine.py``.
 
 Covers ``_abort_rebase``, ``_restore_note`` (over the shared ``_reset_hard``
-from ``workflow_steps/rebase.py``), ``_rebase_success_shape``
+from ``workflow_steps/rebase/git_only.py``), ``_rebase_success_shape``
 and ``_stage_all_and_continue``, plus the upstream ``stage_all_changes`` /
 ``commit_all_changes`` behaviour the rebase loop relies on. Tests touching a
 real git repository are marked ``git_integration`` and build on a temp-repo
@@ -21,13 +21,13 @@ from mcp_coder.mcp_workspace_git import (
     rebase_continue,
     stage_all_changes,
 )
-from mcp_coder.workflows.rebase import (
+from mcp_coder.workflow_steps.rebase.engine import (
     _abort_rebase,
     _rebase_success_shape,
     _restore_note,
     _stage_all_and_continue,
 )
-from tests.workflows.rebase.conftest import _start_conflicted_rebase
+from tests.workflow_steps.rebase.conftest import _start_conflicted_rebase
 
 # ``git_repo_with_files`` is provided by the local ``conftest.py`` via pytest
 # fixture discovery (kept out of ``tests.utils`` for module independence).
@@ -51,7 +51,9 @@ class TestAbortRebase:
         """Aborting with no rebase in progress is a silent no-op."""
         _, project_dir = git_repo_with_files
 
-        with caplog.at_level(logging.ERROR, logger="mcp_coder.workflows.rebase"):
+        with caplog.at_level(
+            logging.ERROR, logger="mcp_coder.workflow_steps.rebase.engine"
+        ):
             _abort_rebase(project_dir)
 
         assert not caplog.records

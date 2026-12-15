@@ -13,7 +13,7 @@ import pytest
 from mcp_coder.toolkits.command import CommandToolkit
 from mcp_coder.utils.toolkit_runner import load_toolkit, run_binding
 from mcp_coder.workflow_steps.commit import run_formatters
-from mcp_coder.workflows.rebase_checks import _run_all_checks
+from mcp_coder.workflow_steps.rebase.checks import _run_all_checks
 
 _CONFIG = """\
 [tool.mcp-coder.toolkit]

@@ -1,17 +1,17 @@
-"""Tests for _poll_mergeable_state in the rebase workflow step."""
+"""Tests for poll_mergeable_state in the rebase workflow step."""
 
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
 
-from mcp_coder.workflow_steps.rebase import _poll_mergeable_state
+from mcp_coder.workflow_steps.rebase import poll_mergeable_state
 
-_MODULE = "mcp_coder.workflow_steps.rebase"
+_MODULE = "mcp_coder.workflow_steps.rebase.git_only"
 
 
 class TestPollMergeableState:
-    """Tests for _poll_mergeable_state."""
+    """Tests for poll_mergeable_state."""
 
     @pytest.mark.parametrize(
         ("responses", "expected_state", "expected_sleeps"),
@@ -41,7 +41,7 @@ class TestPollMergeableState:
             patch(f"{_MODULE}.PullRequestManager", return_value=pr_manager),
             patch(f"{_MODULE}.time.sleep") as mock_sleep,
         ):
-            state = _poll_mergeable_state(Path("/fake/project"), "123-branch")
+            state = poll_mergeable_state(Path("/fake/project"), "123-branch")
 
         assert state == expected_state
         assert mock_sleep.call_count == expected_sleeps
@@ -57,7 +57,7 @@ class TestPollMergeableState:
             patch(f"{_MODULE}.PullRequestManager", return_value=pr_manager) as mock_cls,
             patch(f"{_MODULE}.time.sleep"),
         ):
-            state = _poll_mergeable_state("https://github.com/o/r", "1-b")
+            state = poll_mergeable_state("https://github.com/o/r", "1-b")
 
         assert state == "clean"
         mock_cls.assert_called_once_with(repo_url="https://github.com/o/r")

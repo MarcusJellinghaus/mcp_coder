@@ -16,6 +16,7 @@ from mcp_coder.workflows.create_pr.pre_creation import (
 )
 
 _MODULE = "mcp_coder.workflows.create_pr.pre_creation"
+_REBASE = "mcp_coder.workflow_steps.rebase.git_only"
 _PROJECT = Path("/test")
 
 
@@ -31,17 +32,17 @@ class _Mocks:
 
 @pytest.fixture
 def mocks() -> Iterator[_Mocks]:
-    """Patch the git/rebase collaborators of ``_rebase_if_needed``."""
+    """Patch the git collaborators of ``_rebase_if_needed`` and of its rebase helper."""
     with (
         patch(f"{_MODULE}.get_current_branch_name", return_value="feat") as branch,
         patch(f"{_MODULE}.detect_base_branch", return_value="main") as base,
         patch(f"{_MODULE}.needs_rebase") as needs,
         patch(
-            f"{_MODULE}._attempt_rebase_and_push",
+            f"{_REBASE}.attempt_rebase_and_push",
             return_value=RebaseOutcome(reason="ok", base_branch="main"),
         ) as attempt,
-        patch(f"{_MODULE}.get_latest_commit_sha", return_value="before") as sha,
-        patch(f"{_MODULE}._reset_hard", return_value=True) as reset,
+        patch(f"{_REBASE}.get_latest_commit_sha", return_value="before") as sha,
+        patch(f"{_REBASE}._reset_hard", return_value=True) as reset,
     ):
         yield _Mocks(
             branch=branch,

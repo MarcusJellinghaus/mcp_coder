@@ -30,7 +30,7 @@ class TestSigtermHandler:
         "mcp_coder.workflows.implement.steps.prepare_task_tracker",
         side_effect=TrackerPrepError("task_tracker_prep_failed", "prep failed"),
     )
-    @patch("mcp_coder.workflows.implement.steps._attempt_rebase_and_push")
+    @patch("mcp_coder.workflows.implement.steps.attempt_rebase_and_push")
     @patch("mcp_coder.workflows.implement.steps.check_prerequisites", return_value=True)
     @patch("mcp_coder.workflows.implement.steps.check_main_branch", return_value=True)
     @patch("mcp_coder.workflows.implement.steps.check_git_clean", return_value=True)
@@ -58,7 +58,7 @@ class TestSigtermHandler:
         "mcp_coder.workflows.implement.steps.prepare_task_tracker",
         side_effect=TrackerPrepError("task_tracker_prep_failed", "prep failed"),
     )
-    @patch("mcp_coder.workflows.implement.steps._attempt_rebase_and_push")
+    @patch("mcp_coder.workflows.implement.steps.attempt_rebase_and_push")
     @patch("mcp_coder.workflows.implement.steps.check_prerequisites", return_value=True)
     @patch("mcp_coder.workflows.implement.steps.check_main_branch", return_value=True)
     @patch("mcp_coder.workflows.implement.steps.check_git_clean", return_value=True)
@@ -85,7 +85,7 @@ class TestSigtermHandler:
     @patch(_NET_SIGNAL)
     @patch(_HANDLER)
     @patch("mcp_coder.workflows.implement.steps.prepare_task_tracker")
-    @patch("mcp_coder.workflows.implement.steps._attempt_rebase_and_push")
+    @patch("mcp_coder.workflows.implement.steps.attempt_rebase_and_push")
     @patch("mcp_coder.workflows.implement.steps.check_prerequisites", return_value=True)
     @patch("mcp_coder.workflows.implement.steps.check_main_branch", return_value=True)
     @patch("mcp_coder.workflows.implement.steps.check_git_clean", return_value=True)

@@ -304,6 +304,10 @@ _._wf_fixture
 # Fixture registered via @pytest.fixture(name="mocks"), never requested by function name
 _._mocks
 
+# tests/workflow_steps/rebase/test_git_only_or_reset.py - Fixture registered via
+# @pytest.fixture(name="mocks"), never requested by function name
+_.fixture_mocks
+
 # workflow_steps/test_merge_reasons.py - Fixtures registered under alias
 # name="pr_manager" / name="feedback", never requested by function name
 _._pr_manager
@@ -322,7 +326,7 @@ _._mock_post_creation
 _._mock_find_open_pr
 _.mock_find_open_pr
 
-# workflow_steps/test_rebase.py - Autouse fixture patching the branch-moved check's git calls
+# workflow_steps/rebase/test_git_only.py - Autouse fixture patching the branch-moved check's git calls
 _.mock_branch_check
 
 # workflow_steps/test_commit.py - Autouse fixture reporting a dirty working tree
@@ -338,7 +342,7 @@ _._mock_generate
 # name="gate", never requested by function name
 _._gate
 
-# workflow_steps/test_rebase_branch_moved.py - Only activated via @pytest.mark.usefixtures string
+# workflow_steps/rebase/test_git_only_branch_moved.py - Only activated via @pytest.mark.usefixtures string
 _.base_is_main
 
 # workflows/create_pr/test_post_creation.py - Autouse fixture method, never requested by name
@@ -354,10 +358,10 @@ _._perm_project
 # cli/commands/test_verify_required_servers.py - Fixture registered under alias name="claude_mcp_list"
 _._claude_mcp_list
 
-# workflows/rebase/test_command_toolkit_binding.py - Autouse fixture, never requested by name
+# workflow_steps/rebase/test_command_toolkit_binding.py - Autouse fixture, never requested by name
 _.command_toolkit_only
 
-# workflows/rebase/test_prompt.py - Only activated via @pytest.mark.usefixtures string
+# workflow_steps/rebase/test_prompt.py - Only activated via @pytest.mark.usefixtures string
 _.command_toolkit
 
 # icoder/test_snapshots.py - Autouse fixture writing __snapshots__/versions.txt
@@ -696,7 +700,7 @@ _.fixture_read_sha
 _.fixture_read_status
 _.fixture_prompt_llm
 
-# tests/workflows/rebase/test_rebase_permissions.py - fixtures registered via
+# tests/workflow_steps/rebase/test_permissions.py - fixtures registered via
 # @pytest.fixture(name="python_perms") and name="command_perms", pulled in via
 # usefixtures and injected by pytest.
 _.fixture_python_perms

@@ -40,7 +40,7 @@ def _mocks_fixture(failure_handler: MagicMock) -> Iterator[_Mocks]:
         patch(f"{_STEPS}.check_git_clean", return_value=True),
         patch(f"{_STEPS}.check_main_branch", return_value=True),
         patch(f"{_STEPS}.check_prerequisites", return_value=True),
-        patch(f"{_STEPS}._attempt_rebase_and_push", return_value=RebaseOutcome("ok")),
+        patch(f"{_STEPS}.attempt_rebase_and_push", return_value=RebaseOutcome("ok")),
         patch(
             "mcp_coder.workflow_steps.commit.check_formatter_config",
             return_value=None,

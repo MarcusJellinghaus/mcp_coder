@@ -30,6 +30,7 @@ from tests.section_pattern import SECTION_PATTERN
 _CORE = "mcp_coder.workflows.create_pr.core"
 _PRE = "mcp_coder.workflows.create_pr.pre_creation"
 _POST = "mcp_coder.workflows.create_pr.post_creation"
+_REBASE = "mcp_coder.workflow_steps.rebase.git_only"
 _LABELS = "mcp_coder.workflow_utils.label_transitions"
 _PR = {"number": 42, "url": "https://github.com/test/repo/pull/42"}
 _END = "Create PR workflow completed successfully!"
@@ -161,9 +162,9 @@ class TestStartLines:
             patch(f"{_PRE}.get_current_branch_name", return_value="5-feat"),
             patch(f"{_PRE}.detect_base_branch", return_value="main"),
             patch(f"{_PRE}.needs_rebase", return_value=(True, "behind")),
-            patch(f"{_PRE}.get_latest_commit_sha", return_value="before"),
+            patch(f"{_REBASE}.get_latest_commit_sha", return_value="before"),
             patch(
-                f"{_PRE}._attempt_rebase_and_push",
+                f"{_REBASE}.attempt_rebase_and_push",
                 return_value=RebaseOutcome(reason="ok", base_branch="main"),
             ),
         ):
@@ -183,8 +184,8 @@ class TestStartLines:
             patch(f"{_PRE}.get_current_branch_name", return_value="5-feat"),
             patch(f"{_PRE}.detect_base_branch", return_value="main"),
             patch(f"{_PRE}.needs_rebase", return_value=(True, "behind")),
-            patch(f"{_PRE}.get_latest_commit_sha", return_value="before"),
-            patch(f"{_PRE}._attempt_rebase_and_push", return_value=outcome),
+            patch(f"{_REBASE}.get_latest_commit_sha", return_value="before"),
+            patch(f"{_REBASE}.attempt_rebase_and_push", return_value=outcome),
         ):
             _rebase_if_needed(Path("/test"))
 
@@ -364,7 +365,6 @@ class TestPhaseBCiLines:
         return _check_mergeability_and_ci(
             Path("/test"),
             "5-feat",
-            _SHA,
             issue_number=_ISSUE,
             post_issue_comments=False,
         )
@@ -373,7 +373,7 @@ class TestPhaseBCiLines:
         """CI passing → CI_PASSED line at OUTPUT; mergeable_state at INFO."""
         caplog.set_level(logging.INFO)
         with (
-            patch(f"{_POST}._poll_mergeable_state", return_value="clean"),
+            patch(f"{_POST}.poll_mergeable_state", return_value="clean"),
             patch(f"{_POST}.CIResultsManager", _ci_manager("success")),
             patch(f"{_POST}.get_latest_commit_sha", return_value=_SHA),
         ):
@@ -389,7 +389,7 @@ class TestPhaseBCiLines:
         """CI manager creation failing → CI_API_ERROR line at OUTPUT."""
         caplog.set_level(OUTPUT)
         with (
-            patch(f"{_POST}._poll_mergeable_state", return_value="clean"),
+            patch(f"{_POST}.poll_mergeable_state", return_value="clean"),
             patch(f"{_POST}.CIResultsManager", side_effect=RuntimeError("boom")),
         ):
             assert self._run() == ("pr_created", None)
@@ -400,11 +400,12 @@ class TestPhaseBCiLines:
         """Dirty PR, rebase conflict → plain outcome line, then the hand-off line."""
         caplog.set_level(OUTPUT)
         with (
-            patch(f"{_POST}._poll_mergeable_state", side_effect=["dirty", "dirty"]),
+            patch(f"{_POST}.poll_mergeable_state", side_effect=["dirty", "dirty"]),
             patch(
-                f"{_POST}._attempt_rebase_and_push",
+                f"{_REBASE}.attempt_rebase_and_push",
                 return_value=RebaseOutcome("conflict", "main", "abc1234", ("a.py",)),
             ),
+            patch(f"{_REBASE}.get_latest_commit_sha", return_value=_SHA),
             patch(f"{_POST}.get_latest_commit_sha", return_value=_SHA),
         ):
             assert self._run() == ("merge_conflict", None)
@@ -429,7 +430,7 @@ def test_create_pr_output_line_set(caplog: pytest.LogCaptureFixture) -> None:
         patch(f"{_PRE}.get_current_branch_name", return_value="5-feat"),
         patch(f"{_PRE}.detect_base_branch", return_value="main"),
         patch(f"{_PRE}.needs_rebase", return_value=(False, "up to date")),
-        patch(f"{_POST}._poll_mergeable_state", return_value="clean"),
+        patch(f"{_POST}.poll_mergeable_state", return_value="clean"),
         patch(f"{_POST}.CIResultsManager", _ci_manager("failure")),
         patch(f"{_POST}.get_latest_commit_sha", return_value=_SHA),
         patch(f"{_POST}.refresh_pr_description") as refresh,

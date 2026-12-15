@@ -4,10 +4,36 @@ import json
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
-from mcp_coder.cli.commands.rebase import _resolve_rebase_settings, execute_rebase
+import pytest
+
+from mcp_coder.cli.commands.rebase import (
+    _resolve_rebase_settings,
+    execute_rebase,
+    exit_code,
+)
 from mcp_coder.cli.main import create_parser
-from mcp_coder.workflows.rebase import RebaseRunResult
-from mcp_coder.workflows.rebase_permissions import rebase_settings
+from mcp_coder.workflow_steps.rebase import RebaseOutcome
+from mcp_coder.workflow_steps.rebase.permissions import rebase_settings
+
+_PUSH_REJECTED = RebaseOutcome("push_failed", llm_detail="force-push rejected")
+
+
+class TestExitCode:
+    """The exit-code contract of ``mcp-coder rebase``."""
+
+    @pytest.mark.parametrize(
+        ("outcome", "expected"),
+        [
+            (RebaseOutcome("ok", llm_detail="nothing to do"), 0),
+            (RebaseOutcome("rebase_failed", needs_human=True), 1),
+            (RebaseOutcome("rebase_failed"), 2),
+            (RebaseOutcome("push_failed"), 2),
+            (RebaseOutcome("branch_moved"), 2),
+        ],
+    )
+    def test_exit_code(self, outcome: RebaseOutcome, expected: int) -> None:
+        """ok → 0, needs human → 1, any other failure → 2."""
+        assert exit_code(outcome) == expected
 
 
 class TestRebaseParser:
@@ -58,7 +84,7 @@ class TestExecuteRebase:
         return args
 
     @patch(
-        "mcp_coder.workflows.rebase_permissions.llm_permissions",
+        "mcp_coder.workflow_steps.rebase.permissions.llm_permissions",
         return_value=[
             "mcp__mcp-tools-py__run_mypy_check",
             "mcp__mcp-tools-py__run_ruff_check",
@@ -66,8 +92,8 @@ class TestExecuteRebase:
         ],
     )
     @patch(
-        "mcp_coder.cli.commands.rebase.run_rebase_workflow",
-        return_value=RebaseRunResult(2, "force-push rejected", push_rejected=True),
+        "mcp_coder.cli.commands.rebase.run_llm_rebase",
+        return_value=_PUSH_REJECTED,
     )
     @patch("mcp_coder.cli.commands.rebase.resolve_mcp_config_path")
     @patch("mcp_coder.cli.commands.rebase.parse_llm_method_from_args")
@@ -93,12 +119,12 @@ class TestExecuteRebase:
         mock_mcp.return_value = None
         seen: dict[str, object] = {}
 
-        def _capture(*args: object) -> RebaseRunResult:
+        def _capture(*args: object) -> RebaseOutcome:
             settings_path = Path(str(args[4]))
             seen["path"] = settings_path
             with settings_path.open(encoding="utf-8") as handle:
                 seen["contents"] = json.load(handle)
-            return RebaseRunResult(2, "force-push rejected", push_rejected=True)
+            return _PUSH_REJECTED
 
         mock_workflow.side_effect = _capture
 
@@ -115,8 +141,8 @@ class TestExecuteRebase:
         assert not settings_path.exists()
 
     @patch(
-        "mcp_coder.cli.commands.rebase.run_rebase_workflow",
-        return_value=RebaseRunResult(0, "success"),
+        "mcp_coder.cli.commands.rebase.run_llm_rebase",
+        return_value=RebaseOutcome("ok", llm_detail="success"),
     )
     @patch(
         "mcp_coder.cli.commands.rebase.resolve_claude_settings_path",

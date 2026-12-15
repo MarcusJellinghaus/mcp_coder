@@ -45,7 +45,7 @@ class TestWorkflowSafetyNet:
         "mcp_coder.workflows.implement.steps.prepare_task_tracker",
         side_effect=RuntimeError("unexpected"),
     )
-    @patch("mcp_coder.workflows.implement.steps._attempt_rebase_and_push")
+    @patch("mcp_coder.workflows.implement.steps.attempt_rebase_and_push")
     @patch("mcp_coder.workflows.implement.steps.check_prerequisites", return_value=True)
     @patch("mcp_coder.workflows.implement.steps.check_main_branch", return_value=True)
     @patch("mcp_coder.workflows.implement.steps.check_git_clean", return_value=True)
@@ -85,7 +85,7 @@ class TestWorkflowSafetyNet:
     @patch(
         "mcp_coder.workflows.implement.steps.prepare_task_tracker", return_value=True
     )
-    @patch("mcp_coder.workflows.implement.steps._attempt_rebase_and_push")
+    @patch("mcp_coder.workflows.implement.steps.attempt_rebase_and_push")
     @patch("mcp_coder.workflows.implement.steps.check_prerequisites", return_value=True)
     @patch("mcp_coder.workflows.implement.steps.check_main_branch", return_value=True)
     @patch("mcp_coder.workflows.implement.steps.check_git_clean", return_value=True)
@@ -116,7 +116,7 @@ class TestWorkflowSafetyNet:
         "mcp_coder.workflows.implement.steps.prepare_task_tracker",
         side_effect=TrackerPrepError("task_tracker_prep_failed", "prep failed"),
     )
-    @patch("mcp_coder.workflows.implement.steps._attempt_rebase_and_push")
+    @patch("mcp_coder.workflows.implement.steps.attempt_rebase_and_push")
     @patch("mcp_coder.workflows.implement.steps.check_prerequisites", return_value=True)
     @patch("mcp_coder.workflows.implement.steps.check_main_branch", return_value=True)
     @patch("mcp_coder.workflows.implement.steps.check_git_clean", return_value=True)
@@ -143,7 +143,7 @@ class TestWorkflowSafetyNet:
         "mcp_coder.workflows.implement.steps.prepare_task_tracker",
         side_effect=TrackerPrepError("general", "line 5: orphan checkbox"),
     )
-    @patch("mcp_coder.workflows.implement.steps._attempt_rebase_and_push")
+    @patch("mcp_coder.workflows.implement.steps.attempt_rebase_and_push")
     @patch("mcp_coder.workflows.implement.steps.check_prerequisites", return_value=True)
     @patch("mcp_coder.workflows.implement.steps.check_main_branch", return_value=True)
     @patch("mcp_coder.workflows.implement.steps.check_git_clean", return_value=True)
@@ -172,7 +172,7 @@ class TestWorkflowSafetyNet:
         "mcp_coder.workflows.implement.steps.prepare_task_tracker",
         side_effect=RuntimeError("boom"),
     )
-    @patch("mcp_coder.workflows.implement.steps._attempt_rebase_and_push")
+    @patch("mcp_coder.workflows.implement.steps.attempt_rebase_and_push")
     @patch("mcp_coder.workflows.implement.steps.check_prerequisites", return_value=True)
     @patch("mcp_coder.workflows.implement.steps.check_main_branch", return_value=True)
     @patch("mcp_coder.workflows.implement.steps.check_git_clean", return_value=True)
@@ -206,7 +206,7 @@ class TestWorkflowSafetyNet:
         "mcp_coder.workflows.implement.steps.prepare_task_tracker",
         side_effect=RuntimeError("boom"),
     )
-    @patch("mcp_coder.workflows.implement.steps._attempt_rebase_and_push")
+    @patch("mcp_coder.workflows.implement.steps.attempt_rebase_and_push")
     @patch("mcp_coder.workflows.implement.steps.check_prerequisites", return_value=True)
     @patch("mcp_coder.workflows.implement.steps.check_main_branch", return_value=True)
     @patch("mcp_coder.workflows.implement.steps.check_git_clean", return_value=True)

@@ -1,4 +1,4 @@
-"""Tests for the conflict scan and conflict prompt in ``workflows/rebase_conflicts.py``."""
+"""Tests for the conflict scan and conflict prompt in ``workflow_steps/rebase/conflicts.py``."""
 
 from pathlib import Path
 from typing import Any
@@ -6,12 +6,15 @@ from unittest.mock import patch
 
 import pytest
 
-from mcp_coder.workflows.rebase_conflicts import (
+from mcp_coder.workflow_steps.rebase.conflicts import (
     _build_conflict_prompt,
     _has_conflict_markers,
     _show_stage,
 )
-from tests.workflows.rebase.conftest import _BASE_VERSION, _start_conflicted_rebase
+from tests.workflow_steps.rebase.conftest import (
+    _BASE_VERSION,
+    _start_conflicted_rebase,
+)
 
 _ABSENT_NOTE = "(absent — file does not exist on this side)"
 
@@ -65,7 +68,7 @@ class TestBuildConflictPrompt:
     def test_includes_path_and_all_three_versions(self, tmp_path: Path) -> None:
         """File path and ancestor/ours/theirs contents all appear."""
         with patch(
-            "mcp_coder.workflows.rebase_conflicts._show_stage",
+            "mcp_coder.workflow_steps.rebase.conflicts._show_stage",
             side_effect=lambda _dir, stage, file: f"content-{stage}-{file}",
         ):
             prompt = _build_conflict_prompt(tmp_path, ["src/a.py"])
@@ -77,7 +80,7 @@ class TestBuildConflictPrompt:
     def test_absent_side_renders_absence_note(self, tmp_path: Path) -> None:
         """A missing side (delete/modify) renders the absence note."""
         with patch(
-            "mcp_coder.workflows.rebase_conflicts._show_stage",
+            "mcp_coder.workflow_steps.rebase.conflicts._show_stage",
             side_effect=lambda _dir, stage, file: (
                 None if stage == 3 else f"content-{stage}"
             ),
@@ -91,7 +94,7 @@ class TestBuildConflictPrompt:
     def test_multiple_files_each_get_a_block(self, tmp_path: Path) -> None:
         """Every conflicted file appears in the built prompt."""
         with patch(
-            "mcp_coder.workflows.rebase_conflicts._show_stage",
+            "mcp_coder.workflow_steps.rebase.conflicts._show_stage",
             side_effect=lambda _dir, stage, file: f"{file}@{stage}",
         ):
             prompt = _build_conflict_prompt(tmp_path, ["src/a.py", "src/b.py"])

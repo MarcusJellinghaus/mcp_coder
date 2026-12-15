@@ -1,4 +1,4 @@
-"""Fully-mocked ``run_rebase_workflow`` tests: regression-fix loop and push.
+"""Fully-mocked ``run_llm_rebase`` tests: regression-fix loop and push.
 
 Covers the post-rebase regression-fix loop (stall guard, attempt cap, LLM
 timeout) and the corroboration gate before the force-push.
@@ -13,9 +13,9 @@ import pytest
 
 from mcp_coder.llm.interface import LLMTimeoutError
 from mcp_coder.workflow_steps import commit as commit_module
-from mcp_coder.workflows import rebase as rebase_module
-from mcp_coder.workflows.rebase_checks import CheckRunError, FailureKey
-from tests.workflows.rebase.conftest import (
+from mcp_coder.workflow_steps.rebase import engine as rebase_module
+from mcp_coder.workflow_steps.rebase.checks import CheckRunError, FailureKey
+from tests.rebase_fixtures import (
     _REGRESSION,
     _blob_info,
     _checked,
@@ -23,16 +23,18 @@ from tests.workflows.rebase.conftest import (
     _start_conflict_loop,
 )
 
+_NEEDS_HUMAN = ("rebase_failed", True)
+
 # --- Regression-fix loop ---
 
 
 def test_regression_fixed_on_first_attempt(
     patched: SimpleNamespace, tmp_path: Path
 ) -> None:
-    """A regression fixed on attempt 1 commits the fix and pushes (exit 0)."""
+    """A regression fixed on attempt 1 commits the fix and pushes (``ok``)."""
     patched.all_checks.side_effect = [_checked(), _checked(*_REGRESSION), _checked()]
 
-    assert _run(tmp_path).exit_code == 0
+    assert _run(tmp_path).reason == "ok"
     patched.prompt.assert_called_once()
     assert patched.prompt.call_args.args[0].startswith("FIX:")
     patched.formatters.assert_called_once_with(tmp_path)
@@ -52,11 +54,9 @@ def test_automated_reaches_every_check_run_and_fix_prompt(
     monkeypatch.setattr(rebase_module, "_marker_filter_text", filter_text)
     patched.all_checks.side_effect = [_checked(), _checked(*_REGRESSION), _checked()]
 
-    result = rebase_module.run_rebase_workflow(
-        tmp_path, provider="claude", automated=True
-    )
+    result = rebase_module.run_llm_rebase(tmp_path, provider="claude", automated=True)
 
-    assert result.exit_code == 0
+    assert result.reason == "ok"
     assert [c.args for c in patched.all_checks.call_args_list] == [(tmp_path, True)] * 3
     patched.permissions.assert_called_once_with(tmp_path, "claude", "rebase_automated")
     filter_text.assert_called_once_with(tmp_path, True, [])
@@ -69,7 +69,7 @@ def test_not_automated_uses_rebase_entry_permissions(
     """The CLI run renders the fix prompt from the ``rebase`` binding."""
     patched.all_checks.side_effect = [_checked(), _checked(*_REGRESSION), _checked()]
 
-    assert _run(tmp_path).exit_code == 0
+    assert _run(tmp_path).reason == "ok"
     patched.permissions.assert_called_once_with(tmp_path, "claude", "rebase")
 
 
@@ -81,9 +81,9 @@ def test_no_regressions_skips_permissions(
     ``llm_permissions`` logs the dropped-grants warning for non-Claude
     providers, so not calling it means no warning on a clean rebase.
     """
-    result = rebase_module.run_rebase_workflow(tmp_path, provider="copilot")
+    result = rebase_module.run_llm_rebase(tmp_path, provider="copilot")
 
-    assert result.exit_code == 0
+    assert result.reason == "ok"
     patched.permissions.assert_not_called()
 
 
@@ -99,7 +99,7 @@ def test_permissions_derived_once_across_attempts(
         _checked(),
     ]
 
-    assert _run(tmp_path).exit_code == 0
+    assert _run(tmp_path).reason == "ok"
     assert patched.prompt.call_count == 2
     patched.permissions.assert_called_once()
 
@@ -114,7 +114,7 @@ def test_fix_turns_get_bash_grants_conflict_turns_do_not(
     patched.permissions.return_value = ["mcp__tools__x", "Bash(npm run lint)"]
     patched.all_checks.side_effect = [_checked(), _checked(*_REGRESSION), _checked()]
 
-    assert _run(tmp_path).exit_code == 0
+    assert _run(tmp_path).reason == "ok"
 
     calls = {c.kwargs["step_name"]: c.kwargs for c in patched.prompt.call_args_list}
     assert set(calls) == {"conflict_1", "conflict_1_retry", "fix_1"}
@@ -137,7 +137,7 @@ def test_second_fix_prompt_uses_recheck_fix_text(
         _checked(),
     ]
 
-    assert _run(tmp_path).exit_code == 0
+    assert _run(tmp_path).reason == "ok"
 
     first, second = (c.args[0] for c in fix_prompt.call_args_list)
     assert first["fix_text"] == "FIRST OUTPUT"
@@ -149,7 +149,7 @@ def test_not_automated_runs_rebase_binding(
     patched: SimpleNamespace, tmp_path: Path
 ) -> None:
     """Without ``automated`` (the CLI), every check run gets ``False``."""
-    assert _run(tmp_path).exit_code == 0
+    assert _run(tmp_path).reason == "ok"
     assert patched.all_checks.call_count == 2
     assert all(c.args[1] is False for c in patched.all_checks.call_args_list)
 
@@ -166,7 +166,7 @@ def test_regression_fix_formats_through_run_formatters(
     monkeypatch.setattr(commit_module, "run_binding", wrapper)
     patched.all_checks.side_effect = [_checked(), _checked(*_REGRESSION), _checked()]
 
-    assert _run(tmp_path).exit_code == 0
+    assert _run(tmp_path).reason == "ok"
     assert not hasattr(rebase_module, "run_format_code")
     wrapper.assert_not_called()
 
@@ -174,23 +174,25 @@ def test_regression_fix_formats_through_run_formatters(
 def test_identical_regression_text_stalls_and_resets(
     patched: SimpleNamespace, tmp_path: Path
 ) -> None:
-    """Identical failure text on the re-check trips the stall guard (exit 1)."""
+    """Identical failure text on the re-check trips the stall guard (needs human)."""
     patched.all_checks.side_effect = [
         _checked(),
         _checked(*_REGRESSION),
         _checked(*_REGRESSION),
     ]
 
-    assert _run(tmp_path).exit_code == 1
+    result = _run(tmp_path)
+
+    assert (result.reason, result.needs_human) == _NEEDS_HUMAN
     patched.prompt.assert_called_once()  # stall guard blocks attempt 2
     patched.reset.assert_called_once_with(tmp_path, "presha")
     patched.push.assert_not_called()
 
 
-def test_regressions_after_two_attempts_reset_and_return_1(
+def test_regressions_after_two_attempts_reset_and_need_human(
     patched: SimpleNamespace, tmp_path: Path
 ) -> None:
-    """Still-failing regressions after 2 attempts reset to ``pre_sha`` (exit 1)."""
+    """Still-failing regressions after 2 attempts reset to ``pre_sha``."""
     other: set[FailureKey] = {"check: src/m.py|arg-type|bad"}
     patched.all_checks.side_effect = [
         _checked(),
@@ -199,16 +201,18 @@ def test_regressions_after_two_attempts_reset_and_return_1(
         _checked(*_REGRESSION),
     ]
 
-    assert _run(tmp_path).exit_code == 1
+    result = _run(tmp_path)
+
+    assert (result.reason, result.needs_human) == _NEEDS_HUMAN
     assert patched.prompt.call_count == 2
     patched.reset.assert_called_once_with(tmp_path, "presha")
     patched.push.assert_not_called()
 
 
-def test_verification_check_run_error_resets_and_returns_1(
+def test_verification_check_run_error_resets_and_needs_human(
     patched: SimpleNamespace, tmp_path: Path
 ) -> None:
-    """A verification infrastructure failure resets to ``pre_sha`` (exit 1)."""
+    """A verification infrastructure failure resets to ``pre_sha``."""
     patched.all_checks.side_effect = [
         _checked(),
         CheckRunError("pylint: failed to run"),
@@ -216,20 +220,23 @@ def test_verification_check_run_error_resets_and_returns_1(
 
     result = _run(tmp_path)
 
-    assert result.exit_code == 1
-    assert "pylint: failed to run" in result.reason
+    assert (result.reason, result.needs_human) == _NEEDS_HUMAN
+    assert result.llm_detail is not None
+    assert "pylint: failed to run" in result.llm_detail
     patched.reset.assert_called_once_with(tmp_path, "presha")
     patched.push.assert_not_called()
 
 
-def test_llm_timeout_during_fix_resets_and_returns_1(
+def test_llm_timeout_during_fix_resets_and_needs_human(
     patched: SimpleNamespace, tmp_path: Path
 ) -> None:
-    """An LLM timeout after the rebase completed resets to ``pre_sha`` (exit 1)."""
+    """An LLM timeout after the rebase completed resets to ``pre_sha``."""
     patched.all_checks.side_effect = [_checked(), _checked(*_REGRESSION)]
     patched.prompt.side_effect = LLMTimeoutError("no output for 600s")
 
-    assert _run(tmp_path).exit_code == 1
+    result = _run(tmp_path)
+
+    assert (result.reason, result.needs_human) == _NEEDS_HUMAN
     patched.reset.assert_called_once_with(tmp_path, "presha")
     patched.push.assert_not_called()
 
@@ -242,7 +249,9 @@ def test_llm_timeout_mid_rebase_aborts_without_reset(
     patched.blob_info.return_value = _blob_info("src/a.py")
     patched.prompt.side_effect = LLMTimeoutError("no output for 600s")
 
-    assert _run(tmp_path).exit_code == 1
+    result = _run(tmp_path)
+
+    assert (result.reason, result.needs_human) == _NEEDS_HUMAN
     patched.abort.assert_called_once()
     patched.reset.assert_not_called()
 
@@ -250,28 +259,32 @@ def test_llm_timeout_mid_rebase_aborts_without_reset(
 # --- Corroboration gate + push ---
 
 
-def test_corroboration_gate_failure_resets_and_returns_1(
+def test_corroboration_gate_failure_resets_and_needs_human(
     patched: SimpleNamespace, tmp_path: Path
 ) -> None:
-    """Git state not corroborating success resets to ``pre_sha`` (exit 1)."""
+    """Git state not corroborating success resets to ``pre_sha``."""
     patched.success_shape.return_value = False
 
-    assert _run(tmp_path).exit_code == 1
+    result = _run(tmp_path)
+
+    assert (result.reason, result.needs_human) == _NEEDS_HUMAN
     patched.reset.assert_called_once_with(tmp_path, "presha")
     patched.push.assert_not_called()
 
 
-def test_push_rejected_resets_and_returns_2(
+def test_push_rejected_resets_and_returns_push_failed(
     patched: SimpleNamespace, tmp_path: Path
 ) -> None:
-    """A rejected force-push restores ``pre_sha`` and maps to ``2``."""
+    """A rejected force-push restores ``pre_sha`` and maps to ``push_failed``."""
     patched.push.return_value = {"success": False, "error": "stale info"}
 
-    assert _run(tmp_path).exit_code == 2
+    result = _run(tmp_path)
+
+    assert (result.reason, result.needs_human) == ("push_failed", False)
     patched.reset.assert_called_once_with(tmp_path, "presha")
 
 
-# --- RebaseRunResult: reason / push_rejected ---
+# --- RebaseOutcome: reason / needs_human / llm_detail ---
 
 
 def _preflight_fails(_ns: SimpleNamespace, mp: pytest.MonkeyPatch) -> None:
@@ -316,48 +329,44 @@ def _push_rejected(ns: SimpleNamespace, _mp: pytest.MonkeyPatch) -> None:
 
 
 @pytest.mark.parametrize(
-    ("setup", "exit_code", "reason_part", "push_rejected"),
+    ("setup", "reason", "needs_human", "detail_part"),
     [
-        (_preflight_fails, 2, "Pre-flight failed: dirty tree", False),
-        (_baseline_fails, 2, "Baseline checks failed to run", False),
-        (_markers_remain, 1, "conflict markers remain in src/a.py", False),
-        (_binary_conflict, 1, "binary conflict in img.png", False),
-        (_unfixed_regressions, 1, "1 unfixed regression(s)", False),
-        (_not_corroborated, 1, "does not corroborate", False),
-        (_llm_timeout, 1, "LLMTimeoutError", False),
-        (_push_rejected, 2, "force-push rejected", True),
+        (_preflight_fails, "rebase_failed", False, "Pre-flight failed: dirty tree"),
+        (_baseline_fails, "rebase_failed", False, "Baseline checks failed to run"),
+        (_markers_remain, "rebase_failed", True, "conflict markers remain in src/a.py"),
+        (_binary_conflict, "rebase_failed", True, "binary conflict in img.png"),
+        (_unfixed_regressions, "rebase_failed", True, "1 unfixed regression(s)"),
+        (_not_corroborated, "rebase_failed", True, "does not corroborate"),
+        (_llm_timeout, "rebase_failed", True, "LLMTimeoutError"),
+        (_push_rejected, "push_failed", False, "force-push rejected"),
     ],
 )
-def test_result_reason_and_push_rejected(  # pylint: disable=too-many-arguments
+def test_outcome_reason_and_detail(  # pylint: disable=too-many-arguments
     patched: SimpleNamespace,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     setup: Callable[[SimpleNamespace, pytest.MonkeyPatch], None],
-    exit_code: int,
-    reason_part: str,
-    push_rejected: bool,
+    reason: str,
+    needs_human: bool,
+    detail_part: str,
 ) -> None:
-    """Each abort path carries a non-empty reason; only push rejection flags it."""
+    """Each abort path carries a non-empty detail; only push rejection is push_failed."""
     setup(patched, monkeypatch)
 
     result = _run(tmp_path)
 
-    assert result.exit_code == exit_code
-    assert result.reason
-    assert reason_part in result.reason
-    assert result.push_rejected is push_rejected
+    assert (result.reason, result.needs_human) == (reason, needs_human)
+    assert result.llm_detail
+    assert detail_part in result.llm_detail
 
 
-def test_success_result_has_reason_and_no_push_rejection(
-    patched: SimpleNamespace, tmp_path: Path
-) -> None:
-    """A pushed rebase returns exit 0 with a success reason."""
+def test_success_outcome_has_detail(patched: SimpleNamespace, tmp_path: Path) -> None:
+    """A pushed rebase ends ``ok`` with a success detail."""
     result = _run(tmp_path)
 
-    assert result.exit_code == 0
-    assert result.reason == "Force-pushed feature (with lease)"
-    assert result.push_rejected is False
-    assert result.branch_check is None
+    assert result.reason == "ok"
+    assert result.llm_detail == "Force-pushed feature (with lease)"
+    assert result.needs_human is False
 
 
 def test_success_stats_count_no_regression_as_zero(
@@ -366,10 +375,10 @@ def test_success_stats_count_no_regression_as_zero(
     """A push with no regression reports ``regressions_fixed == 0``."""
     result = _run(tmp_path)
 
-    assert result.stats is not None
-    assert result.stats.regressions_fixed == 0
-    assert result.stats.files_resolved == 0
-    assert result.stats.checks_seconds >= 0
+    assert result.llm_stats is not None
+    assert result.llm_stats.regressions_fixed == 0
+    assert result.llm_stats.files_resolved == 0
+    assert result.llm_stats.checks_seconds >= 0
 
 
 def test_success_stats_count_regression_cleared_by_fix_loop(
@@ -380,9 +389,9 @@ def test_success_stats_count_regression_cleared_by_fix_loop(
 
     result = _run(tmp_path)
 
-    assert result.exit_code == 0
-    assert result.stats is not None
-    assert result.stats.regressions_fixed == 1
+    assert result.reason == "ok"
+    assert result.llm_stats is not None
+    assert result.llm_stats.regressions_fixed == 1
 
 
 def test_unfixed_regression_exit_has_no_stats(
@@ -397,5 +406,5 @@ def test_unfixed_regression_exit_has_no_stats(
 
     result = _run(tmp_path)
 
-    assert result.exit_code == 1
-    assert result.stats is None
+    assert (result.reason, result.needs_human) == _NEEDS_HUMAN
+    assert result.llm_stats is None

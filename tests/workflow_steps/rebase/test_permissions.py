@@ -7,12 +7,12 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from mcp_coder.workflows.rebase_permissions import (
+from mcp_coder.workflow_steps.rebase.permissions import (
     rebase_settings,
     rebase_settings_file,
 )
 
-_PATCH_PERMS = "mcp_coder.workflows.rebase_permissions.llm_permissions"
+_PATCH_PERMS = "mcp_coder.workflow_steps.rebase.permissions.llm_permissions"
 
 _PYTHON_PERMS = [
     "mcp__mcp-tools-py__run_mypy_check",

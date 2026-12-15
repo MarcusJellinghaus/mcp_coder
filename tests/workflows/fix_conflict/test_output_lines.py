@@ -1,7 +1,7 @@
 """OUTPUT / WARNING end lines of the fix-conflict workflow, per verdict path.
 
 The rebase is mocked below ``rebase_with_llm_fallback`` (git shim calls and
-the ``run_rebase_workflow`` collaborators), so the lines of the git-only and
+the ``run_llm_rebase`` collaborators), so the lines of the git-only and
 the LLM rebase are pinned together with fix-conflict's own end line.
 """
 
@@ -23,22 +23,22 @@ from mcp_coder.config.label_config import (
 )
 from mcp_coder.utils.log_utils import OUTPUT
 from mcp_coder.workflow_steps.rebase import LlmRebaseStats, RebaseOutcome
-from mcp_coder.workflows import rebase as rebase_module
+from mcp_coder.workflow_steps.rebase import engine as rebase_module
 from mcp_coder.workflows.fix_conflict.core import run_fix_conflict_workflow
-from tests.section_pattern import SECTION_PATTERN
-from tests.workflows.rebase.conftest import (  # noqa: F401
+from tests.rebase_fixtures import (  # noqa: F401
     _REGRESSION,
     _STOPPED,
     _blob_info,
     _checked,
     patched,
 )
+from tests.section_pattern import SECTION_PATTERN
 
 _MODULE = "mcp_coder.workflows.fix_conflict.core"
 _LABELS = "mcp_coder.workflow_utils.label_transitions"
 _FAILURE = "mcp_coder.workflow_utils.failure_handling"
-_STEP = "mcp_coder.workflow_steps.rebase"
-_AUTOMATED = "mcp_coder.workflows.rebase_automated"
+_STEP = "mcp_coder.workflow_steps.rebase.git_only"
+_AUTOMATED = "mcp_coder.workflow_steps.rebase.fallback"
 _PROJECT_DIR = Path("/fake/project")
 _ISSUE = 123
 _BRANCH = f"{_ISSUE}-fix-something"
@@ -104,7 +104,7 @@ def _verdict_patches(state: str) -> Iterator[None]:
     issue_manager_cls.return_value.transition_issue_label.return_value = True
     with (
         patch(f"{_MODULE}.get_current_branch_name", return_value=_BRANCH),
-        patch(f"{_MODULE}._poll_mergeable_state", return_value=state),
+        patch(f"{_MODULE}.poll_mergeable_state", return_value=state),
         patch(f"{_LABELS}.IssueManager", issue_manager_cls),
         patch(f"{_LABELS}.IssueBranchManager"),
         patch(f"{_LABELS}.get_current_branch_name", return_value=_BRANCH),
@@ -128,7 +128,7 @@ def _outcome_patches(state: str, outcome: RebaseOutcome) -> Iterator[None]:
 
 @contextmanager
 def _git_only_patches(*, rebased: bool) -> Iterator[None]:
-    """Real ``_attempt_rebase_and_push`` with its git shim calls mocked.
+    """Real ``attempt_rebase_and_push`` with its git shim calls mocked.
 
     ``rebased=False`` stops the git-only rebase on conflicts in ``a.py`` and
     ``b.py`` with a verified clean abort.

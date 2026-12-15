@@ -338,7 +338,7 @@ class TestProgressSummaryLevels:
             patch(f"{_STEPS}.check_main_branch", return_value=True),
             patch(f"{_STEPS}.check_prerequisites", return_value=True),
             patch(
-                f"{_STEPS}._attempt_rebase_and_push", return_value=RebaseOutcome("ok")
+                f"{_STEPS}.attempt_rebase_and_push", return_value=RebaseOutcome("ok")
             ),
             patch(_FORMATTER_CONFIG, return_value=None),
             patch(f"{_STEPS}.prepare_task_tracker"),
@@ -390,7 +390,7 @@ def _run_workflow(
             "check_git_clean": True,
             "check_main_branch": True,
             "check_prerequisites": True,
-            "_attempt_rebase_and_push": rebase,
+            "attempt_rebase_and_push": rebase,
             "prepare_task_tracker": None,
             "prepare_llm_environment": {},
             "check_and_fix": CheckOutcome("clean"),
@@ -639,7 +639,7 @@ def test_implement_output_line_set(
         f"{_STEPS}.check_git_clean": True,
         f"{_STEPS}.check_main_branch": True,
         f"{_STEPS}.check_prerequisites": True,
-        f"{_STEPS}._attempt_rebase_and_push": RebaseOutcome("ok"),
+        f"{_STEPS}.attempt_rebase_and_push": RebaseOutcome("ok"),
         _FORMATTER_CONFIG: None,
         f"{_STEPS}.prepare_llm_environment": {},
         f"{_STEPS}.run_formatters": True,

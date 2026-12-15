@@ -15,7 +15,7 @@ import pytest
 from mcp_coder.checks.branch_status import BranchStatusPollResult
 from mcp_coder.cli.commands.check_branch_status import _poll_ci
 from mcp_coder.utils.toolkit import ActionResult
-from mcp_coder.workflow_steps.rebase import RebaseOutcome
+from mcp_coder.workflow_steps.rebase import RebaseOutcome, rebase_with_llm_fallback
 from mcp_coder.workflow_utils.failure_handling import (
     WorkflowFailure,
     handle_workflow_failure,
@@ -23,14 +23,13 @@ from mcp_coder.workflow_utils.failure_handling import (
 )
 from mcp_coder.workflow_utils.label_transitions import apply_final_label
 from mcp_coder.workflows.implement.check_loop import _CheckAbort, _run_group
-from mcp_coder.workflows.rebase_automated import rebase_with_llm_fallback
 
 PhaseLines = Callable[[], list[dict[str, str]]]
 
 _LABELS = "mcp_coder.workflow_utils.label_transitions"
 _FAILURE = "mcp_coder.workflow_utils.failure_handling"
 _CHECK_LOOP = "mcp_coder.workflows.implement.check_loop"
-_REBASE_AUTO = "mcp_coder.workflows.rebase_automated"
+_REBASE_AUTO = "mcp_coder.workflow_steps.rebase.fallback"
 _BRANCH_STATUS = "mcp_coder.cli.commands.check_branch_status"
 
 
@@ -131,7 +130,7 @@ class TestRebaseLlmPhase:
     ) -> None:
         """A git-only ``ok`` outcome returns before the LLM phase opens."""
         outcome = RebaseOutcome("ok", "main", "abc1234")
-        with patch(f"{_REBASE_AUTO}._attempt_rebase_and_push", return_value=outcome):
+        with patch(f"{_REBASE_AUTO}.attempt_rebase_and_push", return_value=outcome):
             assert rebase_with_llm_fallback(tmp_path, "claude", None) is outcome
 
         assert not _of(phase_lines(), "rebase_llm")
@@ -142,7 +141,7 @@ class TestRebaseLlmPhase:
         """A ``.mcp-coder/`` problem returns before the LLM phase opens."""
         outcome = RebaseOutcome("conflict", "main", "abc1234", ("a.py",))
         with (
-            patch(f"{_REBASE_AUTO}._attempt_rebase_and_push", return_value=outcome),
+            patch(f"{_REBASE_AUTO}.attempt_rebase_and_push", return_value=outcome),
             patch(f"{_REBASE_AUTO}._mcp_coder_dir_problem", return_value="problem"),
         ):
             result = rebase_with_llm_fallback(tmp_path, "claude", None)
@@ -156,11 +155,11 @@ class TestRebaseLlmPhase:
         """A crashed LLM rebase is caught inside; ``rebase_llm`` ends ``ok``."""
         outcome = RebaseOutcome("conflict", "main", "abc1234", ("a.py",))
         with (
-            patch(f"{_REBASE_AUTO}._attempt_rebase_and_push", return_value=outcome),
+            patch(f"{_REBASE_AUTO}.attempt_rebase_and_push", return_value=outcome),
             patch(f"{_REBASE_AUTO}._mcp_coder_dir_problem", return_value=None),
             patch(f"{_REBASE_AUTO}.rebase_settings_file"),
             patch(
-                f"{_REBASE_AUTO}.run_rebase_workflow",
+                f"{_REBASE_AUTO}.run_llm_rebase",
                 side_effect=RuntimeError("boom"),
             ),
         ):

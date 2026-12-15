@@ -8,13 +8,13 @@ from unittest.mock import patch
 import pytest
 from git import Repo
 
-from mcp_coder.workflow_steps.rebase import (
+from mcp_coder.workflow_steps.rebase.git_only import (
     RebaseOutcome,
-    _attempt_rebase_and_push,
     _clear_line_ending_dirt,
+    attempt_rebase_and_push,
 )
 
-_MODULE = "mcp_coder.workflow_steps.rebase"
+_MODULE = "mcp_coder.workflow_steps.rebase.git_only"
 _CRLF_CONTENT = b"line one\r\nline two\r\n"
 
 pytestmark = pytest.mark.git_integration
@@ -82,7 +82,7 @@ def crlf_repo(git_repo: tuple[Repo, Path], tmp_path: Path) -> tuple[Repo, Path]:
 
 
 class TestAttemptRebaseWithLineEndingDirt:
-    """_attempt_rebase_and_push on a tree dirty through line endings."""
+    """attempt_rebase_and_push on a tree dirty through line endings."""
 
     def test_line_ending_only_is_committed_and_pushed(
         self, crlf_repo: tuple[Repo, Path], tmp_path: Path
@@ -91,7 +91,7 @@ class TestAttemptRebaseWithLineEndingDirt:
         repo, project_dir = crlf_repo
         head_before = repo.head.commit.hexsha
 
-        outcome = _attempt_rebase_and_push(project_dir)
+        outcome = attempt_rebase_and_push(project_dir)
 
         assert outcome.reason == "ok"
         assert outcome.base_branch == "main"
@@ -114,7 +114,7 @@ class TestAttemptRebaseWithLineEndingDirt:
         _rewrite(project_dir / "plain.txt", _CRLF_CONTENT)
         assert repo.git.status("--porcelain") == " M plain.txt"
 
-        outcome = _attempt_rebase_and_push(project_dir)
+        outcome = attempt_rebase_and_push(project_dir)
 
         assert outcome == RebaseOutcome("dirty_tree", files=("plain.txt",))
         assert _staged(repo) == ""
@@ -127,7 +127,7 @@ class TestAttemptRebaseWithLineEndingDirt:
         head_before = repo.head.commit.hexsha
         _rewrite(project_dir / "doc.md", b"line one\r\nchanged\r\n")
 
-        outcome = _attempt_rebase_and_push(project_dir)
+        outcome = attempt_rebase_and_push(project_dir)
 
         assert outcome == RebaseOutcome("dirty_tree", files=("doc.md",))
         assert _staged(repo) == ""
@@ -142,7 +142,7 @@ class TestAttemptRebaseWithLineEndingDirt:
         head_before = repo.head.commit.hexsha
         (project_dir / "doc.md").unlink()
 
-        outcome = _attempt_rebase_and_push(project_dir)
+        outcome = attempt_rebase_and_push(project_dir)
 
         assert outcome == RebaseOutcome("dirty_tree", files=("doc.md",))
         assert repo.head.commit.hexsha == head_before
@@ -155,7 +155,7 @@ class TestAttemptRebaseWithLineEndingDirt:
         head_before = repo.head.commit.hexsha
         _rewrite(project_dir / "normal.md", b"real change\n")
 
-        outcome = _attempt_rebase_and_push(project_dir)
+        outcome = attempt_rebase_and_push(project_dir)
 
         assert outcome == RebaseOutcome("dirty_tree", files=("doc.md", "normal.md"))
         assert _staged(repo) == ""
@@ -170,7 +170,7 @@ class TestAttemptRebaseWithLineEndingDirt:
         (project_dir / "new.md").write_bytes(b"new\n")
         repo.git.add("new.md")
 
-        outcome = _attempt_rebase_and_push(project_dir)
+        outcome = attempt_rebase_and_push(project_dir)
 
         assert outcome.reason == "dirty_tree"
         assert "new.md" in outcome.files
