@@ -41,19 +41,23 @@ CommandEntry("watch", "Watch issues' builds and labels until something needs a l
 - `parse_entries`: split on `,`, strip, skip empty, dedupe by `(section, number)` keeping the first spelling; item `N` → `--repo`'s section (`resolve_repo_section(repo)`) else the git remote's (`get_repository_identifier(cwd)` then `resolve_repo_section(full_name)`, no fallback); item `owner/repo#N` → `resolve_repo_section("owner/repo")`; anything else → `--issues: invalid entry '<item>': expected N or owner/repo#N`. Unknown `owner/repo` → `<item>: no [coordinator.repos.*] section for <owner/repo>` (WC-63). `--issue N` uses the same resolution with a nameless entry (WC-39, WC-17).
 - `execute_watch` order (all errors to stderr as `mcp-coder watch: error: <text>`, before any stdout line):
   1. no `get_github_token()` → 2 (WC-16);
-  2. resolve entries / `--epic` repo → 2 on `ValueError`;
-  3. config check with the hub registry (`hub.core.repos.load_registry`, lazy import): a used section in `registry.errors` → `<section>: <error>`, `executor_job_path` missing → `<section>: executor_job_path missing` → 2 (WC-17);
-  4. `create_jenkins_client()` raising `ValueError` → print its message, 3 (WC-06);
-  5. `--output`: `tee_output(path)`; `FileExistsError` → `--output: <file> exists`, 2 (WC-09);
-  6. build `WatchOptions` (entry key = `(RepoIdentifier.from_repo_url(section.repo_url).full_name, n)`; mode all: `repos` = registry refs with an `executor_job_path`) and `return run_watch(options)`.
+  2. load the hub registry (`hub.core.repos.load_registry`, lazy import) once, before any resolution;
+  3. resolve entries / `--epic` repo → 2 on `ValueError`. A named `--repo` section (no `/`) is looked up in `registry.errors` first: an error there → `--repo <section>: <error>` (e.g. `--repo other: repo_url missing`; `_load_ref` writes `repo_url missing`), exit 2, and `resolve_repo_section` is not called — it skips sections without `repo_url` and would only report "No coordinator section matches". `RepoSectionNotFoundError` is reported only when the registry has no error for that name. This gives the WC-17 text that names the repo and the missing part, taken from the registry (summary, "Decisions taken in this plan"), and WC-70's `--repo <name>: …` for a section without `repo_url`;
+  4. config check of every used section with the same registry: a used section in `registry.errors` (e.g. an invalid `repo_url`, which `resolve_repo_section` does not parse when matched by section name) → `<section>: <error>`, `executor_job_path` missing → `<section>: executor_job_path missing` → 2 (WC-17);
+  5. `create_jenkins_client()` raising `ValueError` → print its message, 3 (WC-06);
+  6. `--output`: `tee_output(path)`; `FileExistsError` → `--output: <file> exists`, 2 (WC-09);
+  7. build `WatchOptions` (entry key = `(RepoIdentifier.from_repo_url(section.repo_url).full_name, n)`; mode all: `repos` = registry refs with an `executor_job_path`) and `return run_watch(options)`.
 - Around the run: `sys.stdout.reconfigure(encoding="utf-8", errors="replace")` when available; `logging.disable(logging.ERROR)`, restored with `logging.disable(logging.NOTSET)` in `finally` (engine logs stay off stdout, decision 9). Catch `Exception` → stderr `mcp-coder watch: crashed: <exc>`, return 1 (else `run_command` returns 2).
 
 ## ALGORITHM (`execute_watch`)
 
 ```
 if not get_github_token(): error("no GitHub token"); return 2
+registry = load_registry()
+if args.repo and "/" not in args.repo and args.repo in registry.errors:
+    error(f"--repo {args.repo}: {registry.errors[args.repo]}"); return 2
 try: entries, epic = resolve(args) except ValueError as e: error(e); return 2
-if problems := config_problems(entries, epic): error(problems); return 2
+if problems := config_problems(registry, entries, epic): error(problems); return 2
 try: create_jenkins_client() except ValueError as e: error(e); return 3
 with output_or_null(args.output) (FileExistsError → error; return 2): return run_watch(options)
 ```
@@ -69,6 +73,6 @@ with output_or_null(args.output) (FileExistsError → error; return 2): return r
 - WC-06 (no Jenkins config, blank `JENKINS_TOKEN`): exit 3, stderr names `JENKINS_TOKEN`.
 - WC-09: existing file unchanged, exit 2, stderr `--output: <file> exists`.
 - WC-10: `--output run/watch_1.out` creates the folder and holds exactly the stdout lines (a stub `run_watch` printing lines).
-- WC-16, WC-17 (each missing part), WC-63, WC-70 (each listed bad value), WC-39 (repo from a patched git remote: the `WatchOptions` passed to the patched `run_watch` hold the one nameless entry `("me/mcp_coder", 43)`; its output lines `label:`, `next:`, `RESULT: your-turn …` are asserted by the engine-side WC-39 test of step 7), WC-69 (spelling, dedupe, `--repo` wins, case-insensitive `owner/repo`).
+- WC-16, WC-17 (each missing part: no section, `--repo other` with no `repo_url` → stderr `--repo other: repo_url missing` and `resolve_repo_section` not reached, invalid `repo_url`, no `executor_job_path`), WC-63, WC-70 (each listed bad value), WC-39 (repo from a patched git remote: the `WatchOptions` passed to the patched `run_watch` hold the one nameless entry `("me/mcp_coder", 43)`; its output lines `label:`, `next:`, `RESULT: your-turn …` are asserted by the engine-side WC-39 test of step 7), WC-69 (spelling, dedupe, `--repo` wins, case-insensitive `owner/repo`).
 - A crash inside `run_watch` → exit 1.
 - The existing `tests/cli/test_help_anti_drift.py` and `tests/docs/test_cli_reference.py` pass with the new entry and section.
