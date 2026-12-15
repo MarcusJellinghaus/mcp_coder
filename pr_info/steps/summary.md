@@ -40,12 +40,16 @@ No source, test, or config files change. Not TDD: there is no code to test. The 
    - every mode at least once;
    - mode-specific rows only where the mode changes the output (entry names in `issues`, `EVENT:` in `epic`, `; listed` in `all`);
    - the scenarios the issue names: `--since` truncation, unnamed waiting executor build, the PR variants, epic `EVENT:` lines, `RESULT: done <epic>`.
-4. **Info lines** (`next:`, `note:`, `PR created`, `waiting:`, the waiting-build line, `PR check failed` / `works again`, the `log:` scan block, `  label: a → b`) appear in the *Then* column of the scenarios that print them, not as scenarios of their own. Each appears at least once.
+4. **Info lines** (`[<entry> ]label: <labels|none>` from the GitHub read, `next:`, `note:`, `PR created`, `waiting:`, the waiting-build line, `GitHub check failed` / `GitHub check works again`, the `log:` scan block, `  label: a → b`) appear in the *Then* column of the scenarios that print them, not as scenarios of their own. Each appears at least once. #1876 decision 2 gives only the typed "PR checked, none open" reason, so two PR outputs have no typed signal yet:
+   - `your-turn <entry> status-10:pr-created (PR lookup ambiguous)`: **engine change in #1876** (`WX-nn`) — the whose-turn cell's PR reason also carries "lookup ambiguous", from `PrHealth.branch_status == "ambiguous"`; the line stays, and `watch_list_mode.md`'s "stop and ask" keeps working;
+   - the per-entry `<entry> PR check failed: <error>` / `<entry> PR check works again` lines: **accepted** (`WX-nn`) — dropped; a failed PR read shows as the source-level `GitHub check failed` line below. They appear in no *Then* cell.
+   - **GitHub read failures** (an `IssueCacheSource` or `PrHealthSource` source error: rate limit, network, server): the watch keeps running on Jenkins facts, prints `[HH:MM:SS] GitHub check failed: <error>; watching the builds only` once when the source fact turns to an error, and `[HH:MM:SS] GitHub check works again` once when it recovers. Label results wait for the next successful read. No `RESULT:`, no exit — as today. Also after a start on an issue-cache error (step 3's negative exit-2 case): the start gate opens, the failed line prints, no exit 2. Status: accepted (`WX-nn`): one line per source error instead of per repo (no `<repo> ` tag), no "retrying every N min" (sources keep their own intervals, issue decision 13), and "builds" instead of "logs" (logs-only modes are gone, issue decision 11). The front-end reads the error from `snapshot.sources` (typed `Fact` error), so no engine change.
+   - **No GitHub token:** exit 2 at start in every mode, before the engine starts. Status: accepted (`WX-nn`) — today `--issue` and all-builds mode watch the logs only, and list mode exits 2 only when no entry has a section (issue decision 11).
 5. **Difference rule** (issue decision 10: a line changes only where the contract records a difference):
    - If #1876's typed cells (whose-turn class, mismatch kind/reason, failed-newest-build flag, `bots_follow_up`) let the old line stay → mark "engine change in #1876".
    - If the line or behaviour changes → mark "accepted", with the reason.
    - Defaults:
-     - **Engine change in #1876:** blocked / ignore label, several status labels, no status label, unknown status label, `ignore_status` labels, assigned to someone else, live session (the whose-turn class is label-based, like the old `decide`, and ignores assignment and sessions); `status-10` ready-to-merge / behind-base (keeps watching); epic membership (`bots_follow_up`, issue decision 7).
+     - **Engine change in #1876:** blocked / ignore label, several status labels, no status label, unknown status label, `ignore_status` labels, assigned to someone else, live session (the whose-turn class is label-based, like the old `decide`, and ignores assignment and sessions); `status-10` ready-to-merge / behind-base (keeps watching); epic membership (`bots_follow_up`, issue decision 7); `(PR lookup ambiguous)` (typed PR reason, decision 4).
      - **Depends on a check (step 2):** unnamed waiting executor build counts as the step queued (no `stuck`) → engine change in #1876 only if `hub/core/assess/jenkins_mismatch.py` counts queue items only (#1874 marks this unverified). That engine change would also change M1 in the hub UI; the `WX-nn` row says so. If the hub already counts the unnamed build, there is no difference and the scenario has `–` in *Diff*.
      - **Accepted:**
        - M2 gives `stuck … (<M2 reason>)`;
@@ -53,7 +57,10 @@ No source, test, or config files change. Not TDD: there is no code to test. The 
        - `--issue` without `--repo` takes the repo from the git remote;
        - logs-only modes gone, `unwatched` → exit 2;
        - `waiting:` reason text from the hub;
-       - epic `EVENT: waiting` running-build counts replaced by the hub's executor text (#1877 updates `watch_list_mode.md`);
+       - epic `EVENT: waiting` running-build counts replaced by the hub's executor text. The `WX-nn` row names the hub text that replaces `running builds: epic E, executor job X` with both 0 (the "nothing running or queued" case in `hub/core/assess/jenkins_mismatch.py`; take the exact text from the source) and the text for the busy case, so the "both 0 → stop" rule of `.claude/skills/epic_run/watch_list_mode.md` can be rewritten against it;
+       - per-entry `PR check failed` / `PR check works again` dropped (decision 4);
+       - GitHub read failures: `GitHub check failed: <error>; watching the builds only` / `GitHub check works again`, one line per source error, no repo tag, no retry interval (decision 4);
+       - no GitHub token → exit 2 at start in every mode (decision 4);
        - coverage (executor jobs and configured repos only);
        - epic mode includes other-repo sub-issues;
        - launch-bot toggles read from `hub.json`, read-only;
@@ -61,7 +68,7 @@ No source, test, or config files change. Not TDD: there is no code to test. The 
        - `(PR #N closed)` folds into `(no open PR)`, with `PrHealthSource`'s timing instead of two reads 60 s apart;
        - `--since` window 50 builds instead of 100, with no log read (decision 2);
        - the start check reads no log of a build that finished before start (#1872 decision 3): its `problem` has no `log:` block, no `  label:` line and no saved log, and its label comes from the GitHub read — the old start check took the label from the newest build's log (`test_first_check_applies_the_label_of_the_newest_build`);
-       - saved logs (decision 12): a failed (finished) build's log comes from `LogCache` and is scanned (`log:` block, #1872's excerpt); a stalled build's saved file is #1873's 20-line tail (`LogCache` stores finished builds only, #1876 decision 8; #1873 decision 9) and is not scanned; other builds' logs are neither saved nor scanned;
+       - saved logs (decision 12): a failed (finished) build's log comes from `LogCache` and is scanned (`log:` block, #1872's excerpt); a stalled build's saved file is #1873's 20-line tail (`LogCache` stores finished builds only, #1876 decision 8; #1873 decision 9) and is not scanned; other builds' logs are neither saved nor scanned. The `  label: <from> → <to>` line does not depend on the scan: it is printed for every newly finished build whose `FinishedBuild.log_label` changes the label (issue decision 14), successful builds included;
        - `LAUNCH_PREVIEW` off (#1899): no launch status rows, so `select_active` picks nothing from `status_rows` and `_launch_action` changes;
        - launch toggles read from `hub.json` once at construction (#1899): changes made later in a running hub window are not seen;
        - a `JENKINS` fact error on the first poll runs through the 5-min window (`RESULT: jenkins-error`, exit 3) instead of today's immediate `Error:` on the first listing, exit 3, no `RESULT:` line — the hub has no separate first listing;
