@@ -20,3 +20,20 @@ tasks
 applied
 applied
 applied
+
+## Round 2 — 2026-12-15
+
+**Findings**:
+
+pr_info/steps/step_8.md:65 — low — The Docs list leaves out two places that describe each `RowMemory` field: `docs/hub/data-inventory/hub-memory-and-settings.md`, which has one row per field (lines 24-31), and the field list in `docs/hub/architecture.md:74`. After this change neither mentions `build_excerpt`. Add a `RowMemory.build_excerpt` row to the first and name the field in the second.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_8.md (Docs list, around line 65), add docs/hub/data-inventory/hub-memory-and-settings.md and docs/hub/architecture.md. The step must add a `RowMemory.build_excerpt` row to the per-field table in hub-memory-and-settings.md (lines 24-31). It must also add `build_excerpt` to the RowMemory field list in architecture.md (line 74).
+
+**Changes**:
+
+applied
+applied
