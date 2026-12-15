@@ -24,7 +24,7 @@ QUIET_TEXT = "no log output for {minutes} min (#{number})"
 ## HOW
 
 - `JenkinsCellContributor.contribute`: take `log_tail` from the `JENKINS` part (`None` without a part) and pass it to `JenkinsCell`. When `log_tail.quiet_since` is set, `draft.raise_attention(Attention.DARK_RED, QUIET_TEXT.format(...))` with minutes from `ctx.now`. Update the module docstring.
-- `row_details_text`: after the existing sections, when the row's `JENKINS_CELL` has a `log_tail` with `quiet_since`, append the tail section. Lines pass through `scrub_text` (same module). Keep the import of `JENKINS_CELL` from `..assess.jenkins_cell`.
+- `row_details_text`: after the existing sections, when the row's `JENKINS_CELL` has a `log_tail` with `quiet_since`, append the tail section. Lines pass through `scrub_text` (same module). Add the import of `JENKINS_CELL` from `.assess.jenkins_cell` (`diagnostics.py` does not import it today).
 
 ## ALGORITHM
 

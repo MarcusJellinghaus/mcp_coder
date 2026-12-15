@@ -41,7 +41,7 @@ AGENTS_OFFLINE_SEGMENT = FooterSegment("agents_offline", 46, render_agents_offli
 ## HOW
 
 - `get_executor_summary` parses the `computer` response once with a lambda returning `(busy, total, offline_nodes)` (`parse_executors` stays unchanged) and passes `offline_nodes=` to `ExecutorSummary`. Still two requests.
-- Register `AGENTS_OFFLINE_SEGMENT` in `footer/__init__.py` right after `EXECUTORS_SEGMENT`; update both list assertions in `tests/hub/core/footer/test_basic.py`.
+- Register `AGENTS_OFFLINE_SEGMENT` in `footer/__init__.py` right after `EXECUTORS_SEGMENT`; update the three segment-list assertions in `tests/hub/core/footer/test_basic.py`: the two in `test_segments_registered_in_order` (segments and ids) and the `(id, order, zone)` tuples in `test_segment_orders_are_distinct_and_zones_as_listed`, which need `("agents_offline", 46, "centre")`.
 
 ## ALGORITHM
 
