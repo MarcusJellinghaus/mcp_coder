@@ -94,6 +94,13 @@ class FakeClient:
         del paths, recent_limit
         return list(self.builds)
 
+    def get_console_progress(
+        self, job_path: str, number: int, start: int
+    ) -> tuple[str, int, bool]:
+        """Return an empty log."""
+        del job_path, number, start
+        return "", 0, True
+
 
 def _jenkins(client: FakeClient, clock: FakeClock) -> JenkinsSource:
     return JenkinsSource(
