@@ -5,6 +5,10 @@ to ``RowMemory.last_build``, so a finished build stays visible after it left
 the poll. A running build from memory is not shown. The cell carries the
 log excerpt of ``RowMemory.build_excerpt`` only when it belongs to the shown
 build.
+
+The part's ``log_tail`` (the issue's running build) is copied to the cell, so
+readers get the typed value. Once its ``quiet_since`` is set, the row's
+attention is raised to ``DARK_RED`` with ``QUIET_TEXT``.
 """
 
 from __future__ import annotations
@@ -15,9 +19,13 @@ from datetime import datetime
 from mcp_coder.jenkins_operations.console_log import LogExcerpt
 from mcp_coder.jenkins_operations.executor import is_unnamed, parse_build
 
-from ..model import AssessContext, CellKey, RowFacts
+from ..model import AssessContext, Attention, CellKey, RowFacts
 from ..sources.jenkins import JENKINS
+from ..sources.log_growth import LogTail
 from .base import RowDraft
+
+QUIET_TEXT = "no log output for {minutes} min (#{number})"
+"""Attention reason of a running build whose log is quiet."""
 
 
 @dataclass(frozen=True)
@@ -40,6 +48,8 @@ class JenkinsCell:  # pylint: disable=too-many-instance-attributes
     excerpt: LogExcerpt | None = None
     """Matched log lines of this build; only a build that ended failure,
     unstable or aborted while the hub ran."""
+    log_tail: LogTail | None = None
+    """Log tail of the issue's running build (``JenkinsPart.log_tail``); carries its own number."""
 
 
 JENKINS_CELL: CellKey[JenkinsCell] = CellKey("jenkins")
@@ -55,7 +65,9 @@ class JenkinsCellContributor:
         """Set the cell; no build in the part nor in memory leaves it unset."""
         fact = facts.get(JENKINS)
         memory = ctx.memory.get(facts.key)
-        build = fact.value.newest if fact is not None and fact.value else None
+        part = fact.value if fact is not None else None
+        build = part.newest if part else None
+        tail = part.log_tail if part else None
         if build is None:
             build = memory.last_build if memory is not None else None
             # Each poll lists every running build, so a running build held only
@@ -93,5 +105,12 @@ class JenkinsCellContributor:
                 duration_ms=build.duration_ms,
                 label=label,
                 excerpt=excerpt,
+                log_tail=tail,
             ),
         )
+        if tail is not None and tail.quiet_since is not None:
+            quiet = int((ctx.now - tail.quiet_since).total_seconds() // 60)
+            draft.raise_attention(
+                Attention.DARK_RED,
+                QUIET_TEXT.format(minutes=quiet, number=tail.number),
+            )

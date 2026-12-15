@@ -227,6 +227,7 @@ def _jenkins_log_lines(row: RowView) -> list[str]:
 def row_details_text(row: RowView) -> str:
     """Return the row's details: attention, why-lines, selectors, PR flags, holds.
 
+    A running build whose log is quiet adds its log tail, each line scrubbed.
     The Jenkins log section (matched lines of a failed, unstable or aborted
     build, then its console URL) comes last. Sections without entries are
     left out, except attention and selectors.
@@ -244,6 +245,14 @@ def row_details_text(row: RowView) -> str:
     if row.hold_reasons:
         lines.append("Held:")
         lines += [f"  {reason.text}" for reason in row.hold_reasons]
+    jenkins = row.cells.get(JENKINS_CELL)
+    tail = jenkins.log_tail if jenkins is not None else None
+    if tail is not None and tail.quiet_since is not None:
+        since = tail.quiet_since.astimezone()
+        lines.append(
+            f"Jenkins log tail (#{tail.number}, no log output since {since:%H:%M}):"
+        )
+        lines += [f"  {scrub_text(line)}" for line in tail.lines]
     lines += _jenkins_log_lines(row)
     return "\n".join(lines)
 

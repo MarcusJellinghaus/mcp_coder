@@ -13,8 +13,9 @@ from mcp_coder.hub.core.assess.jenkins_cell import (
     JenkinsCellContributor,
 )
 from mcp_coder.hub.core.memory import BuildExcerpt, RowMemory
-from mcp_coder.hub.core.model import CellMap, Fact, PartKey, RowFacts
+from mcp_coder.hub.core.model import Attention, CellMap, Fact, PartKey, RowFacts
 from mcp_coder.hub.core.sources.jenkins import EXECUTORS, JENKINS, JenkinsPart
+from mcp_coder.hub.core.sources.log_growth import LogTail
 from mcp_coder.jenkins_operations.console_log import LogExcerpt, LogMatch
 from mcp_coder.jenkins_operations.models import BuildInfo
 from tests.hub.builders import (
@@ -52,14 +53,37 @@ def _build(
     )
 
 
-def _facts(newest: BuildInfo | None = None, *, part: bool = True) -> RowFacts:
+def _facts(
+    newest: BuildInfo | None = None,
+    *,
+    part: bool = True,
+    log_tail: LogTail | None = None,
+) -> RowFacts:
     running = newest if newest is not None and newest.status == "running" else None
     parts = (
-        {JENKINS.name: Fact(JenkinsPart(newest, {}, frozenset(), running), NOW)}
+        {
+            JENKINS.name: Fact(
+                JenkinsPart(newest, {}, frozenset(), running, log_tail), NOW
+            )
+        }
         if part
         else {}
     )
     return make_row_facts(make_issue(1), parts=parts)
+
+
+def _draft(
+    facts: RowFacts,
+    memory: RowMemory | None = None,
+    global_facts: Mapping[PartKey[Any], Fact[Any]] | None = None,
+) -> RowDraft:
+    ctx = make_context(
+        memory={KEY: memory} if memory is not None else {},
+        global_facts=global_facts or {},
+    )
+    draft = RowDraft()
+    JenkinsCellContributor().contribute(facts, ctx, draft)
+    return draft
 
 
 def _cell(
@@ -67,13 +91,17 @@ def _cell(
     memory: RowMemory | None = None,
     global_facts: Mapping[PartKey[Any], Fact[Any]] | None = None,
 ) -> JenkinsCell | None:
-    ctx = make_context(
-        memory={KEY: memory} if memory is not None else {},
-        global_facts=global_facts or {},
-    )
-    draft = RowDraft()
-    JenkinsCellContributor().contribute(facts, ctx, draft)
+    draft = _draft(facts, memory, global_facts)
     return CellMap(draft.cells).get(JENKINS_CELL)
+
+
+def _running(number: int = 412) -> BuildInfo:
+    return _build(
+        number,
+        status="running",
+        display_name=f"repo - #1 - implement - #{number}",
+        minutes_ago=120,
+    )
 
 
 def test_newest_build_of_part_wins_over_memory() -> None:
@@ -202,3 +230,31 @@ def test_memory_without_excerpt_sets_none() -> None:
     cell = _cell(_facts(_build(412, status="failure")), RowMemory())
     assert cell is not None
     assert cell.excerpt is None
+
+
+def test_quiet_tail_raises_dark_red() -> None:
+    tail = LogTail(412, ("step 3", "waiting"), NOW - timedelta(minutes=75, seconds=30))
+    draft = _draft(_facts(_running(), log_tail=tail))
+    cell = CellMap(draft.cells).get(JENKINS_CELL)
+    assert cell is not None
+    assert cell.log_tail == tail
+    assert draft.attention == Attention.DARK_RED
+    assert draft.attention_reasons == ["no log output for 75 min (#412)"]
+
+
+def test_tail_not_quiet_raises_no_attention() -> None:
+    tail = LogTail(412, ("step 3",), None)
+    draft = _draft(_facts(_running(), log_tail=tail))
+    cell = CellMap(draft.cells).get(JENKINS_CELL)
+    assert cell is not None
+    assert cell.log_tail == tail
+    assert draft.attention == Attention.NONE
+    assert not draft.attention_reasons
+
+
+def test_memory_fallback_has_no_tail() -> None:
+    draft = _draft(_facts(part=False), RowMemory(last_build=_build(400)))
+    cell = CellMap(draft.cells).get(JENKINS_CELL)
+    assert cell is not None
+    assert cell.log_tail is None
+    assert draft.attention == Attention.NONE
