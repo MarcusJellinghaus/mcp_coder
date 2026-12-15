@@ -14,11 +14,11 @@ from mcp_coder.workflow_steps.pr_description import ensure_closing_reference
 from mcp_coder.workflow_steps.prerequisites import check_git_clean
 from mcp_coder.workflow_utils.failure_handling import WorkflowAbort
 from mcp_coder.workflow_utils.runtime import RunContext, log_step
+from mcp_coder.workflows.create_pr import pr_ops
 from mcp_coder.workflows.create_pr.pr_ops import (
-    _add_pr_assignee_best_effort,
-    _cleanup_commit_push,
-    _resolve_issue_from_pr,
+    add_pr_assignee_best_effort,
     create_pull_request,
+    resolve_issue_from_pr,
     validate_branch_issue_linkage,
 )
 from mcp_coder.workflows.create_pr.pre_creation import _find_open_pr, _rebase_if_needed
@@ -75,7 +75,7 @@ def issue_from_pr(run: RunContext, pr_number: int) -> int | None:
     Returns:
         The issue number, or ``None`` when none is found or the lookup fails.
     """
-    return _resolve_issue_from_pr(run.project_dir, pr_number)
+    return resolve_issue_from_pr(run.project_dir, pr_number)
 
 
 # --- phase A steps -----------------------------------------------------------
@@ -127,7 +127,8 @@ def cleanup_commit_push(run: RunContext) -> None:
         WorkflowAbort: ``general`` at stage ``cleanup`` or ``push`` when a
             part fails.
     """
-    failure = _cleanup_commit_push(run.project_dir)
+    # Module-qualified: this step shares the helper's name.
+    failure = pr_ops.cleanup_commit_push(run.project_dir)
     if failure:
         stage, message = failure
         raise WorkflowAbort("general", stage, message)
@@ -224,4 +225,4 @@ def assign_pr(run: RunContext, pr_number: int) -> None:
         run: The run context.
         pr_number: Number of the new PR.
     """
-    _add_pr_assignee_best_effort(run.project_dir, pr_number)
+    add_pr_assignee_best_effort(run.project_dir, pr_number)

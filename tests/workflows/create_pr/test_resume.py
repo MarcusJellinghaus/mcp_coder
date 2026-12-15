@@ -12,6 +12,7 @@ from mcp_coder.workflows.create_pr.definition import PHASE_B
 
 _CORE = "mcp_coder.workflows.create_pr.core"
 _STEPS = "mcp_coder.workflows.create_pr.steps"
+_PR_OPS = "mcp_coder.workflows.create_pr.pr_ops"
 _FAILURE = "mcp_coder.workflow_utils.failure_handling"
 _PR = {"number": 42, "url": "https://github.com/test/repo/pull/42"}
 
@@ -36,8 +37,8 @@ def mocks() -> Iterator[_Mocks]:
     with (
         patch(f"{_STEPS}.validate_branch_issue_linkage", return_value=5) as linkage,
         patch(f"{_STEPS}._find_open_pr", return_value=_PR) as find_pr,
-        patch(f"{_STEPS}._cleanup_commit_push", return_value=None) as cleanup,
-        patch(f"{_STEPS}._resolve_issue_from_pr", return_value=None) as resolve,
+        patch(f"{_PR_OPS}.cleanup_commit_push", return_value=None) as cleanup,
+        patch(f"{_STEPS}.resolve_issue_from_pr", return_value=None) as resolve,
         patch(f"{_CORE}.post_creation_checks", return_value=0) as post,
         patch(f"{_FAILURE}.handle_workflow_failure") as handle_failure,
         patch(f"{_FAILURE}._branch_head", return_value=("5-feat", "abc1234")),

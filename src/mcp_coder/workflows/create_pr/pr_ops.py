@@ -129,7 +129,7 @@ def validate_branch_issue_linkage(project_dir: Path) -> int | None:
 
 
 @log_phase("pr_assignee")
-def _add_pr_assignee_best_effort(project_dir: Path, pr_number: int) -> None:
+def add_pr_assignee_best_effort(project_dir: Path, pr_number: int) -> None:
     """Assign the PR to the authenticated user on the auto-review path only.
 
     No-op when auto_review_implementation is off for the repo. Best-effort:
@@ -151,7 +151,7 @@ def _add_pr_assignee_best_effort(project_dir: Path, pr_number: int) -> None:
 
 
 @log_phase("cleanup")
-def _cleanup_commit_push(project_dir: Path) -> tuple[str, str] | None:
+def cleanup_commit_push(project_dir: Path) -> tuple[str, str] | None:
     """Clean up pr_info/ and profiler output, commit, push.
 
     Args:
@@ -201,7 +201,7 @@ def _cleanup_commit_push(project_dir: Path) -> tuple[str, str] | None:
 
 
 @log_phase("closing_refs_fallback")
-def _resolve_issue_from_pr(project_dir: Path, pr_number: int) -> int | None:
+def resolve_issue_from_pr(project_dir: Path, pr_number: int) -> int | None:
     """Closing-references fallback: first issue the PR closes, or None. Never raises.
 
     Args:

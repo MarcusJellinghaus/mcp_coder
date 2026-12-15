@@ -113,7 +113,7 @@ class TestEntryPointSteps:
 
     def test_issue_from_pr(self) -> None:
         """The closing-references fallback is asked for the PR's issue."""
-        with patch(f"{_STEPS}._resolve_issue_from_pr", return_value=9) as mock:
+        with patch(f"{_STEPS}.resolve_issue_from_pr", return_value=9) as mock:
             assert issue_from_pr(_run(), 42) == 9
 
         mock.assert_called_once_with(_PROJECT, 42)
@@ -174,7 +174,7 @@ class TestCleanupCommitPush:
 
     def test_success(self) -> None:
         """No failure → no abort."""
-        with patch(f"{_STEPS}._cleanup_commit_push", return_value=None) as mock:
+        with patch(f"{_PR_OPS}.cleanup_commit_push", return_value=None) as mock:
             cleanup_commit_push(_run())
 
         mock.assert_called_once_with(_PROJECT)
@@ -186,7 +186,7 @@ class TestCleanupCommitPush:
     def test_failure_aborts(self, stage: str, message: str) -> None:
         """The failed part's stage and message become the abort's."""
         with (
-            patch(f"{_STEPS}._cleanup_commit_push", return_value=(stage, message)),
+            patch(f"{_PR_OPS}.cleanup_commit_push", return_value=(stage, message)),
             pytest.raises(WorkflowAbort) as exc_info,
         ):
             cleanup_commit_push(_run())

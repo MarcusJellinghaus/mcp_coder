@@ -210,7 +210,7 @@ class TestRunCreatePrWorkflow:
         f"{_STEPS}.validate_branch_issue_linkage",
         return_value=123,
     )
-    @patch(f"{_STEPS}._add_pr_assignee_best_effort")
+    @patch(f"{_STEPS}.add_pr_assignee_best_effort")
     @patch(f"{_STEPS}.check_prerequisites")
     @patch(f"{_STEPS}.generate_pr_summary")
     @patch(f"{_PR_OPS}.git_push")
@@ -255,7 +255,7 @@ class TestRunCreatePrWorkflow:
             Path("/test"), "Title", "Body\n\nCloses #123"
         )
 
-    @patch(f"{_STEPS}._add_pr_assignee_best_effort")
+    @patch(f"{_STEPS}.add_pr_assignee_best_effort")
     @patch(f"{_STEPS}.check_prerequisites")
     @patch(f"{_STEPS}.generate_pr_summary")
     @patch(f"{_PR_OPS}.git_push")
@@ -300,7 +300,7 @@ class TestRunCreatePrWorkflow:
 class TestRunCreatePrWorkflowAfterCreation:
     """Phase A steps that run after the PR is created, and step ordering."""
 
-    @patch(f"{_STEPS}._add_pr_assignee_best_effort")
+    @patch(f"{_STEPS}.add_pr_assignee_best_effort")
     @patch(f"{_STEPS}.check_prerequisites")
     @patch(f"{_STEPS}.generate_pr_summary")
     @patch(f"{_PR_OPS}.git_push")
@@ -341,7 +341,7 @@ class TestRunCreatePrWorkflowAfterCreation:
         assert result == 0
         mock_add_assignee.assert_called_once_with(Path("/test"), 42)
 
-    @patch(f"{_STEPS}._add_pr_assignee_best_effort")
+    @patch(f"{_STEPS}.add_pr_assignee_best_effort")
     @patch(_HANDLE_FAILURE)
     @patch(f"{_STEPS}.check_prerequisites")
     @patch(f"{_STEPS}.generate_pr_summary")
@@ -375,7 +375,7 @@ class TestRunCreatePrWorkflowAfterCreation:
         assert result == 1
         mock_add_assignee.assert_not_called()
 
-    @patch(f"{_STEPS}._add_pr_assignee_best_effort")
+    @patch(f"{_STEPS}.add_pr_assignee_best_effort")
     @patch(f"{_STEPS}.check_prerequisites")
     @patch(f"{_STEPS}.generate_pr_summary")
     @patch(f"{_PR_OPS}.git_push")
@@ -423,7 +423,7 @@ class TestRunCreatePrWorkflowAfterCreation:
         assert names == ["prereqs", "rebase", "generate"]
 
     @patch(_HANDLE_FAILURE)
-    @patch(f"{_STEPS}._add_pr_assignee_best_effort")
+    @patch(f"{_STEPS}.add_pr_assignee_best_effort")
     @patch(f"{_STEPS}.check_prerequisites")
     @patch(f"{_STEPS}.generate_pr_summary")
     @patch(f"{_PR_OPS}.git_push")

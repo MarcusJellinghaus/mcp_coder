@@ -8,10 +8,10 @@ import pytest
 
 from mcp_coder.workflow_steps.rebase import RebaseOutcome
 from mcp_coder.workflows.create_pr.pr_ops import (
-    _add_pr_assignee_best_effort,
-    _cleanup_commit_push,
-    _resolve_issue_from_pr,
+    add_pr_assignee_best_effort,
+    cleanup_commit_push,
     create_pull_request,
+    resolve_issue_from_pr,
     validate_branch_issue_linkage,
 )
 from mcp_coder.workflows.create_pr.pre_creation import _find_open_pr, _rebase_if_needed
@@ -88,7 +88,7 @@ def test_add_pr_assignee_swallowed_failure_logs_ok(phase_lines: PhaseLines) -> N
         patch(f"{_PR_OPS}.get_authenticated_username", return_value="octocat"),
         patch(f"{_PR_OPS}.PullRequestManager", side_effect=RuntimeError("boom")),
     ):
-        _add_pr_assignee_best_effort(_PROJECT, 42)
+        add_pr_assignee_best_effort(_PROJECT, 42)
 
     _assert_one_pair(phase_lines(), "pr_assignee", "ok")
 
@@ -97,7 +97,7 @@ def test_resolve_issue_from_pr_logs_one_pair(phase_lines: PhaseLines) -> None:
     """The closing-references fallback logs one pair and returns the issue."""
     with patch(f"{_PR_OPS}.PullRequestManager") as manager_class:
         manager_class.return_value.get_closing_issue_numbers.return_value = [7]
-        assert _resolve_issue_from_pr(_PROJECT, 42) == 7
+        assert resolve_issue_from_pr(_PROJECT, 42) == 7
 
     _assert_one_pair(phase_lines(), "closing_refs_fallback", "ok")
 
@@ -140,7 +140,7 @@ def test_create_pull_request_logs_one_pair(phase_lines: PhaseLines) -> None:
 
 
 def test_cleanup_commit_push_logs_one_pair(phase_lines: PhaseLines) -> None:
-    """The real _cleanup_commit_push logs exactly one cleanup pair."""
+    """The real cleanup_commit_push logs exactly one cleanup pair."""
     with (
         patch(f"{_PR_OPS}.cleanup_repository", return_value=True),
         patch(f"{_PR_OPS}.is_working_directory_clean", return_value=False),
@@ -150,7 +150,7 @@ def test_cleanup_commit_push_logs_one_pair(phase_lines: PhaseLines) -> None:
         ),
         patch(f"{_PR_OPS}.git_push", return_value={"success": True}),
     ):
-        assert _cleanup_commit_push(_PROJECT) is None
+        assert cleanup_commit_push(_PROJECT) is None
 
     _assert_one_pair(phase_lines(), "cleanup", "ok")
 

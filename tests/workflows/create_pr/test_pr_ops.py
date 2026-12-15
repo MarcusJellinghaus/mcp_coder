@@ -9,10 +9,10 @@ from github import GithubException
 
 from mcp_coder.mcp_workspace_github import ClosingPRRef
 from mcp_coder.workflows.create_pr.pr_ops import (
-    _add_pr_assignee_best_effort,
-    _cleanup_commit_push,
-    _resolve_issue_from_pr,
+    add_pr_assignee_best_effort,
+    cleanup_commit_push,
     create_pull_request,
+    resolve_issue_from_pr,
     validate_branch_issue_linkage,
 )
 
@@ -20,7 +20,7 @@ PR_OPS = "mcp_coder.workflows.create_pr.pr_ops"
 
 
 class TestCleanupCommitPush:
-    """Test suite for _cleanup_commit_push helper."""
+    """Test suite for cleanup_commit_push helper."""
 
     @patch(f"{PR_OPS}.git_push")
     @patch(f"{PR_OPS}.commit_all_changes")
@@ -39,7 +39,7 @@ class TestCleanupCommitPush:
         mock_commit.return_value = {"success": True, "commit_hash": "abc"}
         mock_push.return_value = {"success": True}
 
-        assert _cleanup_commit_push(Path("/test")) is None
+        assert cleanup_commit_push(Path("/test")) is None
         mock_commit.assert_called_once_with(
             "PR creation: remove pr_info/", Path("/test")
         )
@@ -59,7 +59,7 @@ class TestCleanupCommitPush:
         """cleanup_repository False → ("cleanup", ...), nothing pushed."""
         mock_cleanup.return_value = False
 
-        assert _cleanup_commit_push(Path("/test")) == (
+        assert cleanup_commit_push(Path("/test")) == (
             "cleanup",
             "Repository cleanup failed",
         )
@@ -83,7 +83,7 @@ class TestCleanupCommitPush:
         mock_clean.return_value = False
         mock_commit.return_value = {"success": False, "error": "disk full"}
 
-        assert _cleanup_commit_push(Path("/test")) == (
+        assert cleanup_commit_push(Path("/test")) == (
             "cleanup",
             "Failed to commit cleanup: disk full",
         )
@@ -106,7 +106,7 @@ class TestCleanupCommitPush:
         mock_commit.return_value = {"success": False, "error": "No staged files"}
         mock_push.return_value = {"success": True}
 
-        assert _cleanup_commit_push(Path("/test")) is None
+        assert cleanup_commit_push(Path("/test")) is None
         mock_push.assert_called_once()
 
     @patch(f"{PR_OPS}.git_push")
@@ -125,7 +125,7 @@ class TestCleanupCommitPush:
         mock_clean.return_value = True
         mock_push.return_value = {"success": False, "error": "rejected"}
 
-        assert _cleanup_commit_push(Path("/test")) == ("push", "rejected")
+        assert cleanup_commit_push(Path("/test")) == ("push", "rejected")
 
     @patch(f"{PR_OPS}.git_push")
     @patch(f"{PR_OPS}.commit_all_changes")
@@ -143,20 +143,20 @@ class TestCleanupCommitPush:
         mock_clean.return_value = True
         mock_push.return_value = {"success": True}
 
-        assert _cleanup_commit_push(Path("/test")) is None
+        assert cleanup_commit_push(Path("/test")) is None
         mock_commit.assert_not_called()
         mock_push.assert_called_once()
 
 
 class TestResolveIssueFromPr:
-    """Test suite for _resolve_issue_from_pr helper."""
+    """Test suite for resolve_issue_from_pr helper."""
 
     @patch(f"{PR_OPS}.PullRequestManager")
     def test_single_closing_issue(self, mock_pr_manager_class: MagicMock) -> None:
         """[7] → 7."""
         mock_pr_manager_class.return_value.get_closing_issue_numbers.return_value = [7]
 
-        assert _resolve_issue_from_pr(Path("/test"), 42) == 7
+        assert resolve_issue_from_pr(Path("/test"), 42) == 7
         mock_pr_manager_class.return_value.get_closing_issue_numbers.assert_called_once_with(
             42
         )
@@ -172,7 +172,7 @@ class TestResolveIssueFromPr:
         ]
 
         with caplog.at_level(logging.WARNING):
-            assert _resolve_issue_from_pr(Path("/test"), 42) == 7
+            assert resolve_issue_from_pr(Path("/test"), 42) == 7
 
         assert any(r.levelno == logging.WARNING for r in caplog.records)
 
@@ -181,7 +181,7 @@ class TestResolveIssueFromPr:
         """[] → None."""
         mock_pr_manager_class.return_value.get_closing_issue_numbers.return_value = []
 
-        assert _resolve_issue_from_pr(Path("/test"), 42) is None
+        assert resolve_issue_from_pr(Path("/test"), 42) is None
 
     @patch(f"{PR_OPS}.PullRequestManager")
     def test_exception_returns_none(
@@ -193,13 +193,13 @@ class TestResolveIssueFromPr:
         )
 
         with caplog.at_level(logging.WARNING):
-            assert _resolve_issue_from_pr(Path("/test"), 42) is None
+            assert resolve_issue_from_pr(Path("/test"), 42) is None
 
         assert "non-blocking" in caplog.text
 
 
 class TestAddPrAssigneeBestEffort:
-    """Test suite for _add_pr_assignee_best_effort helper."""
+    """Test suite for add_pr_assignee_best_effort helper."""
 
     @patch("mcp_coder.workflows.create_pr.pr_ops.PullRequestManager")
     @patch("mcp_coder.workflows.create_pr.pr_ops.get_authenticated_username")
@@ -216,7 +216,7 @@ class TestAddPrAssigneeBestEffort:
         mock_pr_mgr = MagicMock()
         mock_pr_manager_class.return_value = mock_pr_mgr
 
-        _add_pr_assignee_best_effort(Path("/test"), 42)
+        add_pr_assignee_best_effort(Path("/test"), 42)
 
         mock_get_flag.assert_called_once_with(
             Path("/test"), "auto_review_implementation"
@@ -236,7 +236,7 @@ class TestAddPrAssigneeBestEffort:
         """Flag off → add_assignees never called (manual PRs don't get assigned)."""
         mock_get_flag.return_value = False
 
-        _add_pr_assignee_best_effort(Path("/test"), 42)
+        add_pr_assignee_best_effort(Path("/test"), 42)
 
         mock_get_username.assert_not_called()
         mock_pr_manager_class.assert_not_called()
@@ -260,7 +260,7 @@ class TestAddPrAssigneeBestEffort:
 
         with caplog.at_level(logging.WARNING):
             # Must not raise.
-            _add_pr_assignee_best_effort(Path("/test"), 42)
+            add_pr_assignee_best_effort(Path("/test"), 42)
 
         assert "non-blocking" in caplog.text
 
@@ -279,7 +279,7 @@ class TestAddPrAssigneeBestEffort:
         mock_get_username.side_effect = ValueError("no token")
 
         with caplog.at_level(logging.WARNING):
-            _add_pr_assignee_best_effort(Path("/test"), 42)
+            add_pr_assignee_best_effort(Path("/test"), 42)
 
         mock_pr_manager_class.assert_not_called()
         assert "non-blocking" in caplog.text

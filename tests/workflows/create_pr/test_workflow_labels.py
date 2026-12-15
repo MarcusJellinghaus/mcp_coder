@@ -443,7 +443,7 @@ def phase_a_ok() -> Iterator[dict[str, MagicMock]]:
         ),
         "branch": ("get_current_branch_name", "feature-branch"),
         "base": ("detect_base_branch", "main"),
-        "assignee": ("_add_pr_assignee_best_effort", None),
+        "assignee": ("add_pr_assignee_best_effort", None),
         "pr_manager": ("PullRequestManager", None),
     }
     patchers = {
@@ -631,7 +631,7 @@ class TestPhaseB:
     ) -> None:
         """An issue found by the fallback in phase A reaches phase B."""
         phase_a_ok["validate"].return_value = None
-        with patch(f"{_STEPS}._resolve_issue_from_pr", return_value=9):
+        with patch(f"{_STEPS}.resolve_issue_from_pr", return_value=9):
             result = run_create_pr_workflow(
                 Path("/test"), "claude", update_issue_labels=True
             )

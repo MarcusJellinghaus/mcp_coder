@@ -23,8 +23,8 @@ from mcp_coder.workflows.create_pr.core import (
 from mcp_coder.workflows.create_pr.definition import PHASE_B
 from mcp_coder.workflows.create_pr.post_creation import check_mergeability_and_ci
 from mcp_coder.workflows.create_pr.pr_ops import (
-    _add_pr_assignee_best_effort,
-    _cleanup_commit_push,
+    add_pr_assignee_best_effort,
+    cleanup_commit_push,
 )
 from mcp_coder.workflows.create_pr.pre_creation import _rebase_if_needed
 from tests.section_pattern import SECTION_PATTERN
@@ -96,7 +96,7 @@ def _phase_a_patches() -> Iterator[None]:
         patch(f"{_STEPS}.get_current_branch_name", return_value="5-feat"),
         patch(f"{_POST}.get_current_branch_name", return_value="5-feat"),
         patch(f"{_STEPS}.detect_base_branch", return_value="main"),
-        patch(f"{_STEPS}._add_pr_assignee_best_effort"),
+        patch(f"{_STEPS}.add_pr_assignee_best_effort"),
     ):
         yield
 
@@ -354,7 +354,7 @@ class TestLineLevels:
             ),
             patch(f"{_PR_OPS}.git_push", return_value={"success": True}),
         ):
-            assert _cleanup_commit_push(Path("/test")) is None
+            assert cleanup_commit_push(Path("/test")) is None
 
         records = [
             r for r in caplog.records if r.getMessage().startswith("No cleanup changes")
@@ -369,7 +369,7 @@ class TestLineLevels:
             patch(f"{_PR_OPS}.get_authenticated_username", return_value="bot"),
             patch(f"{_PR_OPS}.PullRequestManager"),
         ):
-            _add_pr_assignee_best_effort(Path("/test"), 42)
+            add_pr_assignee_best_effort(Path("/test"), 42)
 
         records = [
             r for r in caplog.records if r.getMessage() == "Assigned PR #42 to bot"
