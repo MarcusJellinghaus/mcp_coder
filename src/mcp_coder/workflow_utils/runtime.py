@@ -8,7 +8,8 @@ net. All of it is driven by the workflow's :class:`WorkflowDefinition`.
 
 Workflow scripts and their steps own none of this: a step returns its
 result or raises :class:`WorkflowAbort`; it never returns an exit code and
-never touches labels or comments.
+never touches labels or comments. A script that returns an ``int`` exits
+with that code and skips the success label and the end line.
 """
 
 import logging
@@ -45,7 +46,8 @@ class WorkflowDefinition:
         success_label_id: Rule returning the success label ID for the project
             directory; ``None`` sets no success label.
         failed_parts: Extra comment parts for a :class:`WorkflowAbort`, from
-            the run and the abort's reason.
+            the run and the abort's reason; its fields can also override or
+            remove the ``Stage``, ``Error`` and ``Next step`` fields by label.
         crashed_parts: Extra comment parts for a crash, from the run.
         end_line: Line logged at OUTPUT after success, from the script's
             result and the elapsed seconds.
@@ -105,19 +107,22 @@ def log_step(definition: WorkflowDefinition, key: str, /, **values: object) -> N
 def run_workflow(run: RunContext, script: Callable[[RunContext], object]) -> int:
     """Run ``script`` under the shared safety net and report its outcome.
 
-    Any return value of ``script`` counts as success: the success label is
-    applied (when the definition has a rule and labels are updated), then the
-    end line is logged. A :class:`WorkflowAbort` is reported as a "Failed"
-    comment with the label of its reason; any other exception takes the
-    ``run_guarded`` crash net. ``run.start_time`` is used as given.
+    An ``int`` returned by ``script`` that is not a ``bool`` is the exit
+    code, with no success label and no end line. Any other return value is
+    success: the success label is applied (when the definition has a rule and
+    labels are updated), then the end line is logged. A :class:`WorkflowAbort`
+    is reported as a "Failed" comment with the label of its reason; any other
+    exception takes the ``run_guarded`` crash net. ``run.start_time`` is used
+    as given.
 
     Args:
         run: The run context; its definition drives labels and comments.
         script: The workflow script.
 
     Returns:
-        ``0`` on success, the label exit code when the success label could
-        not be applied, ``1`` on an abort or a netted exception.
+        The script's ``int`` return value; else ``0`` on success, the label
+        exit code when the success label could not be applied, ``1`` on an
+        abort or a netted exception.
     """
     definition = run.definition
     crashed_parts = definition.crashed_parts
@@ -152,11 +157,14 @@ def _apply_success_label(run: RunContext) -> int:
 
 
 def _finish(run: RunContext, result: object) -> int:
-    """Success path: success label, then the end line.
+    """Success path, unless the script returned an exit code.
 
     Returns:
-        ``0``, or the label rc (and no end line) when the label failed.
+        The script's ``int`` as given; otherwise ``0``, or the label rc (with
+        no end line) when the label failed.
     """
+    if isinstance(result, int) and not isinstance(result, bool):
+        return result
     rc = _apply_success_label(run)
     if rc:
         return rc
@@ -169,26 +177,30 @@ def _finish(run: RunContext, result: object) -> int:
 def _report_abort(run: RunContext, abort: WorkflowAbort) -> None:
     """Report ``abort`` as a "Failed" comment and the label of its reason.
 
-    The abort's ``next_step``, when set, is shown as "Next step" in the
-    comment and in the banner.
+    Comment fields: the base ``Stage`` / ``Error`` / ``Next step``, then the
+    definition's ``failed_parts``, then ``abort.fields``, merged by label;
+    a ``None`` value removes the label. The banner uses the abort's own
+    stage, message and ``next_step``.
     """
     definition = run.definition
     elapsed = time.time() - run.start_time
-    fields, extra = (
+    parts, extra = (
         definition.failed_parts(run, abort.reason)
         if definition.failed_parts
         else ([], None)
     )
+    merged: dict[str, str | None] = {
+        "Stage": abort.stage,
+        "Error": abort.message,
+        "Next step": abort.next_step,
+    }
+    merged.update(parts)
+    merged.update(abort.fields)
     comment = failure_handling.build_failure_comment(
         run.project_dir,
         title=definition.display_name,
         kind="Failed",
-        fields=[
-            ("Stage", abort.stage),
-            ("Error", abort.message),
-            ("Next step", abort.next_step),
-            *fields,
-        ],
+        fields=list(merged.items()),
         elapsed=elapsed,
         extra_section=extra,
     )

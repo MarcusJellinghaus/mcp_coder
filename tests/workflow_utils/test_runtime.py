@@ -11,7 +11,7 @@ import pytest
 
 from mcp_coder.utils.log_utils import OUTPUT
 from mcp_coder.workflow_utils import failure_handling
-from mcp_coder.workflow_utils.failure_handling import WorkflowAbort
+from mcp_coder.workflow_utils.failure_handling import CommentField, WorkflowAbort
 from mcp_coder.workflow_utils.runtime import (
     CommentParts,
     RunContext,
@@ -220,6 +220,46 @@ class TestSuccess:
         assert run.start_time == 1000.0
 
 
+class TestIntReturn:
+    """An ``int`` return is the exit code; any other value is success."""
+
+    @pytest.mark.parametrize("value", [0, 1, 3])
+    def test_int_is_exit_code(
+        self,
+        value: int,
+        mock_label: MagicMock,
+        mock_handle: MagicMock,
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        with caplog.at_level(OUTPUT, logger=RUNTIME):
+            rc = run_workflow(_run(), lambda _r: value)
+
+        assert rc == value
+        mock_label.assert_not_called()
+        assert not _output_messages(caplog)
+        mock_handle.assert_not_called()
+
+    @pytest.mark.parametrize(
+        "value", [True, False, object()], ids=["true", "false", "result_object"]
+    )
+    def test_non_int_is_success(
+        self,
+        value: object,
+        mock_label: MagicMock,
+        mock_handle: MagicMock,
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        with caplog.at_level(OUTPUT, logger=RUNTIME):
+            rc = run_workflow(_run(), lambda _r: value)
+
+        assert rc == 0
+        mock_label.assert_called_once()
+        messages = _output_messages(caplog)
+        assert len(messages) == 1
+        assert messages[0].startswith("END result=")
+        mock_handle.assert_not_called()
+
+
 class TestAbort:
     """A ``WorkflowAbort`` is reported as a "Failed" comment and label."""
 
@@ -328,6 +368,60 @@ class TestAbort:
             assert f"**Next step:** {next_step}" in comment
             expected_banner.insert(5, f"Next step: {next_step}")
             assert banner == expected_banner
+
+    @pytest.mark.parametrize(
+        ("parts", "abort_fields", "expected"),
+        [
+            ([("Stage", "P")], (), {"Stage": "P", "Error": "m"}),
+            ([("Stage", "P")], (("Stage", "A"),), {"Stage": "A"}),
+            ([("Error", None)], (), {"Error": None, "Stage": "S"}),
+            ([("Stage", "P")], (("Stage", None),), {"Stage": None}),
+            ([], (("Next step", "X"),), {"Next step": "X"}),
+        ],
+        ids=[
+            "failed_parts_beats_base",
+            "abort_fields_beat_both",
+            "none_in_failed_parts_removes",
+            "none_in_abort_fields_removes",
+            "comment_only_next_step",
+        ],
+    )
+    def test_merge_layers(
+        self,
+        parts: list[CommentField],
+        abort_fields: tuple[CommentField, ...],
+        expected: dict[str, str | None],
+        mock_handle: MagicMock,
+    ) -> None:
+        failed_parts = MagicMock(return_value=(parts, None))
+        run = _run(_definition(failed_parts=failed_parts))
+        abort = WorkflowAbort("prereq", "S", "m", fields=abort_fields)
+
+        run_workflow(run, _raising(abort))
+
+        failure, comment = mock_handle.call_args.args[:2]
+        for label, value in expected.items():
+            if value is None:
+                assert f"**{label}:**" not in comment
+            else:
+                assert comment.count(f"**{label}:**") == 1
+                assert f"**{label}:** {value}" in comment
+        assert failure.stage == "S"
+        assert failure.message == "m"
+        assert failure.next_step is None
+
+    def test_no_fields_gives_todays_field_list(self, mock_handle: MagicMock) -> None:
+        with patch(
+            f"{FAILURE_HANDLING}.build_failure_comment",
+            wraps=failure_handling.build_failure_comment,
+        ) as spy:
+            run_workflow(_run(), _raising(WorkflowAbort("prereq", "S", "m")))
+
+        assert spy.call_args.kwargs["fields"] == [
+            ("Stage", "S"),
+            ("Error", "m"),
+            ("Next step", None),
+        ]
 
 
 class TestCrash:

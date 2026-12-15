@@ -68,6 +68,16 @@ class TestWorkflowAbortType:
     def test_next_step_defaults_to_none(self) -> None:
         assert _abort().next_step is None
 
+    def test_fields_default_to_empty(self) -> None:
+        assert _abort().fields == ()
+        abort = WorkflowAbort.from_llm_error(LLMTimeoutError("t"), "P ({reason})")
+        assert abort.fields == ()
+
+    def test_fields_stored(self) -> None:
+        abort = WorkflowAbort("r", "s", "m", fields=(("Verdict", "x"),))
+
+        assert abort.fields == (("Verdict", "x"),)
+
 
 class TestFromLlmError:
     """``from_llm_error`` classifies the LLM exception and fills the stage."""

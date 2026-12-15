@@ -39,7 +39,7 @@ def create_plan(run: RunContext) -> None:
 
 ## Contracts
 
-- **Step** — returns its result or raises `WorkflowAbort(reason, stage, message, next_step=None)`. Never returns an exit code, never touches labels or comments. Raises only after the helper's `log_phase` block has ended, so the phase end line comes before the failure report (`commit_and_push`, `require_formatter_config`).
+- **Step** — returns its result or raises `WorkflowAbort(reason, stage, message, next_step=None, *, fields=())`. Never returns an exit code, never touches labels or comments. Raises only after the helper's `log_phase` block has ended, so the phase end line comes before the failure report (`commit_and_push`, `require_formatter_config`).
 - **Script** — every business decision is a visible line or `if`. No git, GitHub, LLM or subprocess imports: the `workflow_scripts` contract in [`.importlinter`](../../.importlinter) checks direct imports only (the steps below legitimately import them). Add each converted script to its `source_modules`.
 - **Definition** — one frozen `WorkflowDefinition`:
   - `display_name` (comment title), `busy_label_id`;
@@ -50,13 +50,20 @@ def create_plan(run: RunContext) -> None:
   - `end_line(result, elapsed)`.
 - **Run context** — one frozen `RunContext` (project dir, issue number, provider, MCP config, settings file, label/comment flags, start time, definition), passed to every step wrapper. No closures.
 - **Step lines** — the step that opens a section logs its line via `log_step(definition, key, **values)`; the script logs nothing. User text (an issue title) is a format value, never part of the template. Step lines must keep matching `SECTION_PATTERN` in `tests/section_pattern.py`.
-- **Runtime** (`run_workflow(run, script)`) — owns the step line format, the success label, the end line, the "Failed" comment and label on `WorkflowAbort`, and the `run_guarded` crash net ("Crashed", general label, `SystemExit` re-raised) on any other escape. A failed success label returns its rc and logs no end line.
+- **Runtime** (`run_workflow(run, script)`) — owns the step line format, the success label, the end line, the "Failed" comment and label on `WorkflowAbort`, and the `run_guarded` crash net ("Crashed", general label, `SystemExit` re-raised) on any other escape. A failed success label returns its rc and logs no end line; an `int` return is the exit code (see [Script return value](#script-return-value)).
+- **Failed comment fields** — three layers merged by label, later layers winning:
+  1. `Stage` / `Error` / `Next step` from the abort;
+  2. `failed_parts(run, reason)`;
+  3. `abort.fields`.
+
+  A `None` value removes the label, e.g. `("Stage", None), ("Error", None)`. Fields are sorted by `FIELD_ORDER`. `Branch`, `Elapsed` and `Build` are added by `build_failure_comment`; fields cannot override or remove them. The label merge applies only to "Failed" comments: `crashed_parts` fields are still appended after `[Stage, Error]` with no dedup. To re-raise with extra fields: `WorkflowAbort(a.reason, a.stage, a.message, a.next_step, fields=...)`.
+- **Banner** — shows Category, Stage and Error from the abort's own reason, stage and message, and `Next step:` only when `abort.next_step` is set. `fields` never reach the banner, so the banner and the comment can differ. A next step meant for the comment only goes in `fields`.
 
 ## Script return value
 
-Any non-`int` return is success: success label, end line, exit code 0. The script's return value is passed to `end_line`.
-
-**The int rule** (agreed, not yet implemented): an `int` returned by a script is the exit code — no label, no end line. The first workflow that needs it implements it (#1888 / #1889). Pitfall once it exists: a script must not return a count as a bare `int`; wrap it.
+- An `int` that is not a `bool` is the exit code: `run_workflow` returns it, with no success label and no end line. An `IntEnum` counts as an `int`.
+- Any other value (`None`, a `bool`, a result object) is success: the success label (when a rule is set and labels are updated), then the end line, then exit code 0. When the label fails, `run_workflow` returns its rc and logs no end line. The value is passed to `end_line`.
+- Pitfall: a script must not return a count as a bare `int`; it wraps it in a result object.
 
 ## `WorkflowAbort` rules
 
@@ -100,7 +107,6 @@ What the runtime does not cover yet, found when comparing the unconverted workfl
 
 Backward-compatible; each added by the named issue:
 
-- `WorkflowAbort.fields`, merged with the definition's fields by label (abort wins, `None` removes) — #1887.
 - `crash_label_id` on the definition, defaulting to `failure_labels["general"]` — #1889.
 - `auto_merge` in the run context; `dataclasses.replace` for `create_pr`'s two runtime calls — #1889.
 - Terminal outcome steps (#1888) and notice steps (#1889) — the only steps allowed to touch labels or comments.
