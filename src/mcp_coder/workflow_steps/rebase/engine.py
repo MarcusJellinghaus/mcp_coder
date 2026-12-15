@@ -14,7 +14,6 @@ import functools
 import logging
 import time
 from collections import Counter
-from dataclasses import dataclass
 from pathlib import Path
 
 from mcp_coder.llm.env import prepare_llm_environment
@@ -55,8 +54,9 @@ from .conflicts import (
     _has_conflict_markers,
 )
 from .git_only import (
-    BranchCheck,
     LlmRebaseStats,
+    RebaseOutcome,
+    RebaseReason,
     _check_branch_not_moved,
     _reset_hard,
 )
@@ -171,56 +171,55 @@ _MAX_SAME_FILE_CONFLICTS = 3  # /rebase abort rule 4
 _MAX_FIX_ATTEMPTS = 2  # /rebase abort rule 5
 
 
-@dataclass(frozen=True)
-class RebaseRunResult:
-    """Outcome of one ``run_rebase_workflow`` call."""
-
-    exit_code: int  # 0 success/no-op, 1 aborted, 2 error / push rejected
-    reason: str  # human-readable; never "" on a non-zero exit
-    push_rejected: bool = False  # True only for the force-push rejection
-    branch_check: BranchCheck | None = None  # Set only when this check stopped the run
-    stats: LlmRebaseStats | None = None  # Set only on the force-push success exit
-
-
 def _end(
-    exit_code: int,
-    reason: str,
+    reason: RebaseReason,
+    text: str,
     *,
     automated: bool = False,
+    needs_human: bool = False,
     push_rejected: bool = False,
-    branch_check: BranchCheck | None = None,
     stats: LlmRebaseStats | None = None,
-) -> RebaseRunResult:
-    """Log the end of the run and build the result.
+) -> RebaseOutcome:
+    """Log the end of the run and build the outcome.
 
-    Automated runs log every non-zero exit as ``LLM rebase failed: <reason>``
-    at OUTPUT level: the calling workflow owns the verdict, so no ERROR here.
-    Interactive runs log exit ``1`` and the force-push rejection as
-    ``Aborted: <reason>`` at OUTPUT level and any other exit ``2`` as an
-    error. Exit ``0`` logs the reason at OUTPUT level in both modes.
+    Automated runs log every failure as ``LLM rebase failed: <text>`` at
+    OUTPUT level: the calling workflow owns the verdict, so no ERROR here.
+    Interactive runs log a needs-human stop and the force-push rejection as
+    ``Aborted: <text>`` at OUTPUT level and any other failure as an error.
+    Success logs the text at OUTPUT level in both modes.
+
+    Args:
+        reason: The outcome reason.
+        text: Human-readable end text, stored as ``llm_detail``.
+        automated: Whether the run is unattended (changes the logging only).
+        needs_human: The run stopped where a person must look.
+        push_rejected: The force-push was rejected (changes the logging only).
+        stats: Facts of the run, set on the force-push success.
 
     Returns:
-        The ``RebaseRunResult`` for ``exit_code`` / ``reason``.
+        The ``RebaseOutcome`` for ``reason`` / ``text``.
     """
-    if exit_code != 0 and automated:
-        logger.log(OUTPUT, "LLM rebase failed: %s", reason)
-    elif exit_code == 1 or push_rejected:
-        logger.log(OUTPUT, "Aborted: %s", reason)
-    elif exit_code == 2:
-        logger.error("%s", reason)
+    if reason != "ok" and automated:
+        logger.log(OUTPUT, "LLM rebase failed: %s", text)
+    elif needs_human or push_rejected:
+        logger.log(OUTPUT, "Aborted: %s", text)
+    elif reason != "ok":
+        logger.error("%s", text)
     else:
-        logger.log(OUTPUT, "%s", reason)
-    return RebaseRunResult(exit_code, reason, push_rejected, branch_check, stats)
+        logger.log(OUTPUT, "%s", text)
+    return RebaseOutcome(
+        reason, llm_detail=text, needs_human=needs_human, llm_stats=stats
+    )
 
 
-def run_rebase_workflow(  # noqa: C901  # complexity baseline, #1890
+def run_llm_rebase(  # noqa: C901  # complexity baseline, #1890
     project_dir: Path,
     provider: str,
     base_branch: str | None = None,
     mcp_config: str | None = None,
     settings_file: str | None = None,
     automated: bool = False,
-) -> RebaseRunResult:
+) -> RebaseOutcome:
     """Orchestrate the automated rebase (Python-driven).
 
     Composes the deterministic shell: pre-flight guards -> base-branch guard ->
@@ -231,19 +230,20 @@ def run_rebase_workflow(  # noqa: C901  # complexity baseline, #1890
     Python-owned force-push (with restore on rejection) -> ``finally`` abort
     safety net.
 
-    See the exit-code contract in ``summary.md``.
+    The exit-code mapping of ``mcp-coder rebase`` lives in
+    ``cli/commands/rebase.py``.
 
     ``automated`` runs every check through the ``rebase_automated`` binding
     instead of ``rebase`` and adds the toolkit's unattended test-filter
     instruction to the regression-fix prompt.
 
     Returns:
-        A ``RebaseRunResult``: ``exit_code`` ``0`` (success or no-op), ``1``
-        (aborted -> needs-human) or ``2`` (error / push rejected /
-        ``origin/<branch>`` has commits this checkout does not have), a
-        human-readable ``reason``, ``push_rejected`` set only when the
-        force-push was rejected, and ``branch_check`` set to ``"moved"`` or
-        ``"error"`` only when the branch-moved check stopped the run.
+        A ``RebaseOutcome`` with the end text as ``llm_detail``: ``"ok"``
+        (success or no-op; the push success carries ``llm_stats``),
+        ``"rebase_failed"`` (``needs_human`` set where a person must look),
+        ``"push_failed"`` (force-push rejected, or the branch check could
+        not run) or ``"branch_moved"`` (``origin/<branch>`` has commits this
+        checkout does not have).
     """
     end = functools.partial(_end, automated=automated)
     # Automated callers print their own stage lines; keep these off OUTPUT there.
@@ -267,11 +267,11 @@ def run_rebase_workflow(  # noqa: C901  # complexity baseline, #1890
 
     err = _preflight(project_dir)
     if err:
-        return end(2, f"Pre-flight failed: {err}")
+        return end("rebase_failed", f"Pre-flight failed: {err}")
 
     base, base_err = _resolve_base_branch(project_dir, base_branch)
     if base_err:
-        return end(2, f"Base-branch guard failed: {base_err}")
+        return end("rebase_failed", f"Base-branch guard failed: {base_err}")
     # Guaranteed by _resolve_base_branch when base_err is falsy.
     assert base is not None  # noqa: S101  # nosec B101
 
@@ -279,32 +279,33 @@ def run_rebase_workflow(  # noqa: C901  # complexity baseline, #1890
 
     missing_err = check_base_branch_on_origin(project_dir, base)
     if missing_err:
-        return end(2, f"Base-branch guard failed: {missing_err}")
+        return end("rebase_failed", f"Base-branch guard failed: {missing_err}")
 
     pr_info_err = _check_pr_info_absent_on_base(project_dir, base)
     if pr_info_err:
-        return end(2, f"pr_info/ guard failed: {pr_info_err}")
+        return end("rebase_failed", f"pr_info/ guard failed: {pr_info_err}")
 
     needed, reason = needs_rebase(project_dir, base)
     if not needed:
         # needs_rebase signals real failures (missing origin/<base>, fetch
         # failure, detached HEAD, ...) via an "error: " reason prefix; those are
-        # errors (exit 2), not a genuine up-to-date no-op (exit 0).
+        # errors, not a genuine up-to-date no-op.
         if reason.startswith("error:"):
-            return end(2, f"Rebase check failed for origin/{base}: {reason}")
-        return end(0, f"Already current with origin/{base}; nothing to do")
+            return end(
+                "rebase_failed", f"Rebase check failed for origin/{base}: {reason}"
+            )
+        return end("ok", f"Already current with origin/{base}; nothing to do")
 
     pre_sha = get_latest_commit_sha(project_dir)
     if pre_sha is None:
-        return end(2, "Could not resolve HEAD commit before rebase")
+        return end("rebase_failed", "Could not resolve HEAD commit before rebase")
 
     # needs_rebase has just fetched, so the tracking ref is current.
     branch_check = _check_branch_not_moved(project_dir, pre_sha)
     if branch_check in ("moved", "error"):
         return end(
-            2,
+            "branch_moved" if branch_check == "moved" else "push_failed",
             "Branch check failed; nothing rebased or pushed",
-            branch_check=branch_check,
         )
 
     logger.log(stage_level, "Running baseline checks...")
@@ -312,7 +313,7 @@ def run_rebase_workflow(  # noqa: C901  # complexity baseline, #1890
         baseline, _ = run_checks()
     except CheckRunError as exc:
         # No git mutation has happened yet — plain infrastructure error.
-        return end(2, f"Baseline checks failed to run: {exc}")
+        return end("rebase_failed", f"Baseline checks failed to run: {exc}")
     if baseline:
         logger.log(
             OUTPUT,
@@ -337,10 +338,18 @@ def run_rebase_workflow(  # noqa: C901  # complexity baseline, #1890
         while result["status"] != "completed":
             if result["status"] == "error":
                 detail = (result["stderr"] or "").strip() or result["error"]
-                return end(1, f"git rebase failed unexpectedly: {detail}")
+                return end(
+                    "rebase_failed",
+                    f"git rebase failed unexpectedly: {detail}",
+                    needs_human=True,
+                )
             info = get_conflict_blob_info(project_dir)
             if not info["success"]:
-                return end(1, f"could not read conflicts: {info['error']}")
+                return end(
+                    "rebase_failed",
+                    f"could not read conflicts: {info['error']}",
+                    needs_human=True,
+                )
             files = [entry["path"] for entry in info["entries"]]
             if not files:
                 if not has_staged_changes(project_dir):
@@ -351,16 +360,19 @@ def run_rebase_workflow(  # noqa: C901  # complexity baseline, #1890
                     result = rebase_skip(project_dir)
                     continue
                 return end(
-                    1,
+                    "rebase_failed",
                     "rebase stopped without conflicted files: "
                     f"{(result['stderr'] or '').strip()}",
+                    needs_human=True,
                 )
             binary = next(
                 (entry["path"] for entry in info["entries"] if entry["is_binary"]),
                 None,
             )
             if binary:
-                return end(1, f"binary conflict in {binary}")
+                return end(
+                    "rebase_failed", f"binary conflict in {binary}", needs_human=True
+                )
             conflict_counts.update(files)
             repeated = [
                 f
@@ -369,15 +381,20 @@ def run_rebase_workflow(  # noqa: C901  # complexity baseline, #1890
             ]
             if repeated:
                 return end(
-                    1,
+                    "rebase_failed",
                     f"{repeated[0]} conflicted at "
                     f"{conflict_counts[repeated[0]]} rebase stops",
+                    needs_human=True,
                 )
             pr_info_files = [f for f in files if f.startswith("pr_info/")]
             for file in pr_info_files:
                 # Keep the feature side; removed if the feature branch deleted it.
                 if not resolve_take_theirs_or_remove(project_dir, file)["success"]:
-                    return end(1, f"could not auto-resolve {file}")
+                    return end(
+                        "rebase_failed",
+                        f"could not auto-resolve {file}",
+                        needs_human=True,
+                    )
             others = [f for f in files if f not in pr_info_files]
             if others:
                 logger.log(
@@ -416,7 +433,11 @@ def run_rebase_workflow(  # noqa: C901  # complexity baseline, #1890
                         f for f in unresolved if _has_conflict_markers(project_dir, f)
                     ]
                 if unresolved:
-                    return end(1, f"conflict markers remain in {', '.join(unresolved)}")
+                    return end(
+                        "rebase_failed",
+                        f"conflict markers remain in {', '.join(unresolved)}",
+                        needs_human=True,
+                    )
                 resolved.update(others)
             result = _stage_all_and_continue(project_dir)
 
@@ -487,23 +508,30 @@ def run_rebase_workflow(  # noqa: C901  # complexity baseline, #1890
             regressions = keys - baseline
         if regressions:
             note = _restore_note(project_dir, pre_sha)
-            return end(1, f"{len(regressions)} unfixed regression(s){note}")
+            return end(
+                "rebase_failed",
+                f"{len(regressions)} unfixed regression(s){note}",
+                needs_human=True,
+            )
 
         if not _rebase_success_shape(project_dir, pre_sha):
             # Reset is safe here: the rebase completed, so the finally net
             # won't act — same never-leave-rebased-unpushed invariant as the
             # other post-rebase failure paths.
             note = _restore_note(project_dir, pre_sha)
-            return end(1, f"git state does not corroborate a successful rebase{note}")
+            return end(
+                "rebase_failed",
+                f"git state does not corroborate a successful rebase{note}",
+                needs_human=True,
+            )
 
         # A fetch during the checks or LLM steps could have outdated the first check.
         branch_check = _check_branch_not_moved(project_dir, pre_sha)
         if branch_check in ("moved", "error"):
             note = _restore_note(project_dir, pre_sha)
             return end(
-                2,
+                "branch_moved" if branch_check == "moved" else "push_failed",
                 f"Branch check failed; nothing pushed{note}",
-                branch_check=branch_check,
             )
 
         logger.info("Force-pushing (with lease)...")
@@ -511,20 +539,24 @@ def run_rebase_workflow(  # noqa: C901  # complexity baseline, #1890
         if push_result["success"]:
             branch = get_branch_name_for_logging(project_dir)
             return end(
-                0,
+                "ok",
                 f"Force-pushed {branch} (with lease)",
                 stats=LlmRebaseStats(len(resolved), regressions_found, checks_seconds),
             )
 
         logger.error("Force-push rejected/failed: %s", push_result.get("error"))
         note = _restore_note(project_dir, pre_sha)  # never leave unpushed commits
-        return end(2, f"force-push rejected{note}", push_rejected=True)
+        return end("push_failed", f"force-push rejected{note}", push_rejected=True)
     except CheckRunError as exc:
         # Verification/re-check infrastructure failure: the rebase already
         # completed, so the finally net cannot restore — explicit reset.
         note = _restore_note(project_dir, pre_sha)
         logger.error("Verification checks failed to run: %s", exc)
-        return end(1, f"Verification checks failed to run: {exc}{note}")
+        return end(
+            "rebase_failed",
+            f"Verification checks failed to run: {exc}{note}",
+            needs_human=True,
+        )
     except Exception as exc:  # pylint: disable=broad-exception-caught
         # LLM failure/timeout or unexpected error. Mid-rebase: the finally net
         # aborts. Post-rebase (regression-fix phase): explicit reset — same
@@ -533,8 +565,12 @@ def run_rebase_workflow(  # noqa: C901  # complexity baseline, #1890
         logger.error("Rebase failed: %s", exc)
         detail = str(exc) or type(exc).__name__
         if _rebase_in_progress_or_none(project_dir) is False:
-            return end(1, f"{detail}{_restore_note(project_dir, pre_sha)}")
-        return end(1, detail)
+            return end(
+                "rebase_failed",
+                f"{detail}{_restore_note(project_dir, pre_sha)}",
+                needs_human=True,
+            )
+        return end("rebase_failed", detail, needs_human=True)
     finally:
         if _rebase_in_progress_or_none(project_dir):
             _abort_rebase(project_dir)

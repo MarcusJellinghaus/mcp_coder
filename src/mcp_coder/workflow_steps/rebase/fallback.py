@@ -1,6 +1,6 @@
 """Git-only rebase with the LLM rebase as fallback, for automated workflows.
 
-Composes ``run_rebase_workflow`` from ``engine.py``.
+Composes ``run_llm_rebase`` from ``engine.py``.
 """
 
 import logging
@@ -13,7 +13,7 @@ from mcp_coder.workflow_steps.commit import push_changes
 from mcp_coder.workflow_utils.failure_handling import exception_summary
 from mcp_coder.workflow_utils.phase_log import log_phase
 
-from .engine import run_rebase_workflow
+from .engine import run_llm_rebase
 from .git_only import (
     LlmRebaseStats,
     RebaseOutcome,
@@ -101,7 +101,7 @@ def rebase_with_llm_fallback(
             with rebase_settings_file(
                 project_dir, "rebase_automated", settings_override
             ) as settings:
-                result = run_rebase_workflow(
+                result = run_llm_rebase(
                     project_dir,
                     provider,
                     outcome.base_branch,
@@ -116,24 +116,16 @@ def rebase_with_llm_fallback(
             )
 
         # branch_unchanged describes only a git-only conflict / rebase_failed.
-        if result.push_rejected or result.branch_check == "error":
+        if result.reason in ("push_failed", "branch_moved"):
             return replace(
                 outcome,
-                reason="push_failed",
+                reason=result.reason,
                 files=(),
-                llm_detail=result.reason,
+                llm_detail=result.llm_detail,
                 branch_unchanged=False,
             )
-        if result.branch_check == "moved":
-            return replace(
-                outcome,
-                reason="branch_moved",
-                files=(),
-                llm_detail=result.reason,
-                branch_unchanged=False,
-            )
-        if result.exit_code != 0:
-            return replace(outcome, llm_detail=result.reason)
+        if not result.ok:
+            return replace(outcome, llm_detail=result.llm_detail)
         if not push_changes(project_dir):
             logger.warning("LLM rebase succeeded, but the plain push was rejected")
             return replace(
@@ -147,7 +139,7 @@ def rebase_with_llm_fallback(
             outcome,
             reason="ok",
             files=(),
-            llm_detail=result.reason,
+            llm_detail=result.llm_detail,
             branch_unchanged=False,
-            llm_stats=result.stats or LlmRebaseStats(0, 0, 0.0),
+            llm_stats=result.llm_stats or LlmRebaseStats(0, 0, 0.0),
         )

@@ -1,7 +1,7 @@
 """OUTPUT / WARNING end lines of the fix-conflict workflow, per verdict path.
 
 The rebase is mocked below ``rebase_with_llm_fallback`` (git shim calls and
-the ``run_rebase_workflow`` collaborators), so the lines of the git-only and
+the ``run_llm_rebase`` collaborators), so the lines of the git-only and
 the LLM rebase are pinned together with fix-conflict's own end line.
 """
 

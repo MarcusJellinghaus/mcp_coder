@@ -5,7 +5,7 @@ Re-exports only. Callers import from here; tests patch the defining module
 through this package.
 """
 
-from .engine import run_rebase_workflow
+from .engine import run_llm_rebase
 from .fallback import rebase_with_llm_fallback
 from .git_only import (
     BRANCH_MOVED_NEXT_STEP,
@@ -40,5 +40,5 @@ __all__ = [
     "rebase_outcome_line",
     "rebase_settings_file",
     "rebase_with_llm_fallback",
-    "run_rebase_workflow",
+    "run_llm_rebase",
 ]

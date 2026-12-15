@@ -1,4 +1,4 @@
-"""``run_rebase_workflow`` orchestrator scaffolding shared by the rebase tests.
+"""``run_llm_rebase`` orchestrator scaffolding shared by the rebase tests.
 
 Top level (like ``tests/section_pattern.py``) so the ``tests.workflow_steps``
 rebase tests and the ``tests.workflows.fix_conflict`` tests can both import it
@@ -18,10 +18,10 @@ from mcp_coder.workflow_steps.rebase import engine as rebase_module
 from mcp_coder.workflow_steps.rebase import git_only as rebase_step_module
 from mcp_coder.workflow_steps.rebase.checks import FailureKey
 from mcp_coder.workflow_steps.rebase.engine import (
-    RebaseRunResult,
     _rebase_success_shape,
-    run_rebase_workflow,
+    run_llm_rebase,
 )
+from mcp_coder.workflow_steps.rebase.git_only import RebaseOutcome
 from mcp_coder.workflow_steps.rebase.guards import (
     _check_pr_info_absent_on_base,
     _preflight,
@@ -227,8 +227,8 @@ def patched(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
     )
 
 
-def _run(tmp_path: Path, base_branch: str | None = None) -> RebaseRunResult:
-    return run_rebase_workflow(tmp_path, provider="claude", base_branch=base_branch)
+def _run(tmp_path: Path, base_branch: str | None = None) -> RebaseOutcome:
+    return run_llm_rebase(tmp_path, provider="claude", base_branch=base_branch)
 
 
 def _start_conflict_loop(patched_ns: SimpleNamespace) -> None:

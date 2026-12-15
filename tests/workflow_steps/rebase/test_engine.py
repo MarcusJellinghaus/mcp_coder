@@ -1,12 +1,12 @@
-"""Fully-mocked tests for the ``run_rebase_workflow`` orchestrator.
+"""Fully-mocked tests for the ``run_llm_rebase`` orchestrator.
 
 Python drives every git operation and every check; the LLM is consulted only
-for conflict resolution and regression fixes. Every exit-code path is
+for conflict resolution and regression fixes. Every outcome path is
 exercised without touching a real repository, network, or LLM: each test
 patches the orchestrator's collaborators on ``mcp_coder.workflow_steps.rebase.engine``
-(git helpers, check runner, LLM session helper, push) and asserts the exit
-code plus the safety-net side effects (force-push, reset, abort-in-finally)
-and OUTPUT-level progress logging.
+(git helpers, check runner, LLM session helper, push) and asserts the outcome
+(``reason`` / ``needs_human``) plus the safety-net side effects (force-push,
+reset, abort-in-finally) and OUTPUT-level progress logging.
 
 The shared ``patched`` fixture and shim-result constants live in
 ``tests/rebase_fixtures.py``; the regression-fix loop and the safety net are covered in
@@ -25,7 +25,8 @@ from mcp_coder.utils.log_utils import OUTPUT
 from mcp_coder.workflow_steps.rebase import engine as rebase_module
 from mcp_coder.workflow_steps.rebase import guards as guards_module
 from mcp_coder.workflow_steps.rebase.checks import CheckRunError
-from mcp_coder.workflow_steps.rebase.engine import RebaseRunResult, run_rebase_workflow
+from mcp_coder.workflow_steps.rebase.engine import run_llm_rebase
+from mcp_coder.workflow_steps.rebase.git_only import RebaseOutcome
 from tests.rebase_fixtures import (
     _COMPLETED,
     _GIT_FAIL,
@@ -40,23 +41,31 @@ from tests.rebase_fixtures import (
     _start_conflict_loop,
 )
 
+_ERROR = ("rebase_failed", False)
+_NEEDS_HUMAN = ("rebase_failed", True)
+
+
+def _verdict(outcome: RebaseOutcome) -> tuple[str, bool]:
+    return outcome.reason, outcome.needs_human
+
+
 # --- Guards (unchanged behavior) ---
 
 
-def test_preflight_error_returns_2_without_llm(
+def test_preflight_error_returns_rebase_failed_without_llm(
     patched: SimpleNamespace, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A failing pre-flight short-circuits to ``2`` and never calls the LLM."""
+    """A failing pre-flight short-circuits to an error and never calls the LLM."""
     monkeypatch.setattr(rebase_module, "_preflight", lambda _pd: "dirty tree")
 
-    assert _run(tmp_path).exit_code == 2
+    assert _verdict(_run(tmp_path)) == _ERROR
     patched.prompt.assert_not_called()
 
 
-def test_formatter_config_error_returns_2_without_llm(
+def test_formatter_config_error_returns_rebase_failed_without_llm(
     patched: SimpleNamespace, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A formatter config error in the real pre-flight maps to ``2``, no LLM."""
+    """A formatter config error in the real pre-flight is an error, no LLM."""
     monkeypatch.setattr(rebase_module, "_preflight", _REAL_PREFLIGHT)
     monkeypatch.setattr(guards_module, "get_working_tree_status", patched.status)
     monkeypatch.setattr(guards_module, "is_rebase_in_progress", patched.mid_rebase)
@@ -70,15 +79,15 @@ def test_formatter_config_error_returns_2_without_llm(
         lambda _pd, warn_legacy_key=False: "No formatter declared: ...",
     )
 
-    assert _run(tmp_path).exit_code == 2
+    assert _verdict(_run(tmp_path)) == _ERROR
     patched.prompt.assert_not_called()
     patched.formatters.assert_not_called()
 
 
-def test_non_standard_base_without_arg_returns_2(
+def test_non_standard_base_without_arg_returns_rebase_failed(
     patched: SimpleNamespace, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A base-branch guard error maps to ``2`` and never calls the LLM."""
+    """A base-branch guard error is an error and never calls the LLM."""
     monkeypatch.setattr(
         rebase_module,
         "_resolve_base_branch",
@@ -89,14 +98,14 @@ def test_non_standard_base_without_arg_returns_2(
         ),
     )
 
-    assert _run(tmp_path).exit_code == 2
+    assert _verdict(_run(tmp_path)) == _ERROR
     patched.prompt.assert_not_called()
 
 
-def test_base_missing_on_origin_returns_2(
+def test_base_missing_on_origin_returns_rebase_failed(
     patched: SimpleNamespace, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A base branch missing on origin maps to ``2`` before the pr_info/ guard."""
+    """A base branch missing on origin is an error before the pr_info/ guard."""
     monkeypatch.setattr(
         rebase_module,
         "check_base_branch_on_origin",
@@ -105,53 +114,53 @@ def test_base_missing_on_origin_returns_2(
     pr_info_guard = MagicMock(return_value=None)
     monkeypatch.setattr(rebase_module, "_check_pr_info_absent_on_base", pr_info_guard)
 
-    assert _run(tmp_path).exit_code == 2
+    assert _verdict(_run(tmp_path)) == _ERROR
     pr_info_guard.assert_not_called()
     patched.prompt.assert_not_called()
 
 
-def test_no_op_when_not_needed_returns_0_without_checks(
+def test_no_op_when_not_needed_returns_ok_without_checks(
     patched: SimpleNamespace, tmp_path: Path
 ) -> None:
-    """``needs_rebase`` False (up-to-date) short-circuits to ``0`` before checks."""
+    """``needs_rebase`` False (up-to-date) short-circuits to ``ok`` before checks."""
     patched.needs.return_value = (False, "up-to-date")
 
-    assert _run(tmp_path).exit_code == 0
+    assert _run(tmp_path).reason == "ok"
     patched.all_checks.assert_not_called()
     patched.prompt.assert_not_called()
 
 
-def test_needs_rebase_error_reason_returns_2(
+def test_needs_rebase_error_reason_returns_rebase_failed(
     patched: SimpleNamespace, tmp_path: Path
 ) -> None:
-    """``needs_rebase`` False with an ``error:`` reason maps to ``2``, not ``0``."""
+    """``needs_rebase`` False with an ``error:`` reason is an error, not ``ok``."""
     patched.needs.return_value = (
         False,
         "error: target branch 'origin/main' not found",
     )
 
-    assert _run(tmp_path).exit_code == 2
+    assert _verdict(_run(tmp_path)) == _ERROR
     patched.prompt.assert_not_called()
 
 
-def test_pr_info_present_on_base_returns_2(
+def test_pr_info_present_on_base_returns_rebase_failed(
     patched: SimpleNamespace, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """``pr_info/`` present on the base branch maps to ``2`` before any git write."""
+    """``pr_info/`` present on the base branch is an error before any git write."""
     monkeypatch.setattr(
         rebase_module,
         "_check_pr_info_absent_on_base",
         lambda _pd, _b: "pr_info/ present on origin/main",
     )
 
-    assert _run(tmp_path).exit_code == 2
+    assert _verdict(_run(tmp_path)) == _ERROR
     patched.rebase_start.assert_not_called()
 
 
-def test_pr_info_listing_failure_returns_2(
+def test_pr_info_listing_failure_returns_rebase_failed(
     patched: SimpleNamespace, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A failed ``list_tree`` on ``origin/<base>`` is a guard error (exit ``2``)."""
+    """A failed ``list_tree`` on ``origin/<base>`` is a guard error."""
     monkeypatch.setattr(
         rebase_module, "_check_pr_info_absent_on_base", _REAL_PR_INFO_GUARD
     )
@@ -167,7 +176,7 @@ def test_pr_info_listing_failure_returns_2(
         },
     )
 
-    assert _run(tmp_path).exit_code == 2
+    assert _verdict(_run(tmp_path)) == _ERROR
     patched.rebase_start.assert_not_called()
     patched.all_checks.assert_not_called()
 
@@ -175,13 +184,13 @@ def test_pr_info_listing_failure_returns_2(
 # --- Baseline ---
 
 
-def test_baseline_check_run_error_returns_2_before_git(
+def test_baseline_check_run_error_returns_rebase_failed_before_git(
     patched: SimpleNamespace, tmp_path: Path
 ) -> None:
-    """A baseline infrastructure failure exits ``2`` with no git mutation."""
+    """A baseline infrastructure failure is an error with no git mutation."""
     patched.all_checks.side_effect = CheckRunError("pytest: failed to run")
 
-    assert _run(tmp_path).exit_code == 2
+    assert _verdict(_run(tmp_path)) == _ERROR
     patched.rebase_start.assert_not_called()
     patched.prompt.assert_not_called()
 
@@ -192,7 +201,7 @@ def test_pre_existing_baseline_failures_do_not_block(
     """Identical failures before and after the rebase are not regressions."""
     patched.all_checks.side_effect = [_checked(*_REGRESSION), _checked(*_REGRESSION)]
 
-    assert _run(tmp_path).exit_code == 0
+    assert _run(tmp_path).reason == "ok"
     patched.prompt.assert_not_called()
     patched.push.assert_called_once()
 
@@ -203,8 +212,8 @@ def test_pre_existing_baseline_failures_do_not_block(
 def test_fast_path_clean_rebase_pushes_without_llm(
     patched: SimpleNamespace, tmp_path: Path
 ) -> None:
-    """Clean rebase + empty regression set → push, exit ``0``, zero LLM calls."""
-    assert _run(tmp_path).exit_code == 0
+    """Clean rebase + empty regression set → push, ``ok``, zero LLM calls."""
+    assert _run(tmp_path).reason == "ok"
     patched.rebase_start.assert_called_once_with(tmp_path, "origin/main")
     patched.push.assert_called_once()
     _args, kwargs = patched.push.call_args
@@ -223,22 +232,22 @@ def test_pr_info_only_conflict_auto_resolved_without_llm(
     _start_conflict_loop(patched)
     patched.blob_info.return_value = _blob_info("pr_info/TASK_TRACKER.md")
 
-    assert _run(tmp_path).exit_code == 0
+    assert _run(tmp_path).reason == "ok"
     patched.resolve_theirs.assert_called_once_with(tmp_path, "pr_info/TASK_TRACKER.md")
     patched.prompt.assert_not_called()
     patched.stage_all.assert_called_once_with(tmp_path)
     patched.rebase_continue.assert_called_once_with(tmp_path)
 
 
-def test_pr_info_resolution_failure_returns_1(
+def test_pr_info_resolution_failure_needs_human(
     patched: SimpleNamespace, tmp_path: Path
 ) -> None:
-    """A failed ``pr_info/`` auto-resolution aborts with ``1``."""
+    """A failed ``pr_info/`` auto-resolution aborts for a human."""
     _start_conflict_loop(patched)
     patched.blob_info.return_value = _blob_info("pr_info/TASK_TRACKER.md")
     patched.resolve_theirs.return_value = _GIT_FAIL
 
-    assert _run(tmp_path).exit_code == 1
+    assert _verdict(_run(tmp_path)) == _NEEDS_HUMAN
     patched.push.assert_not_called()
     patched.abort.assert_called_once()
 
@@ -250,45 +259,45 @@ def test_mixed_conflict_calls_llm_with_non_pr_info_files(
     _start_conflict_loop(patched)
     patched.blob_info.return_value = _blob_info("pr_info/x.md", "src/a.py")
 
-    assert _run(tmp_path).exit_code == 0
+    assert _run(tmp_path).reason == "ok"
     patched.resolve_theirs.assert_called_once_with(tmp_path, "pr_info/x.md")
     patched.prompt.assert_called_once()
     assert patched.prompt.call_args.args[0] == "CONFLICT:src/a.py"
     patched.push.assert_called_once()
 
 
-def test_markers_remaining_after_llm_returns_1(
+def test_markers_remaining_after_llm_needs_human(
     patched: SimpleNamespace, tmp_path: Path
 ) -> None:
-    """Conflict markers surviving the marker retry abort with ``1`` (rule 3)."""
+    """Conflict markers surviving the marker retry abort for a human (rule 3)."""
     _start_conflict_loop(patched)
     patched.blob_info.return_value = _blob_info("src/a.py")
     patched.has_markers.return_value = True
 
-    assert _run(tmp_path).exit_code == 1
+    assert _verdict(_run(tmp_path)) == _NEEDS_HUMAN
     assert patched.prompt.call_count == 2  # conflict prompt + one marker retry
     patched.push.assert_not_called()
     patched.abort.assert_called_once()
 
 
-def test_binary_conflict_returns_1_without_llm(
+def test_binary_conflict_needs_human_without_llm(
     patched: SimpleNamespace, tmp_path: Path
 ) -> None:
-    """A binary conflict aborts with ``1`` before any LLM call (rule 2)."""
+    """A binary conflict aborts for a human before any LLM call (rule 2)."""
     _start_conflict_loop(patched)
     patched.blob_info.return_value = _blob_info(
         "assets/img.png", binary=("assets/img.png",)
     )
 
-    assert _run(tmp_path).exit_code == 1
+    assert _verdict(_run(tmp_path)) == _NEEDS_HUMAN
     patched.prompt.assert_not_called()
     patched.abort.assert_called_once()
 
 
-def test_conflict_blob_info_failure_returns_1(
+def test_conflict_blob_info_failure_needs_human(
     patched: SimpleNamespace, tmp_path: Path
 ) -> None:
-    """Unreadable conflict state fails closed: exit ``1``, no LLM, no continue."""
+    """Unreadable conflict state fails closed: needs human, no LLM, no continue."""
     _start_conflict_loop(patched)
     patched.blob_info.return_value = {
         "success": False,
@@ -298,32 +307,32 @@ def test_conflict_blob_info_failure_returns_1(
         "entries": [],
     }
 
-    assert _run(tmp_path).exit_code == 1
+    assert _verdict(_run(tmp_path)) == _NEEDS_HUMAN
     patched.prompt.assert_not_called()
     patched.rebase_continue.assert_not_called()
     patched.abort.assert_called_once()
 
 
-def test_same_file_three_stops_returns_1(
+def test_same_file_three_stops_needs_human(
     patched: SimpleNamespace, tmp_path: Path
 ) -> None:
-    """The same file conflicting at 3 stops aborts with ``1`` (rule 4)."""
+    """The same file conflicting at 3 stops aborts for a human (rule 4)."""
     _start_conflict_loop(patched)
     patched.blob_info.return_value = _blob_info("src/a.py")
     patched.rebase_continue.return_value = _STOPPED  # every continue stops again
 
-    assert _run(tmp_path).exit_code == 1
+    assert _verdict(_run(tmp_path)) == _NEEDS_HUMAN
     assert patched.prompt.call_count == 2  # the third stop aborts before the LLM
     patched.push.assert_not_called()
 
 
-def test_rebase_error_status_returns_1(
+def test_rebase_error_status_needs_human(
     patched: SimpleNamespace, tmp_path: Path
 ) -> None:
-    """A rebase ``error`` status (not left in progress) aborts with ``1``."""
+    """A rebase ``error`` status (not left in progress) aborts for a human."""
     patched.rebase_start.return_value = _REBASE_ERROR
 
-    assert _run(tmp_path).exit_code == 1
+    assert _verdict(_run(tmp_path)) == _NEEDS_HUMAN
     patched.blob_info.assert_not_called()
     patched.prompt.assert_not_called()
     patched.push.assert_not_called()
@@ -336,20 +345,20 @@ def test_empty_commit_stop_skips_and_succeeds(
     _start_conflict_loop(patched)
     patched.has_staged.return_value = False
 
-    assert _run(tmp_path).exit_code == 0
+    assert _run(tmp_path).reason == "ok"
     patched.rebase_skip.assert_called_once_with(tmp_path)
     patched.prompt.assert_not_called()
     patched.push.assert_called_once()
 
 
-def test_non_conflict_stop_with_staged_changes_returns_1(
+def test_non_conflict_stop_with_staged_changes_needs_human(
     patched: SimpleNamespace, tmp_path: Path
 ) -> None:
     """No conflicted files but staged changes aborts (no skip)."""
     _start_conflict_loop(patched)
     patched.has_staged.return_value = True
 
-    assert _run(tmp_path).exit_code == 1
+    assert _verdict(_run(tmp_path)) == _NEEDS_HUMAN
     patched.rebase_skip.assert_not_called()
     patched.push.assert_not_called()
 
@@ -366,7 +375,7 @@ def test_session_id_threads_between_llm_calls(
     patched.rebase_continue.side_effect = [_STOPPED, _COMPLETED]
     patched.prompt.side_effect = [("r1", "sid-1"), ("r2", "sid-2")]
 
-    assert _run(tmp_path).exit_code == 0
+    assert _run(tmp_path).reason == "ok"
     assert patched.prompt.call_count == 2
     assert patched.prompt.call_args_list[0].args[1] is None
     assert patched.prompt.call_args_list[1].args[1] == "sid-1"
@@ -392,16 +401,16 @@ def _messages_at(caplog: pytest.LogCaptureFixture, level: int) -> list[str]:
     ]
 
 
-def _run_automated(tmp_path: Path) -> RebaseRunResult:
-    return run_rebase_workflow(tmp_path, provider="claude", automated=True)
+def _run_automated(tmp_path: Path) -> RebaseOutcome:
+    return run_llm_rebase(tmp_path, provider="claude", automated=True)
 
 
 def test_output_logging_start_and_result(
     patched: SimpleNamespace, tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
-    """Interactive success: stage lines and the force-push reason at OUTPUT."""
+    """Interactive success: stage lines and the force-push text at OUTPUT."""
     with caplog.at_level(logging.INFO, logger="mcp_coder.workflow_steps.rebase.engine"):
-        assert _run(tmp_path).exit_code == 0
+        assert _run(tmp_path).reason == "ok"
 
     messages = _messages_at(caplog, OUTPUT)
     for line in _STAGE_LINES:
@@ -421,8 +430,8 @@ def test_automated_success_logs_stage_lines_at_info(
     with caplog.at_level(logging.INFO, logger="mcp_coder.workflow_steps.rebase.engine"):
         result = _run_automated(tmp_path)
 
-    assert result.exit_code == 0
-    assert result.reason == "Force-pushed feature (with lease)"
+    assert result.reason == "ok"
+    assert result.llm_detail == "Force-pushed feature (with lease)"
     output = _messages_at(caplog, OUTPUT)
     info = _messages_at(caplog, logging.INFO)
     for line in _STAGE_LINES:
@@ -430,13 +439,13 @@ def test_automated_success_logs_stage_lines_at_info(
         assert line in info
 
 
-def test_automated_exit_1_logs_llm_rebase_failed(
+def test_automated_needs_human_logs_llm_rebase_failed(
     patched: SimpleNamespace, tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
-    """Automated exit 1 logs ``LLM rebase failed: <reason>``, never ``Aborted:``."""
+    """Automated needs-human logs ``LLM rebase failed: <text>``, never ``Aborted:``."""
     patched.success_shape.return_value = False
     with caplog.at_level(OUTPUT, logger="mcp_coder.workflow_steps.rebase.engine"):
-        assert _run_automated(tmp_path).exit_code == 1
+        assert _verdict(_run_automated(tmp_path)) == _NEEDS_HUMAN
 
     output = _messages_at(caplog, OUTPUT)
     assert (
@@ -446,13 +455,13 @@ def test_automated_exit_1_logs_llm_rebase_failed(
     assert not any(m.startswith("Aborted:") for m in output)
 
 
-def test_automated_exit_2_guard_failure_logs_output_not_error(
+def test_automated_guard_failure_logs_output_not_error(
     patched: SimpleNamespace, tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
-    """Automated exit 2 logs ``LLM rebase failed:`` at OUTPUT and no ERROR."""
+    """Automated error logs ``LLM rebase failed:`` at OUTPUT and no ERROR."""
     patched.needs.return_value = (False, "error: boom")
     with caplog.at_level(OUTPUT, logger="mcp_coder.workflow_steps.rebase.engine"):
-        assert _run_automated(tmp_path).exit_code == 2
+        assert _verdict(_run_automated(tmp_path)) == _ERROR
 
     output = _messages_at(caplog, OUTPUT)
     assert (
@@ -461,13 +470,13 @@ def test_automated_exit_2_guard_failure_logs_output_not_error(
     assert not _messages_at(caplog, logging.ERROR)
 
 
-def test_interactive_exit_2_guard_failure_logs_error(
+def test_interactive_guard_failure_logs_error(
     patched: SimpleNamespace, tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
-    """Interactive exit 2 keeps logging the reason at ERROR."""
+    """Interactive error keeps logging the text at ERROR."""
     patched.needs.return_value = (False, "error: boom")
     with caplog.at_level(OUTPUT, logger="mcp_coder.workflow_steps.rebase.engine"):
-        assert _run(tmp_path).exit_code == 2
+        assert _verdict(_run(tmp_path)) == _ERROR
 
     errors = _messages_at(caplog, logging.ERROR)
     assert "Rebase check failed for origin/main: error: boom" in errors
@@ -483,7 +492,7 @@ def test_conflict_loop_logs_resolving_line_with_file_names(
     _start_conflict_loop(patched)
     patched.blob_info.return_value = _blob_info("a.py", "b.py")
     with caplog.at_level(OUTPUT, logger="mcp_coder.workflow_steps.rebase.engine"):
-        assert _run(tmp_path).exit_code == 0
+        assert _run(tmp_path).reason == "ok"
 
     assert "Resolving 2 conflicted file(s) via LLM: a.py, b.py" in _messages_at(
         caplog, OUTPUT
@@ -496,7 +505,7 @@ def test_no_op_logs_nothing_to_do_at_output(
     """The up-to-date no-op logs its result at OUTPUT level (user-visible)."""
     patched.needs.return_value = (False, "up-to-date")
     with caplog.at_level(OUTPUT, logger="mcp_coder.workflow_steps.rebase.engine"):
-        assert _run(tmp_path).exit_code == 0
+        assert _run(tmp_path).reason == "ok"
 
     messages = [r.getMessage() for r in caplog.records if r.levelno == OUTPUT]
     assert any("nothing to do" in m for m in messages)
@@ -520,10 +529,10 @@ def test_stats_count_distinct_llm_resolved_files_without_pr_info(
 
     result = _run(tmp_path)
 
-    assert result.exit_code == 0
-    assert result.stats is not None
-    assert result.stats.files_resolved == 2
-    assert result.stats.checks_seconds >= 0
+    assert result.reason == "ok"
+    assert result.llm_stats is not None
+    assert result.llm_stats.files_resolved == 2
+    assert result.llm_stats.checks_seconds >= 0
 
 
 def test_no_op_exit_has_no_stats(patched: SimpleNamespace, tmp_path: Path) -> None:
@@ -532,8 +541,8 @@ def test_no_op_exit_has_no_stats(patched: SimpleNamespace, tmp_path: Path) -> No
 
     result = _run(tmp_path)
 
-    assert result.exit_code == 0
-    assert result.stats is None
+    assert result.reason == "ok"
+    assert result.llm_stats is None
 
 
 def test_abort_exit_has_no_stats(patched: SimpleNamespace, tmp_path: Path) -> None:
@@ -542,8 +551,8 @@ def test_abort_exit_has_no_stats(patched: SimpleNamespace, tmp_path: Path) -> No
 
     result = _run(tmp_path)
 
-    assert result.exit_code == 1
-    assert result.stats is None
+    assert _verdict(result) == _NEEDS_HUMAN
+    assert result.llm_stats is None
 
 
 def test_conflicts_resolved_line_after_llm_stop(
@@ -553,7 +562,7 @@ def test_conflicts_resolved_line_after_llm_stop(
     _start_conflict_loop(patched)
     patched.blob_info.return_value = _blob_info("a.py")
     with caplog.at_level(OUTPUT, logger="mcp_coder.workflow_steps.rebase.engine"):
-        assert _run_automated(tmp_path).exit_code == 0
+        assert _run_automated(tmp_path).reason == "ok"
 
     output = _messages_at(caplog, OUTPUT)
     assert sum(1 for m in output if _CONFLICTS_RESOLVED.match(m)) == 1
@@ -571,7 +580,7 @@ def test_no_conflicts_resolved_line_without_llm_stop(
         _start_conflict_loop(patched)
         patched.blob_info.return_value = _blob_info("pr_info/TASK_TRACKER.md")
     with caplog.at_level(OUTPUT, logger="mcp_coder.workflow_steps.rebase.engine"):
-        assert _run(tmp_path).exit_code == 0
+        assert _run(tmp_path).reason == "ok"
 
     output = _messages_at(caplog, OUTPUT)
     assert not any(m.startswith("Conflicts resolved") for m in output)

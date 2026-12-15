@@ -1,6 +1,7 @@
 """Tests for ``rebase_with_llm_fallback`` (git-only rebase, then the LLM rebase)."""
 
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -18,17 +19,28 @@ from mcp_coder.workflow_steps.rebase import (
 from mcp_coder.workflow_steps.rebase import engine as rebase_module
 from mcp_coder.workflow_steps.rebase import fallback as module
 from mcp_coder.workflow_steps.rebase import git_only as rebase_step_module
-from mcp_coder.workflow_steps.rebase.engine import RebaseRunResult
 from mcp_coder.workflow_steps.rebase.fallback import (
     _mcp_coder_dir_problem,
     rebase_with_llm_fallback,
 )
-from mcp_coder.workflow_steps.rebase.git_only import BranchCheck
 from tests.conftest import BareRemote
 
 from .conftest import setup_git_config
 
 _CONFLICT = RebaseOutcome("conflict", "main", "abc1234", ("a.py", "b.py"))
+
+
+def _engine(
+    reason: RebaseReason,
+    text: str,
+    *,
+    needs_human: bool = False,
+    stats: LlmRebaseStats | None = None,
+) -> RebaseOutcome:
+    """Build an outcome shaped like the one ``run_llm_rebase`` returns."""
+    return RebaseOutcome(
+        reason, llm_detail=text, needs_human=needs_human, llm_stats=stats
+    )
 
 
 @pytest.fixture
@@ -38,18 +50,18 @@ def mocks(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
     ignore = MagicMock(return_value=".mcp-coder/rebase_sessions/probe")
     seen_settings: list[str | None] = []
 
-    def _run(*args: Any, **kwargs: Any) -> RebaseRunResult:
+    def _run(*args: Any, **kwargs: Any) -> RebaseOutcome:
         settings = args[4] if len(args) > 4 else kwargs.get("settings_file")
         seen_settings.append(settings)
         if settings is not None:
             assert Path(settings).exists()
-        return RebaseRunResult(0, "Rebased onto main")
+        return _engine("ok", "Rebased onto main")
 
     run = MagicMock(side_effect=_run)
     push = MagicMock(return_value=True)
     monkeypatch.setattr(module, "attempt_rebase_and_push", attempt)
     monkeypatch.setattr(module, "git_check_ignore", ignore)
-    monkeypatch.setattr(module, "run_rebase_workflow", run)
+    monkeypatch.setattr(module, "run_llm_rebase", run)
     monkeypatch.setattr(module, "push_changes", push)
     return SimpleNamespace(
         attempt=attempt, ignore=ignore, run=run, push=push, settings=seen_settings
@@ -212,8 +224,8 @@ def test_guard_problem_logs_stop_line_without_rebase_2_of_2(
 
 def test_llm_success_copies_stats(tmp_path: Path, mocks: SimpleNamespace) -> None:
     mocks.run.side_effect = None
-    mocks.run.return_value = RebaseRunResult(
-        0,
+    mocks.run.return_value = _engine(
+        "ok",
         "Force-pushed feature (with lease)",
         stats=LlmRebaseStats(2, 0, 5.0),
     )
@@ -228,8 +240,8 @@ def test_llm_noop_success_gets_zero_stats(
     tmp_path: Path, mocks: SimpleNamespace
 ) -> None:
     mocks.run.side_effect = None
-    mocks.run.return_value = RebaseRunResult(
-        0, "Already current with origin/main; nothing to do"
+    mocks.run.return_value = _engine(
+        "ok", "Already current with origin/main; nothing to do"
     )
 
     result = _call(tmp_path)
@@ -240,7 +252,9 @@ def test_llm_noop_success_gets_zero_stats(
 
 def test_llm_failure_has_no_stats(tmp_path: Path, mocks: SimpleNamespace) -> None:
     mocks.run.side_effect = None
-    mocks.run.return_value = RebaseRunResult(1, "Same file conflicted 3 times")
+    mocks.run.return_value = _engine(
+        "rebase_failed", "Same file conflicted 3 times", needs_human=True
+    )
 
     result = _call(tmp_path)
 
@@ -261,9 +275,7 @@ def test_llm_success_and_push_rejected(tmp_path: Path, mocks: SimpleNamespace) -
 
 def test_llm_push_rejected_flag(tmp_path: Path, mocks: SimpleNamespace) -> None:
     mocks.run.side_effect = None
-    mocks.run.return_value = RebaseRunResult(
-        2, "Force-push rejected", push_rejected=True
-    )
+    mocks.run.return_value = _engine("push_failed", "Force-push rejected")
 
     result = _call(tmp_path)
 
@@ -273,20 +285,14 @@ def test_llm_push_rejected_flag(tmp_path: Path, mocks: SimpleNamespace) -> None:
     mocks.push.assert_not_called()
 
 
-@pytest.mark.parametrize(
-    ("branch_check", "reason"),
-    [("moved", "branch_moved"), ("error", "push_failed")],
-)
+@pytest.mark.parametrize("reason", ["branch_moved", "push_failed"])
 def test_llm_branch_check_stop(
     tmp_path: Path,
     mocks: SimpleNamespace,
-    branch_check: BranchCheck,
     reason: RebaseReason,
 ) -> None:
     mocks.run.side_effect = None
-    mocks.run.return_value = RebaseRunResult(
-        2, "Branch check failed", branch_check=branch_check
-    )
+    mocks.run.return_value = _engine(reason, "Branch check failed")
 
     result = _call(tmp_path)
 
@@ -299,16 +305,16 @@ def test_llm_branch_check_stop(
 @pytest.mark.parametrize(
     ("run_result", "push_ok", "reason"),
     [
-        (RebaseRunResult(0, "Force-pushed feature (with lease)"), True, "ok"),
-        (RebaseRunResult(0, "Force-pushed feature (with lease)"), False, "push_failed"),
-        (RebaseRunResult(2, "rejected", push_rejected=True), True, "push_failed"),
-        (RebaseRunResult(2, "moved", branch_check="moved"), True, "branch_moved"),
+        (_engine("ok", "Force-pushed feature (with lease)"), True, "ok"),
+        (_engine("ok", "Force-pushed feature (with lease)"), False, "push_failed"),
+        (_engine("push_failed", "rejected"), True, "push_failed"),
+        (_engine("branch_moved", "moved"), True, "branch_moved"),
     ],
 )
 def test_llm_outcome_clears_branch_unchanged(
     tmp_path: Path,
     mocks: SimpleNamespace,
-    run_result: RebaseRunResult,
+    run_result: RebaseOutcome,
     push_ok: bool,
     reason: RebaseReason,
 ) -> None:
@@ -329,12 +335,12 @@ def test_llm_outcome_clears_branch_unchanged(
 @pytest.mark.parametrize(
     "run_result",
     [
-        RebaseRunResult(1, "Same file conflicted 3 times"),
-        RebaseRunResult(2, "Pre-flight failed: dirty tree"),
+        _engine("rebase_failed", "Same file conflicted 3 times", needs_human=True),
+        _engine("rebase_failed", "Pre-flight failed: dirty tree"),
     ],
 )
 def test_llm_failure_keeps_git_only_reason(
-    tmp_path: Path, mocks: SimpleNamespace, run_result: RebaseRunResult
+    tmp_path: Path, mocks: SimpleNamespace, run_result: RebaseOutcome
 ) -> None:
     mocks.run.side_effect = None
     mocks.run.return_value = run_result
@@ -343,7 +349,26 @@ def test_llm_failure_keeps_git_only_reason(
 
     assert result.reason == "conflict"
     assert result.files == ("a.py", "b.py")
-    assert result.llm_detail == run_result.reason
+    assert result.llm_detail == run_result.llm_detail
+    mocks.push.assert_not_called()
+
+
+def test_llm_needs_human_only_adds_llm_detail(
+    tmp_path: Path, mocks: SimpleNamespace
+) -> None:
+    """An engine needs-human stop keeps the git-only outcome; only the detail is new."""
+    git_only = RebaseOutcome(
+        "rebase_failed", "main", "abc1234", ("a.py",), branch_unchanged=True
+    )
+    mocks.attempt.return_value = git_only
+    mocks.run.side_effect = None
+    mocks.run.return_value = _engine(
+        "rebase_failed", "binary conflict in img.png", needs_human=True
+    )
+
+    result = _call(tmp_path)
+
+    assert result == replace(git_only, llm_detail="binary conflict in img.png")
     mocks.push.assert_not_called()
 
 

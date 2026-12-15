@@ -129,7 +129,7 @@ test.standard = [{{ argv = ["npm", "test"], name = "unit" }}]
 
 
 def _render(permissions: list[str]) -> str:
-    """Render the regression-fix prompt the way ``run_rebase_workflow`` does."""
+    """Render the regression-fix prompt the way ``run_llm_rebase`` does."""
     check_tools, shell_ban = _check_tool_texts(permissions)
     return _build_regression_fix_prompt(
         {

@@ -43,9 +43,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 4: One result type and the thin `mcp-coder rebase` script — [step_4.md](./steps/step_4.md)
 
-- [ ] Implementation (tests + production code): drop `RebaseRunResult`, engine returns `RebaseOutcome` (`needs_human`), rename to `run_llm_rebase`, `exit_code` in `cli/commands/rebase.py`, `workflow_scripts` contract, epilog and docs
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code): drop `RebaseRunResult`, engine returns `RebaseOutcome` (`needs_human`), rename to `run_llm_rebase`, `exit_code` in `cli/commands/rebase.py`, `workflow_scripts` contract, epilog and docs
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 5: LLM rebase engine as named steps (C901 ≤ 15) — [step_5.md](./steps/step_5.md)
 

@@ -159,7 +159,7 @@ class TestRebaseLlmPhase:
             patch(f"{_REBASE_AUTO}._mcp_coder_dir_problem", return_value=None),
             patch(f"{_REBASE_AUTO}.rebase_settings_file"),
             patch(
-                f"{_REBASE_AUTO}.run_rebase_workflow",
+                f"{_REBASE_AUTO}.run_llm_rebase",
                 side_effect=RuntimeError("boom"),
             ),
         ):

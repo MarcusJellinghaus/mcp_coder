@@ -1,11 +1,11 @@
 """Rebase command implementation.
 
-This module provides the CLI command interface for the automated rebase
-workflow, which rebases the current feature branch onto its base branch,
-resolves conflicts + verifies via a single LLM session, and force-pushes with
+This module provides the CLI command interface for the LLM rebase, which
+rebases the current feature branch onto its base branch, resolves conflicts +
+verifies via a single LLM session, and force-pushes with
 ``--force-with-lease``.
 
-Exit-code contract (see ``workflow_steps/rebase/engine.py`` / ``pr_info`` summary):
+The exit-code contract of ``mcp-coder rebase`` lives here (``exit_code``):
     0 = success or no-op, 1 = aborted (needs human),
     2 = error / push rejected / branch moved.
 """
@@ -14,7 +14,11 @@ import argparse
 import logging
 
 from ...utils.log_utils import OUTPUT
-from ...workflow_steps.rebase import rebase_settings_file, run_rebase_workflow
+from ...workflow_steps.rebase import (
+    RebaseOutcome,
+    rebase_settings_file,
+    run_llm_rebase,
+)
 from ...workflows.utils import resolve_project_dir
 from ..shared_args import (
     add_llm_method_arg,
@@ -31,6 +35,21 @@ from ..utils import (
 )
 
 logger = logging.getLogger(__name__)
+
+
+def exit_code(outcome: RebaseOutcome) -> int:
+    """Exit-code contract of ``mcp-coder rebase``: 0 ok, 1 needs human, 2 error.
+
+    Args:
+        outcome: The outcome of the LLM rebase.
+
+    Returns:
+        0 on success or no-op, 1 when a person must look, 2 otherwise
+        (error, push rejected, branch moved).
+    """
+    if outcome.ok:
+        return 0
+    return 1 if outcome.needs_human else 2
 
 
 def _resolve_rebase_settings(
@@ -92,13 +111,15 @@ def execute_rebase(args: argparse.Namespace) -> int:
         with rebase_settings_file(
             project_dir, "rebase", explicit_settings
         ) as settings_file:
-            return run_rebase_workflow(
-                project_dir,
-                provider,
-                args.base_branch,
-                mcp_config,
-                settings_file,
-            ).exit_code
+            return exit_code(
+                run_llm_rebase(
+                    project_dir,
+                    provider,
+                    args.base_branch,
+                    mcp_config,
+                    settings_file,
+                )
+            )
 
     except ValueError as e:
         logger.error(f"Invalid project directory: {e}")
@@ -117,7 +138,8 @@ def configure_rebase(parser: argparse.ArgumentParser) -> None:
     """Add the rebase command's arguments."""
     parser.epilog = (
         "Exit codes: 0 = success or no-op (already current), "
-        "1 = aborted / needs human, 2 = error (bad repo/args, push rejected)."
+        "1 = aborted / needs human, "
+        "2 = error (bad repo/args, push rejected, branch moved)."
     )
     add_project_dir_arg(parser)
     add_llm_method_arg(parser)

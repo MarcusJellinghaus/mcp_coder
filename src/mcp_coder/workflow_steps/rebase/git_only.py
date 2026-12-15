@@ -109,14 +109,17 @@ class RebaseOutcome:
         base_sha: Short SHA of ``origin/<base_branch>`` after the attempt.
         files: Uncommitted files (``dirty_tree``) or likely conflicting
             files (``conflict``); empty otherwise.
-        llm_detail: What the LLM rebase fallback did, or why it was skipped;
-            None when it did not run.
+        llm_detail: The LLM rebase engine always sets it (its end text); the
+            git-only rebase leaves it None; the fallback adds the engine's
+            text or why the LLM rebase was skipped.
         branch_unchanged: True only on a ``conflict`` / ``rebase_failed``
             outcome after verifying that no rebase is in progress and HEAD is
             back at its pre-rebase SHA; False everywhere else.
-        llm_stats: Facts of the LLM rebase; non-None exactly when the LLM
-            rebase path ended ``"ok"``. On an ``"ok"`` outcome, None means no
-            LLM rebase ran (git-only).
+        llm_stats: Facts of the LLM rebase, set by the LLM rebase on its push
+            success. On the fallback's ``"ok"`` outcome, None means no LLM
+            rebase ran (git-only).
+        needs_human: True when the LLM rebase stopped where a person must
+            look (conflict, regression or git state it could not handle).
     """
 
     reason: RebaseReason
@@ -126,12 +129,16 @@ class RebaseOutcome:
     llm_detail: str | None = None
     branch_unchanged: bool = False
     llm_stats: LlmRebaseStats | None = None
+    needs_human: bool = False
 
     @property
     def ok(self) -> bool:
-        """Return True only when the rebase succeeded and ``origin/<branch>`` holds HEAD.
+        """Return True only when the rebase succeeded or nothing was to do.
 
-        HEAD is there because this step pushed it or because it already was.
+        For the git-only rebase and the LLM rebase engine's push success,
+        ``origin/<branch>`` holds HEAD: this step pushed it or it already was
+        there. The engine's no-op ``ok`` (already current with the base)
+        pushes nothing and does not check ``origin/<branch>``.
         """
         return self.reason == "ok"
 
