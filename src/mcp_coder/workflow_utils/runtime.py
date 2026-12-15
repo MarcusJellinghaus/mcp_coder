@@ -45,7 +45,8 @@ class WorkflowDefinition:
         success_label_id: Rule returning the success label ID for the project
             directory; ``None`` sets no success label.
         failed_parts: Extra comment parts for a :class:`WorkflowAbort`, from
-            the run and the abort's reason.
+            the run and the abort's reason; its fields can also override or
+            remove the ``Stage``, ``Error`` and ``Next step`` fields by label.
         crashed_parts: Extra comment parts for a crash, from the run.
         end_line: Line logged at OUTPUT after success, from the script's
             result and the elapsed seconds.
@@ -169,26 +170,30 @@ def _finish(run: RunContext, result: object) -> int:
 def _report_abort(run: RunContext, abort: WorkflowAbort) -> None:
     """Report ``abort`` as a "Failed" comment and the label of its reason.
 
-    The abort's ``next_step``, when set, is shown as "Next step" in the
-    comment and in the banner.
+    Comment fields: the base ``Stage`` / ``Error`` / ``Next step``, then the
+    definition's ``failed_parts``, then ``abort.fields``, merged by label;
+    a ``None`` value removes the label. The banner uses the abort's own
+    stage, message and ``next_step``.
     """
     definition = run.definition
     elapsed = time.time() - run.start_time
-    fields, extra = (
+    parts, extra = (
         definition.failed_parts(run, abort.reason)
         if definition.failed_parts
         else ([], None)
     )
+    merged: dict[str, str | None] = {
+        "Stage": abort.stage,
+        "Error": abort.message,
+        "Next step": abort.next_step,
+    }
+    merged.update(parts)
+    merged.update(abort.fields)
     comment = failure_handling.build_failure_comment(
         run.project_dir,
         title=definition.display_name,
         kind="Failed",
-        fields=[
-            ("Stage", abort.stage),
-            ("Error", abort.message),
-            ("Next step", abort.next_step),
-            *fields,
-        ],
+        fields=list(merged.items()),
         elapsed=elapsed,
         extra_section=extra,
     )

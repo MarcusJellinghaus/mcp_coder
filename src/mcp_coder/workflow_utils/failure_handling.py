@@ -1,7 +1,8 @@
 """Shared workflow failure handling utilities.
 
-Provides common failure handling logic used by both the implement and
-create-pr workflows: failure logging, label transitions, and comment posting.
+Holds :class:`WorkflowAbort`, building and parsing the failure comment, the
+failure banner, the label transition and comment posting, and the
+:func:`run_guarded` safety net. All workflows and the workflow runtime use it.
 """
 
 import contextlib
@@ -96,16 +97,26 @@ class WorkflowAbort(BaseException):
         stage: Stage shown in the failure comment and banner.
         message: Human-readable error description; also ``str(abort)``.
         next_step: Optional hint for the user on what to do next.
+        fields: Extra comment fields merged over the definition's
+            ``failed_parts`` by label; a ``None`` value removes the label.
+            Never shown in the banner.
     """
 
     def __init__(
-        self, reason: str, stage: str, message: str, next_step: str | None = None
+        self,
+        reason: str,
+        stage: str,
+        message: str,
+        next_step: str | None = None,
+        *,
+        fields: tuple[CommentField, ...] = (),
     ) -> None:
         super().__init__(message)
         self.reason = reason
         self.stage = stage
         self.message = message
         self.next_step = next_step
+        self.fields = fields
 
     @classmethod
     def from_llm_error(
@@ -500,9 +511,9 @@ def post_issue_comment(target: Target, issue_number: int, body: str) -> None:
 class GuardOutcome:
     """Context describing an escape netted by :func:`run_guarded`.
 
-    Passed to a ``build_comment`` closure so a workflow can enrich the net
-    comment (e.g. ``implement``'s ``Progress: X/Y`` line) from its own live
-    locals at net time.
+    Passed to the ``build_comment`` callback, which is called once at net
+    time, so a workflow can add fields and a section to the "Crashed" comment
+    (e.g. ``implement``'s ``Progress: X/Y`` line, read from the task tracker).
 
     Attributes:
         caught_exception: The exception that escaped, or *None* for a
@@ -561,9 +572,9 @@ def run_guarded(
         general_category: General failure label applied on any netted escape.
         workflow_title: Workflow title; the net comment heading is always
             ``## ❌ <workflow_title> Crashed``.
-        build_comment: Optional closure returning ``(extra_fields,
-            extra_section)`` for the net comment from the
-            :class:`GuardOutcome`; read at net time so it reflects live locals.
+        build_comment: Optional callback returning ``(extra_fields,
+            extra_section)`` for the net comment; called once at net time
+            with the :class:`GuardOutcome`.
         update_issue_labels: Whether to attempt a label transition.
         post_issue_comments: Whether to post a failure comment.
         issue_number: Caller-provided issue number for the failure handler.
