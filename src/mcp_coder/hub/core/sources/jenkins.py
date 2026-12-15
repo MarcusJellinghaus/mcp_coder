@@ -190,14 +190,6 @@ def excerpt_update(new: FinishedBuild | None) -> MemoryUpdate:
     return update
 
 
-def _scrub(excerpt: LogExcerpt) -> LogExcerpt:
-    """Return ``excerpt`` with each match's text through ``scrub_text``."""
-    matches = tuple(
-        dataclasses.replace(m, text=scrub_text(m.text)) for m in excerpt.matches
-    )
-    return dataclasses.replace(excerpt, matches=matches)
-
-
 def _compose(first: MemoryUpdate | None, second: MemoryUpdate) -> MemoryUpdate:
     """Return the update applying ``first`` (when given), then ``second``."""
     if first is None:
@@ -387,7 +379,8 @@ class JenkinsSource:
 
         Returns:
             ``(label, excerpt)``: the label is ``None`` when the log changed no
-            label; both are ``None`` when the log is unavailable.
+            label; both are ``None`` when the log is unavailable. The
+            excerpt's lines are scrubbed before warnings are cut.
         """
         if self._logs is None:
             self._logs = self._log_cache_factory()
@@ -403,7 +396,7 @@ class JenkinsSource:
                 exc,
             )
             return None, None
-        return read_log(text)
+        return read_log(text, scrub_text)
 
     def _new_finished(
         self,
@@ -430,11 +423,7 @@ class JenkinsSource:
             mapped = build_issue(build, repos)
             if mapped is not None:
                 label, excerpt = self._read_log(client, build)
-                stored = (
-                    _scrub(excerpt)
-                    if excerpt is not None and build.status in PROBLEM_STATUSES
-                    else None
-                )
+                stored = excerpt if build.status in PROBLEM_STATUSES else None
                 new.append(FinishedBuild(mapped[0], build, label, stored))
         return new
 

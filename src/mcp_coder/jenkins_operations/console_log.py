@@ -7,7 +7,7 @@ merges the label a log ended on with a GitHub read of the issue.
 """
 
 import re
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
 
@@ -257,30 +257,40 @@ def new_label(change: str) -> str:
     return change.split(" → ")[-1]
 
 
-def log_excerpt(matches: Sequence[LogMatch]) -> LogExcerpt:
+def log_excerpt(
+    matches: Sequence[LogMatch], clean: Callable[[str], str] | None = None
+) -> LogExcerpt:
     """Return the matches as the watcher prints them.
 
     Args:
         matches: Result of scan_log
+        clean: Applied to each kept line before a warning is cut, so a
+            redaction sees the whole line (a secret split by the cut would
+            no longer match its pattern)
 
     Returns:
-        The first MAX_PRINTED_MATCHES matches, warnings cut at
+        The first MAX_PRINTED_MATCHES matches, cleaned, warnings cut at
         MAX_WARNING_WIDTH characters, and the number of all matches
     """
-    shown = tuple(
-        replace(m, text=m.text[:MAX_WARNING_WIDTH]) if m.kind == "warning" else m
-        for m in matches[:MAX_PRINTED_MATCHES]
-    )
-    return LogExcerpt(shown, len(matches))
+    shown = []
+    for match in matches[:MAX_PRINTED_MATCHES]:
+        text = clean(match.text) if clean is not None else match.text
+        if match.kind == "warning":
+            text = text[:MAX_WARNING_WIDTH]
+        shown.append(match if text == match.text else replace(match, text=text))
+    return LogExcerpt(tuple(shown), len(matches))
 
 
-def read_log(text: str) -> tuple[str | None, LogExcerpt]:
+def read_log(
+    text: str, clean: Callable[[str], str] | None = None
+) -> tuple[str | None, LogExcerpt]:
     """Scan a console log once for its last label and its matched lines.
 
     Scans the command section, or the whole log without one.
 
     Args:
         text: Console log text
+        clean: Passed to log_excerpt; the label is read from the raw lines
 
     Returns:
         (label, excerpt): the label the last label change ends on, None when
@@ -289,7 +299,7 @@ def read_log(text: str) -> tuple[str | None, LogExcerpt]:
     section = command_section(text)
     matches = scan_log(text, *section) if section else scan_log(text)
     change = label_change(matches)
-    return (new_label(change) if change else None), log_excerpt(matches)
+    return (new_label(change) if change else None), log_excerpt(matches, clean)
 
 
 def log_label(text: str) -> str | None:

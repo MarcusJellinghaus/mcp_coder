@@ -405,6 +405,27 @@ def test_excerpt_lines_are_scrubbed(tmp_path: Path) -> None:
     assert "abc123" not in first.text
 
 
+@pytest.mark.parametrize("prefix", ["ghp_", "github_pat_"])
+def test_token_across_the_warning_cut_is_scrubbed(tmp_path: Path, prefix: str) -> None:
+    body = "Zq9" * 12
+    # The 200-character cut leaves the prefix and 9 body characters: too few
+    # for the token pattern, so only scrubbing the whole line redacts it.
+    warning = "WARNING: " + "x" * (181 - len(prefix)) + " " + prefix + body
+    assert len(warning[: warning.index(prefix)]) + len(prefix) + 9 == 200
+    h = make_harness(tmp_path)
+
+    _, result = _finish_with_log(
+        h, "unstable", f"Started by user\n{warning}\nFinished: UNSTABLE\n"
+    )
+
+    excerpt = _finished(result)[0].excerpt
+    assert excerpt is not None
+    (shown,) = [m for m in excerpt.matches if m.kind == "warning"]
+    assert prefix not in shown.text
+    assert "Zq9" not in shown.text
+    assert REDACTED_VALUE in shown.text
+
+
 def test_success_build_stores_no_excerpt(tmp_path: Path) -> None:
     h = make_harness(tmp_path)
 
