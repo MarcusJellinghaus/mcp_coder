@@ -47,6 +47,8 @@ layers =
 ignore_imports =
     # cli.commands.hub: HubOptions and the lazy hub.ui import (optional extra)
     mcp_coder.cli.commands.hub -> mcp_coder.hub.**
+    # cli.commands.watch: thin front end of hub.core.watch (function-local imports)
+    mcp_coder.cli.commands.watch -> mcp_coder.hub.**
     mcp_coder.cli.commands.icoder -> mcp_coder.icoder.ui.app
     mcp_coder.cli.commands.icoder -> mcp_coder.icoder.services.llm_service
     mcp_coder.cli.commands.icoder -> mcp_coder.icoder.core.app_core

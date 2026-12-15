@@ -896,6 +896,7 @@ _.configure_get_base_branch, _.configure_define_labels, _.configure_issue_stats
 _.configure_checkout_issue_branch, _.configure_set_status, _.configure_merge_pr
 _.configure_compact_diff, _.configure_config_get, _.configure_issue_timeline
 _.configure_vscodeclaude_launch, _.configure_vscodeclaude_status
+_.execute_watch, _.validate_watch, _.configure_watch
 
 # tests/cli/test_pipeline.py - fixture registered via
 # @pytest.fixture(name="quiet_setup"), injected by pytest.
@@ -906,6 +907,13 @@ _.fixture_quiet_setup
 # injected by pytest.
 _.fixture_resolvers
 _.fixture_fc_resolvers
+
+# tests/cli/commands/test_watch.py - fixtures registered via
+# @pytest.fixture(name="remote"), (name="jenkins") and (name="run"), injected by
+# pytest.
+_.fixture_remote
+_.fixture_jenkins
+_.fixture_run
 
 # tests/hub/core/watch/ - fixtures registered via @pytest.fixture(name="scripted")
 # and @pytest.fixture(name="make_harness"), injected by pytest.

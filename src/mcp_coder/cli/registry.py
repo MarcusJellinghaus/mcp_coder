@@ -198,6 +198,13 @@ COMMANDS: tuple[CommandEntry, ...] = (
         configure=f"{_COORD}.commands:configure_coordinator",
     ),
     CommandEntry(
+        "watch",
+        "Watch issues' builds and labels until something needs a look",
+        handler=f"{_CMD}.watch:execute_watch",
+        validate=f"{_CMD}.watch:validate_watch",
+        configure=f"{_CMD}.watch:configure_watch",
+    ),
+    CommandEntry(
         "check",
         "Check commands for branch and code status verification",
         kind="group",
@@ -387,6 +394,7 @@ HELP_CATEGORIES: tuple[tuple[str, tuple[str, ...]], ...] = (
             "fix-conflict",
             "fix-ci",
             "coordinator",
+            "watch",
         ),
     ),
     (
