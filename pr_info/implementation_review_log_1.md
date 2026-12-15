@@ -1,0 +1,38 @@
+# review-implementation review log 1
+
+## Round 1 — 2026-12-15
+
+**Findings**:
+
+docs/hub/watch-contract.md:107 — medium — WX-05, WX-06 and WX-07 (the `ignore_status` label, assigned to someone else, live session) are marked "engine change in #1876", but no `WC-nn` scenario cites them. #1876 builds its tests from the scenarios, so these three engine changes will have no test. Add a scenario for each (e.g. an `Overview`-labelled issue that isn't assigned to me, an issue assigned to @x, an issue with a live session), each expecting the old `your-turn` line.
+
+docs/hub/watch-test-mapping.md:95 — medium — The group of 18 `look_back` helper tests claims "covered by WC-44, WC-45, WC-46". Those scenarios don't cover five of the rules: a `not_built` newest build is skipped (`test_not_built_newest_ignored`); a build that started before the window and ended inside it counts (`test_started_before_window_ended_inside_counts`, which is issue decision 2's end-from-`JenkinsCell`-start-plus-duration rule); a build that ended before the window is ignored; a success of another issue does not resolve a failure; unmatched build names are ignored. Add these to the `--since` scenarios or add new scenarios, so #1876 doesn't lose them.
+
+docs/hub/watch-test-mapping.md:93 — low — `test_older_failure_status_ignored_after_success` is filed under "dropped: WX-19 (log reads)". It actually tests a status rule: a newest `success` resolves older `failure`/`aborted` builds. That rule survives in the new watch, so the test should map to WC-45, not be dropped.
+
+docs/hub/watch-contract.md:259 — low — WC-78 contradicts the epic setting at line 248, which says a child at a non-bot label "is no entry and prints nothing". WC-78 still prints `EVENT: unresolved 44` for child 44 at `status-04:plan-review`, and its `watching` line lists only `43`. State whether an `unresolved` finding makes the child join, as the "joins it with its `problem`" rule in WC-72 does for a failing build.
+
+docs/hub/watch-contract.md:170 — low — WC-13 (mode `any`, shown as `issue`) has no start `label:` line from the GitHub read. WX-36 and WC-14 print that line at start before the start check, and the GitHub read doesn't depend on Jenkins. Either add the line or say why it is absent when Jenkins fails from the first poll.
+
+docs/hub/watch-test-mapping.md:131 — low — `test_epic_setup_error_exits_2` maps only to WC-16 (no token), but line 233 assigns the epic setup errors to WC-70. Make the two rows agree, e.g. map this test to WC-16 and WC-70.
+
+**Decisions**:
+
+tasks
+
+- docs/hub/watch-contract.md: add one WC scenario each for WX-05, WX-06 and WX-07 (an issue with the `ignore_status` label, e.g. `Overview`, that isn't assigned to me; an issue assigned to another user, e.g. @x; an issue with a live session). Each scenario must expect the old `your-turn` line. Cite the WX ids in the scenarios and add them to the test mapping so #1876 has a test for each engine change.
+- docs/hub/watch-test-mapping.md:95: the `look_back` helper group claims WC-44/45/46 cover all 18 tests, but five rules have no scenario. Extend the `--since` scenarios or add new ones for: (a) a `not_built` newest build is skipped; (b) a build that started before the window and ended inside it counts, with the end computed from the JenkinsCell start plus duration (issue decision 2); (c) a build that ended before the window is ignored; (d) another issue's success does not resolve a failure; (e) unmatched build names are ignored. Then map `test_not_built_newest_ignored`, `test_started_before_window_ended_inside_counts` and the other affected tests to those scenarios.
+- docs/hub/watch-test-mapping.md:93: move `test_older_failure_status_ignored_after_success` out of 'dropped: WX-19 (log reads)' and map it to WC-45. It tests a status rule that the new watch keeps: a newest `success` resolves older `failure`/`aborted` builds.
+- docs/hub/watch-contract.md:248/259: make WC-78 agree with the epic rule. Line 248 says a child at a non-bot label is no entry and prints nothing, but WC-78 prints `EVENT: unresolved 44` for child 44 at `status-04:plan-review`. State explicitly whether an `unresolved` finding makes the child join (as WC-72 does for a failing build). Then fix either the line-248 rule or WC-78's output and `watching` line so the two match.
+- docs/hub/watch-contract.md:170: WC-13 (mode `any`, shown as `issue`) has no start `label:` line. Add the start `label:` line from the GitHub read, as WX-36 and WC-14 have, or add a sentence saying why it is absent when Jenkins fails from the first poll.
+- docs/hub/watch-test-mapping.md:131: map `test_epic_setup_error_exits_2` to both WC-16 and WC-70, so it agrees with line 233, which assigns epic setup errors to WC-70.
+
+**Changes**:
+
+applied
+applied
+applied
+applied
+applied
+applied
+applied
