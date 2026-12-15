@@ -262,8 +262,8 @@ class TestVerifyOrchestration:
 
         run_verify(probes, project_dir=str(tmp_path))
         output = capsys.readouterr().out
-        assert "API base URL" in output
-        assert "https://api.example.ghe.com" in output
+        url_row = next(line for line in output.splitlines() if "API base URL" in line)
+        assert url_row.split()[-1] == "https://api.example.ghe.com"
         assert "ghp_...a3f9" in output
 
     def test_github_section_renders_permission_probes(
