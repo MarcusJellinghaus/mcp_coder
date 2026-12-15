@@ -38,3 +38,35 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-15
+
+**Findings**:
+
+pr_info/steps/step_6.md:108 — high — The start gate opens only when "every watched repo has last_fetched or error". When `IssueCacheSource` fails as a whole (it raises), the engine calls `mark_error` and sets `SourceState.last_error`, but it leaves `RepoState.last_fetched` and `RepoState.error` at `None`. So under WC-15 (a step 6 test) and WC-65 the gate never opens, no `watching` line prints and the watch never reaches `idle`. Fix: also count `snapshot.sources["issue_cache"].last_error` (a run that failed) as the first issue-cache result.
+pr_info/steps/step_6.md:82 — high — The Jenkins state comes only from `EXECUTORS` ("with error → failure; with a value → good"). When the first poll fails there is no `EXECUTORS` fact yet: `mark_error` only marks facts the source already published. WC-13 (a step 6 test, Jenkins fails from the first poll) then gets no `Jenkins error:` line and never ends with `jenkins-error`. Fix: treat a missing `EXECUTORS` fact together with `snapshot.sources["jenkins"].last_error` as a failure, and take the `<error>` text from there.
+pr_info/steps/step_6.md:58 — medium — `Watch(options, *, log_cache, labels)` gets no `RepoRegistry`, and `HubSnapshot` does not carry one. `Watch` needs it for `build_issue` (`<n> builds known` at step_6.md:127, build lines in step 7, `registry_key` in step 9). It also needs it to map an `Entry.key` (full name) to the `snapshot.repos[<section>]` name for the gate, repo-error lines and `<section> #<issue>` names. Fix: pass the registry the engine uses (the same provider as `build_watch_engine`) into `Watch`.
+pr_info/steps/step_6.md:133 — medium — The harness patches only `build_cached_issues_by_repo`. `IssueCacheSource.poll` also calls `get_authenticated_username()` (a real GitHub call, and it sets `ME`, which the active selector and WC-89/WC-90 depend on) and `load_sessions_strict()`. It also stamps `last_fetched` with `get_issue_cache_last_checked(...) or datetime.now(UTC)`, which is wall-clock time and not the `FakeClock`. New-read detection, M1 grace (`issue_read_at`) and label timers would then mix real and fake time. Fix: use the existing `g2` / `G2` fakes for all four functions, with `last_checked` returning the fake clock's time and advancing on each scripted read.
+pr_info/steps/step_9.md:37 — medium — WC-95 needs mode `all` to end with `your-turn status-06f:implementing-failed; #11 …` from the GitHub label read at start, not from a log label. Step 9 only gives the log-label rule (WC-42). It does not say which issues' GitHub labels mode `all` checks, or that a cached `failure: true` status label (`StatusInfo.failure`) ends the watch with the newest build named. Fix: state the rule and its data source (`snapshot.issues` of the look-back's checked issues, or rows of `options.repos`).
+pr_info/steps/step_11.md:41 — low — WC-78 prints the `EVENT: unresolved` lines before the `watching` line. That differs from step 6's slot order, which puts `watching` (slot 6) before results and events (slot 7). Step 11 does not mention the exception. Fix: state that in epic mode with `--since`, the `EVENT: unresolved` lines come before `watching …`.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_6.md (around line 108), change the start-gate rule so a failed `IssueCacheSource` run counts as the first issue-cache result. The gate opens when every watched repo has `last_fetched` or `error`, OR when `snapshot.sources["issue_cache"].last_error` is set. Then WC-15 and WC-65 print `watching` and can reach `idle`.
+- In pr_info/steps/step_6.md (around line 82), change the Jenkins-state rule so a missing `EXECUTORS` fact together with `snapshot.sources["jenkins"].last_error` counts as a failure. Take the `<error>` text for the `Jenkins error:` line from that `last_error`, so WC-13 (Jenkins fails from the first poll) prints the error line and ends with `jenkins-error`.
+- In pr_info/steps/step_6.md (around line 58), add the `RepoRegistry` to the `Watch` constructor. Pass the same registry provider `build_watch_engine` uses. Note its uses: `build_issue` (`<n> builds known`, step 7 build lines, step 9 `registry_key`) and mapping `Entry.key` to the `snapshot.repos[<section>]` name for the gate, repo-error lines and `<section> #<issue>` names.
+- In pr_info/steps/step_6.md (around line 133), extend the harness to fake all four functions `IssueCacheSource.poll` calls: `build_cached_issues_by_repo`, `get_authenticated_username` (sets `ME`), `load_sessions_strict` and `get_issue_cache_last_checked`. Use the existing `g2`/`G2` fakes. `last_checked` returns the `FakeClock` time and advances on each scripted read, so no real GitHub call or wall-clock time is used.
+- In pr_info/steps/step_9.md (around line 37), state the rule WC-95 needs. Name which issues' GitHub labels mode `all` checks and the data source (the look-back's checked issues in `snapshot.issues`, or rows of `options.repos`). State that a cached status label with `StatusInfo.failure` true ends the watch with `your-turn <label>; #<n> …` and names the newest build.
+- In pr_info/steps/step_11.md (around line 41), state the exception to step 6's slot order: in epic mode with `--since`, the `EVENT: unresolved` lines print before the `watching …` line, as WC-78 expects.
+
+**Changes**:
+
+applied
+applied
+applied
+applied
+applied
+applied
+applied
