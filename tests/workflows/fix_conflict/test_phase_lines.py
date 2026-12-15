@@ -34,7 +34,7 @@ def _run(state: str) -> int:
     with (
         patch(f"{MODULE}.get_current_branch_name", return_value=BRANCH_NAME),
         patch(f"{MODULE}.rebase_with_llm_fallback", return_value=_OK_OUTCOME),
-        patch(f"{MODULE}._poll_mergeable_state", return_value=state),
+        patch(f"{MODULE}.poll_mergeable_state", return_value=state),
         patch(f"{MODULE}.apply_final_label", return_value=0),
         patch(f"{MODULE}.handle_workflow_failure"),
         patch(_BRANCH_HEAD, return_value=(BRANCH_NAME, "abc1234")),

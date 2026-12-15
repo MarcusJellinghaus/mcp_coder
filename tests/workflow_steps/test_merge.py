@@ -23,6 +23,7 @@ from mcp_coder.workflow_steps.rebase import (
 )
 
 _MODULE = "mcp_coder.workflow_steps.merge"
+_REBASE = "mcp_coder.workflow_steps.rebase"
 _PROJECT = Path("/fake/project")
 _BRANCH = "123-feature"
 _SHA = "a" * 40
@@ -70,19 +71,22 @@ def _mocks() -> Iterator[Mocks]:
     pr_manager = MagicMock()
     pr_manager.find_pull_request_by_head.return_value = [_pr()]
     pr_manager.merge_pull_request.return_value = MERGED
+    # One HEAD reader for both modules keeps side_effect sequences in call order.
+    latest_sha = MagicMock(return_value=_SHA)
     with (
         patch(f"{_MODULE}.PullRequestManager", return_value=pr_manager),
         patch(f"{_MODULE}.CIResultsManager") as ci_cls,
-        patch(f"{_MODULE}.get_latest_commit_sha", return_value=_SHA) as latest_sha,
+        patch(f"{_MODULE}.get_latest_commit_sha", latest_sha),
+        patch(f"{_REBASE}.get_latest_commit_sha", latest_sha),
         patch(
             f"{_MODULE}._poll_for_ci_completion", return_value=(_green(), True)
         ) as poll_ci,
-        patch(f"{_MODULE}._poll_mergeable_state", return_value="dirty") as poll_state,
+        patch(f"{_MODULE}.poll_mergeable_state", return_value="dirty") as poll_state,
         patch(
-            f"{_MODULE}._attempt_rebase_and_push",
+            f"{_REBASE}.attempt_rebase_and_push",
             return_value=RebaseOutcome("ok", "main", "1234567"),
         ) as rebase,
-        patch(f"{_MODULE}._reset_hard", return_value=True) as reset_hard,
+        patch(f"{_REBASE}._reset_hard", return_value=True) as reset_hard,
         patch(f"{_MODULE}._check_alert_gate", return_value=None) as alert_gate,
     ):
         yield Mocks(
@@ -389,7 +393,7 @@ class TestRunAutoMergeStep3:
             outcome = run_auto_merge(_PROJECT, _BRANCH, verified_sha=_SHA)
 
         assert (
-            _MODULE,
+            _REBASE,
             OUTPUT,
             "Auto-merge: rebase stopped on conflicts (likely in 2 file(s): a.py, b.py)",
         ) in caplog.record_tuples
@@ -442,7 +446,7 @@ class TestRunAutoMergeStep3:
             run_auto_merge(_PROJECT, _BRANCH, verified_sha=_SHA)
 
         assert (
-            _MODULE,
+            _REBASE,
             OUTPUT,
             "Auto-merge: rebase failed",
         ) in caplog.record_tuples

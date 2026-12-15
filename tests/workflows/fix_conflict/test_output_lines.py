@@ -104,7 +104,7 @@ def _verdict_patches(state: str) -> Iterator[None]:
     issue_manager_cls.return_value.transition_issue_label.return_value = True
     with (
         patch(f"{_MODULE}.get_current_branch_name", return_value=_BRANCH),
-        patch(f"{_MODULE}._poll_mergeable_state", return_value=state),
+        patch(f"{_MODULE}.poll_mergeable_state", return_value=state),
         patch(f"{_LABELS}.IssueManager", issue_manager_cls),
         patch(f"{_LABELS}.IssueBranchManager"),
         patch(f"{_LABELS}.get_current_branch_name", return_value=_BRANCH),
@@ -128,7 +128,7 @@ def _outcome_patches(state: str, outcome: RebaseOutcome) -> Iterator[None]:
 
 @contextmanager
 def _git_only_patches(*, rebased: bool) -> Iterator[None]:
-    """Real ``_attempt_rebase_and_push`` with its git shim calls mocked.
+    """Real ``attempt_rebase_and_push`` with its git shim calls mocked.
 
     ``rebased=False`` stops the git-only rebase on conflicts in ``a.py`` and
     ``b.py`` with a verified clean abort.

@@ -32,7 +32,7 @@ from mcp_coder.workflow_steps.commit import (
 )
 from mcp_coder.workflow_steps.rebase import (
     WARN_REASONS,
-    _attempt_rebase_and_push,
+    attempt_rebase_and_push,
     rebase_outcome_line,
 )
 from mcp_coder.workflow_utils.failure_handling import (
@@ -127,7 +127,7 @@ def rebase_onto_parent(run: RunContext) -> None:
     Args:
         run: The run context.
     """
-    rebase_outcome = _attempt_rebase_and_push(run.project_dir)
+    rebase_outcome = attempt_rebase_and_push(run.project_dir)
     if rebase_outcome.ok:
         return
     level = logging.WARNING if rebase_outcome.reason in WARN_REASONS else OUTPUT

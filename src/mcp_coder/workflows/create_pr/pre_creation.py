@@ -10,7 +10,6 @@ from pathlib import Path
 
 from mcp_coder.mcp_workspace_git import (
     get_current_branch_name,
-    get_latest_commit_sha,
     needs_rebase,
 )
 from mcp_coder.mcp_workspace_github import (
@@ -20,12 +19,7 @@ from mcp_coder.mcp_workspace_github import (
 )
 from mcp_coder.utils.log_utils import OUTPUT
 from mcp_coder.workflow_steps.prerequisites import check_git_clean
-from mcp_coder.workflow_steps.rebase import (
-    WARN_REASONS,
-    _attempt_rebase_and_push,
-    _reset_hard,
-    rebase_outcome_line,
-)
+from mcp_coder.workflow_steps.rebase import rebase_and_push_or_reset
 from mcp_coder.workflow_utils.phase_log import log_phase
 from mcp_coder.workflows.create_pr.helpers import PR_CREATION_LABEL
 
@@ -106,17 +100,12 @@ def _rebase_if_needed(project_dir: Path) -> None:
             return
 
         logger.log(OUTPUT, "%s: rebase onto origin/%s", PR_CREATION_LABEL, base)
-        head_before = get_latest_commit_sha(project_dir)
-        outcome = _attempt_rebase_and_push(project_dir)
-        if not outcome.ok:
-            level = logging.WARNING if outcome.reason in WARN_REASONS else OUTPUT
-            logger.log(
-                level,
-                "%s; continuing without rebase",
-                rebase_outcome_line(outcome, branch, "Before PR creation: "),
-            )
-        if outcome.reason == "push_failed" and head_before:
-            # Undo the unpushed rebase so the later plain push fast-forwards.
-            _reset_hard(project_dir, head_before)
+        # Resets an unpushed rebase so the later plain push fast-forwards.
+        rebase_and_push_or_reset(
+            project_dir,
+            branch,
+            "Before PR creation: ",
+            suffix="; continuing without rebase",
+        )
     except Exception as e:  # pylint: disable=broad-exception-caught
         logger.warning("Rebase before PR failed (non-blocking): %s", e)

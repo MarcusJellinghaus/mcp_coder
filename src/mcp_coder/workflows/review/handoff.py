@@ -292,7 +292,7 @@ def _flush_round_log(
             instead of ``commit_all_changes``, so neither a dirty tree nor
             unrelated staged entries can ride along under ``message``. Those
             entries stay staged and uncommitted for
-            ``_attempt_rebase_and_push``'s tripwire to name.
+            ``attempt_rebase_and_push``'s tripwire to name.
         push: When False, leave the commit local; the caller's own push carries
             it.
     """
@@ -363,7 +363,7 @@ def _route_to_human(
 
     The flush is scoped to ``log_path``. The unresolved-rebase handoff is
     reached *because* the working tree was dirty, so committing the whole tree
-    here would push exactly the dirt ``_attempt_rebase_and_push``'s tripwire
+    here would push exactly the dirt ``attempt_rebase_and_push``'s tripwire
     refused to rebase over — repairing silently the condition it just named.
 
     Args:

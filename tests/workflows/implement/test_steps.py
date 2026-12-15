@@ -89,7 +89,7 @@ class TestRebaseOntoParent:
     ) -> None:
         caplog.set_level(logging.DEBUG)
         with patch(
-            f"{_STEPS}._attempt_rebase_and_push", return_value=RebaseOutcome("ok")
+            f"{_STEPS}.attempt_rebase_and_push", return_value=RebaseOutcome("ok")
         ):
             rebase_onto_parent(_run(tmp_path))
         assert not self._lines(caplog)
@@ -99,7 +99,7 @@ class TestRebaseOntoParent:
     ) -> None:
         caplog.set_level(logging.DEBUG)
         with patch(
-            f"{_STEPS}._attempt_rebase_and_push",
+            f"{_STEPS}.attempt_rebase_and_push",
             return_value=RebaseOutcome("conflict", "main", "abc1234"),
         ):
             rebase_onto_parent(_run(tmp_path))
@@ -113,7 +113,7 @@ class TestRebaseOntoParent:
     ) -> None:
         caplog.set_level(logging.DEBUG)
         with patch(
-            f"{_STEPS}._attempt_rebase_and_push",
+            f"{_STEPS}.attempt_rebase_and_push",
             return_value=RebaseOutcome("push_failed", "main", "abc1234"),
         ):
             rebase_onto_parent(_run(tmp_path))

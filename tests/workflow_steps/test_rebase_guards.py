@@ -1,4 +1,4 @@
-"""Tests for the dirty-tree and missing-base guards of _attempt_rebase_and_push."""
+"""Tests for the dirty-tree and missing-base guards of attempt_rebase_and_push."""
 
 import logging
 from collections.abc import Iterator
@@ -9,7 +9,7 @@ import pytest
 
 from mcp_coder.workflow_steps.rebase import (
     RebaseOutcome,
-    _attempt_rebase_and_push,
+    attempt_rebase_and_push,
 )
 
 _MODULE = "mcp_coder.workflow_steps.rebase"
@@ -75,7 +75,7 @@ def mock_branch_check() -> Iterator[None]:
 
 
 class TestDirtyWorkingTreeGuard:
-    """Tests for the dirty-working-tree guard in _attempt_rebase_and_push."""
+    """Tests for the dirty-working-tree guard in attempt_rebase_and_push."""
 
     @patch("mcp_coder.workflow_steps.rebase.push_changes")
     @patch("mcp_coder.workflow_steps.rebase.rebase_onto_branch")
@@ -98,7 +98,7 @@ class TestDirtyWorkingTreeGuard:
         }
 
         with caplog.at_level(logging.INFO):
-            result = _attempt_rebase_and_push(tmp_path)
+            result = attempt_rebase_and_push(tmp_path)
 
         assert result == RebaseOutcome("dirty_tree", files=("src/foo.py",))
         mock_get_target.assert_not_called()
@@ -128,7 +128,7 @@ class TestDirtyWorkingTreeGuard:
         }
 
         with caplog.at_level(logging.INFO):
-            result = _attempt_rebase_and_push(tmp_path)
+            result = attempt_rebase_and_push(tmp_path)
 
         assert result.reason == "dirty_tree"
         assert result.files == ("uv.lock",)
@@ -159,7 +159,7 @@ class TestDirtyWorkingTreeGuard:
         mock_rebase.return_value = True
         mock_push.return_value = True
 
-        result = _attempt_rebase_and_push(tmp_path)
+        result = attempt_rebase_and_push(tmp_path)
 
         assert result.ok
         mock_rebase.assert_called_once_with(tmp_path, "main")
@@ -182,14 +182,14 @@ class TestDirtyWorkingTreeGuard:
         mock_rebase.return_value = True
         mock_push.return_value = True
 
-        result = _attempt_rebase_and_push(tmp_path)
+        result = attempt_rebase_and_push(tmp_path)
 
         assert result.ok
         mock_rebase.assert_called_once_with(tmp_path, "main")
 
 
 class TestMissingBaseGuard:
-    """Tests for the missing-on-origin guard in _attempt_rebase_and_push."""
+    """Tests for the missing-on-origin guard in attempt_rebase_and_push."""
 
     @patch("mcp_coder.workflow_steps.rebase.push_changes")
     @patch("mcp_coder.workflow_steps.rebase.rebase_onto_branch")
@@ -213,7 +213,7 @@ class TestMissingBaseGuard:
         )
 
         with caplog.at_level(logging.INFO):
-            result = _attempt_rebase_and_push(tmp_path)
+            result = attempt_rebase_and_push(tmp_path)
 
         assert result == RebaseOutcome("base_missing", "epic/x")
         mock_check_base_on_origin.assert_called_once_with(tmp_path, "epic/x")

@@ -30,6 +30,7 @@ from mcp_coder.mcp_workspace_git import (
     unstage_paths,
 )
 from mcp_coder.mcp_workspace_github import PullRequestManager, detect_base_branch
+from mcp_coder.utils.log_utils import OUTPUT
 from mcp_coder.workflow_steps.commit import push_changes
 from mcp_coder.workflow_utils.base_branch import check_base_branch_on_origin
 from mcp_coder.workflow_utils.failure_handling import SHORT_SHA_LENGTH
@@ -419,7 +420,7 @@ def _branch_unchanged(project_dir: Path, pre_sha: str) -> bool:
 
 
 @log_phase("rebase")
-def _attempt_rebase_and_push(
+def attempt_rebase_and_push(
     project_dir: Path,
     *,
     start_level: int = logging.INFO,
@@ -541,8 +542,43 @@ def _reset_hard(project_dir: Path, sha: str) -> bool:
     return True
 
 
+def rebase_and_push_or_reset(
+    project_dir: Path,
+    branch: str | None,
+    prefix: str,
+    *,
+    suffix: str = "",
+    warn: bool = True,
+) -> RebaseOutcome:
+    """Git-only rebase and push; log a not-ok outcome, then undo an unpushed rebase.
+
+    Resets to the HEAD read before the rebase (not the rebase's internal
+    pre-rebase SHA: a renormalize commit can sit between them). The outcome
+    line is logged before the reset.
+
+    Args:
+        project_dir: Path to the project directory
+        branch: Current branch, for the outcome line; None gives ``<branch>``
+        prefix: Text in front of the outcome line, e.g. ``"Auto-merge: "``
+        suffix: Text appended to the outcome line
+        warn: When True, ``WARN_REASONS`` outcomes log at WARNING; otherwise
+            every not-ok outcome logs at OUTPUT.
+
+    Returns:
+        The outcome of ``attempt_rebase_and_push``, unchanged.
+    """
+    head_before = get_latest_commit_sha(project_dir)
+    outcome = attempt_rebase_and_push(project_dir)
+    if not outcome.ok:
+        level = logging.WARNING if warn and outcome.reason in WARN_REASONS else OUTPUT
+        logger.log(level, "%s%s", rebase_outcome_line(outcome, branch, prefix), suffix)
+    if outcome.reason == "push_failed" and head_before:
+        _reset_hard(project_dir, head_before)
+    return outcome
+
+
 @log_phase("mergeable_wait")
-def _poll_mergeable_state(target: Target, branch_name: str) -> str | None:
+def poll_mergeable_state(target: Target, branch_name: str) -> str | None:
     """Poll ``find_pull_request_by_head`` for a settled mergeable_state.
 
     Args:

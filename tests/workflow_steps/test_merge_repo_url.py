@@ -69,8 +69,7 @@ class Mocks:
 _LOCAL_ONLY = (
     "get_latest_commit_sha",
     "_poll_for_ci_completion",
-    "_attempt_rebase_and_push",
-    "_reset_hard",
+    "rebase_and_push_or_reset",
 )
 
 
@@ -87,7 +86,7 @@ def _mocks() -> Iterator[Mocks]:
         ) as pr_manager_cls,
         patch(f"{_ALERTS}.PullRequestManager", pr_manager_cls),
         patch(f"{_ALERTS}.CIResultsManager") as ci_manager_cls,
-        patch(f"{_MODULE}._poll_mergeable_state", return_value="blocked") as poll,
+        patch(f"{_MODULE}.poll_mergeable_state", return_value="blocked") as poll,
         patch(f"{_ALERTS}._wait_for_code_scanning", return_value=None),
         patch(f"{_ALERTS}.time.sleep"),
         patch.multiple(_MODULE, **local_only),

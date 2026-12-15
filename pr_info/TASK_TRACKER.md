@@ -25,9 +25,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 1: Public rebase interface, in place — [step_1.md](./steps/step_1.md)
 
-- [ ] Implementation (tests + production code): rename `_attempt_rebase_and_push` / `_poll_mergeable_state` to public names, add `rebase_and_push_or_reset`, update callers and tests
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code): rename `_attempt_rebase_and_push` / `_poll_mergeable_state` to public names, add `rebase_and_push_or_reset`, update callers and tests
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 2: `workflow_steps/rebase.py` becomes package `workflow_steps/rebase/` (pure move, part 2a) — [step_2.md](./steps/step_2.md)
 

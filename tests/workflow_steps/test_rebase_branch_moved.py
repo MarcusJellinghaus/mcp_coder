@@ -13,7 +13,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from mcp_coder.workflow_steps import rebase as rebase_module
-from mcp_coder.workflow_steps.rebase import RebaseOutcome, _attempt_rebase_and_push
+from mcp_coder.workflow_steps.rebase import RebaseOutcome, attempt_rebase_and_push
 from tests.conftest import BareRemote
 
 _MODULE = "mcp_coder.workflow_steps.rebase"
@@ -44,7 +44,7 @@ class TestMustStop:
     @staticmethod
     def _assert_stopped(remote: BareRemote, pre_sha: str, remote_before: str) -> None:
         """Run the attempt and assert it stopped and left everything in place."""
-        outcome = _attempt_rebase_and_push(remote.local_dir)
+        outcome = attempt_rebase_and_push(remote.local_dir)
 
         # One comparison, so that a failure shows the outcome and the remote together.
         assert (outcome.reason, remote.remote_sha(), _local_head(remote)) == (
@@ -109,7 +109,7 @@ class TestMustPush:
         pre_sha = bare_remote.commit_local("local1")
         base_sha = bare_remote.move_base("base2")
 
-        outcome = _attempt_rebase_and_push(bare_remote.local_dir)
+        outcome = attempt_rebase_and_push(bare_remote.local_dir)
 
         assert outcome.reason == "ok"
         assert _local_head(bare_remote) != pre_sha
@@ -122,7 +122,7 @@ class TestMustPush:
         """Test a commit ahead of the remote pushes (review's round-log case)."""
         pre_sha = bare_remote.commit_local("local1")
 
-        outcome = _attempt_rebase_and_push(bare_remote.local_dir)
+        outcome = attempt_rebase_and_push(bare_remote.local_dir)
 
         assert outcome.reason == "ok"
         assert bare_remote.remote_sha() == pre_sha
@@ -132,7 +132,7 @@ class TestMustPush:
         bare_remote.local.git.checkout("-b", "fresh")
         pre_sha = bare_remote.commit_local("local1")
 
-        outcome = _attempt_rebase_and_push(bare_remote.local_dir)
+        outcome = attempt_rebase_and_push(bare_remote.local_dir)
 
         assert outcome.reason == "ok"
         assert bare_remote.remote_sha("fresh") == pre_sha
@@ -140,7 +140,7 @@ class TestMustPush:
 
 @dataclass(frozen=True)
 class _Mocks:
-    """The collaborators of ``_attempt_rebase_and_push`` a test may override."""
+    """The collaborators of ``attempt_rebase_and_push`` a test may override."""
 
     latest_sha: MagicMock
     rebase: MagicMock
@@ -179,7 +179,7 @@ class TestGuardUnit:
 
     def _assert_stopped(self, mocks: _Mocks, project_dir: Path, reason: str) -> None:
         """Run the attempt and assert ``reason``, no push and the reset's target."""
-        outcome = _attempt_rebase_and_push(project_dir)
+        outcome = attempt_rebase_and_push(project_dir)
 
         assert outcome == RebaseOutcome(reason, "main", _BASE_SHA[:7])  # type: ignore[arg-type]
         assert outcome.ok is False
@@ -229,7 +229,7 @@ class TestGuardUnit:
         """Test an unreadable HEAD stops before the rebase can start."""
         mocks.latest_sha.return_value = None
 
-        outcome = _attempt_rebase_and_push(tmp_path)
+        outcome = attempt_rebase_and_push(tmp_path)
 
         assert outcome == RebaseOutcome("rebase_failed", "main", _BASE_SHA[:7])
         mocks.rebase.assert_not_called()
@@ -242,7 +242,7 @@ class TestGuardUnit:
         mocks.merge_base.return_value = "false"
 
         with caplog.at_level(logging.WARNING):
-            _attempt_rebase_and_push(tmp_path)
+            attempt_rebase_and_push(tmp_path)
 
         warnings = [
             r.getMessage() for r in caplog.records if r.levelno == logging.WARNING
@@ -258,7 +258,7 @@ class TestGuardUnit:
         self, mocks: _Mocks, tmp_path: Path
     ) -> None:
         """Test the check passes the remote and pre-rebase SHAs."""
-        _attempt_rebase_and_push(tmp_path)
+        attempt_rebase_and_push(tmp_path)
 
         mocks.merge_base.assert_called_once_with(
             tmp_path, ["--is-ancestor", _REMOTE_SHA, _PRE_SHA]
@@ -277,7 +277,7 @@ class TestUpToDate:
         mocks.latest_sha.return_value = _REMOTE_SHA
 
         with caplog.at_level(logging.INFO, logger=_MODULE):
-            outcome = _attempt_rebase_and_push(tmp_path)
+            outcome = attempt_rebase_and_push(tmp_path)
 
         assert outcome.reason == "ok"
         mocks.push.assert_not_called()
@@ -292,7 +292,7 @@ class TestUpToDate:
 
         Also covers HEAD unchanged by the rebase while the remote is behind.
         """
-        outcome = _attempt_rebase_and_push(tmp_path)
+        outcome = attempt_rebase_and_push(tmp_path)
 
         assert outcome.reason == "ok"
         mocks.push.assert_called_once_with(tmp_path, force_with_lease=True)
@@ -303,7 +303,7 @@ class TestUpToDate:
             f"{_MODULE}.get_remote_branch_commit_sha",
             lambda _d, b: _BASE_SHA if b == "main" else None,
         ):
-            outcome = _attempt_rebase_and_push(tmp_path)
+            outcome = attempt_rebase_and_push(tmp_path)
 
         assert outcome.reason == "ok"
         mocks.push.assert_called_once_with(tmp_path, force_with_lease=True)
@@ -315,7 +315,7 @@ class TestUpToDate:
         mocks.latest_sha.side_effect = [_PRE_SHA, RuntimeError("boom")]
 
         with caplog.at_level(logging.DEBUG, logger=_MODULE):
-            outcome = _attempt_rebase_and_push(tmp_path)
+            outcome = attempt_rebase_and_push(tmp_path)
 
         assert outcome.reason == "ok"
         mocks.push.assert_called_once_with(tmp_path, force_with_lease=True)

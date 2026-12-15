@@ -131,7 +131,7 @@ class TestRebaseLlmPhase:
     ) -> None:
         """A git-only ``ok`` outcome returns before the LLM phase opens."""
         outcome = RebaseOutcome("ok", "main", "abc1234")
-        with patch(f"{_REBASE_AUTO}._attempt_rebase_and_push", return_value=outcome):
+        with patch(f"{_REBASE_AUTO}.attempt_rebase_and_push", return_value=outcome):
             assert rebase_with_llm_fallback(tmp_path, "claude", None) is outcome
 
         assert not _of(phase_lines(), "rebase_llm")
@@ -142,7 +142,7 @@ class TestRebaseLlmPhase:
         """A ``.mcp-coder/`` problem returns before the LLM phase opens."""
         outcome = RebaseOutcome("conflict", "main", "abc1234", ("a.py",))
         with (
-            patch(f"{_REBASE_AUTO}._attempt_rebase_and_push", return_value=outcome),
+            patch(f"{_REBASE_AUTO}.attempt_rebase_and_push", return_value=outcome),
             patch(f"{_REBASE_AUTO}._mcp_coder_dir_problem", return_value="problem"),
         ):
             result = rebase_with_llm_fallback(tmp_path, "claude", None)
@@ -156,7 +156,7 @@ class TestRebaseLlmPhase:
         """A crashed LLM rebase is caught inside; ``rebase_llm`` ends ``ok``."""
         outcome = RebaseOutcome("conflict", "main", "abc1234", ("a.py",))
         with (
-            patch(f"{_REBASE_AUTO}._attempt_rebase_and_push", return_value=outcome),
+            patch(f"{_REBASE_AUTO}.attempt_rebase_and_push", return_value=outcome),
             patch(f"{_REBASE_AUTO}._mcp_coder_dir_problem", return_value=None),
             patch(f"{_REBASE_AUTO}.rebase_settings_file"),
             patch(

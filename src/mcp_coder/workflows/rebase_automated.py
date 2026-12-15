@@ -15,7 +15,7 @@ from mcp_coder.workflow_steps.commit import push_changes
 from mcp_coder.workflow_steps.rebase import (
     LlmRebaseStats,
     RebaseOutcome,
-    _attempt_rebase_and_push,
+    attempt_rebase_and_push,
     rebase_outcome_line,
 )
 from mcp_coder.workflow_utils.failure_handling import exception_summary
@@ -82,7 +82,7 @@ def rebase_with_llm_fallback(
         not have), or the git-only reason with ``llm_detail`` explaining the
         hand-off.
     """
-    outcome = _attempt_rebase_and_push(
+    outcome = attempt_rebase_and_push(
         project_dir,
         start_level=OUTPUT,
         start_message="Rebase 1/2: git-only rebase onto origin/%s",

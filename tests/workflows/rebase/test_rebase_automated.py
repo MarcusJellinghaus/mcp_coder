@@ -47,7 +47,7 @@ def mocks(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
 
     run = MagicMock(side_effect=_run)
     push = MagicMock(return_value=True)
-    monkeypatch.setattr(module, "_attempt_rebase_and_push", attempt)
+    monkeypatch.setattr(module, "attempt_rebase_and_push", attempt)
     monkeypatch.setattr(module, "git_check_ignore", ignore)
     monkeypatch.setattr(module, "run_rebase_workflow", run)
     monkeypatch.setattr(module, "push_changes", push)

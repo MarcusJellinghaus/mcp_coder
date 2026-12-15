@@ -22,9 +22,9 @@ from mcp_coder.workflow_steps.rebase import (
     BRANCH_MOVED_NEXT_STEP,
     BRANCH_MOVED_REASON,
     RebaseOutcome,
-    _poll_mergeable_state,
     comment_reason,
     plain_reason,
+    poll_mergeable_state,
 )
 from mcp_coder.workflow_utils.failure_handling import (
     WorkflowFailure,
@@ -175,7 +175,7 @@ def run_fix_conflict_workflow(
         )
 
         with log_phase("merge_verdict") as phase:
-            state = _poll_mergeable_state(project_dir, branch)
+            state = poll_mergeable_state(project_dir, branch)
             # "dirty" is GitHub's only verdict for a real unresolved merge conflict.
             verdict: str | None
             if state == "dirty":

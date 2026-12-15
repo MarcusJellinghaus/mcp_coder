@@ -162,11 +162,14 @@ def test_rebase_if_needed_logs_one_pair(phase_lines: PhaseLines) -> None:
         patch(f"{_PRE}.detect_base_branch", return_value="main"),
         patch(f"{_PRE}.needs_rebase", return_value=(True, "behind by 2 commits")),
         patch(
-            f"{_PRE}._attempt_rebase_and_push",
+            "mcp_coder.workflow_steps.rebase.attempt_rebase_and_push",
             return_value=RebaseOutcome(reason="ok", base_branch="main"),
         ),
-        patch(f"{_PRE}.get_latest_commit_sha", return_value="before"),
-        patch(f"{_PRE}._reset_hard", return_value=True),
+        patch(
+            "mcp_coder.workflow_steps.rebase.get_latest_commit_sha",
+            return_value="before",
+        ),
+        patch("mcp_coder.workflow_steps.rebase._reset_hard", return_value=True),
     ):
         _rebase_if_needed(_PROJECT)
 

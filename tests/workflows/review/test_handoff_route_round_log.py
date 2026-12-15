@@ -78,7 +78,7 @@ def test_route_lands_the_round_log_over_an_unrelated_staged_file(
     The unresolved-rebase handoff is reached precisely because the tree is
     dirty, and that dirt may be *staged*. The round log must still reach the
     committed review log, and the unrelated staged entry must stay staged and
-    uncommitted for ``_attempt_rebase_and_push``'s tripwire to name.
+    uncommitted for ``attempt_rebase_and_push``'s tripwire to name.
     """
     repo = Repo.init(tmp_path)
     with repo.config_writer() as config:

@@ -21,11 +21,8 @@ from mcp_coder.workflow_steps.pr_description import refresh_pr_description
 from mcp_coder.workflow_steps.rebase import (
     BRANCH_MOVED_NEXT_STEP,
     BRANCH_MOVED_REASON,
-    WARN_REASONS,
-    _attempt_rebase_and_push,
-    _poll_mergeable_state,
-    _reset_hard,
-    rebase_outcome_line,
+    poll_mergeable_state,
+    rebase_and_push_or_reset,
 )
 from mcp_coder.workflow_utils.failure_handling import (
     build_failure_comment,
@@ -77,7 +74,6 @@ def run_post_creation(
     label, verified_sha = _check_mergeability_and_ci(
         project_dir,
         branch,
-        head_before,
         issue_number=issue_number,
         post_issue_comments=post_issue_comments,
     )
@@ -152,7 +148,6 @@ def apply_post_creation_label(
 def _check_mergeability_and_ci(
     project_dir: Path,
     branch: str,
-    head_before: str | None,
     *,
     issue_number: int | None,
     post_issue_comments: bool,
@@ -162,8 +157,6 @@ def _check_mergeability_and_ci(
     Args:
         project_dir: Path to the project directory.
         branch: Head branch of the PR.
-        head_before: Local HEAD at the start of phase B; restored when the
-            rebase succeeds locally but its push fails.
         issue_number: Issue linked to the branch, or None (comment skipped).
         post_issue_comments: If True, comment on the issue when the rebase
             stops on ``branch_moved``.
@@ -173,21 +166,17 @@ def _check_mergeability_and_ci(
         "pr_created") and the HEAD SHA CI really passed on, or None when CI
         was not verified green on HEAD.
     """
-    state = _poll_mergeable_state(project_dir, branch)
+    state = poll_mergeable_state(project_dir, branch)
     logger.info("PR mergeable_state: %s", state)
     if state == "dirty":
-        outcome = _attempt_rebase_and_push(project_dir)
-        if not outcome.ok:
-            level = logging.WARNING if outcome.reason in WARN_REASONS else OUTPUT
-            logger.log(
-                level,
-                "%s; continuing without rebase",
-                rebase_outcome_line(outcome, branch, "After PR creation: "),
-            )
-        if outcome.reason == "push_failed" and head_before:
-            # Undo the unpushed rebase: the CI wait and the description
-            # refresh must see the HEAD the PR actually has.
-            _reset_hard(project_dir, head_before)
+        # Resets an unpushed rebase: the CI wait and the description refresh
+        # must see the HEAD the PR actually has.
+        outcome = rebase_and_push_or_reset(
+            project_dir,
+            branch,
+            "After PR creation: ",
+            suffix="; continuing without rebase",
+        )
         if (
             outcome.reason == "branch_moved"
             and post_issue_comments
@@ -204,7 +193,7 @@ def _check_mergeability_and_ci(
                 ],
             )
             post_issue_comment(project_dir, issue_number, body)
-        state = _poll_mergeable_state(project_dir, branch)
+        state = poll_mergeable_state(project_dir, branch)
         if state == "dirty":
             logger.log(
                 OUTPUT,

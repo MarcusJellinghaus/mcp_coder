@@ -214,7 +214,7 @@ class TestRunImplementWorkflowLabelTransitions:
     @patch("mcp_coder.workflows.implement.steps.log_progress_summary")
     @patch("mcp_coder.workflows.implement.steps.process_task_with_retry")
     @patch("mcp_coder.workflows.implement.steps.prepare_task_tracker")
-    @patch("mcp_coder.workflows.implement.steps._attempt_rebase_and_push")
+    @patch("mcp_coder.workflows.implement.steps.attempt_rebase_and_push")
     @patch("mcp_coder.workflows.implement.steps.check_prerequisites")
     @patch("mcp_coder.workflows.implement.steps.check_main_branch")
     @patch("mcp_coder.workflows.implement.steps.check_git_clean")
@@ -266,7 +266,7 @@ class TestRunImplementWorkflowLabelTransitions:
         "mcp_coder.workflows.implement.steps.prepare_task_tracker", return_value=True
     )
     @patch(
-        "mcp_coder.workflows.implement.steps._attempt_rebase_and_push",
+        "mcp_coder.workflows.implement.steps.attempt_rebase_and_push",
         return_value=RebaseOutcome("ok"),
     )
     @patch("mcp_coder.workflows.implement.steps.check_prerequisites", return_value=True)
@@ -310,7 +310,7 @@ class TestRunImplementWorkflowLabelTransitions:
     @patch("mcp_coder.workflows.implement.steps.log_progress_summary")
     @patch("mcp_coder.workflows.implement.steps.process_task_with_retry")
     @patch("mcp_coder.workflows.implement.steps.prepare_task_tracker")
-    @patch("mcp_coder.workflows.implement.steps._attempt_rebase_and_push")
+    @patch("mcp_coder.workflows.implement.steps.attempt_rebase_and_push")
     @patch("mcp_coder.workflows.implement.steps.check_prerequisites")
     @patch("mcp_coder.workflows.implement.steps.check_main_branch")
     @patch("mcp_coder.workflows.implement.steps.check_git_clean")
@@ -360,7 +360,7 @@ class TestRunImplementWorkflowLabelTransitions:
     @patch("mcp_coder.workflows.implement.steps.log_progress_summary")
     @patch("mcp_coder.workflows.implement.steps.process_task_with_retry")
     @patch("mcp_coder.workflows.implement.steps.prepare_task_tracker")
-    @patch("mcp_coder.workflows.implement.steps._attempt_rebase_and_push")
+    @patch("mcp_coder.workflows.implement.steps.attempt_rebase_and_push")
     @patch("mcp_coder.workflows.implement.steps.check_prerequisites")
     @patch("mcp_coder.workflows.implement.steps.check_main_branch")
     @patch("mcp_coder.workflows.implement.steps.check_git_clean")
@@ -406,7 +406,7 @@ class TestRunImplementWorkflowLabelTransitions:
         "mcp_coder.workflows.implement.steps.prepare_task_tracker", return_value=True
     )
     @patch(
-        "mcp_coder.workflows.implement.steps._attempt_rebase_and_push",
+        "mcp_coder.workflows.implement.steps.attempt_rebase_and_push",
         return_value=RebaseOutcome("dirty_tree"),
     )
     @patch("mcp_coder.workflows.implement.steps.check_prerequisites", return_value=True)
@@ -474,7 +474,7 @@ class TestNoPostErrorProgressDisplay:
     @patch("mcp_coder.workflows.implement.steps.log_progress_summary")
     @patch("mcp_coder.workflows.implement.steps.process_task_with_retry")
     @patch("mcp_coder.workflows.implement.steps.prepare_task_tracker")
-    @patch("mcp_coder.workflows.implement.steps._attempt_rebase_and_push")
+    @patch("mcp_coder.workflows.implement.steps.attempt_rebase_and_push")
     @patch("mcp_coder.workflows.implement.steps.check_prerequisites")
     @patch("mcp_coder.workflows.implement.steps.check_main_branch")
     @patch("mcp_coder.workflows.implement.steps.check_git_clean")
@@ -522,7 +522,7 @@ class TestBranchMovedNextStep:
     )
     @patch("mcp_coder.workflows.implement.steps.prepare_task_tracker")
     @patch(
-        "mcp_coder.workflows.implement.steps._attempt_rebase_and_push",
+        "mcp_coder.workflows.implement.steps.attempt_rebase_and_push",
         return_value=RebaseOutcome("ok"),
     )
     @patch("mcp_coder.workflows.implement.steps.check_prerequisites", return_value=True)
