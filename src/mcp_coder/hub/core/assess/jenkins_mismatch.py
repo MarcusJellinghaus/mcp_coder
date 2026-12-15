@@ -3,12 +3,16 @@
 Collects the rule inputs of a row from the resolved status, the row memory,
 the ``JENKINS`` part and the ``EXECUTORS`` global fact, and applies
 ``check_label_mismatch``. M1–M3 raise a dark red attention with the reason; a
-``bot_pickup`` row with nothing running or queued gets why-lines only. No rule
+``bot_pickup`` row with nothing running or queued gets why-lines only. An
+unnamed running build of the repo's executor job (waiting for an agent) counts
+as the row's step queued for M1 and the wait lines (``BUILD_LIST``). No rule
 applies to a repo without ``executor_job_path`` or while Jenkins is not
 configured or unreachable.
 """
 
 from __future__ import annotations
+
+from dataclasses import replace
 
 from mcp_coder.config.workflow_mapping import (
     BUSY_OF_STEP,
@@ -27,10 +31,20 @@ from mcp_coder.jenkins_operations.models import BuildInfo
 
 from ..cycles.base import cycle_repos
 from ..model import AssessContext, Attention, CellKey, Fact, RowFacts
-from ..sources.jenkins import EXECUTORS, JENKINS, JenkinsExecutors, JenkinsPart
+from ..sources.jenkins import (
+    BUILD_LIST,
+    EXECUTORS,
+    JENKINS,
+    BuildList,
+    JenkinsExecutors,
+    JenkinsPart,
+)
 from .base import RowDraft
 
 LAUNCH_BOT_OFF = "Launch bot off: dispatch only by the scheduled job"
+
+_QUEUE_SENSITIVE = ("M1", "waiting")
+"""Rules a waiting executor build can silence: it may be the step's next build."""
 
 MISMATCH: CellKey[MismatchResult] = CellKey("mismatch")
 """The fired rule (M1, M2, M3 or waiting) and its reason; unset when no rule fires."""
@@ -120,6 +134,29 @@ def mismatch_facts(
     )
 
 
+def waiting_on_job(ctx: AssessContext, job_path: str) -> bool:
+    """Return whether an unnamed running build of ``job_path`` waits for an agent.
+
+    Args:
+        ctx: The assess context; reads the ``BUILD_LIST`` global fact.
+        job_path: The executor job path to look at.
+
+    Returns:
+        True when the poll's build list holds a running build of ``job_path``
+        without a display name of its own; False when the fact is missing or
+        failed.
+    """
+    fact: Fact[BuildList] | None = ctx.global_facts.get(BUILD_LIST)
+    if fact is None or fact.error is not None or fact.value is None:
+        return False
+    return any(
+        build.job_path == job_path
+        and build.status == "running"
+        and is_unnamed(build.display_name, build.number)
+        for build in fact.value.builds
+    )
+
+
 class JenkinsMismatchContributor:
     """Warns when the status label and the issue's Jenkins builds disagree."""
 
@@ -134,6 +171,17 @@ class JenkinsMismatchContributor:
         if inputs is None:
             return
         result = check_label_mismatch(inputs)
+        if (
+            result is not None
+            and result.kind in _QUEUE_SENSITIVE
+            and inputs.step
+            and facts.repo.executor_job_path
+            and waiting_on_job(ctx, facts.repo.executor_job_path)
+        ):
+            # An agentless build may be this step's next build: count it as queued.
+            result = check_label_mismatch(
+                replace(inputs, queued_steps=inputs.queued_steps | {inputs.step})
+            )
         if result is None:
             return
         draft.set_cell(MISMATCH, result)

@@ -130,6 +130,19 @@ class FinishedBuild:
 FINISHED_BUILDS: PartKey[tuple[FinishedBuild, ...]] = PartKey("finished_builds")
 """Global fact: builds that finished after the baseline, kept ``KEEP_FINISHED``."""
 
+
+@dataclass(frozen=True)
+class BuildList:
+    """Every build of one poll and the job paths it listed."""
+
+    paths: tuple[str, ...]
+    builds: tuple[BuildInfo, ...]
+    """As returned by ``get_builds_overview``, unfiltered."""
+
+
+BUILD_LIST: PartKey[BuildList] = PartKey("build_list")
+"""Global fact: the poll's build list (display names, counts, --since, all-builds mode)."""
+
 StartKey = tuple[IssueKey, str]
 """``(issue key, step)`` of a queued or running build."""
 
@@ -531,11 +544,11 @@ class JenkinsSource:
 
         Returns:
             ``JENKINS`` per issue with a build or a queue item, ``EXECUTORS``,
-            ``FINISHED_BUILDS`` and ``STARTED_BUILDS`` as global facts, and per
-            issue one memory
-            update writing ``last_build`` and setting / clearing
-            ``pending_label``. Not configured: ``EXECUTORS`` = ``Fact(None)``
-            and the clearing updates of the overlays this source set.
+            ``FINISHED_BUILDS``, ``BUILD_LIST`` and ``STARTED_BUILDS`` as global
+            facts, and per issue one memory update writing ``last_build`` and
+            setting / clearing ``pending_label``. Not configured: ``EXECUTORS``
+            = ``Fact(None)`` and the clearing updates of the overlays this
+            source set.
 
         Raises:
             JenkinsError: A Jenkins request failed.
@@ -613,6 +626,7 @@ class JenkinsSource:
                 now,
             ),
             FINISHED_BUILDS: Fact(tuple(self._finished), now),
+            BUILD_LIST: Fact(BuildList(tuple(paths), tuple(builds)), now),
             STARTED_BUILDS: Fact(self._started, now),
         }
         return SourceResult(facts=facts, global_facts=global_facts, memory=memory)

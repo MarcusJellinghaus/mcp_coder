@@ -14,6 +14,7 @@ from mcp_coder.hub.core.assess.jenkins_mismatch import (
     MISMATCH,
     JenkinsMismatchContributor,
     mismatch_facts,
+    waiting_on_job,
 )
 from mcp_coder.hub.core.assess.status import StatusContributor
 from mcp_coder.hub.core.labels import load_label_catalogue
@@ -22,8 +23,10 @@ from mcp_coder.hub.core.model import Attention, CellMap, Fact, PartKey, RowFacts
 from mcp_coder.hub.core.repos import RepoRegistry
 from mcp_coder.hub.core.settings import Settings
 from mcp_coder.hub.core.sources.jenkins import (
+    BUILD_LIST,
     EXECUTORS,
     JENKINS,
+    BuildList,
     JenkinsExecutors,
     JenkinsPart,
 )
@@ -354,6 +357,93 @@ def test_waiting_sets_mismatch_cell_with_first_why_line() -> None:
     assert cell is not None
     assert cell.kind == "waiting"
     assert cell.reason == draft.why[0]
+
+
+def _unnamed(number: int, job_path: str = JOB) -> BuildInfo:
+    return dataclasses.replace(
+        _build(number, status="running", started=5, duration_min=None),
+        job_path=job_path,
+        display_name=f"#{number}",
+        label=None,
+    )
+
+
+def _with_build_list(*builds: BuildInfo) -> dict[PartKey[Any], Fact[Any]]:
+    paths = tuple(dict.fromkeys(b.job_path for b in builds))
+    return {**EXECUTORS_OK, BUILD_LIST: Fact(BuildList(paths, builds), NOW)}
+
+
+def test_waiting_build_on_executor_job_silences_m1() -> None:
+    draft = _draft(
+        _facts(IMPLEMENTING),
+        memory=_seen(IMPLEMENTING, 10),
+        global_facts=_with_build_list(_unnamed(9)),
+    )
+    _assert_nothing(draft)
+    assert CellMap(draft.cells).get(MISMATCH) is None
+
+
+def test_waiting_build_on_another_job_does_not_silence_m1() -> None:
+    draft = _draft(
+        _facts(IMPLEMENTING),
+        memory=_seen(IMPLEMENTING, 10),
+        global_facts=_with_build_list(_unnamed(9, "B/Executor")),
+    )
+    assert draft.attention_reasons == ["no build running, label is stuck"]
+
+
+def test_named_running_build_of_another_issue_does_not_silence_m1() -> None:
+    other = dataclasses.replace(
+        _build(9, status="running", started=5, duration_min=None),
+        display_name="repo - #2 - implement - #9",
+        label="repo - #2 - implement",
+    )
+    draft = _draft(
+        _facts(IMPLEMENTING),
+        memory=_seen(IMPLEMENTING, 10),
+        global_facts=_with_build_list(other),
+    )
+    assert draft.attention_reasons == ["no build running, label is stuck"]
+
+
+def test_failed_build_list_does_not_silence_m1() -> None:
+    failed: dict[PartKey[Any], Fact[Any]] = {
+        **EXECUTORS_OK,
+        BUILD_LIST: Fact(BuildList((JOB,), (_unnamed(9),)), NOW, error="boom"),
+    }
+    draft = _draft(
+        _facts(IMPLEMENTING), memory=_seen(IMPLEMENTING, 10), global_facts=failed
+    )
+    assert draft.attention_reasons == ["no build running, label is stuck"]
+
+
+def test_waiting_build_on_executor_job_silences_pickup_wait() -> None:
+    draft = _draft(
+        _facts(PLAN_READY),
+        memory=_seen(PLAN_READY, 10),
+        global_facts=_with_build_list(_unnamed(9)),
+    )
+    _assert_nothing(draft)
+
+
+def test_waiting_build_leaves_m3_unchanged() -> None:
+    finished = _build(411, status="failure", started=25, duration_min=20)
+    part = JenkinsPart(finished, {"implement": finished}, frozenset(), None)
+    draft = _draft(
+        _facts(IMPLEMENTING, part=part),
+        memory=_seen(IMPLEMENTING, 30),
+        global_facts=_with_build_list(_unnamed(9)),
+    )
+    assert draft.attention_reasons == [
+        f"build #411 ended failure, label still {IMPLEMENTING}"
+    ]
+
+
+def test_waiting_on_job() -> None:
+    ctx = make_context(repos=REGISTRY, global_facts=_with_build_list(_unnamed(9)))
+    assert waiting_on_job(ctx, JOB) is True
+    assert waiting_on_job(ctx, "B/Executor") is False
+    assert waiting_on_job(make_context(repos=REGISTRY), JOB) is False
 
 
 def test_no_rule_fired_sets_no_mismatch_cell() -> None:
