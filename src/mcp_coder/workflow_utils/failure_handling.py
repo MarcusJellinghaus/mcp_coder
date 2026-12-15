@@ -71,12 +71,14 @@ class WorkflowFailure:
         stage: Workflow stage where failure occurred, e.g. "prerequisites".
         message: Human-readable error description.
         elapsed_time: Optional elapsed time in seconds.
+        next_step: Optional hint on what to do next; shown in the banner when set.
     """
 
     category: str
     stage: str
     message: str
     elapsed_time: float | None = None
+    next_step: str | None = None
 
 
 class WorkflowAbort(BaseException):
@@ -389,6 +391,8 @@ def parse_failure_comment(body: str) -> FailureComment | None:
 def log_failure_banner(failure: WorkflowFailure) -> None:
     """Log the shared WORKFLOW FAILED banner (ERROR): Category, Stage, Error.
 
+    A ``Next step`` line follows ``Error`` only when ``failure.next_step`` is set.
+
     Args:
         failure: Structured failure information shown in the banner.
     """
@@ -397,6 +401,8 @@ def log_failure_banner(failure: WorkflowFailure) -> None:
     logger.error("Category: %s", failure.category)
     logger.error("Stage: %s", failure.stage)
     logger.error("Error: %s", failure.message)
+    if failure.next_step:
+        logger.error("Next step: %s", failure.next_step)
     logger.error("=" * 60)
 
 

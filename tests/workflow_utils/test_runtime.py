@@ -1,5 +1,6 @@
 """Tests for the workflow runtime (``RunContext``, ``log_step``, ``run_workflow``)."""
 
+import logging
 from collections.abc import Callable, Iterator
 from dataclasses import replace
 from pathlib import Path
@@ -9,6 +10,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from mcp_coder.utils.log_utils import OUTPUT
+from mcp_coder.workflow_utils import failure_handling
 from mcp_coder.workflow_utils.failure_handling import WorkflowAbort
 from mcp_coder.workflow_utils.runtime import (
     CommentParts,
@@ -287,6 +289,45 @@ class TestAbort:
         comment = mock_handle.call_args.args[1]
         assert "**Reason:** because" in comment
         assert comment.endswith("\n\nExtra section")
+
+    @pytest.mark.parametrize("next_step", ["Fix the config, then rerun", None])
+    def test_next_step_in_comment_and_banner(
+        self, next_step: str | None, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        run = _run(update_issue_labels=False, post_issue_comments=False)
+        abort = WorkflowAbort("prereq", "S", "m", next_step=next_step)
+
+        with (
+            patch(
+                f"{FAILURE_HANDLING}.handle_workflow_failure",
+                wraps=failure_handling.handle_workflow_failure,
+            ) as spy,
+            caplog.at_level(logging.ERROR, logger=FAILURE_HANDLING),
+        ):
+            rc = run_workflow(run, _raising(abort))
+
+        assert rc == 1
+        comment = spy.call_args.args[1]
+        banner = [
+            r.getMessage()
+            for r in caplog.records
+            if r.name == FAILURE_HANDLING and r.levelno == logging.ERROR
+        ]
+        expected_banner = [
+            "=" * 60,
+            "WORKFLOW FAILED",
+            "Category: g_prereq",
+            "Stage: S",
+            "Error: m",
+            "=" * 60,
+        ]
+        if next_step is None:
+            assert "Next step" not in comment
+            assert banner == expected_banner
+        else:
+            assert f"**Next step:** {next_step}" in comment
+            expected_banner.insert(5, f"Next step: {next_step}")
+            assert banner == expected_banner
 
 
 class TestCrash:

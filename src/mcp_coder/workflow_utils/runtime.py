@@ -167,7 +167,11 @@ def _finish(run: RunContext, result: object) -> int:
 
 
 def _report_abort(run: RunContext, abort: WorkflowAbort) -> None:
-    """Report ``abort`` as a "Failed" comment and the label of its reason."""
+    """Report ``abort`` as a "Failed" comment and the label of its reason.
+
+    The abort's ``next_step``, when set, is shown as "Next step" in the
+    comment and in the banner.
+    """
     definition = run.definition
     elapsed = time.time() - run.start_time
     fields, extra = (
@@ -179,7 +183,12 @@ def _report_abort(run: RunContext, abort: WorkflowAbort) -> None:
         run.project_dir,
         title=definition.display_name,
         kind="Failed",
-        fields=[("Stage", abort.stage), ("Error", abort.message), *fields],
+        fields=[
+            ("Stage", abort.stage),
+            ("Error", abort.message),
+            ("Next step", abort.next_step),
+            *fields,
+        ],
         elapsed=elapsed,
         extra_section=extra,
     )
@@ -189,6 +198,7 @@ def _report_abort(run: RunContext, abort: WorkflowAbort) -> None:
         stage=abort.stage,
         message=abort.message,
         elapsed_time=elapsed,
+        next_step=abort.next_step,
     )
     failure_handling.handle_workflow_failure(
         failure,
