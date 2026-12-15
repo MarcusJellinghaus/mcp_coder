@@ -14,8 +14,8 @@ from unittest.mock import MagicMock
 import git
 import pytest
 
-from mcp_coder.workflows.review import steps
-from mcp_coder.workflows.review.steps import round_applied
+from mcp_coder.workflows.review import after_steps
+from mcp_coder.workflows.review.after_steps import round_applied
 from tests.workflows.review.conftest import _DISMISS, _TASKS, _resp, _reviewer, _run
 
 _LOG_NAME = "implementation_review_log_1.md"
@@ -28,7 +28,7 @@ def test_unknown_sha_counts_as_applied_without_diffing(
 ) -> None:
     """``sha_before=None`` -> True, and ``git_diff`` is never called."""
     diff = MagicMock()
-    monkeypatch.setattr(steps, "git_diff", diff)
+    monkeypatch.setattr(after_steps, "git_diff", diff)
 
     assert round_applied(tmp_path, None) is True
     diff.assert_not_called()
@@ -36,7 +36,9 @@ def test_unknown_sha_counts_as_applied_without_diffing(
 
 def test_empty_diff_is_a_no_op(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """``"No changes found"`` -> False."""
-    monkeypatch.setattr(steps, "git_diff", MagicMock(return_value="No changes found"))
+    monkeypatch.setattr(
+        after_steps, "git_diff", MagicMock(return_value="No changes found")
+    )
 
     assert round_applied(tmp_path, "abc") is False
 
@@ -46,7 +48,7 @@ def test_only_review_logs_changed_is_a_no_op(
 ) -> None:
     """A diff touching only review logs -> False."""
     monkeypatch.setattr(
-        steps,
+        after_steps,
         "git_diff",
         MagicMock(
             return_value=(
@@ -63,7 +65,7 @@ def test_a_non_log_file_makes_the_round_applied(
 ) -> None:
     """A review log plus a source file -> True."""
     monkeypatch.setattr(
-        steps,
+        after_steps,
         "git_diff",
         MagicMock(return_value="pr_info/implementation_review_log_1.md\nsrc/a.py"),
     )
@@ -75,7 +77,9 @@ def test_git_error_counts_as_applied_with_one_warning(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
     """A raising ``git_diff`` -> True, with exactly one WARNING."""
-    monkeypatch.setattr(steps, "git_diff", MagicMock(side_effect=RuntimeError("boom")))
+    monkeypatch.setattr(
+        after_steps, "git_diff", MagicMock(side_effect=RuntimeError("boom"))
+    )
 
     with caplog.at_level(logging.WARNING):
         assert round_applied(tmp_path, "abc") is True

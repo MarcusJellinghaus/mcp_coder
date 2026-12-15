@@ -21,7 +21,7 @@ from mcp_coder.workflow_steps.commit import (
     PUSH_REJECTED_ERROR,
     PushRejectedError,
 )
-from mcp_coder.workflows.review import steps
+from mcp_coder.workflows.review import after_steps
 from mcp_coder.workflows.review.config import REVIEW_IMPLEMENTATION
 from tests.workflows.review.conftest import (
     _DISMISS,
@@ -98,7 +98,7 @@ def test_dismiss_round_waits_for_the_flush_commit_s_own_ci_run(
         ci_polling, "time", SimpleNamespace(time=time.time, sleep=lambda _s: 0)
     )
     # The real CI step, so the poll's SHA correlation is what is under test.
-    monkeypatch.setattr(steps, "check_and_fix_ci", ci.check_and_fix_ci)
+    monkeypatch.setattr(after_steps, "check_and_fix_ci", ci.check_and_fix_ci)
     env.steps_get_latest_commit_sha.side_effect = ["SHA_R1", "SHA_R2"]
 
     def _gate_status(_project_dir: Path) -> SimpleNamespace:

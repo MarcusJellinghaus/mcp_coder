@@ -265,13 +265,13 @@ def _run_reviewer(
         base_branch: Base branch injected into the reviewer prompt (impl only).
         round_number: Current 1-based round, substituted into the fresh prompt.
         max_rounds: Round cap, substituted into the fresh prompt. Required (no
-            default): the constant lives in ``core``, which imports this module,
-            so importing it back would cycle — ``core`` passes it in instead.
+            default): the constant lives in ``steps``, which imports this module,
+            so importing it back would cycle — ``steps`` passes it in instead.
         session_id: ``None`` for a fresh review, else the reviewer session to
             resume for task application.
         tasks: Fix instructions to apply, or ``None`` for a fresh review.
         ci_note: Optional CI-as-finding note appended to a *fresh* reviewer
-            prompt (see ``_CI_NOTE``); ignored on a task-application resume.
+            prompt (see ``steps.CI_NOTE``); ignored on a task-application resume.
         pr_note: Optional PR-feedback-as-findings note appended to a *fresh*
             reviewer prompt (see ``_pr_feedback_note``); ignored on a
             task-application resume.

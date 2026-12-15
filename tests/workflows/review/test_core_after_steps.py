@@ -26,7 +26,7 @@ from types import SimpleNamespace
 from mcp_coder.llm.interface import LLMTimeoutError
 from mcp_coder.llm.providers.claude.claude_code_cli import McpServersUnavailableError
 from mcp_coder.workflow_steps.rebase import RebaseOutcome
-from mcp_coder.workflows.review import core
+from mcp_coder.workflows.review import steps
 from mcp_coder.workflows.review.config import REVIEW_IMPLEMENTATION, REVIEW_PLAN
 from tests.workflows.review.conftest import (
     _DISMISS,
@@ -229,7 +229,7 @@ def test_tasks_ci_red_every_round_caps_with_ci_label(
     """
     env.check_and_fix_ci.return_value = False
     per_round = [_reviewer(), _resp(_TASKS), _reviewer(session_id="rev-1")]
-    env.prompt_llm.side_effect = per_round * core.REVIEW_MAX_ROUNDS
+    env.prompt_llm.side_effect = per_round * steps.REVIEW_MAX_ROUNDS
 
     result = _run(tmp_path)
 
@@ -237,8 +237,8 @@ def test_tasks_ci_red_every_round_caps_with_ci_label(
     failure = env.handle_workflow_failure.call_args.args[0]
     # Open CI finding at the cap wins over the plain rounds reason (17f-ci).
     assert failure.category == REVIEW_IMPLEMENTATION.failure_labels["ci"]
-    # The last round's log is flushed to the committed review log before _fail,
-    # scoped to that file so the red round's tree is not swept in.
+    # The last round's log is flushed to the committed review log before the
+    # abort, scoped to that file so the red round's tree is not swept in.
     env.commit_paths.assert_called()
     env.commit_all_changes.assert_not_called()
 
@@ -377,7 +377,7 @@ def test_pending_ci_note_exempts_round_from_severity_floor(
     assert to_id == REVIEW_IMPLEMENTATION.success_label_id
 
 
-# --- Step 6: terminal `_fail` sub-paths now write + flush the round log ------
+# --- terminal abort sub-paths write + flush the round log -------------------
 
 
 def test_dismiss_ci_red_writes_and_flushes_round_log(
@@ -385,8 +385,8 @@ def test_dismiss_ci_red_writes_and_flushes_round_log(
 ) -> None:
     """dismiss + red final CI fails to ci (RC=1) AND lands the round in the log.
 
-    This sub-path previously returned ``_fail`` without writing any round log;
-    it now writes the terminal round and flushes it to the committed log first.
+    The sub-path writes the terminal round and flushes it to the committed log
+    before it aborts.
     """
     env.check_and_fix_ci.return_value = False
     env.prompt_llm.side_effect = [_reviewer(), _resp(_DISMISS)]

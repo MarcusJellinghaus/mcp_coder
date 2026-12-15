@@ -4,7 +4,7 @@ The review loop formats only through the real
 :func:`mcp_coder.workflow_steps.commit.run_formatters`, so the single
 ``[tool.mcp-coder] format_code`` gate governs it, including the whole-tree
 round-log flush (``handoff.format_best_effort``). The shared ``env`` fixture
-mocks ``core.run_formatters`` and the autouse ``formatter_mocks`` fixture mocks
+mocks ``steps.run_formatters`` and the autouse ``formatter_mocks`` fixture mocks
 ``handoff.format_best_effort``; tests here restore the real ones.
 """
 
@@ -15,7 +15,8 @@ from unittest.mock import MagicMock
 import pytest
 
 from mcp_coder.workflow_steps import commit
-from mcp_coder.workflows.review import core, handoff
+from mcp_coder.workflows.review import handoff, steps
+from mcp_coder.workflows.review.config import REVIEW_IMPLEMENTATION
 from tests.workflows.review.conftest import _DISMISS, _TASKS, _resp, _reviewer, _run
 
 
@@ -23,7 +24,7 @@ def test_format_code_false_skips_formatter_in_tasks_round(
     env: SimpleNamespace, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """``format_code = false`` → a ``tasks`` round never calls the formatter."""
-    monkeypatch.setattr(core, "run_formatters", commit.run_formatters)
+    monkeypatch.setattr(steps, "run_formatters", commit.run_formatters)
     monkeypatch.setattr(handoff, "format_best_effort", commit.format_best_effort)
     (tmp_path / "pyproject.toml").write_text(
         "[tool.mcp-coder]\nformat_code = false\n", encoding="utf-8"
@@ -55,15 +56,16 @@ def test_formatter_config_error_fails_before_any_llm_call(
         calls.append((project_dir, warn_legacy_key))
         return "No formatter declared: X"
 
-    monkeypatch.setattr(core, "check_formatter_config", _check)
-    fail = MagicMock(return_value=1)
-    monkeypatch.setattr(core, "_fail", fail)
+    monkeypatch.setattr(steps, "check_formatter_config", _check)
 
     result = _run(tmp_path)
 
     assert result == 1
     assert calls == [(tmp_path, True)]
-    fail.assert_called_once()
-    assert fail.call_args.args[2] == "general"
-    assert "No formatter declared: X" in fail.call_args.kwargs["details"]
+    env.handle_workflow_failure.assert_called_once()
+    failure, comment = env.handle_workflow_failure.call_args.args[:2]
+    assert failure.category == REVIEW_IMPLEMENTATION.failure_labels["general"]
+    assert "**Error:** No formatter declared: X" in comment
+    assert "**Category:** General" in comment
+    assert "**Stage:** Implementation Review" in comment
     env.prompt_llm.assert_not_called()

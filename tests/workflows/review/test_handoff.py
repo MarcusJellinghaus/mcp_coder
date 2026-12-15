@@ -6,8 +6,9 @@ warn on a falsy or raised result, skip the push when the commit did not
 succeed), and with ``only=`` it must commit that one path and nothing else.
 The whole-tree flush formats first, best-effort; the scoped flush never does.
 
-``_route_to_human`` and ``_fail``, the callers of this helper, are covered in
-``test_handoff_route.py`` and ``test_handoff_fail.py``.
+``_route_to_human``, a caller of this helper, is covered in
+``test_handoff_route.py``; the review abort builder in
+``test_review_abort.py``.
 """
 
 import logging

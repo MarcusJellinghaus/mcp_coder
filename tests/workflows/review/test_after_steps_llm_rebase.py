@@ -2,7 +2,7 @@
 
 ``_after_steps`` is called directly against the shared ``env`` fixture in
 ``conftest``, whose ``attempt_rebase_and_push`` mock stands in for
-``steps.rebase_with_llm_fallback``.
+``after_steps.rebase_with_llm_fallback``.
 """
 
 import time
@@ -13,7 +13,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from mcp_coder.workflow_steps.rebase import RebaseOutcome
-from mcp_coder.workflows.review import handoff, steps
+from mcp_coder.workflows.review import after_steps, handoff
 from mcp_coder.workflows.review.config import REVIEW_IMPLEMENTATION
 
 # --- _after_steps ----------------------------------------------------------
@@ -21,7 +21,7 @@ from mcp_coder.workflows.review.config import REVIEW_IMPLEMENTATION
 
 def _after_steps(tmp_path: Path) -> tuple[str | None, RebaseOutcome | None, str | None]:
     """Run the implementation-lane after-steps with a broad settings file."""
-    return steps._after_steps(
+    return after_steps._after_steps(
         REVIEW_IMPLEMENTATION,
         tmp_path,
         "claude",

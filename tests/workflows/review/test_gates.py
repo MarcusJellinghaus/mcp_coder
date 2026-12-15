@@ -11,7 +11,7 @@ Gate 2 (:func:`check_ci_proven_gate`) is pure logic over one
 ``mcp_coder.workflows.review.gates.collect_branch_status`` and asserts the
 returned ``(reason, details)`` tuple for each observed ``CIStatus``.
 
-A single ``core``-level test confirms Gate 1 is wired at the top of ``body()``:
+A single ``core``-level test confirms Gate 1 is wired at the top of the script:
 a blocking gate returns ``1`` without entering the round loop.
 """
 
@@ -23,11 +23,12 @@ from unittest.mock import MagicMock
 import pytest
 
 from mcp_coder.checks.branch_status import CIStatus
+from mcp_coder.workflow_utils import failure_handling
 from mcp_coder.workflow_utils.task_tracker import (
     TaskTrackerFileNotFoundError,
     TaskTrackerSectionNotFoundError,
 )
-from mcp_coder.workflows.review import core, gates, handoff, reviewer
+from mcp_coder.workflows.review import core, gates, handoff, reviewer, steps
 from mcp_coder.workflows.review.config import REVIEW_IMPLEMENTATION, REVIEW_PLAN
 from mcp_coder.workflows.review.gates import (
     MAX_LISTED_TASKS,
@@ -136,14 +137,14 @@ class TestCheckOpenTasksGate:
 
 
 class TestGateWiredIntoCore:
-    """Gate 1 is called at the top of body(), before the round loop."""
+    """Gate 1 is called at the top of the script, before the round loop."""
 
     def test_blocking_gate_returns_one_without_looping(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ) -> None:
         """A blocking gate → run_review_workflow returns 1, reviewer never runs."""
         monkeypatch.setattr(
-            core,
+            steps,
             "check_open_tasks_gate",
             MagicMock(return_value=("tasks", "d")),
         )
@@ -156,7 +157,7 @@ class TestGateWiredIntoCore:
         # LLM call, so a failure here would surface as a call, not a stub return.
         reviewer_run = MagicMock(name="_run_reviewer")
         monkeypatch.setattr(reviewer, "_run_reviewer", reviewer_run)
-        monkeypatch.setattr(handoff, "handle_workflow_failure", MagicMock())
+        monkeypatch.setattr(failure_handling, "handle_workflow_failure", MagicMock())
         monkeypatch.setattr(handoff, "IssueManager", MagicMock())
         monkeypatch.setattr(handoff, "apply_final_label", MagicMock(return_value=0))
 

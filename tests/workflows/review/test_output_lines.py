@@ -16,7 +16,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from mcp_coder.utils.log_utils import OUTPUT
-from mcp_coder.workflows.review import core, steps
+from mcp_coder.workflows.review import after_steps, core, steps
 from mcp_coder.workflows.review.config import REVIEW_IMPLEMENTATION, REVIEW_PLAN
 from mcp_coder.workflows.review.severity import _apply_severity_floor
 from mcp_coder.workflows.review.verdict import Verdict
@@ -129,7 +129,7 @@ def test_after_steps_ci_red_mid_loop_line(
     env.check_and_fix_ci.return_value = False
     caplog.set_level(OUTPUT)
 
-    reason, _outcome, _detail = steps._after_steps(
+    reason, _outcome, _detail = after_steps._after_steps(
         REVIEW_IMPLEMENTATION,
         tmp_path,
         "claude",
@@ -206,7 +206,7 @@ def test_no_end_line_when_final_label_fails(
 def test_no_end_line_on_failed_round(
     env: SimpleNamespace, tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
-    """A round that fails through ``_fail`` logs no end line."""
+    """A round that aborts logs no end line."""
     env.prompt_llm.side_effect = RuntimeError("boom")
     caplog.set_level(OUTPUT)
 
@@ -224,6 +224,7 @@ def test_review_output_line_set(
 ) -> None:
     """The run's OUTPUT lines are exactly the round lines, without duplicates."""
     monkeypatch.setattr(core, "time", SimpleNamespace(time=lambda: 100.0))
+    monkeypatch.setattr(steps, "time", SimpleNamespace(time=lambda: 100.0))
     env.check_and_fix_ci.side_effect = [False, True]
     _tasks_then_dismiss(env)
     caplog.set_level(OUTPUT)
