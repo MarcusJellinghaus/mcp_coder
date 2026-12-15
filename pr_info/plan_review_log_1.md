@@ -34,3 +34,23 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-15
+
+**Findings**:
+
+`pr_info/steps/step_2.md:25` — low — Step 2 renames `tests/workflow_steps/test_rebase.py` → `rebase/test_git_only.py` and `test_rebase_branch_moved.py` → `rebase/test_git_only_branch_moved.py`, but no step updates the `vulture_whitelist.py` comments that name these files (lines 321 and 337: `workflow_steps/test_rebase.py`, `workflow_steps/test_rebase_branch_moved.py`). The issue requires these comments to follow the moved test paths. Step 3 only covers the three comments for `tests/workflows/rebase/`. Add an "Other files" entry for `vulture_whitelist.py` to step 2.
+`pr_info/steps/step_1.md:68` — low — Step 1 removes the `head_before` parameter of `_check_mergeability_and_ci`. It does not mention the direct test call that passes it positionally: `tests/workflows/create_pr/test_output_lines.py:364` (`TestPhaseBCiLines._run`, passing `_SHA` as the third argument). The tests in that class also patch `_POST._attempt_rebase_and_push`. List this call site under "update existing tests": drop the argument, and switch the conflict test to the helper (or to the real helper's collaborators).
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_2.md, add an "Other files" entry for `vulture_whitelist.py`: update the comments at lines 321 and 337 from `workflow_steps/test_rebase.py` and `workflow_steps/test_rebase_branch_moved.py` to `workflow_steps/rebase/test_git_only.py` and `workflow_steps/rebase/test_git_only_branch_moved.py`.
+- In pr_info/steps/step_1.md (around line 68), under "update existing tests", list the direct call in `tests/workflows/create_pr/test_output_lines.py:364` (`TestPhaseBCiLines._run`): drop the positional `head_before` argument (`_SHA`). Also switch the conflict test in that class off `_POST._attempt_rebase_and_push`, onto the new helper or the real helper's collaborators.
+
+**Changes**:
+
+applied
+applied
+applied
