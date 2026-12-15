@@ -7,9 +7,18 @@ monkeypatch them before building an engine.
 from __future__ import annotations
 
 import threading
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from contextlib import ExitStack
+from datetime import datetime
 from pathlib import Path
+from typing import Any
+
+from mcp_coder.config.label_config import (
+    build_label_lookups,
+    get_labels_config_path,
+    load_labels_config,
+)
+from mcp_coder.mcp_workspace_github import IssueData
 
 from . import (
     actions,
@@ -29,10 +38,28 @@ from .engine import HubEngine, RegistryProvider
 from .favourite_entries import LOCAL_FAVOURITES_KEY
 from .model import HubSnapshot, IssueKey
 from .options import HubOptions
-from .rate_budget import BudgetIntervalPolicy
+from .rate_budget import BudgetIntervalPolicy, utc_now
 from .repos import RegistryLoader
 from .rows.favourites import format_key
-from .settings import SettingsStore, default_settings_path
+from .settings import MemorySettingsStore, SettingsStore, default_settings_path
+from .sources.base import FactSource
+from .sources.build_refresh import BuildRefreshSource
+from .sources.issue_cache import IssueCacheSource
+from .sources.jenkins import JenkinsSource
+from .sources.pr_health import PrHealthSource
+from .sources.rate_limit import RateLimitSource
+from .sources.sessions import SessionsSource
+
+WATCH_OVERRIDES: Mapping[str, Any] = {
+    "view_mode": "active",
+    "filters.show_bot": True,
+    "filters.show_human": True,
+    "filters.show_unassigned": True,
+    "filters.show_favourites": True,
+    "column_filters": {},
+    "prs.unlinked": "none",
+}
+"""Settings a watch engine sets in memory before it is built, whatever ``hub.json`` holds."""
 
 
 class WatchScope:
@@ -195,3 +222,93 @@ def _build(
         log_handlers=handlers,
         resources=resources,
     )
+
+
+def pr_created_filter() -> Callable[[IssueKey, IssueData], bool]:
+    """Return the PR-health filter: the issue carries the ``pr_created`` status label.
+
+    The label name is read from the labels config once, here.
+    """
+    name = build_label_lookups(load_labels_config(get_labels_config_path()))[
+        "id_to_name"
+    ]["pr_created"]
+
+    def select(key: IssueKey, issue: IssueData) -> bool:
+        del key
+        return name in issue["labels"]
+
+    return select
+
+
+def watch_sources(
+    scope: WatchScope, *, clock: Callable[[], datetime] = utc_now
+) -> list[FactSource]:
+    """Return fresh source instances for a watch engine (no ``CpuSource``).
+
+    Every source that takes ``keys`` reads ``scope.keys``; ``PrHealthSource``
+    assesses only watched issues at the ``pr_created`` status. The one place a
+    ``JenkinsSource`` is built for a watch.
+    """
+    return [
+        IssueCacheSource(keys=scope.keys, launch_preview=False),
+        SessionsSource(),
+        RateLimitSource(clock=clock),
+        PrHealthSource(clock=clock, keys=scope.keys, select=pr_created_filter()),
+        JenkinsSource(clock=clock),
+        BuildRefreshSource(clock=clock, keys=scope.keys),
+    ]
+
+
+def build_watch_engine(
+    on_snapshot: Callable[[HubSnapshot], None],
+    *,
+    settings_path: Path | None = None,
+    registry_provider: RegistryProvider | None = None,
+    sources: Sequence[FactSource] | None = None,
+    clock: Callable[[], datetime] = utc_now,
+) -> tuple[HubEngine, WatchScope]:
+    """Build a headless, read-only engine (D-31); call ``scope.set_keys`` before ``start``.
+
+    No cycles, no actions, no log handlers, no single-instance lock;
+    ``hub.json`` (``settings_path``, default: the user's) is read once into a
+    ``MemorySettingsStore`` and never written. ``WATCH_OVERRIDES`` are applied
+    before the engine is built, as the engine reads ``view_mode`` in its
+    constructor. ``sources`` (default: ``watch_sources``) replaces the sources.
+
+    ``engine.start()`` still lowers the root logger level and installs the
+    warn-once filter; console output goes to stderr. With no log handlers,
+    settings notices reach the console only.
+
+    Returns:
+        The engine, not started, and the scope holding its watched keys.
+    """
+    store = MemorySettingsStore(
+        settings_path if settings_path is not None else default_settings_path()
+    )
+    for path, value in WATCH_OVERRIDES.items():
+        store.update(path, _constant(value))
+    registry = (
+        registry_provider if registry_provider is not None else RegistryLoader().current
+    )
+    scope = WatchScope(store, registry)
+    engine = HubEngine(
+        options=HubOptions(),
+        sources=(
+            list(sources) if sources is not None else watch_sources(scope, clock=clock)
+        ),
+        cycles=[],
+        selectors=list(rows.ROW_SELECTORS),
+        contributors=list(assess.CONTRIBUTORS),
+        view_modes=list(view_modes_module.VIEW_MODES),
+        columns=list(columns.COLUMNS),
+        link_builders=list(links.LINK_INDEX_BUILDERS),
+        grouper=groups.GROUPER,
+        actions=[],
+        segments=list(footer.SEGMENTS),
+        settings=store,
+        on_snapshot=on_snapshot,
+        clock=clock,
+        registry=registry,
+        interval_policy=BudgetIntervalPolicy(),
+    )
+    return engine, scope

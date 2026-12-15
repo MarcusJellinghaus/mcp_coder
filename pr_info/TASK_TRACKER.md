@@ -61,9 +61,9 @@ See [step_5.md](./steps/step_5.md)
 ### Step 6: `watch_sources` and `build_watch_engine`
 See [step_6.md](./steps/step_6.md)
 
-- [ ] Implementation (tests + production code)
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code)
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 7: Docs — D-31 and `architecture.md` edits
 See [step_7.md](./steps/step_7.md)
