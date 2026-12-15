@@ -20,8 +20,8 @@ seen by the previous poll is published as ``STARTED_BUILDS`` while it stays
 queued or running. Pairs already there on the first poll of their job path are
 baseline only.
 
-Log growth: the running builds that map to an issue and have a display name
-of their own (not waiting for an agent) get their console log checked for
+Log growth: each issue's newest running build, when it has a display name of
+its own (not waiting for an agent), gets its console log checked for
 growth every ``CHECK_EVERY`` (``LogGrowth``); the tail and since when the log
 is quiet travel as ``JenkinsPart.log_tail``. Progress errors are logged and
 never fail the source.
@@ -313,14 +313,17 @@ def _start_pairs(
 def _log_checked(
     by_issue: Mapping[IssueKey, list[tuple[str, BuildInfo]]],
 ) -> list[BuildInfo]:
-    """Return the running builds of the issues that have an agent (not unnamed)."""
-    return [
-        build
-        for pairs in by_issue.values()
-        for _, build in pairs
-        if build.status == "running"
-        and not is_unnamed(build.display_name, build.number)
-    ]
+    """Return each issue's newest running build (``JenkinsPart.running``).
+
+    Only that build's tail is published, so older running builds of the issue
+    are not read. A newest running build without an agent (unnamed) is skipped.
+    """
+    checked: list[BuildInfo] = []
+    for pairs in by_issue.values():
+        running = _newest(build for _, build in pairs if build.status == "running")
+        if running is not None and not is_unnamed(running.display_name, running.number):
+            checked.append(running)
+    return checked
 
 
 def _tail_of(

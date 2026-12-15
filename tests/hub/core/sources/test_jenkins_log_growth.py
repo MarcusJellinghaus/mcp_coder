@@ -24,9 +24,10 @@ from tests.hub.core.sources.jenkins_fakes import (
 NAME = "repo - #5 - implement"
 
 
-def _running(number: int = 7) -> BuildInfo:
+def _running(number: int = 7, minutes_ago: int = 10) -> BuildInfo:
     """Return a running build with a display name of its own (has an agent)."""
-    return dataclasses.replace(make_build(number, status="running"), display_name=NAME)
+    build = make_build(number, status="running", minutes_ago=minutes_ago)
+    return dataclasses.replace(build, display_name=NAME)
 
 
 def _part(result: SourceResult) -> JenkinsPart:
@@ -121,6 +122,23 @@ def test_waiting_build_is_not_read(tmp_path: Path) -> None:
     assert h.client.progress_calls == []
     assert _part(result).running is not None
     assert _tail(result) is None
+
+
+def test_only_the_newest_running_build_of_an_issue_is_read(tmp_path: Path) -> None:
+    h = make_harness(tmp_path, [_running(7, minutes_ago=30), _running(8)])
+    h.client.progress[(JOB, 7)] = ("older\n", 6)
+    h.client.progress[(JOB, 8)] = ("newest\n", 7)
+
+    result = _poll_until(h, QUIET_AFTER + CHECK_EVERY)
+
+    assert {number for _, number, _ in h.client.progress_calls} == {8}
+    running = _part(result).running
+    assert running is not None and running.number == 8
+    tail = _tail(result)
+    assert tail is not None
+    assert tail.number == 8
+    assert tail.quiet_since == NOW
+    assert set(tail.lines) == {"newest"}
 
 
 def test_finished_build_and_unknown_repo_are_not_read(tmp_path: Path) -> None:
