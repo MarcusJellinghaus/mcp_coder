@@ -304,6 +304,10 @@ _._wf_fixture
 # Fixture registered via @pytest.fixture(name="mocks"), never requested by function name
 _._mocks
 
+# tests/workflow_steps/rebase/test_git_only_or_reset.py - Fixture registered via
+# @pytest.fixture(name="mocks"), never requested by function name
+_.fixture_mocks
+
 # workflow_steps/test_merge_reasons.py - Fixtures registered under alias
 # name="pr_manager" / name="feedback", never requested by function name
 _._pr_manager
