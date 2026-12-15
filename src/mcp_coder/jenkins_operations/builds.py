@@ -25,6 +25,8 @@ VALID_STATUSES: tuple[str, ...] = (
     "not_built",
     "unknown",
 )
+PROBLEM_STATUSES = frozenset({"failure", "unstable", "aborted"})
+"""Build results that mean something went wrong (watch, hub)."""
 MAX_DEPTH = 4
 BUILDS_CAP = 100  # Jenkins returns at most the newest 100 builds per job via `builds`
 

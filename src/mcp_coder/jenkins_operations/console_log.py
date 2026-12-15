@@ -7,7 +7,8 @@ merges the label a log ended on with a GitHub read of the issue.
 """
 
 import re
-from dataclasses import dataclass
+from collections.abc import Sequence
+from dataclasses import dataclass, replace
 from datetime import datetime
 
 from .executor import BUILD_NAME, SECTION_END_MARKER, SECTION_START_MARKER
@@ -67,6 +68,10 @@ LOG_PATTERNS = (
     ("warning", re.compile(rf" - WARNING - |^{_TS}WARNING: ")),
 )
 
+MAX_PRINTED_MATCHES = 25
+# Warnings can be long and are rarely the cause; errors and decisions print in full.
+MAX_WARNING_WIDTH = 200
+
 
 @dataclass(frozen=True)
 class LogMatch:
@@ -75,6 +80,14 @@ class LogMatch:
     kind: str
     line_number: int
     text: str
+
+
+@dataclass(frozen=True)
+class LogExcerpt:
+    """The matched lines of a log, as the watcher prints them."""
+
+    matches: tuple[LogMatch, ...]  # at most MAX_PRINTED_MATCHES; warnings cut
+    total: int  # all matches, before the cap
 
 
 def watch_log_filename(number: int, display_name: str, saved_at: datetime) -> str:
@@ -244,6 +257,41 @@ def new_label(change: str) -> str:
     return change.split(" → ")[-1]
 
 
+def log_excerpt(matches: Sequence[LogMatch]) -> LogExcerpt:
+    """Return the matches as the watcher prints them.
+
+    Args:
+        matches: Result of scan_log
+
+    Returns:
+        The first MAX_PRINTED_MATCHES matches, warnings cut at
+        MAX_WARNING_WIDTH characters, and the number of all matches
+    """
+    shown = tuple(
+        replace(m, text=m.text[:MAX_WARNING_WIDTH]) if m.kind == "warning" else m
+        for m in matches[:MAX_PRINTED_MATCHES]
+    )
+    return LogExcerpt(shown, len(matches))
+
+
+def read_log(text: str) -> tuple[str | None, LogExcerpt]:
+    """Scan a console log once for its last label and its matched lines.
+
+    Scans the command section, or the whole log without one.
+
+    Args:
+        text: Console log text
+
+    Returns:
+        (label, excerpt): the label the last label change ends on, None when
+        the log changed no label; the excerpt of the scan's matches
+    """
+    section = command_section(text)
+    matches = scan_log(text, *section) if section else scan_log(text)
+    change = label_change(matches)
+    return (new_label(change) if change else None), log_excerpt(matches)
+
+
 def log_label(text: str) -> str | None:
     """Return the label a console log's last label change ends on.
 
@@ -253,13 +301,7 @@ def log_label(text: str) -> str | None:
     Returns:
         The new label; None when the log changed no label
     """
-    section: tuple[int, int] | None = command_section(text)
-    matches = scan_log(text, *section) if section else scan_log(text)
-    change: str | None = label_change(matches)
-    if not change:
-        return None
-    label: str = new_label(change)
-    return label
+    return read_log(text)[0]
 
 
 @dataclass(frozen=True)

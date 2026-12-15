@@ -392,6 +392,68 @@ def test_command_section_finds_timestamped_markers(prefix: str) -> None:
     assert labels.command_section(log) == (2, 4)
 
 
+LABEL_LOG = "\n".join(
+    [
+        "command execution  =====",
+        "2026-11-26 18:04:00 - ERROR - LLM timed out",
+        "x - INFO - Successfully updated issue #43 label: "
+        "status-06:implementing → status-07:code-review",
+        "archive after execution =====",
+        "Finished: SUCCESS",
+    ]
+)
+
+
+def test_read_log_with_a_command_section_keeps_only_its_matches() -> None:
+    label, excerpt = labels.read_log(EXECUTOR_LOG)
+    assert label is None
+    assert [m.line_number for m in excerpt.matches] == [7]
+    assert excerpt.total == 1
+
+
+def test_read_log_without_a_command_section_scans_the_whole_log() -> None:
+    log = "2026-11-26 18:04:00 - ERROR - LLM timed out\nFinished: FAILURE"
+    _, excerpt = labels.read_log(log)
+    assert [(m.kind, m.line_number) for m in excerpt.matches] == [
+        ("error", 1),
+        ("decision", 2),
+    ]
+    assert excerpt.total == 2
+
+
+def test_read_log_without_matches_is_an_empty_excerpt() -> None:
+    assert labels.read_log("all good\nnothing here") == (
+        None,
+        labels.LogExcerpt((), 0),
+    )
+
+
+def test_read_log_cuts_a_long_warning_of_an_unstable_build() -> None:
+    warning = "WARNING: " + "w" * 250
+    _, excerpt = labels.read_log(f"{warning}\nFinished: UNSTABLE")
+    assert excerpt.matches[0] == labels.LogMatch(
+        "warning", 1, warning[: labels.MAX_WARNING_WIDTH]
+    )
+
+
+def test_log_excerpt_keeps_error_lines_in_full() -> None:
+    error = labels.LogMatch("error", 1, "e" * 250)
+    assert labels.log_excerpt([error]) == labels.LogExcerpt((error,), 1)
+
+
+def test_log_excerpt_caps_the_matches_and_keeps_the_total() -> None:
+    matches = [labels.LogMatch("error", n, f"ERROR: {n}") for n in range(1, 31)]
+    excerpt = labels.log_excerpt(matches)
+    assert excerpt.matches == tuple(matches[: labels.MAX_PRINTED_MATCHES])
+    assert len(excerpt.matches) == 25
+    assert excerpt.total == 30
+
+
+def test_read_log_label_matches_log_label() -> None:
+    assert labels.read_log(LABEL_LOG)[0] == labels.log_label(LABEL_LOG)
+    assert labels.log_label(LABEL_LOG) == "status-07:code-review"
+
+
 def test_status_labels_keeps_only_status_labels() -> None:
     assert labels.status_labels(["bug", "status-07:code-review"]) == [
         "status-07:code-review"

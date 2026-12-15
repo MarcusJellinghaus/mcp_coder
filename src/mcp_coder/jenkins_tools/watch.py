@@ -83,7 +83,11 @@ from collections.abc import Callable, Iterable
 from datetime import UTC, datetime
 
 from mcp_coder.jenkins_operations import BuildInfo, JenkinsClient, JenkinsError
-from mcp_coder.jenkins_operations.builds import build_end, changed_builds
+from mcp_coder.jenkins_operations.builds import (
+    PROBLEM_STATUSES,
+    build_end,
+    changed_builds,
+)
 from mcp_coder.jenkins_operations.console_log import current_status
 from mcp_coder.jenkins_operations.log_cache import LogCache
 from mcp_coder.jenkins_tools.watch_epic import (
@@ -130,7 +134,6 @@ from mcp_coder.jenkins_tools.watch_prs import pr_decision
 from mcp_coder.jenkins_tools.watch_since import LOOK_BACK_LIMIT, look_back
 from mcp_coder.jenkins_tools.watch_stuck import stuck_check
 
-PROBLEM_STATUSES = frozenset({"failure", "unstable", "aborted"})
 # Give up after Jenkins failed every poll for this long, whatever the interval.
 JENKINS_ERROR_MINUTES = 5
 # Only the stall check downloads a running build's log; the client has no cheaper

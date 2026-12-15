@@ -72,6 +72,19 @@ def test_inspect_prints_error_lines_in_full_and_shortens_warnings(
     assert LONG_WARNING[:200] in out
 
 
+def test_inspect_prints_25_matches_and_counts_the_rest(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    client = MagicMock()
+    client.get_console_output.return_value = "\n".join(
+        f"x - ERROR - failure {n}" for n in range(1, 28)
+    )
+    labels.inspect_log(client, "Windows-Agents/Executor", 1, tmp_path)
+    lines = capsys.readouterr().out.splitlines()
+    assert sum(" - ERROR - failure " in line for line in lines) == 25
+    assert lines[-1] == "  ... 2 more, see the log file"
+
+
 def test_inspect_prints_the_label_change(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
