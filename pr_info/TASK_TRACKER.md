@@ -31,9 +31,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 2: Scenarios and mapping — single issue, all builds, `--since`, CLI, helpers — [step_2.md](./steps/step_2.md)
 
-- [ ] Implementation (documentation only: scenario sections `Start and exit`, `Single issue`, `All builds and --since`; mapping sections for 9 test files)
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (documentation only: scenario sections `Start and exit`, `Single issue`, `All builds and --since`; mapping sections for 9 test files)
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 3: Scenarios and mapping — list and epic mode; completeness check — [step_3.md](./steps/step_3.md)
 
