@@ -69,6 +69,6 @@ with output_or_null(args.output) (FileExistsError → error; return 2): return r
 - WC-06 (no Jenkins config, blank `JENKINS_TOKEN`): exit 3, stderr names `JENKINS_TOKEN`.
 - WC-09: existing file unchanged, exit 2, stderr `--output: <file> exists`.
 - WC-10: `--output run/watch_1.out` creates the folder and holds exactly the stdout lines (a stub `run_watch` printing lines).
-- WC-16, WC-17 (each missing part), WC-63, WC-70 (each listed bad value), WC-39 (repo from a patched git remote), WC-69 (spelling, dedupe, `--repo` wins, case-insensitive `owner/repo`).
+- WC-16, WC-17 (each missing part), WC-63, WC-70 (each listed bad value), WC-39 (repo from a patched git remote: the `WatchOptions` passed to the patched `run_watch` hold the one nameless entry `("me/mcp_coder", 43)`; its output lines `label:`, `next:`, `RESULT: your-turn …` are asserted by the engine-side WC-39 test of step 7), WC-69 (spelling, dedupe, `--repo` wins, case-insensitive `owner/repo`).
 - A crash inside `run_watch` → exit 1.
 - The existing `tests/cli/test_help_anti_drift.py` and `tests/docs/test_cli_reference.py` pass with the new entry and section.

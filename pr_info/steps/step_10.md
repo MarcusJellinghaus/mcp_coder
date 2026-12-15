@@ -14,8 +14,8 @@
 No new public functions; mode switches inside `Watch`:
 
 ```python
-def _named(self) -> bool            # modes issues / epic: entry prefixes and names in results
-def _listed(self) -> bool           # modes issues / all / epic: "; listed HH:MM:SS" once a Jenkins snapshot ran
+def _named(self) -> bool            # new: modes issues / epic: entry prefixes and names in results
+# _listed() from step 9 (mode all) is extended to mode issues: "; listed HH:MM:SS" once a Jenkins snapshot ran
 ```
 
 ## HOW

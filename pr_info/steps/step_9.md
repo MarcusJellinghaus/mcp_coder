@@ -26,12 +26,15 @@ def look_back(builds: Sequence[BuildInfo], since: float | time, now: datetime,
               registry_key: Callable[[BuildInfo], IssueKey | None],
               watched: Callable[[IssueKey], bool]) -> tuple[list[str], list[Finding]]
     """Info lines (truncation, unnamed note, or the 'no unresolved failures' summary) and findings."""
+
+# watch/step.py — mode switch inside Watch, introduced here
+def _listed(self) -> bool           # mode all (step 10 adds issues, step 11 epic): "; listed HH:MM:SS"
 ```
 
 ## HOW
 
 - Input: `BUILD_LIST.builds` of the first good snapshot; `registry_key` maps a build to its issue (`build_issue` of `sources/jenkins.py`, with the engine's registry spelling); builds that map to no issue are ignored (WC-94).
-- Mode all: rows of `options.repos` only (not `scope.keys()`); the watch ends on `problem`, `stalled`, a log label with `failure: true` (`your-turn <label>; #<n> <display name>`, `next:` before it), `unresolved`, `idle` (`idle; newest <build line>`), `heartbeat`, `jenkins-error`; every `RESULT:` ends with `; listed HH:MM:SS`. A finished build's log label without `failure: true` → `label <label>: #<n> <display name>` and the watch goes on (WC-41).
+- Mode all: rows of `options.repos` only (not `scope.keys()`); the watch ends on `problem`, `stalled`, a log label with `failure: true` (`your-turn <label>; #<n> <display name>`, `next:` before it), `unresolved`, `idle` (`idle; newest <build line>`), `heartbeat`, `jenkins-error`; every `RESULT:` ends with `; listed HH:MM:SS` via `_listed()` (true in mode all; `listed(last_listed)` of `lines.py` with the `fetched_at` of the last good `BUILD_LIST`). A finished build's log label without `failure: true` → `label <label>: #<n> <display name>` and the watch goes on (WC-41).
 - `--since` replaces the start check (also with `--watch-only`); the finding lines `unresolved <name>: <job path> #<n> <status>` come last, right before the result; `<name>` = entry name, else `<section> #<issue>`. `--idle`/`--report` count from the end of the look-back (WC-45).
 - `--since` in modes `issues` / `epic` uses the same function with `watched` = entries / open candidates (used by steps 10 and 11).
 
@@ -52,4 +55,4 @@ return lines, findings (findings ordered newest issue first)
 
 ## Tests (write first)
 
-`test_scenarios_all.py`: WC-40 … WC-48 and WC-92 … WC-95, each asserting the normalised lines and the exit code of its contract row; WC-40 also asserts the saved file equals the cache file and no other file is saved. Unit tests of `window_start` (clock time later than now → yesterday) and of the truncation rule.
+`test_scenarios_all.py`: WC-04 and WC-05 (moved from step 6: they need the `options.repos` filter, the `idle; newest <build line>` detail and `; listed`), WC-40 … WC-48 and WC-92 … WC-95, each asserting the normalised lines and the exit code of its contract row; WC-40 also asserts the saved file equals the cache file and no other file is saved. Unit tests of `window_start` (clock time later than now → yesterday) and of the truncation rule.

@@ -2,13 +2,14 @@
 
 ## LLM prompt
 
-> Read `pr_info/steps/summary.md` and this file, `pr_info/steps/step_7.md`. Implement only this step, test first: write the scenario tests of the contract section "Single issue (issue)" of `docs/hub/watch-contract.md` (plus WC-12), then extend the watch package from step 6. Reuse the harness in `tests/hub/core/watch/harness.py`. One commit.
+> Read `pr_info/steps/summary.md` and this file, `pr_info/steps/step_7.md`. Implement only this step, test first: write the scenario tests of the contract section "Single issue (issue)" of `docs/hub/watch-contract.md` (plus WC-11, WC-12, WC-14 and the engine side of WC-39), then extend the watch package from step 6. Reuse the harness in `tests/hub/core/watch/harness.py`. One commit.
 
 ## WHERE
 
 - `src/mcp_coder/hub/core/watch/builds.py` (new)
 - `src/mcp_coder/hub/core/watch/labels.py`, `step.py` (extend)
 - `tests/hub/core/watch/test_scenarios_issue.py` (new)
+- `tests/hub/core/watch/test_scenarios_start.py` (extend: WC-11, WC-14)
 
 ## WHAT
 
@@ -65,4 +66,6 @@ label results after a new read and no running build; else idle timer
 
 ## Tests (write first)
 
-`test_scenarios_issue.py`: WC-12 and WC-18 … WC-38, WC-89, WC-90, WC-91 (WC-39 belongs to step 8), each asserting the normalised lines and exit code of its contract row. WC-40's "byte for byte" check is also asserted here for WC-32: the saved file equals the cache file.
+`test_scenarios_issue.py`: WC-12 and WC-18 … WC-38, WC-89, WC-90, WC-91 (live session from the harness's fake `sessions` source), each asserting the normalised lines and exit code of its contract row. Also here:
+- WC-11 and WC-14 (moved from step 6; they need the build lines of this step) in `test_scenarios_start.py`.
+- WC-39 engine side: entry `Entry("", ("me/mcp_coder", 43))` at `status-07:code-review`, no build → `label: status-07:code-review`, `next: /implementation_review_supervisor`, `RESULT: your-turn status-07:code-review`, exit 0, no `note:` line. Step 8 tests the git-remote resolution of WC-39. WC-40's "byte for byte" check is also asserted here for WC-32: the saved file equals the cache file.

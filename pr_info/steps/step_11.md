@@ -31,7 +31,7 @@ def entry_name(key: IssueKey, epic: IssueKey) -> str
 
 ## HOW
 
-- Each step: `keys = candidates(...) + --issues entries`; when the set changed, return it in `StepOutput.keys` (`run_watch` calls `scope.set_keys`; unknown keys of unconfigured repos are ignored, no exit 2).
+- Each step: `keys = {epic} | candidates(...) | --issues entries` — the epic's own key is in every key set (also before the first read, see step 6's `set_keys`), so `IssueCacheSource` fetches the epic even when closed (WC-81 `RESULT: done 40`) and its repo stays shown when no child is in it; the epic is never an entry. When the set changed, return it in `StepOutput.keys` (`run_watch` calls `scope.set_keys`; unknown keys of unconfigured repos are ignored, no exit 2).
 - Entries = members plus the `--issues` extras; the only epic state is `reported: set[tuple[IssueKey, state]]` with `state = (status labels, newest build number and status)`. An entry whose current state was reported is not an entry; a changed state makes it one again (WC-79).
 - Results become `EVENT: <name> <entry>[ <detail>]; listed HH:MM:SS` lines; the watch goes on. Only `RESULT: done <epic>` (exit 0) and `RESULT: jenkins-error` (exit 3) end it.
 - Events of current entries come before joins of the same read; a child that is no longer a sub-issue leaves silently.
@@ -44,7 +44,7 @@ def entry_name(key: IssueKey, epic: IssueKey) -> str
 ## ALGORITHM
 
 ```
-keys = candidates(snapshot, epic) ; out.keys = keys | extras if changed
+keys = candidates(snapshot, epic) ; out.keys = {epic} | keys | extras if changed
 if epic_done(...): print events of the last entries, then RESULT done <epic>; exit 0
 entries = [k for k in keys if is_member(k) and state(k) not in reported] + extras
 for each entry: results = entry_results(entry) (same rules as modes issue / issues)
@@ -57,4 +57,4 @@ for each result: EVENT line; reported.add((key, state(key)))
 
 ## Tests (write first)
 
-`test_scenarios_epic.py`: WC-71 … WC-88, each asserting the normalised lines and, where the contract ends the watch, the exit code (WC-81, WC-82: exit 0; WC-83: exit 3); for rows without a `RESULT:` the test runs for the contract's time and asserts no exit code.
+`test_scenarios_epic.py`: every `StepOutput.keys` contains the epic key; WC-71 … WC-88, each asserting the normalised lines and, where the contract ends the watch, the exit code (WC-81, WC-82: exit 0; WC-83: exit 3); for rows without a `RESULT:` the test runs for the contract's time and asserts no exit code.
