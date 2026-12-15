@@ -578,3 +578,83 @@ class TestFaulthandlerSafetyNet:
             if isinstance(node, ast.ImportFrom) and node.level > 0
         )
         assert enable_line < first_relative_import_line
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["prompt", "hi", "--execution-dir", "/tmp/x"],
+        ["commit", "--execution-dir", "/tmp/x"],
+        ["implement", "--execution-dir", "/tmp/x"],
+        ["review-plan", "--execution-dir", "/tmp/x"],
+        ["review-implementation", "--execution-dir", "/tmp/x"],
+        ["create-plan", "123", "--execution-dir", "/tmp/x"],
+        ["rebase", "--execution-dir", "/tmp/x"],
+        ["create-pr", "--execution-dir", "/tmp/x"],
+        ["check", "branch-status", "--execution-dir", "/tmp/x"],
+        ["icoder", "--execution-dir", "/tmp/x"],
+    ],
+)
+def test_execution_dir_flag_rejected(argv: list[str]) -> None:
+    """The removed flag must fail loudly, not be silently ignored."""
+    with pytest.raises(SystemExit):
+        create_parser().parse_args(argv)
+
+
+class TestLlmMethodCopilotChoice:
+    """Tests for --llm-method copilot acceptance in parsers."""
+
+    def _parse(self, *args: str) -> argparse.Namespace:
+        """Parse CLI args using the full parser."""
+        parser = create_parser()
+        return parser.parse_args(list(args))
+
+    def test_prompt_parser_accepts_copilot(self) -> None:
+        """--llm-method copilot is accepted by prompt parser."""
+        args = self._parse("prompt", "hello", "--llm-method", "copilot")
+        assert args.llm_method == "copilot"
+
+    def test_prompt_parser_rejects_invalid(self) -> None:
+        """--llm-method invalid is rejected by prompt parser."""
+        with pytest.raises(SystemExit):
+            self._parse("prompt", "hello", "--llm-method", "invalid")
+
+    def test_implement_parser_accepts_copilot(self) -> None:
+        """--llm-method copilot is accepted by implement parser."""
+        args = self._parse("implement", "--llm-method", "copilot")
+        assert args.llm_method == "copilot"
+
+
+class TestAutoMergeFlag:
+    """Tests for the --auto-merge/--no-auto-merge flag."""
+
+    @pytest.mark.parametrize(
+        ("flags", "expected"),
+        [(["--auto-merge"], True), (["--no-auto-merge"], False), ([], None)],
+    )
+    def test_create_pr_auto_merge(
+        self, flags: list[str], expected: bool | None
+    ) -> None:
+        """create-pr parses --auto-merge as True / False / None."""
+        args = create_parser().parse_args(["create-pr", *flags])
+        assert args.auto_merge is expected
+
+    @pytest.mark.parametrize(
+        ("flags", "expected"),
+        [(["--auto-merge"], True), (["--no-auto-merge"], False), ([], None)],
+    )
+    def test_fix_ci_auto_merge(self, flags: list[str], expected: bool | None) -> None:
+        """fix-ci parses --auto-merge as True / False / None."""
+        args = create_parser().parse_args(["fix-ci", *flags])
+        assert args.auto_merge is expected
+
+    @pytest.mark.parametrize(
+        ("flags", "expected"),
+        [([], None), (["--auto-merge"], True), (["--no-auto-merge"], False)],
+    )
+    def test_fix_conflict_auto_merge(
+        self, flags: list[str], expected: bool | None
+    ) -> None:
+        """fix-conflict parses --auto-merge as True / False / None."""
+        args = create_parser().parse_args(["fix-conflict", *flags])
+        assert args.auto_merge is expected

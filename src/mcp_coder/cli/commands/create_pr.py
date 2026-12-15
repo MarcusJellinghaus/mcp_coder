@@ -11,6 +11,13 @@ from ...utils.crash_logging import enable_crash_logging
 from ...utils.log_utils import OUTPUT
 from ...workflows.create_pr.core import run_create_pr_workflow
 from ...workflows.utils import resolve_project_dir
+from ..shared_args import (
+    add_auto_merge_arg,
+    add_llm_method_arg,
+    add_mcp_config_arg,
+    add_project_dir_arg,
+    add_settings_arg,
+)
 from ..utils import (
     log_command_startup,
     parse_llm_method_from_args,
@@ -87,3 +94,24 @@ def execute_create_pr(args: argparse.Namespace) -> int:
     except Exception as e:  # pylint: disable=broad-exception-caught  # top-level CLI error boundary
         logger.error(f"Unexpected error in create-pr command: {e}", exc_info=True)
         return 1
+
+
+def configure_create_pr(parser: argparse.ArgumentParser) -> None:
+    """Add the create-pr command's arguments."""
+    add_project_dir_arg(parser)
+    add_llm_method_arg(parser)
+    add_mcp_config_arg(parser)
+    add_settings_arg(parser)
+    parser.add_argument(
+        "--update-issue-labels",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="Update GitHub issue labels on success/failure (default: from config)",
+    )
+    parser.add_argument(
+        "--post-issue-comments",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="Post GitHub comments on workflow failure (default: from config)",
+    )
+    add_auto_merge_arg(parser)

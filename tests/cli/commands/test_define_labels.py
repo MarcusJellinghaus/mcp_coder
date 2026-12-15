@@ -25,6 +25,7 @@ import pytest
 from mcp_coder.cli.commands.define_labels import (
     execute_define_labels,
 )
+from mcp_coder.cli.main import create_parser
 from mcp_coder.config.label_config import load_labels_config
 from mcp_coder.workflows.utils import resolve_project_dir
 
@@ -643,3 +644,61 @@ class TestFlagGating:
         execute_define_labels(args)
 
         mock_validate_config.assert_called_once_with(config)
+
+
+class TestDefineLabelsParser:
+    """Tests for define-labels CLI flags."""
+
+    def _parse(self, *args: str) -> argparse.Namespace:
+        """Parse CLI args using the full parser."""
+        parser = create_parser()
+        return parser.parse_args(list(args))
+
+    def test_default_flags_are_false(self) -> None:
+        """All optional flags default to False/None."""
+        args = self._parse("gh-tool", "define-labels")
+        assert args.init is False
+        assert args.validate is False
+        assert args.generate_github_actions is False
+        assert args.all is False
+
+    def test_init_flag(self) -> None:
+        """--init sets args.init=True."""
+        args = self._parse("gh-tool", "define-labels", "--init")
+        assert args.init is True
+
+    def test_validate_flag(self) -> None:
+        """--validate sets args.validate=True."""
+        args = self._parse("gh-tool", "define-labels", "--validate")
+        assert args.validate is True
+
+    def test_config_flag_is_rejected(self, capsys: pytest.CaptureFixture[str]) -> None:
+        """--config is not a define-labels flag."""
+        with pytest.raises(SystemExit):
+            self._parse("gh-tool", "define-labels", "--config", "x")
+        assert "unrecognized arguments" in capsys.readouterr().err
+
+    def test_generate_github_actions_flag(self) -> None:
+        """--generate-github-actions sets args.generate_github_actions=True."""
+        args = self._parse("gh-tool", "define-labels", "--generate-github-actions")
+        assert args.generate_github_actions is True
+
+    def test_all_flag(self) -> None:
+        """--all sets args.all=True."""
+        args = self._parse("gh-tool", "define-labels", "--all")
+        assert args.all is True
+
+    def test_combined_flags(self) -> None:
+        """Multiple flags can be combined."""
+        args = self._parse(
+            "gh-tool",
+            "define-labels",
+            "--init",
+            "--validate",
+            "--generate-github-actions",
+            "--all",
+        )
+        assert args.init is True
+        assert args.validate is True
+        assert args.generate_github_actions is True
+        assert args.all is True

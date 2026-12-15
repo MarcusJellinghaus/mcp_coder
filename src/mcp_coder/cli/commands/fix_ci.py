@@ -12,6 +12,13 @@ from ...utils.crash_logging import enable_crash_logging
 from ...utils.log_utils import OUTPUT
 from ...workflows.fix_ci.core import run_fix_ci_workflow
 from ...workflows.utils import resolve_project_dir
+from ..shared_args import (
+    add_auto_merge_arg,
+    add_llm_method_arg,
+    add_mcp_config_arg,
+    add_project_dir_arg,
+    add_settings_arg,
+)
 from ..utils import (
     log_command_startup,
     parse_llm_method_from_args,
@@ -88,3 +95,24 @@ def execute_fix_ci(args: argparse.Namespace) -> int:
     except Exception as e:  # pylint: disable=broad-exception-caught  # top-level CLI error boundary
         logger.error(f"Unexpected error in fix-ci command: {e}", exc_info=True)
         return 1
+
+
+def configure_fix_ci(parser: argparse.ArgumentParser) -> None:
+    """Add the fix-ci command's arguments."""
+    add_project_dir_arg(parser)
+    add_llm_method_arg(parser)
+    add_mcp_config_arg(parser)
+    add_settings_arg(parser)
+    parser.add_argument(
+        "--update-issue-labels",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="Update GitHub issue labels on success/failure (default: from config)",
+    )
+    parser.add_argument(
+        "--post-issue-comments",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="Post GitHub comments on workflow failure (default: from config)",
+    )
+    add_auto_merge_arg(parser)

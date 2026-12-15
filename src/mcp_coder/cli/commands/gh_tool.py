@@ -21,6 +21,7 @@ from ...mcp_workspace_github import (
     detect_base_branch,
 )
 from ...workflows.utils import resolve_project_dir
+from ..shared_args import add_project_dir_arg
 
 logger = logging.getLogger(__name__)
 
@@ -209,3 +210,31 @@ def execute_checkout_issue_branch(args: argparse.Namespace) -> int:
         logger.error("Error during checkout-issue-branch: %s", e)
         logger.debug("Exception details:", exc_info=True)
         return 2
+
+
+def configure_get_base_branch(parser: argparse.ArgumentParser) -> None:
+    """Add the gh-tool get-base-branch command's arguments."""
+    parser.epilog = """Exit codes:
+  0  Success - base branch printed to stdout
+  1  Could not detect base branch
+  2  Error (not a git repo, API failure)"""
+    add_project_dir_arg(parser)
+
+
+def configure_checkout_issue_branch(parser: argparse.ArgumentParser) -> None:
+    """Add the gh-tool checkout-issue-branch command's arguments."""
+    parser.epilog = """Resolution order:
+  1. Linked branch, open PR referencing the issue, closed PR whose
+     branch still exists, branch-name pattern (N-... / .../N_...)
+  2. Otherwise: linked branches, open closing-PR heads and matching
+     remote branches; exactly one is checked out
+  3. Otherwise: a new linked branch is created
+
+Exit codes:
+  0  Branch checked out (found, single candidate, or created)
+  1  Issue not found, or branch creation failed
+  2  Error (invalid project dir, no repo identifier, lookup or
+     ls-remote failed, API error, git checkout failed)
+  3  Ambiguous: two or more candidate branches found (listed in log)"""
+    parser.add_argument("issue_number", type=int, help="GitHub issue number")
+    add_project_dir_arg(parser)

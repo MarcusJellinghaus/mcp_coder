@@ -14,6 +14,7 @@ from ...utils.toolkit_runner import PYTHON_TOOLKIT, load_toolkit_config
 from ...utils.user_config import get_config_file_path
 from ...utils.user_config_template import create_default_config
 from ...workflows.vscodeclaude.workspace import update_gitignore
+from ..shared_args import add_project_dir_arg
 from .init_file_access import (
     append_gitignore_block,
     ensure_file_access_rules,
@@ -490,3 +491,28 @@ def execute_init(args: argparse.Namespace) -> int:
             logger.log(OUTPUT, "Config already exists: %s", path)
 
     return 0 if files_ok else 1
+
+
+def configure_init(parser: argparse.ArgumentParser) -> None:
+    """Add the init command's arguments."""
+    parser.add_argument(
+        "--just-skills",
+        action="store_true",
+        help="Deploy skills, agents and knowledge base only; skip config creation",
+    )
+    parser.add_argument(
+        "--update",
+        action="store_true",
+        help=(
+            "Overwrite deployed .claude/ files that differ from the bundled copy; "
+            "never deletes; prints one line per file"
+        ),
+    )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="With --update: print the per-file plan and write nothing",
+    )
+    add_project_dir_arg(
+        parser, help="Target project directory (default: current directory)"
+    )

@@ -37,6 +37,12 @@ from ...workflow_steps.commit import (
 from ...workflow_steps.constants import CI_MAX_FIX_ATTEMPTS
 from ...workflow_utils.phase_log import log_phase
 from ...workflows.utils import resolve_project_dir
+from ..shared_args import (
+    add_llm_method_arg,
+    add_mcp_config_arg,
+    add_project_dir_arg,
+    add_settings_arg,
+)
 from ..utils import (
     parse_llm_method_from_args,
     resolve_claude_cwd,
@@ -404,3 +410,107 @@ def _run_auto_fixes(
     except Exception as e:  # pylint: disable=broad-exception-caught  # TODO: narrow to specific GitHub/CI exceptions
         logger.error(f"Exception during CI fix: {e}")
         return False
+
+
+def _validate_ci_timeout(value: str) -> int:
+    """Validate ci-timeout argument is non-negative integer.
+
+    Returns:
+        Validated non-negative integer value.
+
+    Raises:
+        ArgumentTypeError: If value is not a non-negative integer.
+    """
+    try:
+        ivalue = int(value)
+        if ivalue < 0:
+            raise argparse.ArgumentTypeError("--ci-timeout must be non-negative")
+        return ivalue
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError("--ci-timeout must be an integer") from exc
+
+
+def _validate_fix(value: str) -> int:
+    """Validate fix argument is non-negative integer.
+
+    Returns:
+        Validated non-negative integer value.
+
+    Raises:
+        ArgumentTypeError: If value is not a non-negative integer.
+    """
+    try:
+        ivalue = int(value)
+        if ivalue < 0:
+            raise argparse.ArgumentTypeError("--fix must be non-negative")
+        return ivalue
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError("--fix must be an integer") from exc
+
+
+def _validate_pr_timeout(value: str) -> int:
+    """Validate pr-timeout argument is non-negative integer.
+
+    Returns:
+        Validated non-negative integer value.
+
+    Raises:
+        ArgumentTypeError: If value is not a non-negative integer.
+    """
+    try:
+        ivalue = int(value)
+        if ivalue < 0:
+            raise argparse.ArgumentTypeError("--pr-timeout must be non-negative")
+        return ivalue
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError("--pr-timeout must be an integer") from exc
+
+
+def configure_check_branch_status(parser: argparse.ArgumentParser) -> None:
+    """Add the check branch-status command's arguments."""
+    add_project_dir_arg(parser)
+    parser.add_argument(
+        "--ci-timeout",
+        type=_validate_ci_timeout,
+        default=0,
+        metavar="SECONDS",
+        help="Wait up to N seconds for CI completion (default: 0 = no wait)",
+    )
+    parser.add_argument(
+        "--fix",
+        nargs="?",
+        type=_validate_fix,
+        const=CI_MAX_FIX_ATTEMPTS,
+        default=0,
+        metavar="N",
+        help=(
+            "Fix CI failures: up to N fix attempts "
+            f"(no N: {CI_MAX_FIX_ATTEMPTS}; 0 = no fix)"
+        ),
+    )
+    parser.add_argument(
+        "--llm-truncate",
+        action="store_true",
+        help="Truncate output for LLM consumption",
+    )
+    add_llm_method_arg(parser)
+    add_mcp_config_arg(parser)
+    add_settings_arg(parser)
+    parser.add_argument(
+        "--wait-for-pr",
+        action="store_true",
+        help="Wait for PR creation, then proceed with normal branch-status check",
+    )
+    parser.add_argument(
+        "--pr-timeout",
+        type=_validate_pr_timeout,
+        default=600,
+        metavar="SECONDS",
+        help="Max seconds to wait for PR to appear (default: 600) (only used with --wait-for-pr)",
+    )
+    parser.add_argument(
+        "--fail-on-reviews",
+        action="store_true",
+        help="Exit non-zero unless PR reviews are proven clean; also renders the "
+        "Review Gate header (default: off = informational)",
+    )

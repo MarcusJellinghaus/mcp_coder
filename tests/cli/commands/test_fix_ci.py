@@ -9,6 +9,7 @@ from unittest.mock import Mock, patch
 import pytest
 
 from mcp_coder.cli.commands.fix_ci import execute_fix_ci
+from mcp_coder.cli.main import create_parser
 
 
 @pytest.fixture(autouse=True, name="mock_auto_merge")
@@ -270,3 +271,19 @@ class TestFixCiCliIntegration:
         assert hasattr(args, "llm_method")
         assert hasattr(args, "mcp_config")
         assert hasattr(args, "settings")
+
+
+class TestFixCiParser:
+    """Tests for the fix-ci subparser wiring."""
+
+    def _parse(self, *args: str) -> argparse.Namespace:
+        """Parse CLI args using the full parser."""
+        parser = create_parser()
+        return parser.parse_args(list(args))
+
+    def test_fix_ci_parses_with_llm_arguments(self) -> None:
+        """fix-ci has --project-dir and the LLM-related arguments."""
+        args = self._parse("fix-ci")
+        assert args.command == "fix-ci"
+        assert hasattr(args, "project_dir")
+        assert hasattr(args, "llm_method") is True

@@ -1,8 +1,8 @@
 """Opt-in per-flag helpers for shared CLI arguments.
 
 These helpers replace the ~13 copy-pasted ``--project-dir`` / ``--llm-method`` /
-``--mcp-config`` / ``--settings`` declarations across ``parsers.py`` and
-``gh_parsers.py`` with a single canonical source of wording.
+``--mcp-config`` / ``--settings`` declarations across the command modules'
+``configure_<name>`` functions with a single canonical source of wording.
 
 Each helper mutates the given parser in place (returns ``None``), mirroring the
 ``configure_<name>(parser)`` style. Parsed argument values (dest, defaults,

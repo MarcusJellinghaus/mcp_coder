@@ -50,3 +50,25 @@ def execute_config_get(args: argparse.Namespace) -> int:
         for key, entry in values.items():
             print(f"{key} = {_format(entry['value'])}")
     return 0
+
+
+def configure_config_get(parser: argparse.ArgumentParser) -> None:
+    """Add the config get command's arguments."""
+    parser.epilog = (
+        "Exit codes:\n"
+        "  0  values printed\n"
+        "  1  wrong TOML type, or config.toml cannot be parsed\n"
+        "  2  key not readable via config get, or usage error"
+    )
+    parser.add_argument(
+        "key",
+        nargs="?",
+        default=None,
+        metavar="SECTION[.KEY]",
+        help="Readable key or section; omit for all readable keys",
+    )
+    parser.add_argument(
+        "--json",
+        action="store_true",
+        help="Print {key: {value, source[, warning]}} as JSON",
+    )

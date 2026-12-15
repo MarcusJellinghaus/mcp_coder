@@ -11,6 +11,7 @@ from mcp_coder.mcp_workspace_git import get_compact_diff, get_git_diff_for_commi
 
 from ...mcp_workspace_github import detect_base_branch
 from ...workflows.utils import resolve_project_dir
+from ..shared_args import add_project_dir_arg
 
 logger = logging.getLogger(__name__)
 
@@ -174,3 +175,29 @@ def execute_compact_diff(args: argparse.Namespace) -> int:
         logger.error("Error generating compact diff: %s", e)
         logger.debug("Exception details:", exc_info=True)
         return 2
+
+
+def configure_compact_diff(parser: argparse.ArgumentParser) -> None:
+    """Add the git-tool compact-diff command's arguments."""
+    parser.epilog = """Exit codes:
+  0  Success - compact diff printed to stdout
+  1  Could not detect base branch
+  2  Error (invalid repo, unexpected exception)"""
+    parser.add_argument(
+        "--base-branch",
+        type=str,
+        default=None,
+        help="Base branch to diff against (default: auto-detected)",
+    )
+    add_project_dir_arg(parser)
+    parser.add_argument(
+        "--exclude",
+        action="append",
+        metavar="PATTERN",
+        help="Exclude files matching pattern (repeatable)",
+    )
+    parser.add_argument(
+        "--committed-only",
+        action="store_true",
+        help="Show only committed changes (exclude uncommitted changes from output)",
+    )

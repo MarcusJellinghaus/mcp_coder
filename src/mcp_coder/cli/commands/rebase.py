@@ -17,6 +17,12 @@ from ...utils.log_utils import OUTPUT
 from ...workflows.rebase import run_rebase_workflow
 from ...workflows.rebase_permissions import rebase_settings_file
 from ...workflows.utils import resolve_project_dir
+from ..shared_args import (
+    add_llm_method_arg,
+    add_mcp_config_arg,
+    add_project_dir_arg,
+    add_settings_arg,
+)
 from ..utils import (
     parse_llm_method_from_args,
     resolve_claude_cwd,
@@ -106,3 +112,25 @@ def execute_rebase(args: argparse.Namespace) -> int:
     except Exception as e:  # pylint: disable=broad-exception-caught  # top-level CLI error boundary
         logger.error(f"Unexpected error in rebase command: {e}", exc_info=True)
         return 2
+
+
+def configure_rebase(parser: argparse.ArgumentParser) -> None:
+    """Add the rebase command's arguments."""
+    parser.epilog = (
+        "Exit codes: 0 = success or no-op (already current), "
+        "1 = aborted / needs human, 2 = error (bad repo/args, push rejected)."
+    )
+    add_project_dir_arg(parser)
+    add_llm_method_arg(parser)
+    add_mcp_config_arg(parser)
+    add_settings_arg(parser)
+    parser.add_argument(
+        "--base-branch",
+        type=str,
+        default=None,
+        metavar="BRANCH",
+        help="Base branch to rebase onto (default: auto-detect; needed only when "
+        "the detected base is not main/master and not named in the issue's "
+        "### Base Branch; only honoured when the issue body is trusted — see "
+        "docs/repository-setup/github.md)",
+    )

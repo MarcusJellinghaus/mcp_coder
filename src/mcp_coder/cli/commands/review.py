@@ -20,6 +20,12 @@ from ...workflows.review.config import (
 )
 from ...workflows.review.core import run_review_workflow
 from ...workflows.utils import resolve_project_dir
+from ..shared_args import (
+    add_llm_method_arg,
+    add_mcp_config_arg,
+    add_project_dir_arg,
+    add_settings_arg,
+)
 from ..utils import (
     log_command_startup,
     parse_llm_method_from_args,
@@ -124,3 +130,43 @@ def _execute_review(args: argparse.Namespace, config: ReviewConfig) -> int:
     except Exception as e:  # pylint: disable=broad-exception-caught  # top-level CLI error boundary
         logger.error(f"Unexpected error in {config.name} command: {e}", exc_info=True)
         return 1
+
+
+def configure_review_plan(parser: argparse.ArgumentParser) -> None:
+    """Add the review-plan command's arguments."""
+    add_project_dir_arg(parser)
+    add_llm_method_arg(parser)
+    add_mcp_config_arg(parser)
+    add_settings_arg(parser)
+    parser.add_argument(
+        "--update-issue-labels",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="Update GitHub issue labels on success/failure (default: from config)",
+    )
+    parser.add_argument(
+        "--post-issue-comments",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="Post GitHub comments on workflow failure (default: from config)",
+    )
+
+
+def configure_review_implementation(parser: argparse.ArgumentParser) -> None:
+    """Add the review-implementation command's arguments."""
+    add_project_dir_arg(parser)
+    add_llm_method_arg(parser)
+    add_mcp_config_arg(parser)
+    add_settings_arg(parser)
+    parser.add_argument(
+        "--update-issue-labels",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="Update GitHub issue labels on success/failure (default: from config)",
+    )
+    parser.add_argument(
+        "--post-issue-comments",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="Post GitHub comments on workflow failure (default: from config)",
+    )

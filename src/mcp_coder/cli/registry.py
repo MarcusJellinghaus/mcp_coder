@@ -17,10 +17,6 @@ from typing import Any, Literal
 
 _CMD = "mcp_coder.cli.commands"
 _COORD = f"{_CMD}.coordinator"
-_PARSERS = "mcp_coder.cli.parsers"
-_WORKFLOW_PARSERS = "mcp_coder.cli.workflow_parsers"
-_INTERACTIVE_PARSERS = "mcp_coder.cli.interactive_parsers"
-_GH_PARSERS = "mcp_coder.cli.gh_parsers"
 
 
 @dataclass(frozen=True)
@@ -84,104 +80,104 @@ COMMANDS: tuple[CommandEntry, ...] = (
         " write .mcp-file-access",
         handler=f"{_CMD}.init:execute_init",
         validate=f"{_CMD}.init:validate_init_args",
-        configure=f"{_PARSERS}:configure_init",
+        configure=f"{_CMD}.init:configure_init",
     ),
     CommandEntry(
         "install",
         "Install mcp-coder into a target environment",
         handler=f"{_CMD}.install:execute_install",
-        configure=f"{_PARSERS}:configure_install",
+        configure=f"{_CMD}.install:configure_install",
     ),
     CommandEntry(
         "setup",
         "Set up the project as declared in [tool.mcp-coder.setup]",
         handler=f"{_CMD}.setup:execute_setup",
-        configure=f"{_PARSERS}:configure_setup",
+        configure=f"{_CMD}.setup:configure_setup",
     ),
     CommandEntry(
         "verify",
         "Check config, git, GitHub, Jenkins, Claude CLI, LLM provider and MCP servers",
         handler=f"{_CMD}.verify:execute_verify",
-        configure=f"{_PARSERS}:configure_verify",
+        configure=f"{_CMD}.verify:configure_verify",
     ),
     CommandEntry(
         "prompt",
         "Send prompt to configured LLM",
         handler=f"{_CMD}.prompt:execute_prompt",
-        configure=f"{_PARSERS}:configure_prompt",
+        configure=f"{_CMD}.prompt:configure_prompt",
     ),
     CommandEntry(
         "commit",
         "Auto-generate commit message using LLM",
         handler=f"{_CMD}.commit:execute_commit_auto",
-        configure=f"{_PARSERS}:configure_commit",
+        configure=f"{_CMD}.commit:configure_commit",
     ),
     CommandEntry(
         "implement",
         "Execute implementation workflow",
         handler=f"{_CMD}.implement:execute_implement",
-        configure=f"{_WORKFLOW_PARSERS}:configure_implement",
+        configure=f"{_CMD}.implement:configure_implement",
     ),
     CommandEntry(
         "icoder",
         "Interactive terminal chat for LLM-assisted coding",
         handler=f"{_CMD}.icoder:execute_icoder",
-        configure=f"{_INTERACTIVE_PARSERS}:configure_icoder",
+        configure=f"{_CMD}.icoder:configure_icoder",
     ),
     CommandEntry(
         "hub",
         "Open the hub window over all configured repos",
         handler=f"{_CMD}.hub:execute_hub",
-        configure=f"{_INTERACTIVE_PARSERS}:configure_hub",
+        configure=f"{_CMD}.hub:configure_hub",
     ),
     CommandEntry(
         "rebase",
         "Automatically rebase the current branch onto its base branch",
         handler=f"{_CMD}.rebase:execute_rebase",
-        configure=f"{_WORKFLOW_PARSERS}:configure_rebase",
+        configure=f"{_CMD}.rebase:configure_rebase",
     ),
     CommandEntry(
         "create-plan",
         "Generate implementation plan for a GitHub issue",
         handler=f"{_CMD}.create_plan:execute_create_plan",
-        configure=f"{_WORKFLOW_PARSERS}:configure_create_plan",
+        configure=f"{_CMD}.create_plan:configure_create_plan",
     ),
     CommandEntry(
         "review-plan",
         "Run automated review of an implementation plan",
         handler=f"{_CMD}.review:execute_review_plan",
-        configure=f"{_WORKFLOW_PARSERS}:configure_review_plan",
+        configure=f"{_CMD}.review:configure_review_plan",
     ),
     CommandEntry(
         "review-implementation",
         "Run automated review of an implementation",
         handler=f"{_CMD}.review:execute_review_implementation",
-        configure=f"{_WORKFLOW_PARSERS}:configure_review_implementation",
+        configure=f"{_CMD}.review:configure_review_implementation",
     ),
     CommandEntry(
         "create-pr",
         "Create pull request with AI-generated summary",
         handler=f"{_CMD}.create_pr:execute_create_pr",
-        configure=f"{_WORKFLOW_PARSERS}:configure_create_pr",
+        configure=f"{_CMD}.create_pr:configure_create_pr",
     ),
     CommandEntry(
         "fix-conflict",
         "Rebase onto base branch to resolve a merge conflict",
         handler=f"{_CMD}.fix_conflict:execute_fix_conflict",
-        configure=f"{_WORKFLOW_PARSERS}:configure_fix_conflict",
+        configure=f"{_CMD}.fix_conflict:configure_fix_conflict",
     ),
     CommandEntry(
         "fix-ci",
         "Run the CI auto-fix loop to resolve a failing PR",
         handler=f"{_CMD}.fix_ci:execute_fix_ci",
-        configure=f"{_WORKFLOW_PARSERS}:configure_fix_ci",
+        configure=f"{_CMD}.fix_ci:configure_fix_ci",
     ),
     CommandEntry(
         "coordinator",
         "Monitor GitHub issues and dispatch automated workflows",
         handler=f"{_COORD}.commands:execute_coordinator",
         log_level="INFO",
-        configure=f"{_WORKFLOW_PARSERS}:configure_coordinator",
+        configure=f"{_COORD}.commands:configure_coordinator",
     ),
     CommandEntry(
         "check",
@@ -197,13 +193,13 @@ COMMANDS: tuple[CommandEntry, ...] = (
         "check branch-status",
         "Check branch readiness status and optionally apply fixes",
         handler=f"{_CMD}.check_branch_status:execute_check_branch_status",
-        configure=f"{_PARSERS}:configure_check_branch_status",
+        configure=f"{_CMD}.check_branch_status:configure_check_branch_status",
     ),
     CommandEntry(
         "check file-size",
         "Check file sizes against maximum line count",
         handler=f"{_CMD}.check_file_sizes:execute_check_file_sizes",
-        configure=f"{_PARSERS}:configure_check_file_size",
+        configure=f"{_CMD}.check_file_sizes:configure_check_file_size",
     ),
     CommandEntry(
         "gh-tool",
@@ -221,37 +217,37 @@ COMMANDS: tuple[CommandEntry, ...] = (
         "gh-tool get-base-branch",
         "Detect base branch for current feature branch",
         handler=f"{_CMD}.gh_tool:execute_get_base_branch",
-        configure=f"{_GH_PARSERS}:configure_get_base_branch",
+        configure=f"{_CMD}.gh_tool:configure_get_base_branch",
     ),
     CommandEntry(
         "gh-tool define-labels",
         "Sync workflow status labels to GitHub",
         handler=f"{_CMD}.define_labels:execute_define_labels",
-        configure=f"{_GH_PARSERS}:configure_define_labels",
+        configure=f"{_CMD}.define_labels:configure_define_labels",
     ),
     CommandEntry(
         "gh-tool issue-stats",
         "Display issue statistics by workflow status",
         handler=f"{_COORD}.issue_stats:execute_coordinator_issue_stats",
-        configure=f"{_GH_PARSERS}:configure_issue_stats",
+        configure=f"{_COORD}.issue_stats:configure_issue_stats",
     ),
     CommandEntry(
         "gh-tool checkout-issue-branch",
         "Checkout or create a branch linked to a GitHub issue",
         handler=f"{_CMD}.gh_tool:execute_checkout_issue_branch",
-        configure=f"{_GH_PARSERS}:configure_checkout_issue_branch",
+        configure=f"{_CMD}.gh_tool:configure_checkout_issue_branch",
     ),
     CommandEntry(
         "gh-tool set-status",
         "Update GitHub issue workflow status label",
         handler=f"{_CMD}.set_status:execute_set_status",
-        configure=f"{_GH_PARSERS}:configure_set_status",
+        configure=f"{_CMD}.set_status:configure_set_status",
     ),
     CommandEntry(
         "gh-tool merge-pr",
         "Squash-merge an issue's PR if nothing blocks it",
         handler=f"{_CMD}.merge_pr:execute_merge_pr",
-        configure=f"{_GH_PARSERS}:configure_merge_pr",
+        configure=f"{_CMD}.merge_pr:configure_merge_pr",
     ),
     CommandEntry(
         "git-tool",
@@ -265,7 +261,7 @@ COMMANDS: tuple[CommandEntry, ...] = (
         "git-tool compact-diff",
         "Generate compact git diff suppressing moved-code blocks",
         handler=f"{_CMD}.git_tool:execute_compact_diff",
-        configure=f"{_GH_PARSERS}:configure_compact_diff",
+        configure=f"{_CMD}.git_tool:configure_compact_diff",
     ),
     CommandEntry(
         "config",
@@ -278,13 +274,13 @@ COMMANDS: tuple[CommandEntry, ...] = (
         "config get",
         "Print readable config.toml values with their source",
         handler=f"{_CMD}.config:execute_config_get",
-        configure=f"{_PARSERS}:configure_config_get",
+        configure=f"{_CMD}.config:configure_config_get",
     ),
     CommandEntry(
         "issue-timeline",
         "Print an issue's timeline as text or JSON",
         handler=f"{_CMD}.issue_timeline:execute_issue_timeline",
-        configure=f"{_PARSERS}:configure_issue_timeline",
+        configure=f"{_CMD}.issue_timeline:configure_issue_timeline",
     ),
     CommandEntry(
         "vscodeclaude",
@@ -298,7 +294,7 @@ COMMANDS: tuple[CommandEntry, ...] = (
         "vscodeclaude launch",
         "Launch VSCode/Claude session for issues",
         handler=f"{_COORD}.commands_vscodeclaude:execute_coordinator_vscodeclaude",
-        configure=f"{_INTERACTIVE_PARSERS}:configure_vscodeclaude_launch",
+        configure=f"{_COORD}.commands_vscodeclaude:configure_vscodeclaude_launch",
     ),
     CommandEntry(
         "vscodeclaude status",
@@ -306,7 +302,7 @@ COMMANDS: tuple[CommandEntry, ...] = (
         handler=(
             f"{_COORD}.commands_vscodeclaude:execute_coordinator_vscodeclaude_status"
         ),
-        configure=f"{_INTERACTIVE_PARSERS}:configure_vscodeclaude_status",
+        configure=f"{_COORD}.commands_vscodeclaude:configure_vscodeclaude_status",
         wide_help=False,
     ),
 )

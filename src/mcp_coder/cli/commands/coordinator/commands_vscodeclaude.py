@@ -173,3 +173,55 @@ def execute_coordinator_vscodeclaude_status(args: argparse.Namespace) -> int:
     )
 
     return 0
+
+
+def configure_vscodeclaude_launch(parser: argparse.ArgumentParser) -> None:
+    """Add the vscodeclaude launch command's arguments."""
+    parser.add_argument(
+        "--repo",
+        type=str,
+        metavar="NAME",
+        help="Filter to specific repository only",
+    )
+    parser.add_argument(
+        "--max-sessions",
+        type=int,
+        metavar="N",
+        help="Override max concurrent sessions (default: from config or 3)",
+    )
+    parser.add_argument(
+        "--cleanup",
+        action="store_true",
+        help="Delete stale clean folders (without this flag, only lists them)",
+    )
+    parser.add_argument(
+        "--intervene",
+        action="store_true",
+        help="Force open a bot_busy issue for debugging",
+    )
+    parser.add_argument(
+        "--issue",
+        type=int,
+        metavar="NUMBER",
+        help="Issue number for intervention mode (requires --intervene)",
+    )
+    parser.add_argument(
+        "--no-install-from-github",
+        action="store_true",
+        help="Skip installing packages from GitHub even when configured in pyproject.toml",
+    )
+
+
+def configure_vscodeclaude_status(parser: argparse.ArgumentParser) -> None:
+    """Add the vscodeclaude status command's arguments."""
+    parser.add_argument(
+        "--repo",
+        type=str,
+        metavar="NAME",
+        help="Filter to specific repository only",
+    )
+    parser.add_argument(
+        "--explain",
+        action="store_true",
+        help="Dump the full detection signals and decision per session (read-only)",
+    )

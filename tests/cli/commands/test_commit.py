@@ -593,3 +593,27 @@ class TestCommitAutoClaudeCwd:
         assert result == 0
         assert mock_generate.call_args[0][0] == project_dir.resolve()
         assert mock_generate.call_args[0][0] != Path.cwd()
+
+
+class TestCommitPushFlag:
+    """Tests for --push/--no-push on commit."""
+
+    def _parse(self, *args: str) -> argparse.Namespace:
+        """Parse CLI args using the full parser."""
+        parser = create_parser()
+        return parser.parse_args(list(args))
+
+    def test_commit_accepts_push_flag(self) -> None:
+        """commit --push sets args.push=True."""
+        args = self._parse("commit", "--push")
+        assert args.push is True
+
+    def test_commit_push_defaults_true(self) -> None:
+        """commit without a push flag defaults to True."""
+        args = self._parse("commit")
+        assert args.push is True
+
+    def test_commit_no_push_flag(self) -> None:
+        """commit --no-push sets args.push=False."""
+        args = self._parse("commit", "--no-push")
+        assert args.push is False

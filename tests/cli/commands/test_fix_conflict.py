@@ -1,5 +1,6 @@
 """Tests for the fix-conflict CLI command handler."""
 
+import argparse
 import logging
 from collections.abc import Iterator
 from pathlib import Path
@@ -8,6 +9,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from mcp_coder.cli.commands.fix_conflict import execute_fix_conflict
+from mcp_coder.cli.main import create_parser
 
 _CLI = "mcp_coder.cli.commands.fix_conflict"
 
@@ -249,3 +251,21 @@ class TestFixConflictCliIntegration:
         assert args.llm_method == "claude"
         assert args.mcp_config == ".mcp.json"
         assert args.settings == "s.json"
+
+
+class TestFixConflictParser:
+    """Tests for the fix-conflict subparser wiring."""
+
+    def _parse(self, *args: str) -> argparse.Namespace:
+        """Parse CLI args using the full parser."""
+        parser = create_parser()
+        return parser.parse_args(list(args))
+
+    def test_fix_conflict_parses_with_llm_arguments(self) -> None:
+        """fix-conflict has --project-dir and the LLM-related arguments."""
+        args = self._parse("fix-conflict")
+        assert args.command == "fix-conflict"
+        assert hasattr(args, "project_dir")
+        assert hasattr(args, "llm_method")
+        assert hasattr(args, "mcp_config")
+        assert hasattr(args, "settings")

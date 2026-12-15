@@ -245,3 +245,47 @@ def execute_coordinator_run(args: argparse.Namespace) -> int:
         # Let all other exceptions bubble up with full traceback
         logger.error(f"Unexpected error: {e}", exc_info=True)
         raise
+
+
+def configure_coordinator(parser: argparse.ArgumentParser) -> None:
+    """Add the coordinator command's arguments (direct command, no subcommands)."""
+    # --dry-run mode (replaces old "coordinator test")
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Trigger Jenkins test instead of dispatching workflows",
+    )
+
+    # Run mode args (--all or --repo, mutually exclusive)
+    run_group = parser.add_mutually_exclusive_group()
+    run_group.add_argument(
+        "--all", action="store_true", help="Process all repositories from config"
+    )
+    run_group.add_argument(
+        "--repo",
+        type=str,
+        metavar="NAME",
+        help="Process single repository (e.g., mcp_coder)",
+    )
+
+    parser.add_argument(
+        "--force-refresh",
+        action="store_true",
+        help="Force full cache refresh, bypass all caching",
+    )
+
+    # Dry-run specific args (for Jenkins test trigger)
+    parser.add_argument(
+        "--branch-name",
+        type=str,
+        help="Git branch to test (required with --dry-run)",
+    )
+    parser.add_argument(
+        "--log-level-coordinator",
+        type=str.upper,
+        choices=["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"],
+        default="DEBUG",
+        help="Log level for mcp-coder commands in test script (default: DEBUG)",
+        metavar="LEVEL",
+        dest="coordinator_log_level",
+    )

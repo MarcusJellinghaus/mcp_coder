@@ -40,6 +40,12 @@ from ...utils.mcp_verification import (
 )
 from ...utils.user_config import verify_config
 from ...utils.verify_render import STATUS_SYMBOLS, Line, Row, SectionBuilder, hint_row
+from ..shared_args import (
+    add_llm_method_arg,
+    add_mcp_config_arg,
+    add_project_dir_arg,
+    add_settings_arg,
+)
 from ..utils import (
     find_context_claude_md,
     is_outside_project_dir,
@@ -556,3 +562,21 @@ def _run_verify(args: argparse.Namespace, out: SectionBuilder) -> int:  # noqa: 
     )
     logger.info("Verify command completed with exit code %d", exit_code)
     return exit_code
+
+
+def configure_verify(parser: argparse.ArgumentParser) -> None:
+    """Add the verify command's arguments."""
+    parser.add_argument(
+        "--check-models",
+        action="store_true",
+        help="List available models for the configured LangChain backend (requires network)",
+    )
+    add_project_dir_arg(parser)
+    add_llm_method_arg(parser)
+    add_mcp_config_arg(parser, help="Path to .mcp.json for MCP agent smoke test")
+    add_settings_arg(parser)
+    parser.add_argument(
+        "--list-mcp-tools",
+        action="store_true",
+        help="List MCP tools with descriptions grouped by server",
+    )

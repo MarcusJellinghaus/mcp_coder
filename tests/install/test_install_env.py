@@ -1,7 +1,7 @@
 """Unit tests for mcp_coder.install._env — InstallConfig.from_args.
 
 The installer no longer owns a parser (``mcp-coder install`` is the only
-entry point, defined in ``cli/parsers.py``), so these tests build the
+entry point, defined in ``cli/commands/install.py``), so these tests build the
 Namespace the parser would produce with the shared ``_namespace`` helper
 (see ``conftest.py``) and call ``InstallConfig.from_args`` directly. The
 defaults that helper mirrors are pinned in ``tests/cli/commands/test_install``.

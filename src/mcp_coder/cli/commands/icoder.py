@@ -34,6 +34,12 @@ from ...llm.providers.langchain.agent import (  # noqa: PLC2701
 from ...llm.providers.langchain.mcp_manager import MCPManager
 from ...utils.log_utils import OUTPUT
 from ...utils.tui_preparation import TuiChecker, TuiPreflightAbort
+from ..shared_args import (
+    add_llm_method_arg,
+    add_mcp_config_arg,
+    add_project_dir_arg,
+    add_settings_arg,
+)
 from ..utils import (
     parse_llm_method_from_args,
     resolve_claude_cwd,
@@ -278,3 +284,56 @@ def execute_icoder(args: argparse.Namespace) -> int:  # noqa: C901  # complexity
     except Exception as e:  # pylint: disable=broad-exception-caught  # top-level CLI error boundary
         logger.error(f"Unexpected error in icoder command: {e}", exc_info=True)
         return 1
+
+
+def configure_icoder(parser: argparse.ArgumentParser) -> None:
+    """Add the icoder command's arguments."""
+    add_llm_method_arg(parser)
+    add_mcp_config_arg(parser)
+    add_settings_arg(parser)
+    add_project_dir_arg(parser)
+    parser.add_argument(
+        "--timeout",
+        type=int,
+        default=300,
+        metavar="SECONDS",
+        help="LLM inactivity timeout in seconds — max silence before cancelling (default: 300)",
+    )
+    parser.add_argument(
+        "--no-format-tools",
+        action="store_true",
+        help="Disable tool output formatting (show raw output)",
+    )
+
+    # Session continuation options (all three are mutually exclusive)
+    continue_group = parser.add_mutually_exclusive_group()
+    continue_group.add_argument(
+        "--continue-session-from",
+        type=str,
+        metavar="FILE",
+        help="Resume conversation from a specific .jsonl event-log file",
+    )
+    continue_group.add_argument(
+        "--continue-session",
+        action="store_true",
+        help="Open a session picker over prior icoder logs in the project",
+    )
+    continue_group.add_argument(
+        "--session-id",
+        type=str,
+        metavar="ID",
+        help="Direct session ID for continuation",
+    )
+    parser.add_argument(
+        "--initial-color",
+        type=str,
+        default=None,
+        metavar="COLOR",
+        help="Set prompt border color at startup (named color or hex code)",
+    )
+    parser.add_argument(
+        "--tool-display",
+        choices=["oneline", "compressed"],
+        default="compressed",
+        help="Default tier for tool display blocks (default: compressed)",
+    )

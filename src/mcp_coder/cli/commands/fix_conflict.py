@@ -13,6 +13,13 @@ from ...utils.crash_logging import enable_crash_logging
 from ...utils.log_utils import OUTPUT
 from ...workflows.fix_conflict.core import run_fix_conflict_workflow
 from ...workflows.utils import resolve_project_dir
+from ..shared_args import (
+    add_auto_merge_arg,
+    add_llm_method_arg,
+    add_mcp_config_arg,
+    add_project_dir_arg,
+    add_settings_arg,
+)
 from ..utils import (
     log_command_startup,
     parse_llm_method_from_args,
@@ -70,3 +77,12 @@ def execute_fix_conflict(args: argparse.Namespace) -> int:
     except Exception as e:  # pylint: disable=broad-exception-caught  # top-level CLI error boundary
         logger.error(f"Unexpected error in fix-conflict command: {e}", exc_info=True)
         return 1
+
+
+def configure_fix_conflict(parser: argparse.ArgumentParser) -> None:
+    """Add the fix-conflict command's arguments."""
+    add_project_dir_arg(parser)
+    add_llm_method_arg(parser)
+    add_mcp_config_arg(parser)
+    add_settings_arg(parser)
+    add_auto_merge_arg(parser)

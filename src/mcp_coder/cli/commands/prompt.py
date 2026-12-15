@@ -19,6 +19,12 @@ from ...llm.storage import (
 from ...llm.types import ResponseAssembler
 from ...utils.git_utils import get_branch_name_for_logging
 from ...utils.log_utils import OUTPUT
+from ..shared_args import (
+    add_llm_method_arg,
+    add_mcp_config_arg,
+    add_project_dir_arg,
+    add_settings_arg,
+)
 from ..utils import (
     parse_llm_method_from_args,
     resolve_claude_cwd,
@@ -234,3 +240,57 @@ def execute_prompt(  # noqa: C901  # complexity baseline, #1766
         # Handle API errors
         logger.error("Prompt command failed: %s", summarize_exception(e))
         return 1
+
+
+def configure_prompt(parser: argparse.ArgumentParser) -> None:
+    """Add the prompt command's arguments."""
+    parser.add_argument("prompt", help="The prompt to send to Claude")
+    add_project_dir_arg(parser)
+    parser.add_argument(
+        "--store-response",
+        action="store_true",
+        help="Save session to .mcp-coder/responses/ for later continuation",
+    )
+
+    # Session continuation options (mutually exclusive with each other)
+    continue_group = parser.add_mutually_exclusive_group()
+    continue_group.add_argument(
+        "--continue-session-from",
+        type=str,
+        metavar="FILE",
+        help="Resume conversation from specific stored session file",
+    )
+    continue_group.add_argument(
+        "--continue-session",
+        action="store_true",
+        help="Resume from most recent session (auto-discovers latest file)",
+    )
+
+    parser.add_argument(
+        "--session-id",
+        type=str,
+        metavar="ID",
+        help="Direct session ID for continuation (overrides file-based options)",
+    )
+    parser.add_argument(
+        "--timeout",
+        type=int,
+        default=60,
+        metavar="SECONDS",
+        help="API request timeout in seconds (default: 60)",
+    )
+    add_llm_method_arg(parser)
+    parser.add_argument(
+        "--output-format",
+        choices=["rendered", "text", "json", "session-id", "ndjson", "json-raw"],
+        default="rendered",
+        metavar="FORMAT",
+        help="Output format: rendered (default, human-friendly streaming), text (plain streaming), ndjson (streaming NDJSON events), json-raw (streaming raw events), json (blocking, complete response), session-id (blocking, only session_id)",
+    )
+    add_mcp_config_arg(parser)
+    add_settings_arg(parser)
+    parser.add_argument(
+        "--add-system-prompts",
+        action="store_true",
+        help="Inject system and project prompts into the LLM request",
+    )
