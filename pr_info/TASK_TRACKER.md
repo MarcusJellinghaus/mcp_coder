@@ -85,9 +85,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 11: `CommandContext` and the workflow boundary; create-plan as the pilot — [step_11.md](./steps/step_11.md)
 
-- [ ] Implementation (tests + production code)
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code)
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 12: create-pr, fix-ci, implement, review-* on the shared context — [step_12.md](./steps/step_12.md)
 

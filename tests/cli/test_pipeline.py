@@ -10,6 +10,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from mcp_coder.cli.context import CommandContext
 from mcp_coder.cli.main import main
 from mcp_coder.cli.pipeline import _detailed_log_file, _resolve_log_level, run_command
 from mcp_coder.cli.registry import ENTRIES
@@ -248,6 +249,126 @@ class TestBoundary:
 
         assert rc == 2
         assert "Unexpected error in CLI: boom" in caplog.text
+
+
+_CREATE_PLAN = "mcp_coder.cli.commands.create_plan.execute_create_plan"
+_RESOLVE_CTX = "mcp_coder.cli.context.resolve_workflow_context"
+
+
+class _Abort(BaseException):
+    """A BaseException subclass, like WorkflowAbort."""
+
+
+def _create_plan_args() -> argparse.Namespace:
+    return _args(
+        "create-plan",
+        issue_number=5,
+        project_dir=None,
+        llm_method=None,
+        mcp_config=None,
+        settings=None,
+        update_issue_labels=None,
+        post_issue_comments=None,
+    )
+
+
+@pytest.mark.usefixtures("quiet_setup")
+class TestWorkflowBoundary:
+    """Context resolution and the workflow error boundary for context entries."""
+
+    def test_handler_gets_args_and_context(self) -> None:
+        """The handler receives args and the resolved context; its code is returned."""
+        ctx = CommandContext(project_dir=Path("/p"), provider="claude")
+        args = _create_plan_args()
+        with (
+            patch(_RESOLVE_CTX, return_value=ctx) as resolve,
+            patch(_CREATE_PLAN, return_value=4) as handler,
+        ):
+            rc = run_command(ENTRIES["create-plan"], args)
+
+        assert rc == 4
+        resolve.assert_called_once_with("create-plan", args)
+        handler.assert_called_once_with(args, ctx)
+
+    def test_value_error_is_invalid_project_dir(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """ValueError from resolution → exit 1 and the invalid-directory error."""
+        with (
+            caplog.at_level(logging.DEBUG),
+            patch(_RESOLVE_CTX, side_effect=ValueError("Directory does not exist")),
+            patch(_CREATE_PLAN) as handler,
+        ):
+            rc = run_command(ENTRIES["create-plan"], _create_plan_args())
+
+        assert rc == 1
+        assert "Invalid project directory: Directory does not exist" in caplog.text
+        handler.assert_not_called()
+
+    def test_keyboard_interrupt_only_cancel_message(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """KeyboardInterrupt → exit 1 and only the cancel message, not the CLI one."""
+        with (
+            caplog.at_level(logging.DEBUG),
+            patch(_RESOLVE_CTX, side_effect=KeyboardInterrupt()),
+        ):
+            rc = run_command(ENTRIES["create-plan"], _create_plan_args())
+
+        assert rc == 1
+        assert "Operation cancelled by user." in caplog.messages
+        assert "CLI interrupted by user" not in caplog.text
+
+    def test_handler_error_is_unexpected_error(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """An exception from the handler → exit 1 and the command's error line."""
+        ctx = CommandContext(project_dir=Path("/p"), provider="claude")
+        with (
+            caplog.at_level(logging.DEBUG),
+            patch(_RESOLVE_CTX, return_value=ctx),
+            patch(_CREATE_PLAN, side_effect=RuntimeError("boom")),
+        ):
+            rc = run_command(ENTRIES["create-plan"], _create_plan_args())
+
+        assert rc == 1
+        assert "Unexpected error in create-plan command: boom" in caplog.text
+        assert "Unexpected error in CLI" not in caplog.text
+
+    def test_mcp_config_not_found_is_unexpected_error(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """FileNotFoundError from resolve_mcp_config_path takes the generic branch."""
+        ctx_mod = "mcp_coder.cli.context"
+        with (
+            caplog.at_level(logging.DEBUG),
+            patch(f"{ctx_mod}.resolve_project_dir", return_value=Path("/p")),
+            patch(f"{ctx_mod}.log_command_startup"),
+            patch(f"{ctx_mod}.enable_crash_logging"),
+            patch(f"{ctx_mod}.resolve_claude_cwd", return_value=Path("/p")),
+            patch(f"{ctx_mod}.resolve_llm_method", return_value=("claude", "default")),
+            patch(f"{ctx_mod}.parse_llm_method_from_args", return_value="claude"),
+            patch(
+                f"{ctx_mod}.resolve_mcp_config_path",
+                side_effect=FileNotFoundError("no .mcp.json"),
+            ),
+            patch(_CREATE_PLAN) as handler,
+        ):
+            rc = run_command(ENTRIES["create-plan"], _create_plan_args())
+
+        assert rc == 1
+        assert "Unexpected error in create-plan command: no .mcp.json" in caplog.text
+        handler.assert_not_called()
+
+    def test_base_exception_propagates(self) -> None:
+        """A BaseException subclass passes through both boundaries."""
+        ctx = CommandContext(project_dir=Path("/p"), provider="claude")
+        with (
+            patch(_RESOLVE_CTX, return_value=ctx),
+            patch(_CREATE_PLAN, side_effect=_Abort()),
+            pytest.raises(_Abort),
+        ):
+            run_command(ENTRIES["create-plan"], _create_plan_args())
 
 
 class TestDispatch:

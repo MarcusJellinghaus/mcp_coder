@@ -71,11 +71,19 @@ class TestTargets:
         "entry", [e for e in COMMANDS if e.handler], ids=lambda e: e.name
     )
     def test_handler_loads_and_takes_args(self, entry: CommandEntry) -> None:
-        """Every handler target loads and takes exactly ``args``."""
+        """Handlers take ``args``, plus ``ctx`` for entries with a context."""
         assert entry.handler is not None
         handler = load(entry.handler)
         assert callable(handler)
-        assert list(inspect.signature(handler).parameters) == ["args"]
+        expected = ["args", "ctx"] if entry.context else ["args"]
+        assert list(inspect.signature(handler).parameters) == expected
+
+    def test_only_leaves_have_a_context(self) -> None:
+        """Context entries are leaves; create-plan uses the workflow context."""
+        for entry in COMMANDS:
+            if entry.context:
+                assert entry.kind == "leaf", entry.name
+        assert ENTRIES["create-plan"].context == "workflow"
 
     @pytest.mark.parametrize(
         "entry", [e for e in COMMANDS if e.validate], ids=lambda e: e.name

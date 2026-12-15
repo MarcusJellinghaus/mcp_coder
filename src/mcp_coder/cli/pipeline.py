@@ -94,6 +94,41 @@ def _setup(entry: CommandEntry, args: argparse.Namespace) -> None:
     ensure_truststore()
 
 
+def _run_workflow(entry: CommandEntry, args: argparse.Namespace) -> int:
+    """Resolve the command's context and run its handler in the workflow boundary.
+
+    Runs inside the CLI boundary of ``run_command``, so these ``except``
+    clauses win. ``BaseException`` subclasses such as ``SystemExit`` pass
+    through.
+
+    Args:
+        entry: Registry entry of a command with a ``context``.
+        args: Parsed command-line arguments.
+
+    Returns:
+        The handler's exit code, or 1 when resolution or the handler failed.
+    """
+    from . import context  # noqa: PLC0415  # startup
+
+    assert entry.handler is not None  # noqa: S101  # nosec B101  # only leaves have a context
+    try:
+        ctx = context.resolve_workflow_context(entry.name, args)
+        exit_code: int = load(entry.handler)(args, ctx)
+        return exit_code
+
+    except ValueError as e:
+        logger.error(f"Invalid project directory: {e}")
+        return 1
+
+    except KeyboardInterrupt:
+        logger.log(OUTPUT, "Operation cancelled by user.")
+        return 1
+
+    except Exception as e:  # pylint: disable=broad-exception-caught  # workflow command error boundary
+        logger.error(f"Unexpected error in {entry.name} command: {e}", exc_info=True)
+        return 1
+
+
 def run_command(entry: CommandEntry, args: argparse.Namespace) -> int:
     """Set up the run and dispatch the parsed command to its handler.
 
@@ -125,6 +160,9 @@ def run_command(entry: CommandEntry, args: argparse.Namespace) -> int:
                 OUTPUT, f"Try 'mcp-coder {entry.name} --help' for more information."
             )
             return 1
+
+        if entry.context:
+            return _run_workflow(entry, args)
 
         exit_code: int = load(entry.handler)(args)
         return exit_code

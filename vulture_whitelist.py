@@ -885,3 +885,7 @@ _.configure_vscodeclaude_launch, _.configure_vscodeclaude_status
 # tests/cli/test_pipeline.py - fixture registered via
 # @pytest.fixture(name="quiet_setup"), injected by pytest.
 _.fixture_quiet_setup
+
+# tests/cli/test_context.py - fixture registered via
+# @pytest.fixture(name="resolvers"), injected by pytest.
+_.fixture_resolvers

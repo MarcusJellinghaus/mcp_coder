@@ -31,8 +31,8 @@ class CommandEntry:  # pylint: disable=too-many-instance-attributes
         kind: ``"leaf"`` for a runnable command, ``"group"`` for a node that
             only holds subcommands.
         hidden: True only for the ``help`` command, which is not listed.
-        handler: ``"module:function"`` target run with ``(args)``; None for
-            groups.
+        handler: ``"module:function"`` target run with ``(args)``, or with
+            ``(args, ctx)`` when ``context`` is set; None for groups.
         log_level: Default log level when ``--log-level`` is not given.
         validate: ``"module:function"`` target run with ``(args, parser)``
             right after parsing, before any logging; None for most commands.
@@ -47,6 +47,9 @@ class CommandEntry:  # pylint: disable=too-many-instance-attributes
             ``formatter_class=WideHelpFormatter``, False argparse's default.
         subcommands_help: Groups only: ``help=`` of the group's subcommand list.
         metavar: Groups only: ``metavar=`` of the group's subcommand list.
+        context: ``"workflow"``: the pipeline resolves a ``CommandContext``
+            and runs resolution and handler inside the workflow error
+            boundary; None: the handler gets ``(args)`` only.
     """
 
     name: str
@@ -62,6 +65,7 @@ class CommandEntry:  # pylint: disable=too-many-instance-attributes
     wide_help: bool = True
     subcommands_help: str | None = None
     metavar: str = "SUBCOMMAND"
+    context: Literal["workflow"] | None = None
 
 
 # Order matches the order in which the parser adds the subparsers; a group comes
@@ -141,6 +145,7 @@ COMMANDS: tuple[CommandEntry, ...] = (
         "Generate implementation plan for a GitHub issue",
         handler=f"{_CMD}.create_plan:execute_create_plan",
         configure=f"{_CMD}.create_plan:configure_create_plan",
+        context="workflow",
     ),
     CommandEntry(
         "review-plan",
