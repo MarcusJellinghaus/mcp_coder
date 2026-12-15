@@ -49,9 +49,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 5: Documentation (`docs/architecture/workflows.md` and references) — [step_5.md](./steps/step_5.md)
 
-- [ ] Implementation (documentation)
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (documentation)
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ## Pull Request
 

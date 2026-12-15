@@ -1,0 +1,108 @@
+# Workflows: scripts, steps and the workflow runtime
+
+Paths are relative to `src/mcp_coder/`.
+
+## Purpose
+
+A workflow script reads like the process it runs: the step order and the business decisions, nothing else. Failure reporting, labels, end lines and the safety net live one layer down, in the workflow runtime. `create_plan` is the first workflow built this way; the others still report their own failures (see [Known gaps](#known-gaps-for-the-other-workflows)).
+
+## Layers
+
+| Layer | Where (`create_plan`) | Contains |
+|---|---|---|
+| Workflow script | `workflows/create_plan/core.py` | Step order and business decisions, plus the public entry point |
+| Workflow definition | `workflows/create_plan/definition.py` | The workflow's data: title, busy label, failure-reason → label table, success-label rule, step texts, comment parts, end line |
+| Workflow-specific steps | `workflows/create_plan/steps.py` | Step wrappers: take the run context, call a technical helper, return a result or raise `WorkflowAbort` |
+| Technical helpers | `workflows/create_plan/prerequisites.py`, `prompts.py`, `workflow_steps`, `workflow_utils` | The actual work; never receive the run context |
+| Shared steps | `workflow_steps/commit.py` | Steps two workflows need identically, e.g. `require_formatter_config` |
+| Workflow runtime | `workflow_utils/runtime.py` | `RunContext`, `WorkflowDefinition`, `log_step`, `run_workflow` |
+| Abort type | `workflow_utils/failure_handling.py` | `WorkflowAbort` (+ `from_llm_error`), the `WorkflowAbort` branch of `run_guarded` |
+
+The script after the change:
+
+```python
+def create_plan(run: RunContext) -> None:
+    require_clean_tree(run)
+    issue = require_issue(run)
+    checkout_issue_branch(run, issue)
+    require_formatter_config(run)
+    create_pr_info(run)
+    plan_with_llm(run, issue)
+    require_plan_files(run)
+    commit_and_push(run, f"add plan for issue #{run.issue_number}")
+```
+
+## Two step tiers
+
+- **Technical helpers** do the work (git, GitHub, LLM, files). They never receive the run context. They may raise `WorkflowAbort` when that is the simplest contract — the prompt chain (`run_planning_prompts`) returns `None` or raises, and logs steps 4–6 itself through `log_step(CREATE_PLAN, …)`.
+- **Step wrappers** (`steps.py`) take the run context, call one helper, translate its outcome: return the result the script needs, or raise `WorkflowAbort` with the reason, stage and message.
+
+## Contracts
+
+- **Step** — returns its result or raises `WorkflowAbort(reason, stage, message, next_step=None)`. Never returns an exit code, never touches labels or comments. Raises only after the helper's `log_phase` block has ended, so the phase end line comes before the failure report (`commit_and_push`, `require_formatter_config`).
+- **Script** — every business decision is a visible line or `if`. No git, GitHub, LLM or subprocess imports: the `workflow_scripts` contract in [`.importlinter`](../../.importlinter) checks direct imports only (the steps below legitimately import them). Add each converted script to its `source_modules`.
+- **Definition** — one frozen `WorkflowDefinition`:
+  - `display_name` (comment title), `busy_label_id`;
+  - `failure_labels`: reason → label ID; must contain `general`, which unknown reasons and crashes map to;
+  - `success_label_id`: rule from the project dir to the success label; may be `None`, then the script sets the final label;
+  - `step_texts`: key → `str.format` template;
+  - `failed_parts(run, reason)` / `crashed_parts(run)`: extra comment fields and an optional extra section;
+  - `end_line(result, elapsed)`.
+- **Run context** — one frozen `RunContext` (project dir, issue number, provider, MCP config, settings file, label/comment flags, start time, definition), passed to every step wrapper. No closures.
+- **Step lines** — the step that opens a section logs its line via `log_step(definition, key, **values)`; the script logs nothing. User text (an issue title) is a format value, never part of the template. Step lines must keep matching `SECTION_PATTERN` in `tests/section_pattern.py`.
+- **Runtime** (`run_workflow(run, script)`) — owns the step line format, the success label, the end line, the "Failed" comment and label on `WorkflowAbort`, and the `run_guarded` crash net ("Crashed", general label, `SystemExit` re-raised) on any other escape. A failed success label returns its rc and logs no end line.
+
+## Script return value
+
+Any non-`int` return is success: success label, end line, exit code 0. The script's return value is passed to `end_line`.
+
+**The int rule** (agreed, not yet implemented): an `int` returned by a script is the exit code — no label, no end line. The first workflow that needs it implements it (#1888 / #1889). Pitfall once it exists: a script must not return a count as a bare `int`; wrap it.
+
+## `WorkflowAbort` rules
+
+- Derives from `BaseException`, so the many `except Exception` handlers between a step and the runtime let it pass instead of swallowing it.
+- A plain subclass, not a frozen dataclass: `contextlib` sets `__traceback__` on it while it propagates.
+- Never raised in async / langchain code or worker threads — it must travel up the main thread's call stack to `run_workflow`.
+- Never escapes `run_workflow`.
+- `pytest.raises(Exception)` does not catch it; use `pytest.raises(WorkflowAbort)`. Never `except Exception` for it.
+- Steps called outside `run_workflow` (entry-point steps, the rebase engine, `check_branch_status`, unconverted workflows) never raise it; they return outcomes.
+- `run_guarded(on_abort=…)` reports it through the hook and returns 1; without a hook it is a crash.
+- `WorkflowAbort.from_llm_error(exc, stage, message=None)` classifies an LLM exception via `llm_failure_reason` and fills `{reason}` in the stage template.
+
+## Rule of two
+
+A step moves to `workflow_steps` only when two workflows need identical behaviour; stage text and reason may be parameters. Example: `workflow_steps.commit.require_formatter_config(run, *, reason, stage)`: `create_plan` uses it; `implement` and `fix_ci` run the same `check_formatter_config` gate and take it over when converted.
+
+Look-alikes that stay workflow-specific: the clean-tree check, commit and push, the "Uncommitted Changes" comment section.
+
+## How to write a workflow
+
+1. **Definition** (`definition.py`) — a `WorkflowDefinition` with labels, step texts, comment parts, end line.
+2. **Step wrappers** (`steps.py`) — one per script line; each calls a helper and returns or raises `WorkflowAbort`. Document the raise in a `Raises:` section.
+3. **Script** (`core.py`) — a function `(run: RunContext) -> object` calling the steps in order.
+4. **Entry point** (`core.py`) — builds the `RunContext` and returns `run_workflow(run, script)`.
+5. **Import contract** — add the script module to `workflow_scripts` in `.importlinter`.
+6. **Tests** — steps tested with their helpers patched where `steps.py` imports them (`tests/workflows/create_plan/test_steps.py`); runtime behaviour is already covered in `tests/workflow_utils/test_runtime.py`.
+
+## Known gaps for the other workflows
+
+What the runtime does not cover yet, found when comparing the unconverted workflows:
+
+- `review`: Stage = lane + round; banner vs. comment Error for `MC-REVIEW-GENERAL-UNLOGGED`; Verdict field.
+- `fix_conflict`: Verdict / Reason / Base / files / LLM rebase fields.
+- `create_pr`: PR field, cleanup note, caller-chosen category.
+- `implement`: Work saved, Category, Progress fields; extra "Crashed" parts.
+- No Elapsed line on `fix_ci` / `fix_conflict` deliberate failures.
+- Final label set in the script: `fix_ci`, `fix_conflict`, `review`.
+- Different end lines: `implement`, `fix_conflict`.
+
+## Later extensions
+
+Backward-compatible; each added by the named issue:
+
+- `WorkflowAbort.fields`, merged with the definition's fields by label (abort wins, `None` removes) — #1887.
+- `crash_label_id` on the definition, defaulting to `failure_labels["general"]` — #1889.
+- `auto_merge` in the run context; `dataclasses.replace` for `create_pr`'s two runtime calls — #1889.
+- Terminal outcome steps (#1888) and notice steps (#1889) — the only steps allowed to touch labels or comments.
+- Entry-point steps never raise `WorkflowAbort`.
+- #1890 needs nothing from the runtime.
