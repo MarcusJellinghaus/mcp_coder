@@ -9,7 +9,8 @@ from unittest.mock import MagicMock, Mock, call, patch
 
 import pytest
 
-from mcp_coder.cli.main import create_parser, main
+from mcp_coder.cli.main import _parse_args, build_parser, create_parser, main
+from mcp_coder.cli.registry import COMMANDS
 from mcp_coder.llm.run_context import get_workflow
 from mcp_coder.utils.subprocess_runner import execute_subprocess
 
@@ -91,6 +92,93 @@ class TestCreateParser:
         assert args.log_level is None
 
 
+def _leaf_parser(parser: argparse.ArgumentParser, name: str) -> argparse.ArgumentParser:
+    """Return the subparser of the command *name* directly under *parser*."""
+    assert parser._subparsers is not None
+    action = next(
+        a
+        for a in parser._subparsers._group_actions
+        if isinstance(a, argparse._SubParsersAction)
+    )
+    sub: argparse.ArgumentParser = action.choices[name]
+    return sub
+
+
+class TestTwoPassParsing:
+    """Tests for build_parser and the two-pass _parse_args."""
+
+    def test_parses_selected_command(self) -> None:
+        """Pass 2 configures the invoked command and parses its arguments."""
+        _, args = _parse_args(["create-plan", "5"])
+        assert args.command == "create-plan"
+        assert args.issue_number == 5
+
+    def test_command_help_lists_configured_options(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """<cmd> --help prints the command's own options and exits 0."""
+        with pytest.raises(SystemExit) as exc_info:
+            _parse_args(["create-plan", "--help"])
+        assert exc_info.value.code == 0
+        out = capsys.readouterr().out
+        assert "issue_number" in out
+        assert "--project-dir" in out
+
+    def test_missing_positional_exits_2(self) -> None:
+        """A missing required argument is still rejected with exit 2."""
+        with pytest.raises(SystemExit) as exc_info:
+            _parse_args(["create-plan"])
+        assert exc_info.value.code == 2
+
+    def test_group_subcommand(self) -> None:
+        """A grouped leaf sets its group's subcommand attribute."""
+        _, args = _parse_args(["gh-tool", "merge-pr", "7"])
+        assert args.command == "gh-tool"
+        assert args.gh_tool_subcommand == "merge-pr"
+        assert args.issue_number == 7
+
+    @pytest.mark.parametrize(
+        "argv", [["check", "--bogus"], ["--bogus"]], ids=["group", "top-level"]
+    )
+    def test_unknown_option_exits_2(self, argv: list[str]) -> None:
+        """Unknown options are rejected for groups and without a command."""
+        with pytest.raises(SystemExit) as exc_info:
+            _parse_args(argv)
+        assert exc_info.value.code == 2
+
+    def test_top_level_help_with_command(self) -> None:
+        """--help before a command sets args.help and parses the command."""
+        _, args = _parse_args(["--help", "create-plan", "5"])
+        assert args.help is True
+        assert args.command == "create-plan"
+        assert args.issue_number == 5
+
+    def test_unselected_leaf_has_no_help_option(self) -> None:
+        """A leaf that was not selected gets neither arguments nor -h."""
+        sub = _leaf_parser(build_parser(frozenset()), "create-plan")
+        assert "-h" not in sub._option_string_actions
+        assert not sub._actions
+
+    @pytest.mark.parametrize(
+        "name",
+        [e.name for e in COMMANDS if e.kind == "leaf"],
+    )
+    def test_selected_leaf_help_matches_full_parser(self, name: str) -> None:
+        """A leaf configured alone renders the same help as in the full parser."""
+        alone = build_parser(frozenset({name}))
+        full = create_parser()
+        for part in name.split(" "):
+            alone = _leaf_parser(alone, part)
+            full = _leaf_parser(full, part)
+        assert alone.format_help() == full.format_help()
+
+    def test_selected_leaf_has_help_option(self) -> None:
+        """A selected leaf gets -h and its configured arguments."""
+        sub = _leaf_parser(build_parser(frozenset({"create-plan"})), "create-plan")
+        assert "-h" in sub._option_string_actions
+        assert "--project-dir" in sub._option_string_actions
+
+
 class TestNoCommandShowsHelp:
     """Test that no command shows unified help."""
 
@@ -159,18 +247,17 @@ class TestMain:
         assert "TOOLS" in captured.out
 
     @patch("mcp_coder.cli.pipeline.setup_logging")
-    @patch("mcp_coder.cli.main.create_parser")
+    @patch("mcp_coder.cli.main._parse_args")
     def test_main_keyboard_interrupt_returns_1(
-        self, mock_create_parser: Mock, mock_setup_logging: Mock
+        self, mock_parse_args: Mock, mock_setup_logging: Mock
     ) -> None:
         """Test that main handles KeyboardInterrupt gracefully."""
-        mock_parser = Mock()
         # For KeyboardInterrupt, the exception occurs before we get log_level,
         # so we need to mock the args parsing to succeed first
-        mock_parser.parse_args.return_value = argparse.Namespace(
-            command=None, log_level="INFO", help=False
+        mock_parse_args.return_value = (
+            MagicMock(),
+            argparse.Namespace(command=None, log_level="INFO", help=False),
         )
-        mock_create_parser.return_value = mock_parser
 
         # Patch get_help_text to raise KeyboardInterrupt
         with patch("mcp_coder.cli.help.get_help_text", side_effect=KeyboardInterrupt()):
@@ -181,18 +268,17 @@ class TestMain:
         mock_setup_logging.assert_called_once_with("INFO")
 
     @patch("mcp_coder.cli.pipeline.setup_logging")
-    @patch("mcp_coder.cli.main.create_parser")
+    @patch("mcp_coder.cli.main._parse_args")
     def test_main_unexpected_exception_returns_2(
-        self, mock_create_parser: Mock, mock_setup_logging: Mock
+        self, mock_parse_args: Mock, mock_setup_logging: Mock
     ) -> None:
         """Test that main handles unexpected exceptions."""
-        mock_parser = Mock()
         # For unexpected exceptions, the exception occurs after we get log_level,
         # so we need args parsing to succeed first
-        mock_parser.parse_args.return_value = argparse.Namespace(
-            command=None, log_level="INFO", help=False
+        mock_parse_args.return_value = (
+            MagicMock(),
+            argparse.Namespace(command=None, log_level="INFO", help=False),
         )
-        mock_create_parser.return_value = mock_parser
 
         # Patch get_help_text to raise an unexpected exception
         with patch(
@@ -205,18 +291,17 @@ class TestMain:
         mock_setup_logging.assert_called_once_with("INFO")
 
     @patch("mcp_coder.cli.pipeline.setup_logging")
-    @patch("mcp_coder.cli.main.create_parser")
+    @patch("mcp_coder.cli.main._parse_args")
     def test_main_custom_log_level(
         self,
-        mock_create_parser: Mock,
+        mock_parse_args: Mock,
         mock_setup_logging: Mock,
     ) -> None:
         """Test that main uses custom log level when provided."""
-        mock_parser = Mock()
-        mock_parser.parse_args.return_value = argparse.Namespace(
-            command=None, log_level="DEBUG", help=False
+        mock_parse_args.return_value = (
+            MagicMock(),
+            argparse.Namespace(command=None, log_level="DEBUG", help=False),
         )
-        mock_create_parser.return_value = mock_parser
 
         with patch("builtins.print"):
             result = main()
@@ -225,18 +310,17 @@ class TestMain:
         mock_setup_logging.assert_called_once_with("DEBUG")
 
     @patch("mcp_coder.cli.pipeline.setup_logging")
-    @patch("mcp_coder.cli.main.create_parser")
+    @patch("mcp_coder.cli.main._parse_args")
     def test_main_error_log_level(
         self,
-        mock_create_parser: Mock,
+        mock_parse_args: Mock,
         mock_setup_logging: Mock,
     ) -> None:
         """Test that main works with ERROR log level."""
-        mock_parser = Mock()
-        mock_parser.parse_args.return_value = argparse.Namespace(
-            command="help", log_level="ERROR", help=False
+        mock_parse_args.return_value = (
+            MagicMock(),
+            argparse.Namespace(command="help", log_level="ERROR", help=False),
         )
-        mock_create_parser.return_value = mock_parser
 
         with patch("builtins.print"):
             result = main()

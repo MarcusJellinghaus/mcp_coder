@@ -14,7 +14,7 @@ from typing import Any
 
 
 def namespace(**overrides: Any) -> argparse.Namespace:
-    """Build the Namespace add_install_parser would produce.
+    """Build the Namespace the install command's arguments would produce.
 
     Defaults mirror the ``source="git"`` / editable-install path used by
     ``test_install_phases.py`` and ``test_install_env.py``. A caller whose

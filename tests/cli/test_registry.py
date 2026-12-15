@@ -87,6 +87,37 @@ class TestTargets:
         assert callable(validate)
         assert list(inspect.signature(validate).parameters) == ["args", "parser"]
 
+    @pytest.mark.parametrize(
+        "entry", [e for e in COMMANDS if e.configure], ids=lambda e: e.name
+    )
+    def test_configure_loads_and_takes_parser(self, entry: CommandEntry) -> None:
+        """Every configure target loads and takes exactly ``parser``."""
+        assert entry.configure is not None
+        configure = load(entry.configure)
+        assert callable(configure)
+        assert list(inspect.signature(configure).parameters) == ["parser"]
+
+    def test_leaves_except_help_configure(self) -> None:
+        """Every leaf but help names a configure target; groups do not."""
+        for entry in COMMANDS:
+            if entry.kind == "leaf" and entry.name != "help":
+                assert entry.configure, entry.name
+            else:
+                assert entry.configure is None, entry.name
+
+    def test_groups_have_subcommands_help(self) -> None:
+        """Groups carry the help text of their subcommand list."""
+        for entry in COMMANDS:
+            if entry.kind == "group":
+                assert entry.subcommands_help, entry.name
+            else:
+                assert entry.subcommands_help is None, entry.name
+
+    def test_only_help_and_vscodeclaude_status_use_default_formatter(self) -> None:
+        """All leaves but help and vscodeclaude status use the wide formatter."""
+        narrow = [e.name for e in COMMANDS if e.kind == "leaf" and not e.wide_help]
+        assert narrow == ["help", "vscodeclaude status"]
+
     def test_only_init_validates(self) -> None:
         """The init entry is the only one with a validate hook."""
         assert [e.name for e in COMMANDS if e.validate] == ["init"]

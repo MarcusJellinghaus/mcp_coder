@@ -6,46 +6,27 @@
 import argparse
 import faulthandler
 import sys
+from typing import Any
 
 # Enable faulthandler early to capture tracebacks on crashes (e.g. segfaults)
 # before heavy imports. Zero cost, writes to stderr.
 faulthandler.enable(file=sys.stderr, all_threads=True)
 
 from .. import __version__
-from .gh_parsers import add_gh_tool_parsers, add_git_tool_parsers
 from .help import HelpHintArgumentParser, WideHelpFormatter
-from .interactive_parsers import (
-    add_hub_parser,
-    add_icoder_parser,
-    add_vscodeclaude_parsers,
-)
-from .parsers import (
-    add_check_parsers,
-    add_commit_parsers,
-    add_config_parsers,
-    add_init_parser,
-    add_install_parser,
-    add_issue_timeline_parser,
-    add_prompt_parser,
-    add_setup_parser,
-    add_verify_parser,
-)
-from .registry import entry_for, load
-from .workflow_parsers import (
-    add_coordinator_parsers,
-    add_create_plan_parser,
-    add_create_pr_parser,
-    add_fix_ci_parser,
-    add_fix_conflict_parser,
-    add_implement_parser,
-    add_rebase_parser,
-    add_review_implementation_parser,
-    add_review_plan_parser,
-)
+from .registry import COMMANDS, command_name, entry_for, load
 
 
-def create_parser() -> argparse.ArgumentParser:
-    """Create and configure argument parser.
+def build_parser(selected: frozenset[str] | None = None) -> argparse.ArgumentParser:
+    """Build the argument parser from the command registry.
+
+    Every group and leaf gets its subparser with the registry's help text, so
+    the command names are always known. Only the selected leaves get ``-h``
+    and their arguments, which loads only those leaves' configure modules.
+
+    Args:
+        selected: Registry names of the leaves to configure; None configures
+            every leaf (the full parser).
 
     Returns:
         Configured ArgumentParser for the mcp-coder CLI.
@@ -87,36 +68,61 @@ def create_parser() -> argparse.ArgumentParser:
         help="Available commands",
         metavar="COMMAND",
     )
+    owners: dict[str, Any] = {"": subparsers}
 
-    # Simple commands without subparsers
-    subparsers.add_parser("help", help=argparse.SUPPRESS)
-    add_init_parser(subparsers)
-    add_install_parser(subparsers)
-    add_setup_parser(subparsers)
-    add_verify_parser(subparsers)
-
-    # Add command parsers from parsers module
-    add_prompt_parser(subparsers)
-    add_commit_parsers(subparsers)
-    add_implement_parser(subparsers)
-    add_icoder_parser(subparsers)
-    add_hub_parser(subparsers)
-    add_rebase_parser(subparsers)
-    add_create_plan_parser(subparsers)
-    add_review_plan_parser(subparsers)
-    add_review_implementation_parser(subparsers)
-    add_create_pr_parser(subparsers)
-    add_fix_conflict_parser(subparsers)
-    add_fix_ci_parser(subparsers)
-    add_coordinator_parsers(subparsers)
-    add_check_parsers(subparsers)
-    add_gh_tool_parsers(subparsers)
-    add_git_tool_parsers(subparsers)
-    add_config_parsers(subparsers)
-    add_issue_timeline_parser(subparsers)
-    add_vscodeclaude_parsers(subparsers)
+    for entry in COMMANDS:
+        group, _, leaf = entry.name.rpartition(" ")
+        if entry.kind == "group":
+            group_parser = owners[group].add_parser(leaf, help=entry.summary)
+            owners[entry.name] = group_parser.add_subparsers(
+                dest=f"{entry.name.replace('-', '_')}_subcommand",
+                help=entry.subcommands_help,
+                metavar=entry.metavar,
+            )
+            continue
+        chosen = selected is None or entry.name in selected
+        kwargs: dict[str, Any] = {
+            "help": argparse.SUPPRESS if entry.hidden else entry.summary,
+            "add_help": chosen,
+        }
+        if entry.wide_help:
+            kwargs["formatter_class"] = WideHelpFormatter
+        leaf_parser = owners[group].add_parser(leaf, **kwargs)
+        if chosen and entry.configure:
+            load(entry.configure)(leaf_parser)
 
     return parser
+
+
+def create_parser() -> argparse.ArgumentParser:
+    """Create the full argument parser with every command configured.
+
+    Returns:
+        Configured ArgumentParser for the mcp-coder CLI.
+    """
+    return build_parser(None)
+
+
+def _parse_args(
+    argv: list[str] | None = None,
+) -> tuple[argparse.ArgumentParser, argparse.Namespace]:
+    """Parse the command line in two passes.
+
+    Pass 1 builds the parser without any leaf's arguments and only finds the
+    command name. Pass 2 configures that command alone and parses for real,
+    so ``-h``, missing arguments and unknown options behave as with the full
+    parser.
+
+    Args:
+        argv: Arguments without the program name; None reads ``sys.argv``.
+
+    Returns:
+        The pass-2 parser and the parsed arguments.
+    """
+    args, _ = build_parser(frozenset()).parse_known_args(argv)
+    name = command_name(args)
+    parser = build_parser(frozenset({name}) if name else frozenset())
+    return parser, parser.parse_args(argv)
 
 
 def main() -> int:
@@ -133,8 +139,7 @@ def main() -> int:
     if hasattr(sys.stderr, "reconfigure"):
         sys.stderr.reconfigure(encoding="utf-8")
 
-    parser = create_parser()
-    args = parser.parse_args()
+    parser, args = _parse_args()
     entry = entry_for(args)
     # Argument checks argparse cannot express; parser.error exits before logging.
     if entry.validate:

@@ -5,7 +5,7 @@ These helpers replace the ~13 copy-pasted ``--project-dir`` / ``--llm-method`` /
 ``gh_parsers.py`` with a single canonical source of wording.
 
 Each helper mutates the given parser in place (returns ``None``), mirroring the
-existing ``add_*_parser`` style. Parsed argument values (dest, defaults,
+``configure_<name>(parser)`` style. Parsed argument values (dest, defaults,
 choices) stay identical to the previous inline declarations — only ``--help``
 text and ``metavar`` are unified. Per-call overrides are exposed for the few
 commands that intentionally deviate.
