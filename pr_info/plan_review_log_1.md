@@ -87,3 +87,20 @@ tasks
 
 applied
 applied
+
+## Round 4 — 2026-12-15
+
+**Findings**:
+
+`pr_info/steps/step_8.md:44` — high — For WC-17, a section with no `repo_url` can never get its "missing part" error. `execute_watch` resolves entries (step 2, `resolve_repo_section`) before the registry config check (step 3). `resolve_repo_section` skips sections without `repo_url` (`utils/repo_config.py:201`). So `--repo other` raises `RepoSectionNotFoundError` ("No coordinator section matches --repo 'other' …"), exits 2 at step 2, and the stderr line never names `repo_url` missing. The planned test "WC-17 (each missing part)" therefore can't pass, and this contradicts `summary.md:56` ("the WC-17 'missing part' text comes from the registry"). The same path covers WC-70's "`--repo` naming a section without `repo_url`" (`--repo <name>: …`). Fix: when resolution of a section name fails, look the name up in `registry.errors` first and report `<section>: <error>` (e.g. `repo_url missing`). Alternatively, run the registry check for a named `--repo` section before `resolve_repo_section`.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_8.md (around line 44), change the order in `execute_watch` so that a named `--repo` section is checked against the registry before it is resolved. When `resolve_repo_section` fails for a section name, first look the name up in `registry.errors` and report `<section>: <error>` (e.g. `repo_url missing`) on stderr. Only raise `RepoSectionNotFoundError` when the registry has no error for that name. Check that this lets the WC-17 "each missing part" test and WC-70's `--repo` case for a section without `repo_url` pass, and that it matches `summary.md:56`.
+
+**Changes**:
+
+applied
+applied
