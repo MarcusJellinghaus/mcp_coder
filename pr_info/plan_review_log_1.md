@@ -25,3 +25,26 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-15
+
+**Findings**:
+
+`pr_info/steps/step_2.md:27` — medium — The step 2 test list leaves out `tests/workflows/implement/test_core_auth.py`. Its line 67 patches `failure_reporting.get_diff_stat` through the `_REPORTING` alias, which is why a search for the literal target misses it. Step 2 moves `comment_parts` to `definition.py`, so `failure_reporting` no longer imports `get_diff_stat` (ruff F401 removes it). That patch then raises AttributeError and breaks step 2's "all existing implement tests pass" gate. Add `test_core_auth.py` to step 2's modified tests and point the patch at `definition.get_diff_stat`.
+`pr_info/steps/step_3.md:180` — low — The `check_ci` tests in `test_steps.py` don't patch `steps.get_latest_commit_sha`. In step 3 the autouse `_stub_head_sha` in `tests/workflows/implement/conftest.py` still stubs only `core.get_latest_commit_sha`, so `expected_sha=get_latest_commit_sha(p)` reads real git. The issue says to move that patch together with the CI step. In step 3, have the conftest fixture stub both `core.` and `steps.get_latest_commit_sha`; step 4 then drops the `core.` stub.
+`pr_info/steps/step_5.md:18` — low — The `workflows.md` edits miss line 7: "`create_plan` is the first workflow built this way; the others still report their own failures". After step 4 that is false for `implement`. Update it to name `implement` as converted too.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_2.md (modified-tests list near line 27), add tests/workflows/implement/test_core_auth.py. Its patch at line 67 goes through the _REPORTING alias to failure_reporting.get_diff_stat; point it at definition.get_diff_stat, because step 2 moves comment_parts to definition.py and failure_reporting no longer imports get_diff_stat.
+- In pr_info/steps/step_3.md (around line 180), have the autouse _stub_head_sha fixture in tests/workflows/implement/conftest.py stub both core.get_latest_commit_sha and steps.get_latest_commit_sha, so the check_ci tests in test_steps.py do not read real git. In pr_info/steps/step_4.md, add dropping the core. stub from that fixture once core.py no longer imports get_latest_commit_sha.
+- In pr_info/steps/step_5.md (workflows.md edits near line 18), also update docs/architecture/workflows.md line 7. It should name implement next to create_plan as a workflow built this way, instead of saying the others still report their own failures.
+
+**Changes**:
+
+applied
+applied
+applied
+applied
