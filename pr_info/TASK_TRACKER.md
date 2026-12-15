@@ -43,9 +43,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 4: `/epic_run` skill and list-mode rules call `mcp-coder watch` ([step_4.md](./steps/step_4.md))
 
-- [ ] Implementation: update `.claude/skills/epic_run/SKILL.md` and `watch_list_mode.md` per the watch contract; acceptance searches clean
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: update `.claude/skills/epic_run/SKILL.md` and `watch_list_mode.md` per the watch contract; acceptance searches clean
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 5: Other docs name `mcp-coder watch` / `--follow` ([step_5.md](./steps/step_5.md))
 
