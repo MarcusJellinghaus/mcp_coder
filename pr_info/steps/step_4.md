@@ -3,12 +3,15 @@
 ## LLM prompt
 
 > Read `pr_info/steps/summary.md`, then implement `pr_info/steps/step_4.md`.
-> Pure move: no behaviour change and no new tests; adjust the existing tests' patch targets
-> and imports. One commit.
+> Pure move: no behaviour change; adjust the existing tests' patch targets and imports, and
+> move the existing tests of the five moved functions from `test_repository.py` /
+> `test_workflow_helpers.py` into `tests/workflows/create_pr/test_pr_ops.py` (tests map to
+> the module they call). One commit.
 
 ## WHERE
 
-- New: `src/mcp_coder/workflows/create_pr/pr_ops.py`
+- New: `src/mcp_coder/workflows/create_pr/pr_ops.py`, `tests/workflows/create_pr/test_pr_ops.py`
+  (the moved functions' existing tests)
 - Modified: `src/mcp_coder/workflows/create_pr/core.py`, `helpers.py`, `summary.py`
 - Tests: `tests/workflows/create_pr/` (`conftest.py`, `test_workflow.py`,
   `test_workflow_labels.py`, `test_failure_handling.py`, `test_repository.py`,
@@ -52,7 +55,11 @@ for each test patch of a name used *inside* a moved function (e.g. PullRequestMa
     commit_all_changes, detect_base_branch, check_base_branch_on_origin, IssueBranchManager,
     is_branch_linked_to_issue, get_repo_flag, get_authenticated_username):
     patch at "mcp_coder.workflows.create_pr.pr_ops.<name>"
-tests that import/patch the moved functions directly → pr_ops
+patches of the five moved names (create_pull_request, _cleanup_commit_push,
+    _add_pr_assignee_best_effort, _resolve_issue_from_pr, validate_branch_issue_linkage)
+    stay at "mcp_coder.workflows.create_pr.core.<name>": core.py imports them from .pr_ops
+    and calls them through its own namespace (step 5 moves these patches to steps)
+tests that import or call the moved functions directly → import from create_pr.pr_ops
 ```
 
 ## DATA

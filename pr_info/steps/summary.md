@@ -93,7 +93,8 @@ No change to `failure_handling.py` (667/750 lines).
 - `src/mcp_coder/workflows/fix_conflict/definition.py`, `src/mcp_coder/workflows/fix_conflict/steps.py`
 - `src/mcp_coder/workflows/create_pr/definition.py`, `src/mcp_coder/workflows/create_pr/steps.py`, `src/mcp_coder/workflows/create_pr/pr_ops.py`
 - `tests/workflow_steps/test_branch.py`, `tests/workflow_steps/test_notices.py`
-- `tests/workflows/fix_ci/test_steps.py`, `tests/workflows/fix_conflict/test_steps.py`, `tests/workflows/create_pr/test_steps.py`
+- `tests/workflows/fix_ci/test_steps.py`, `tests/workflows/fix_conflict/test_steps.py`, `tests/workflows/create_pr/test_steps.py`,
+  `tests/workflows/create_pr/test_pr_ops.py`
 
 ### Modified
 
