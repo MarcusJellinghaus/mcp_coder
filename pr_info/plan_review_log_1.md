@@ -31,3 +31,23 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-15
+
+**Findings**:
+
+`pr_info/steps/step_5.md:158` — low — Step 5 says only the `core._resolve_context` patch in `test_gates.py::TestGateWiredIntoCore` stays valid. It misses the second `core` patch in that test: `monkeypatch.setattr(core, "check_open_tasks_gate", ...)` at `tests/workflows/review/test_gates.py:145-148`. After step 5, `core.py` no longer imports `check_open_tasks_gate`, so `monkeypatch.setattr` raises `AttributeError` and the test fails. Add the retarget to `steps.check_open_tasks_gate` to the step's test changes.
+`pr_info/steps/summary.md:50` — low — "No new per-step unit tests" leaves the new `review/steps.py` without a `tests/workflows/review/test_steps.py`, because step 1 renames the existing `test_steps.py` to `test_after_steps.py`. That departs from the conversion recipe (`docs/architecture/workflows.md:92`: steps are tested in `test_steps.py` with their helpers patched where `steps.py` imports them) and from the planning principle that tests mirror the source. Either name this as a deliberate deviation in the summary, or add a small `test_steps.py` for the step wrappers that only abort (`require_formatter_config`, `require_no_open_tasks`, `abort_round`, `fail_open_ci_finding`).
+
+**Decisions**:
+
+tasks
+
+- pr_info/steps/step_5.md:158 — In the test changes for `test_gates.py::TestGateWiredIntoCore`, add a retarget of `monkeypatch.setattr(core, "check_open_tasks_gate", ...)` at `tests/workflows/review/test_gates.py:145-148` to `steps.check_open_tasks_gate`. Only the `core._resolve_context` patch stays on `core`.
+- pr_info/steps/summary.md:50 and the step that adds `review/steps.py` — Replace 'No new per-step unit tests' with a new `tests/workflows/review/test_steps.py`, following `docs/architecture/workflows.md:92`. Cover the step wrappers that only abort (`require_formatter_config`, `require_no_open_tasks`, `abort_round`, `fail_open_ci_finding`), patching their helpers where `steps.py` imports them, and assert the abort each one raises.
+
+**Changes**:
+
+applied
+applied
+applied
