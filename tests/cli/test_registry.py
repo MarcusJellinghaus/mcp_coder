@@ -1,6 +1,19 @@
 """Tests for the CLI command registry."""
 
-from mcp_coder.cli.registry import COMMANDS, ENTRIES, HELP_CATEGORIES
+import argparse
+import inspect
+
+import pytest
+
+from mcp_coder.cli.registry import (
+    COMMANDS,
+    ENTRIES,
+    HELP_CATEGORIES,
+    CommandEntry,
+    command_name,
+    entry_for,
+    load,
+)
 
 
 def test_names_are_unique() -> None:
@@ -49,3 +62,109 @@ def test_help_categories_list_every_visible_leaf_once() -> None:
     assert set(listed) == set(visible_leaves)
     groups = {entry.name for entry in COMMANDS if entry.kind == "group"}
     assert not groups & set(listed)
+
+
+class TestTargets:
+    """Handler and validate targets point at callables with the right signature."""
+
+    @pytest.mark.parametrize(
+        "entry", [e for e in COMMANDS if e.handler], ids=lambda e: e.name
+    )
+    def test_handler_loads_and_takes_args(self, entry: CommandEntry) -> None:
+        """Every handler target loads and takes exactly ``args``."""
+        assert entry.handler is not None
+        handler = load(entry.handler)
+        assert callable(handler)
+        assert list(inspect.signature(handler).parameters) == ["args"]
+
+    @pytest.mark.parametrize(
+        "entry", [e for e in COMMANDS if e.validate], ids=lambda e: e.name
+    )
+    def test_validate_loads_and_takes_args_parser(self, entry: CommandEntry) -> None:
+        """Every validate target loads and takes ``args`` and ``parser``."""
+        assert entry.validate is not None
+        validate = load(entry.validate)
+        assert callable(validate)
+        assert list(inspect.signature(validate).parameters) == ["args", "parser"]
+
+    def test_only_init_validates(self) -> None:
+        """The init entry is the only one with a validate hook."""
+        assert [e.name for e in COMMANDS if e.validate] == ["init"]
+
+    def test_groups_have_no_handler_and_an_error(self) -> None:
+        """Groups carry a required_error instead of a handler."""
+        groups = [e for e in COMMANDS if e.kind == "group"]
+        assert groups
+        for entry in groups:
+            assert entry.handler is None, entry.name
+            assert entry.required_error, entry.name
+
+    def test_leaves_have_a_handler(self) -> None:
+        """Every leaf, help included, has a handler and no group texts."""
+        for entry in COMMANDS:
+            if entry.kind == "leaf":
+                assert entry.handler, entry.name
+                assert entry.required_error is None, entry.name
+                assert entry.required_debug is None, entry.name
+
+    def test_only_coordinator_defaults_to_info(self) -> None:
+        """The coordinator defaults to INFO, every other entry to OUTPUT."""
+        levels = {e.name: e.log_level for e in COMMANDS}
+        assert levels.pop("coordinator") == "INFO"
+        assert set(levels.values()) == {"OUTPUT"}
+
+
+class TestCommandName:
+    """Tests for command_name."""
+
+    @pytest.mark.parametrize(
+        ("namespace", "expected"),
+        [
+            (
+                argparse.Namespace(
+                    command="vscodeclaude", vscodeclaude_subcommand="launch"
+                ),
+                "vscodeclaude launch",
+            ),
+            (
+                argparse.Namespace(command="gh-tool", gh_tool_subcommand="set-status"),
+                "gh-tool set-status",
+            ),
+            (argparse.Namespace(command="commit"), "commit"),
+            (argparse.Namespace(command="coordinator"), "coordinator"),
+            (argparse.Namespace(command="issue-timeline"), "issue-timeline"),
+        ],
+    )
+    def test_command_name(self, namespace: argparse.Namespace, expected: str) -> None:
+        """command_name returns the registry name of the parsed command."""
+        result = command_name(namespace)
+        assert result == expected
+        assert result in ENTRIES
+        assert ENTRIES[result].kind == "leaf"
+
+    def test_group_without_subcommand(self) -> None:
+        """A group without subcommand gives the group name."""
+        args = argparse.Namespace(command="check", check_subcommand=None)
+        assert command_name(args) == "check"
+
+    def test_no_command(self) -> None:
+        """Without a command there is no name."""
+        assert command_name(argparse.Namespace(command=None)) is None
+
+
+class TestEntryFor:
+    """Tests for entry_for."""
+
+    def test_no_command_gives_help(self) -> None:
+        """No command maps to the hidden help entry."""
+        assert entry_for(argparse.Namespace(command=None)) is ENTRIES["help"]
+
+    def test_group_without_subcommand_gives_group(self) -> None:
+        """A group without subcommand maps to the group entry."""
+        args = argparse.Namespace(command="gh-tool", gh_tool_subcommand=None)
+        assert entry_for(args) is ENTRIES["gh-tool"]
+
+    def test_leaf(self) -> None:
+        """A subcommand maps to its leaf entry."""
+        args = argparse.Namespace(command="check", check_subcommand="file-size")
+        assert entry_for(args) is ENTRIES["check file-size"]

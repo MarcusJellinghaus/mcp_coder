@@ -386,6 +386,19 @@ def _write_session_log_entries(project_dir: Path) -> tuple[bool, bool]:
     return True, True
 
 
+def validate_init_args(
+    args: argparse.Namespace, parser: argparse.ArgumentParser
+) -> None:
+    """Reject ``--dry-run`` without ``--update`` as an argparse error (exit 2).
+
+    Args:
+        args: Parsed command-line arguments.
+        parser: The parser that produced *args*; its ``error`` exits.
+    """
+    if args.dry_run and not args.update:
+        parser.error("--dry-run requires --update")
+
+
 def execute_init(args: argparse.Namespace) -> int:
     """Execute init command to create default configuration and deploy skills.
 

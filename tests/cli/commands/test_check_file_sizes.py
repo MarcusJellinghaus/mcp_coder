@@ -147,7 +147,7 @@ class TestCheckFileSizesCommand:
 class TestCheckFileSizesIntegration:
     """Integration tests for check file-size via CLI parser."""
 
-    @patch("mcp_coder.cli.main.execute_check_file_sizes")
+    @patch("mcp_coder.cli.commands.check_file_sizes.execute_check_file_sizes")
     @patch("sys.argv", ["mcp-coder", "check", "file-size"])
     def test_command_routing(self, mock_execute: MagicMock) -> None:
         """Test that check file-size routes to correct handler."""
@@ -163,7 +163,7 @@ class TestCheckFileSizesIntegration:
         call_args = mock_execute.call_args[0][0]  # First positional argument (args)
         assert isinstance(call_args, argparse.Namespace)
 
-    @patch("mcp_coder.cli.main.execute_check_file_sizes")
+    @patch("mcp_coder.cli.commands.check_file_sizes.execute_check_file_sizes")
     @patch("sys.argv", ["mcp-coder", "check", "file-size", "--max-lines", "1000"])
     def test_max_lines_argument_parsing(self, mock_execute: MagicMock) -> None:
         """Test that --max-lines argument is parsed correctly."""
@@ -176,7 +176,7 @@ class TestCheckFileSizesIntegration:
         call_args = mock_execute.call_args[0][0]
         assert call_args.max_lines == 1000
 
-    @patch("mcp_coder.cli.main.execute_check_file_sizes")
+    @patch("mcp_coder.cli.commands.check_file_sizes.execute_check_file_sizes")
     @patch(
         "sys.argv",
         ["mcp-coder", "check", "file-size", "--allowlist-file", "my-allowlist.txt"],
@@ -192,7 +192,7 @@ class TestCheckFileSizesIntegration:
         call_args = mock_execute.call_args[0][0]
         assert call_args.allowlist_file == "my-allowlist.txt"
 
-    @patch("mcp_coder.cli.main.execute_check_file_sizes")
+    @patch("mcp_coder.cli.commands.check_file_sizes.execute_check_file_sizes")
     @patch(
         "sys.argv",
         ["mcp-coder", "check", "file-size", "--project-dir", "/some/path"],
@@ -208,7 +208,7 @@ class TestCheckFileSizesIntegration:
         call_args = mock_execute.call_args[0][0]
         assert call_args.project_dir == "/some/path"
 
-    @patch("mcp_coder.cli.main.execute_check_file_sizes")
+    @patch("mcp_coder.cli.commands.check_file_sizes.execute_check_file_sizes")
     @patch("sys.argv", ["mcp-coder", "check", "file-size", "--show-allowlisted"])
     def test_show_allowlisted_argument_parsing(self, mock_execute: MagicMock) -> None:
         """Test that --show-allowlisted is parsed as a flag."""
@@ -221,7 +221,7 @@ class TestCheckFileSizesIntegration:
         call_args = mock_execute.call_args[0][0]
         assert call_args.show_allowlisted is True
 
-    @patch("mcp_coder.cli.main.execute_check_file_sizes")
+    @patch("mcp_coder.cli.commands.check_file_sizes.execute_check_file_sizes")
     @patch("sys.argv", ["mcp-coder", "check", "file-size"])
     def test_default_argument_values(self, mock_execute: MagicMock) -> None:
         """Test that default argument values are set correctly."""
@@ -238,7 +238,7 @@ class TestCheckFileSizesIntegration:
         assert call_args.allowlist_file == ".large-files-allowlist"
         assert call_args.project_dir is None
 
-    @patch("mcp_coder.cli.main.execute_check_file_sizes")
+    @patch("mcp_coder.cli.commands.check_file_sizes.execute_check_file_sizes")
     @patch(
         "sys.argv",
         ["mcp-coder", "check", "file-size", "--update-allowlist", "--max-lines", "750"],

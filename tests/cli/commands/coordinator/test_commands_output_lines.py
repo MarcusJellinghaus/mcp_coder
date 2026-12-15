@@ -115,7 +115,7 @@ class TestResolvedLogLevel:
             patch(
                 "mcp_coder.cli.commands.coordinator.commands.execute_coordinator_run"
             ) as execute,
-            patch("mcp_coder.cli.main.setup_logging"),
+            patch("mcp_coder.cli.pipeline.setup_logging"),
             patch("sys.argv", ["mcp-coder", "coordinator", "--repo", "x"]),
         ):
             execute.return_value = 0

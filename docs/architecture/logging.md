@@ -26,7 +26,7 @@ The OUTPUT log alone should tell what the run did, why it took each branch, and 
 
 Inside a Jenkins executor build, every `mcp-coder` command also writes its log at INFO to a file, so the INFO detail and the `log_phase` lines survive an OUTPUT console. Jenkins archives `repo/logs/**`.
 
-- **Gate:** `BUILD_URL` is set and `MCP_CODER_PROJECT_DIR` names an existing directory (`cli/main.py`, `_detailed_log_file`). Local runs have no `BUILD_URL`; the coordinator job has no `MCP_CODER_PROJECT_DIR`. Neither writes a file.
+- **Gate:** `BUILD_URL` is set and `MCP_CODER_PROJECT_DIR` names an existing directory (`cli/pipeline.py`, `_detailed_log_file`). Local runs have no `BUILD_URL`; the coordinator job has no `MCP_CODER_PROJECT_DIR`. Neither writes a file.
 - **Location:** `$MCP_CODER_PROJECT_DIR/logs/mcp_coder_<command>_<UTC %Y%m%dT%H%M%SZ>_<pid>.jsonl`; `<command>` is the hyphenated command name, e.g. `mcp_coder_gh-tool-set-status_20261214T101500Z_4242.jsonl`.
 - **Format:** JSON lines at INFO, one record per line, with keys `asctime, levelname, name, message, module, funcName, lineno, timestamp`. `timestamp` is aware UTC ISO 8601.
 - **Console:** keeps `--log-level`; only the file is at INFO.

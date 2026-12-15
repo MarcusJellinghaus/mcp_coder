@@ -9,12 +9,18 @@ cannot drift between the two.
 
 from __future__ import annotations
 
+import argparse
+import importlib
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Literal
+from typing import Any, Literal
+
+_CMD = "mcp_coder.cli.commands"
+_COORD = f"{_CMD}.coordinator"
 
 
 @dataclass(frozen=True)
-class CommandEntry:
+class CommandEntry:  # pylint: disable=too-many-instance-attributes
     """One CLI command or command group.
 
     Attributes:
@@ -25,86 +31,275 @@ class CommandEntry:
         kind: ``"leaf"`` for a runnable command, ``"group"`` for a node that
             only holds subcommands.
         hidden: True only for the ``help`` command, which is not listed.
+        handler: ``"module:function"`` target run with ``(args)``; None for
+            groups.
+        log_level: Default log level when ``--log-level`` is not given.
+        validate: ``"module:function"`` target run with ``(args, parser)``
+            right after parsing, before any logging; None for most commands.
+        required_error: Groups only: the error logged when no subcommand was
+            given.
+        required_debug: Groups only: the DEBUG line logged before that error,
+            if any.
     """
 
     name: str
     summary: str
     kind: Literal["leaf", "group"] = "leaf"
     hidden: bool = False
+    handler: str | None = None
+    log_level: str = "OUTPUT"
+    validate: str | None = None
+    required_error: str | None = None
+    required_debug: str | None = None
 
 
 # Order matches the order in which the parser adds the subparsers; a group comes
 # before its leaves.
 COMMANDS: tuple[CommandEntry, ...] = (
-    CommandEntry("help", "", hidden=True),
+    CommandEntry("help", "", hidden=True, handler="mcp_coder.cli.help:execute_help"),
     CommandEntry(
         "init",
         "Initialize project: create config, deploy Claude skills and agents,"
         " write .mcp-file-access",
+        handler=f"{_CMD}.init:execute_init",
+        validate=f"{_CMD}.init:validate_init_args",
     ),
-    CommandEntry("install", "Install mcp-coder into a target environment"),
-    CommandEntry("setup", "Set up the project as declared in [tool.mcp-coder.setup]"),
+    CommandEntry(
+        "install",
+        "Install mcp-coder into a target environment",
+        handler=f"{_CMD}.install:execute_install",
+    ),
+    CommandEntry(
+        "setup",
+        "Set up the project as declared in [tool.mcp-coder.setup]",
+        handler=f"{_CMD}.setup:execute_setup",
+    ),
     CommandEntry(
         "verify",
         "Check config, git, GitHub, Jenkins, Claude CLI, LLM provider and MCP servers",
+        handler=f"{_CMD}.verify:execute_verify",
     ),
-    CommandEntry("prompt", "Send prompt to configured LLM"),
-    CommandEntry("commit", "Auto-generate commit message using LLM"),
-    CommandEntry("implement", "Execute implementation workflow"),
-    CommandEntry("icoder", "Interactive terminal chat for LLM-assisted coding"),
-    CommandEntry("hub", "Open the hub window over all configured repos"),
     CommandEntry(
-        "rebase", "Automatically rebase the current branch onto its base branch"
+        "prompt",
+        "Send prompt to configured LLM",
+        handler=f"{_CMD}.prompt:execute_prompt",
     ),
-    CommandEntry("create-plan", "Generate implementation plan for a GitHub issue"),
-    CommandEntry("review-plan", "Run automated review of an implementation plan"),
-    CommandEntry("review-implementation", "Run automated review of an implementation"),
-    CommandEntry("create-pr", "Create pull request with AI-generated summary"),
-    CommandEntry("fix-conflict", "Rebase onto base branch to resolve a merge conflict"),
-    CommandEntry("fix-ci", "Run the CI auto-fix loop to resolve a failing PR"),
     CommandEntry(
-        "coordinator", "Monitor GitHub issues and dispatch automated workflows"
+        "commit",
+        "Auto-generate commit message using LLM",
+        handler=f"{_CMD}.commit:execute_commit_auto",
+    ),
+    CommandEntry(
+        "implement",
+        "Execute implementation workflow",
+        handler=f"{_CMD}.implement:execute_implement",
+    ),
+    CommandEntry(
+        "icoder",
+        "Interactive terminal chat for LLM-assisted coding",
+        handler=f"{_CMD}.icoder:execute_icoder",
+    ),
+    CommandEntry(
+        "hub",
+        "Open the hub window over all configured repos",
+        handler=f"{_CMD}.hub:execute_hub",
+    ),
+    CommandEntry(
+        "rebase",
+        "Automatically rebase the current branch onto its base branch",
+        handler=f"{_CMD}.rebase:execute_rebase",
+    ),
+    CommandEntry(
+        "create-plan",
+        "Generate implementation plan for a GitHub issue",
+        handler=f"{_CMD}.create_plan:execute_create_plan",
+    ),
+    CommandEntry(
+        "review-plan",
+        "Run automated review of an implementation plan",
+        handler=f"{_CMD}.review:execute_review_plan",
+    ),
+    CommandEntry(
+        "review-implementation",
+        "Run automated review of an implementation",
+        handler=f"{_CMD}.review:execute_review_implementation",
+    ),
+    CommandEntry(
+        "create-pr",
+        "Create pull request with AI-generated summary",
+        handler=f"{_CMD}.create_pr:execute_create_pr",
+    ),
+    CommandEntry(
+        "fix-conflict",
+        "Rebase onto base branch to resolve a merge conflict",
+        handler=f"{_CMD}.fix_conflict:execute_fix_conflict",
+    ),
+    CommandEntry(
+        "fix-ci",
+        "Run the CI auto-fix loop to resolve a failing PR",
+        handler=f"{_CMD}.fix_ci:execute_fix_ci",
+    ),
+    CommandEntry(
+        "coordinator",
+        "Monitor GitHub issues and dispatch automated workflows",
+        handler=f"{_COORD}.commands:execute_coordinator",
+        log_level="INFO",
     ),
     CommandEntry(
         "check",
         "Check commands for branch and code status verification",
         kind="group",
+        required_error=(
+            "Please specify a check subcommand (e.g., 'branch-status', 'file-size')"
+        ),
+        required_debug="Check subcommand required",
     ),
     CommandEntry(
         "check branch-status",
         "Check branch readiness status and optionally apply fixes",
+        handler=f"{_CMD}.check_branch_status:execute_check_branch_status",
     ),
-    CommandEntry("check file-size", "Check file sizes against maximum line count"),
-    CommandEntry("gh-tool", "GitHub tool commands", kind="group"),
     CommandEntry(
-        "gh-tool get-base-branch", "Detect base branch for current feature branch"
+        "check file-size",
+        "Check file sizes against maximum line count",
+        handler=f"{_CMD}.check_file_sizes:execute_check_file_sizes",
     ),
-    CommandEntry("gh-tool define-labels", "Sync workflow status labels to GitHub"),
-    CommandEntry("gh-tool issue-stats", "Display issue statistics by workflow status"),
+    CommandEntry(
+        "gh-tool",
+        "GitHub tool commands",
+        kind="group",
+        required_error=(
+            "Please specify a gh-tool subcommand"
+            " (e.g., 'get-base-branch', 'define-labels', 'issue-stats',"
+            " 'set-status', 'merge-pr', 'checkout-issue-branch')"
+        ),
+        required_debug="gh-tool subcommand required",
+    ),
+    CommandEntry(
+        "gh-tool get-base-branch",
+        "Detect base branch for current feature branch",
+        handler=f"{_CMD}.gh_tool:execute_get_base_branch",
+    ),
+    CommandEntry(
+        "gh-tool define-labels",
+        "Sync workflow status labels to GitHub",
+        handler=f"{_CMD}.define_labels:execute_define_labels",
+    ),
+    CommandEntry(
+        "gh-tool issue-stats",
+        "Display issue statistics by workflow status",
+        handler=f"{_COORD}.issue_stats:execute_coordinator_issue_stats",
+    ),
     CommandEntry(
         "gh-tool checkout-issue-branch",
         "Checkout or create a branch linked to a GitHub issue",
+        handler=f"{_CMD}.gh_tool:execute_checkout_issue_branch",
     ),
-    CommandEntry("gh-tool set-status", "Update GitHub issue workflow status label"),
-    CommandEntry("gh-tool merge-pr", "Squash-merge an issue's PR if nothing blocks it"),
-    CommandEntry("git-tool", "Git tool commands", kind="group"),
+    CommandEntry(
+        "gh-tool set-status",
+        "Update GitHub issue workflow status label",
+        handler=f"{_CMD}.set_status:execute_set_status",
+    ),
+    CommandEntry(
+        "gh-tool merge-pr",
+        "Squash-merge an issue's PR if nothing blocks it",
+        handler=f"{_CMD}.merge_pr:execute_merge_pr",
+    ),
+    CommandEntry(
+        "git-tool",
+        "Git tool commands",
+        kind="group",
+        required_error="Please specify a git-tool subcommand (e.g., 'compact-diff')",
+        required_debug="git-tool subcommand required",
+    ),
     CommandEntry(
         "git-tool compact-diff",
         "Generate compact git diff suppressing moved-code blocks",
+        handler=f"{_CMD}.git_tool:execute_compact_diff",
     ),
-    CommandEntry("config", "Read user config values", kind="group"),
-    CommandEntry("config get", "Print readable config.toml values with their source"),
-    CommandEntry("issue-timeline", "Print an issue's timeline as text or JSON"),
+    CommandEntry(
+        "config",
+        "Read user config values",
+        kind="group",
+        required_error="Please specify a config subcommand (e.g., 'get')",
+    ),
+    CommandEntry(
+        "config get",
+        "Print readable config.toml values with their source",
+        handler=f"{_CMD}.config:execute_config_get",
+    ),
+    CommandEntry(
+        "issue-timeline",
+        "Print an issue's timeline as text or JSON",
+        handler=f"{_CMD}.issue_timeline:execute_issue_timeline",
+    ),
     CommandEntry(
         "vscodeclaude",
         "Manage VSCode/Claude sessions for interactive workflow stages",
         kind="group",
+        required_error="Please specify a subcommand (e.g., 'launch', 'status')",
+        required_debug="vscodeclaude subcommand required",
     ),
-    CommandEntry("vscodeclaude launch", "Launch VSCode/Claude session for issues"),
-    CommandEntry("vscodeclaude status", "Show current VSCode/Claude sessions"),
+    CommandEntry(
+        "vscodeclaude launch",
+        "Launch VSCode/Claude session for issues",
+        handler=f"{_COORD}.commands_vscodeclaude:execute_coordinator_vscodeclaude",
+    ),
+    CommandEntry(
+        "vscodeclaude status",
+        "Show current VSCode/Claude sessions",
+        handler=(
+            f"{_COORD}.commands_vscodeclaude:execute_coordinator_vscodeclaude_status"
+        ),
+    ),
 )
 
 ENTRIES: dict[str, CommandEntry] = {entry.name: entry for entry in COMMANDS}
+
+
+def load(target: str) -> Callable[..., Any]:
+    """Import the module of a ``"module:function"`` target and return the function.
+
+    The lookup runs on every call, so a test patching the function in its
+    module takes effect.
+
+    Args:
+        target: ``"package.module:function"``.
+
+    Returns:
+        The function named by the target.
+    """
+    module_name, function_name = target.split(":")
+    function: Callable[..., Any] = getattr(
+        importlib.import_module(module_name), function_name
+    )
+    return function
+
+
+def command_name(args: argparse.Namespace) -> str | None:
+    """Return the registry name of the parsed command, e.g. "vscodeclaude launch".
+
+    Returns:
+        The command name, followed by its subcommand if any; None when no
+        command was given.
+    """
+    if not args.command:
+        return None
+    cmd = str(args.command)
+    sub = getattr(args, f"{cmd.replace('-', '_')}_subcommand", None)
+    return f"{cmd} {sub}" if sub else cmd
+
+
+def entry_for(args: argparse.Namespace) -> CommandEntry:
+    """Return the registry entry of the parsed command.
+
+    Returns:
+        The entry of the command (a group's entry when no subcommand was
+        given), or the ``help`` entry when no command was given.
+    """
+    name = command_name(args)
+    return ENTRIES[name] if name else ENTRIES["help"]
+
 
 # (category title, ordered command names): the layout of ``mcp-coder --help``.
 HELP_CATEGORIES: tuple[tuple[str, tuple[str, ...]], ...] = (

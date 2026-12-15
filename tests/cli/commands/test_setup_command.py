@@ -406,7 +406,9 @@ class TestSetupDispatch:
 
     def test_main_dispatches_setup(self) -> None:
         with (
-            patch("mcp_coder.cli.main.execute_setup", return_value=0) as mock_execute,
+            patch(
+                "mcp_coder.cli.commands.setup.execute_setup", return_value=0
+            ) as mock_execute,
             patch("sys.argv", ["mcp-coder", "setup", "--refresh"]),
         ):
             assert main() == 0

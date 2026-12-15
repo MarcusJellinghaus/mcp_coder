@@ -866,3 +866,11 @@ _._no_run_tags, _._clear_ci_env
 # tests/workflows/pr_health/test_checks_warm_cache.py - attributes of the fake
 # PyGithub requester that only PyGithub reads (PaginatedList, WorkflowRun, Github)
 _.per_page, _.is_not_lazy, _._requester, _._Github__requester
+
+# cli/registry.py string targets - handlers and validate hooks loaded via
+# "module:function" strings by registry.load(), never referenced by name
+_.execute_help, _.execute_coordinator, _.validate_init_args, _.execute_config_get
+
+# tests/cli/test_pipeline.py - fixture registered via
+# @pytest.fixture(name="quiet_setup"), injected by pytest.
+_.fixture_quiet_setup

@@ -79,7 +79,7 @@ def test_main_routes_icoder(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr("sys.argv", ["mcp-coder", "icoder"])
 
-    with patch("mcp_coder.cli.main.execute_icoder", mock_execute):
+    with patch("mcp_coder.cli.commands.icoder.execute_icoder", mock_execute):
         from mcp_coder.cli.main import main
 
         result = main()

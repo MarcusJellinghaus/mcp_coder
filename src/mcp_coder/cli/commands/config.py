@@ -7,13 +7,9 @@ stdout; warnings and errors go to stderr.
 
 import argparse
 import json
-import logging
 import sys
 
-from ...utils.log_utils import OUTPUT
 from ...utils.user_config import get_readable_values
-
-logger = logging.getLogger(__name__)
 
 
 def _format(value: object) -> str:
@@ -23,19 +19,6 @@ def _format(value: object) -> str:
         An empty string for None (unset), else ``str(value)``.
     """
     return "" if value is None else str(value)
-
-
-def execute_config(args: argparse.Namespace) -> int:
-    """Route the config subcommands.
-
-    Returns:
-        Exit code of the subcommand, or 1 when no subcommand was given.
-    """
-    if not getattr(args, "config_subcommand", None):
-        logger.error("Please specify a config subcommand (e.g., 'get')")
-        logger.log(OUTPUT, "Try 'mcp-coder config --help' for more information.")
-        return 1
-    return execute_config_get(args)
 
 
 def execute_config_get(args: argparse.Namespace) -> int:

@@ -1,5 +1,7 @@
 """Categorized help overview of the MCP Coder CLI."""
 
+import argparse
+
 from .. import __version__
 from .registry import ENTRIES, HELP_CATEGORIES
 
@@ -32,3 +34,19 @@ def get_help_text() -> str:
     lines.append("")
     lines.append("Run 'mcp-coder <command> --help' for command-specific options.")
     return "\n".join(lines)
+
+
+def execute_help(args: argparse.Namespace) -> int:  # pylint: disable=unused-argument
+    """Print the categorized help overview.
+
+    Runs for ``mcp-coder``, ``mcp-coder help`` and ``--help`` / ``-h`` with or
+    without a command.
+
+    Args:
+        args: Parsed command-line arguments (unused; handlers take ``args``).
+
+    Returns:
+        0.
+    """
+    print(get_help_text())
+    return 0
