@@ -53,10 +53,13 @@ main(): reconfigure stdout/stderr to UTF-8
 
 run_command(entry, args):
         name = command_name(args); workflow = None
-        if name: set_traffic_log_context(name); workflow = name.replace(" ", "-"); set_workflow(workflow)
+        if name:
+            from ..mcp_workspace_github import set_traffic_log_context   (lazy)
+            from ..llm.run_context import set_workflow                   (lazy)
+            set_traffic_log_context(name); workflow = name.replace(" ", "-"); set_workflow(workflow)
         level = _resolve_log_level(entry, args); args.log_level = level
         log_file = _detailed_log_file(workflow); setup_logging("INFO", log_file, console_level=level) if log_file else setup_logging(level)
-        ensure_truststore()
+        from ..utils.ssl_setup import ensure_truststore  (lazy); ensure_truststore()   # every entry, help included
         try:  logger.debug(f"Starting mcp-coder CLI: command={args.command}, log_level={args.log_level}")
               if args.help or entry.hidden: return load(ENTRIES["help"].handler)(args)
               if entry.kind == "group": debug(required_debug) if set; error(required_error);
@@ -102,10 +105,15 @@ Group texts, copied verbatim from today's code:
 | vscodeclaude | `vscodeclaude subcommand required` | `Please specify a subcommand (e.g., 'launch', 'status')` |
 
 ## HOW
-- `pipeline.py` imports at its top: `set_workflow` (`..llm.run_context`), `set_traffic_log_context`
-  (`..mcp_workspace_github`), `OUTPUT, setup_logging` (`..utils.log_utils`), `ensure_truststore`
-  (`..utils.ssl_setup`), `ENTRIES, CommandEntry, command_name, load` (`.registry`). `main` imports the pipeline
-  inside `main()` (`# noqa: PLC0415` with a short reason, as elsewhere in `main.py` today).
+- `pipeline.py` imports at its top only `OUTPUT, setup_logging` (`..utils.log_utils`) and
+  `ENTRIES, CommandEntry, command_name, load` (`.registry`). `set_traffic_log_context`
+  (`..mcp_workspace_github`, loads PyGithub) and `set_workflow` (`..llm.run_context`, runs `llm/__init__.py`)
+  are imported inside the `if name:` branch, so top-level `--help` and no command never load them;
+  `ensure_truststore` (`..utils.ssl_setup`) is imported right before its call, which still runs for every
+  entry, help included (issue decision). `mcp-coder help` and `--help <cmd>` set a command name, so they still
+  set the traffic-log context as today. Each function-local import carries `# noqa: PLC0415  # startup`.
+  `main` imports the pipeline inside `main()` (`# noqa: PLC0415` with a short reason, as elsewhere in
+  `main.py` today).
 - `main.py` keeps `faulthandler.enable(...)` before its first relative import and keeps
   `from .. import __version__` at top level. Its other top-level imports: the parser modules (`create_parser`
   is unchanged), `.registry`. Remove the `noqa: C901` on `main`.
@@ -133,11 +141,17 @@ Group texts, copied verbatim from today's code:
 - Repoint patches:
   - the 23 `patch("mcp_coder.cli.main.execute_*")` sites → the command module that defines the handler
     (e.g. `mcp_coder.cli.commands.verify.execute_verify`; coordinator tests → `…coordinator.commands.execute_coordinator_test` / `_run`);
-  - `mcp_coder.cli.main.setup_logging` / `ensure_truststore` / `set_traffic_log_context` → `mcp_coder.cli.pipeline.*`;
+  - `mcp_coder.cli.main.setup_logging` → `mcp_coder.cli.pipeline.setup_logging` (top-level import there);
+  - the lazily imported names are not attributes of `pipeline`, so patch them at their source module (the
+    function-local `from … import` reads the patched attribute at call time):
+    `mcp_coder.cli.main.ensure_truststore` → `mcp_coder.utils.ssl_setup.ensure_truststore`,
+    `mcp_coder.cli.main.set_traffic_log_context` → `mcp_coder.mcp_workspace_github.set_traffic_log_context`,
+    `mcp_coder.cli.main.set_workflow` → `mcp_coder.llm.run_context.set_workflow`;
   - `mcp_coder.cli.main.get_help_text` → `mcp_coder.cli.help.get_help_text`;
   - patches of `mcp_coder.cli.main.create_parser` keep working in this step.
 - `tests/cli/commands/test_gh_tool_merge_pr.py::test_main_dispatches`: replace `_handle_gh_tool_command(args)`
-  with `run_command(ENTRIES["gh-tool merge-pr"], args)` from the pipeline (patch `setup_logging` / `ensure_truststore`).
+  with `run_command(ENTRIES["gh-tool merge-pr"], args)` from the pipeline (patch
+  `mcp_coder.cli.pipeline.setup_logging` and `mcp_coder.utils.ssl_setup.ensure_truststore`).
 - Delete tests of `execute_config`; the config group message is covered in `test_pipeline.py`.
 - Tests that filter caplog by the `mcp_coder.cli.main` logger now use `mcp_coder.cli.pipeline`.
 

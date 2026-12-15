@@ -1,53 +1,63 @@
-# Step 14 — `execute_icoder` at C901 ≤ 15
+# Step 14 — Shared project-dir helper; `execute_prompt` at C901 ≤ 15
 
 ## Goal
-Use the shared project-dir helper from step 13 in `execute_icoder` and extract functions until C901 ≤ 15.
-`icoder` keeps its own order (`Starting iCoder...` first; `TuiChecker` between Claude cwd and llm resolution)
-and its boundary (`TuiPreflightAbort` → `e.exit_code`, `KeyboardInterrupt` → 1, `Exception` → 1 with traceback).
+`execute_prompt` (C901 23) and `execute_icoder` (20) repeat the same "existing directory, no git requirement"
+validation. Extract it once into `cli/utils.py`, use it in `prompt`, and split `execute_prompt` by
+extract-function until C901 ≤ 15. `prompt` keeps its own resolution order and boundary
+(`Prompt command failed: %s`, no traceback, no `KeyboardInterrupt` handler).
 
 ## WHERE
-- `src/mcp_coder/cli/commands/icoder.py`; `noqa: C901` removed from `execute_icoder`
-- Tests: icoder command tests (`tests/cli/commands/` and `tests/icoder/` files that call `execute_icoder`)
+- `src/mcp_coder/cli/utils.py`: `resolve_existing_project_dir`
+- `src/mcp_coder/cli/commands/prompt.py`: extracted helpers; `noqa: C901` removed from `execute_prompt`
+- Tests: `tests/cli/test_utils.py`, prompt tests
 
 ## WHAT
-Private helpers, bodies moved verbatim:
 ```python
-def _resolve_resume_log_path(args, project_dir: Path, provider: str) -> tuple[bool, Path | None]
-    # (ok, path): ok=False after logging the .json / not-found errors → caller returns 1
-def _build_langchain_permissions(config, mcp_config: str | None, env_vars, provider: str
-    ) -> tuple[MCPManager | None, LangchainEnforcementGateway | None, ApprovalEngine | None, bool]
-    # (mcp_manager, gateway, approval_engine, permission_degraded); all None/False unless langchain + mcp_config
-def _build_frame_map(skills, provider: str, config) -> dict[str, SkillFrame]
+# cli/utils.py
+def resolve_existing_project_dir(project_dir_arg: str | None) -> Path | None:
+    """Resolved --project-dir (any existing directory, no git requirement), CWD when omitted.
+    Logs the error and returns None when the path is missing or not a directory."""
+
+# cli/commands/prompt.py (private helpers, behaviour unchanged)
+def _resolve_resume_session_id(args: argparse.Namespace, provider: str) -> str | None
+def _run_streaming(args, provider, output_format, llm_kwargs: dict[str, Any]) -> int
+def _run_session_id(args, provider, llm_kwargs: dict[str, Any]) -> int
+def _run_json(args, provider, llm_kwargs: dict[str, Any]) -> int
 ```
-(Use the real types already imported in `icoder.py`; `SkillFrame` under `TYPE_CHECKING` if it is not imported yet.)
+`llm_kwargs` = the keyword arguments today's three branches pass in common (`provider`, `timeout`,
+`session_id`, `env_vars`, `project_dir`, `mcp_config`, `settings_file`, `inject_prompts`); the streaming and
+JSON branches add `branch_name` as today.
 
 ## ALGORITHM
 ```
-log OUTPUT "Starting iCoder..."
-try:
-    project_dir = resolve_existing_project_dir(...); None → return 1
-    project_dir = resolve_claude_cwd(project_dir); TuiChecker().run_all_checks()
-    provider / mcp_config / settings_file as today; setup_icoder_environment (own except → return 1)
-    config = load_permission_config(project_dir); mcp_manager, gateway, engine, degraded = _build_langchain_permissions(...)
-    ok, resume_log_path = _resolve_resume_log_path(...); not ok → return 1; session id as today
-    registry / skills / frame_map = _build_frame_map(...) / register_skill_commands / service / app run — unchanged
-except TuiPreflightAbort / KeyboardInterrupt / Exception — unchanged
+resolve_existing_project_dir(arg):
+    if not arg: return Path.cwd()
+    p = Path(arg).resolve()
+    if not p.exists(): logger.error("Project directory does not exist: %s", p); return None
+    if not p.is_dir(): logger.error("Project path is not a directory: %s", p); return None
+    return p
 ```
+`execute_prompt`: `project_dir = resolve_existing_project_dir(...)`; `None` → `return 1`; then
+`prepare_llm_environment` in its own `try` / `except RuntimeError` (warning, `env_vars = None`), then the rest in
+today's order: Claude cwd → llm → resume session → prompts flag / timeout / output format → mcp → settings →
+branch by output format (each branch a helper). The outer `except Exception` stays as it is.
 
 ## HOW
-Extract only; keep every comment that explains a decision (D1/D2/D3/D9/D12, the `ENFORCE_SKILL_TOOLS` note)
-with the code it describes. The `.importlinter` ignores for `cli.commands.icoder` stay valid (same imports).
+- The helper logs with the `cli.utils` logger; texts are identical.
+- `_resolve_resume_session_id` holds the `--session-id` / `--continue-session-from` / `--continue-session`
+  block verbatim, including its OUTPUT lines.
+- Keep the `pylint: disable=too-many-statements` comment only if pylint still needs it.
 
 ## Tests (first)
-- `_resolve_resume_log_path`: `.json` path → `(False, None)` + the "now expects a .jsonl" error; missing /
-  non-`.jsonl` → `(False, None)` + "Log file not found"; valid `.jsonl` → `(True, path)`;
-  `--continue-session` with no logs → `(True, None)` + "No previous sessions in this project.".
-- `_build_langchain_permissions`: non-langchain provider or no `mcp_config` → `(None, None, None, False)`.
-- Existing `execute_icoder` tests stay green unchanged.
+- `resolve_existing_project_dir`: `None` → CWD; missing path → `None` + "Project directory does not exist";
+  a file → `None` + "Project path is not a directory"; an existing dir that is not a git repo → resolved path.
+- `_resolve_resume_session_id`: priority `--session-id` > `--continue-session-from` > `--continue-session`,
+  the "Using explicit session ID" line, langchain vs. claude extraction, the no-files line.
+- Existing `execute_prompt` tests stay green unchanged (the behaviour does not change).
 
 ## LLM prompt
 > Read `pr_info/steps/summary.md` and `pr_info/steps/step_14.md`. Implement step 14 only: write the tests for
-> the extracted helpers first, then use `resolve_existing_project_dir` in `execute_icoder` and extract the
-> resume resolution, the langchain permission setup and the frame-map build into functions until
-> `execute_icoder` is at C901 ≤ 15; remove its `noqa: C901`. Pure extract-function: output, order, log texts
-> and exit codes unchanged.
+> `resolve_existing_project_dir` and `_resolve_resume_session_id` first, then add the helper to
+> `src/mcp_coder/cli/utils.py`, use it in `execute_prompt`, and extract the session-continuation block and the
+> output-format branches into functions until `execute_prompt` is at C901 ≤ 15; remove its `noqa: C901`.
+> Pure extract-function: output, log texts, order and exit codes unchanged.

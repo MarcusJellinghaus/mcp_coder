@@ -1,46 +1,82 @@
-# Step 12 — fix-conflict on the shared context
+# Step 12 — create-pr, fix-ci, implement, review-* on the shared context
 
 ## Goal
-Convert `fix-conflict`, which resolves in its own order, to the pipeline's context and workflow boundary.
+Convert the remaining workflow commands that share create-plan's resolution order to the context and the
+workflow boundary from step 11. `create-pr` and `fix-ci` also resolve `--auto-merge`. Output, log texts,
+resolution order and exit codes stay identical.
 
 ## WHERE
-- `src/mcp_coder/cli/context.py`: `resolve_fix_conflict_context`
-- `src/mcp_coder/cli/pipeline.py`: `_run_workflow` picks the resolver by `entry.context`
-- `src/mcp_coder/cli/registry.py`: `fix-conflict` → `context="fix-conflict"`
-- `src/mcp_coder/cli/commands/fix_conflict.py`: `execute_fix_conflict(args, ctx)`
-- Tests: `tests/cli/test_context.py`, `tests/cli/test_pipeline.py`, fix-conflict command tests,
-  `tests/cli/commands/conftest.py` module lists
+- Modified: `cli/context.py` (`auto_merge` keyword), `cli/registry.py` (field `auto_merge`), `cli/pipeline.py`
+  (passes `auto_merge=entry.auto_merge`), `cli/commands/create_pr.py`, `fix_ci.py`, `implement.py`, `review.py`
+- Tests: `tests/cli/test_context.py`, `tests/cli/test_registry.py`, `tests/cli/commands/conftest.py`,
+  `tests/cli/commands/test_create_pr.py`, `test_fix_ci.py`, `test_implement.py`, `test_review.py`,
+  `tests/cli/test_main.py` (`test_main_sets_workflow_before_dispatch`),
+  `tests/integration/test_mcp_config_integration.py`
 
 ## WHAT
 ```python
-def resolve_fix_conflict_context(args: argparse.Namespace) -> CommandContext
+# context.py — signature extended
+def resolve_workflow_context(name: str, args: argparse.Namespace, *, auto_merge: bool = False) -> CommandContext
+
+# registry.py — new CommandEntry field
+    auto_merge: bool = False
+
+# handlers (new signature)
+def execute_create_pr(args: argparse.Namespace, ctx: CommandContext) -> int   # likewise fix_ci, implement,
+                                                                               # review_plan, review_implementation
 ```
 
 ## ALGORITHM
 ```
-project_dir = resolve_project_dir(args.project_dir); log_command_startup("fix-conflict", project_dir); enable_crash_logging(project_dir, "fix-conflict")
-auto_merge = resolve_auto_merge(args, project_dir)                      # right after crash logging
-llm_method, _ = resolve_llm_method(args.llm_method); provider = parse_llm_method_from_args(llm_method)
-mcp = resolve_mcp_config_path(args.mcp_config, project_dir=args.project_dir)
-settings = resolve_claude_settings_path(args.settings, project_dir=args.project_dir) if args.settings else None   # least privilege
-return CommandContext(project_dir, provider, mcp, settings, auto_merge=auto_merge)   # no resolve_claude_cwd, no issue flags
+resolve_workflow_context(name, args, *, auto_merge=False):
+    ... unchanged up to issue flags ...
+    merge = resolve_auto_merge(args, project_dir) if auto_merge else False      # after issue flags, as today
+    return CommandContext(..., auto_merge=merge)
+
+_run_workflow: ctx = context.resolve_workflow_context(entry.name, args, auto_merge=entry.auto_merge)
 ```
-`_run_workflow`: `ctx = context.resolve_fix_conflict_context(args) if entry.context == "fix-conflict" else context.resolve_workflow_context(entry.name, args, auto_merge=entry.auto_merge)`.
 
 ## DATA
-Handler: `return run_fix_conflict_workflow(ctx.project_dir, ctx.provider, ctx.mcp_config, ctx.settings_file, auto_merge=ctx.auto_merge)`.
-Error texts come from the shared boundary with `entry.name == "fix-conflict"` ("Unexpected error in fix-conflict command").
+Registry: `implement`, `review-plan`, `review-implementation` → `context="workflow"`;
+`create-pr`, `fix-ci` → `context="workflow", auto_merge=True`.
+Handlers pass the context fields positionally / by keyword exactly as they pass the local variables today, e.g.
+`run_create_pr_workflow(ctx.project_dir, ctx.provider, ctx.mcp_config, ctx.settings_file, ctx.update_issue_labels, ctx.post_issue_comments, auto_merge=ctx.auto_merge)`.
+`review.py`: `execute_review_plan(args, ctx)` → `_execute_review(ctx, REVIEW_PLAN)`; `_execute_review` keeps only
+the `run_review_workflow(...)` call. `ReviewConfig.name` equals the registry names (`review-plan`,
+`review-implementation`), so startup / crash-logging / error texts are unchanged.
+
+## HOW
+- Command modules drop the resolution imports, `OUTPUT` and the boundary; they keep their module logger only
+  if still used. Type-only import of `CommandContext` under `TYPE_CHECKING`.
+- `tests/cli/commands/conftest.py`: remove `create_pr`, `fix_ci`, `implement`, `review` from the
+  `_mock_enable_crash_logging` list and `create_pr`, `implement` from the `_mock_resolve_claude_settings_path`
+  list (`mcp_coder.cli.context` is already in both since step 11). `fix_conflict` stays until step 13.
 
 ## Tests (first)
-- `tests/cli/test_context.py`: call order for fix-conflict (auto-merge right after crash logging; no Claude cwd;
-  no issue flags); `--settings` absent → `resolve_claude_settings_path` not called and `settings_file is None`.
-- `tests/cli/test_pipeline.py`: the `fix-conflict` entry uses `resolve_fix_conflict_context`.
-- Move the fix-conflict resolution / boundary tests out of its command tests; the handler test checks the
-  workflow call with `ctx` fields.
+- `tests/cli/test_context.py`: `auto_merge=True` calls `resolve_auto_merge` after the issue flags and sets
+  `ctx.auto_merge`; `auto_merge=False` (default) does not call it.
+- `tests/cli/test_registry.py`: the generic handler-signature test now covers the five converted entries.
+- Command-module tests (`test_create_pr.py`, `test_fix_ci.py`, `test_implement.py`, `test_review.py`): the
+  resolution / boundary tests are dropped where `test_context.py` / `test_pipeline.py` already cover the same
+  case, otherwise moved there; what stays checks that each handler passes the `ctx` fields to its workflow
+  function, called as `execute_x(args, ctx)`. Check the test count: no case lost without a counterpart.
+- `tests/integration/test_mcp_config_integration.py` (no integration marker, so it runs in the unit suite):
+  `test_implement_with_mcp_config_argument` calls `execute_implement(args)` and patches
+  `mcp_coder.cli.commands.implement.resolve_project_dir` / `parse_llm_method_from_args`, which this step
+  removes. Build a `CommandContext` (`project_dir=tmp_path`, `provider="claude"`,
+  `mcp_config=temp_mcp_config`) and call `execute_implement(args, ctx)`; keep the
+  `run_implement_workflow` patch and assert it receives the `mcp_config`.
+- Tests that run `main()` or `pipeline.run_command` for one of the converted commands and patch only the
+  handler now go through context resolution first, outside the autouse mocks of `tests/cli/commands/conftest.py`.
+  Patch `mcp_coder.cli.context.resolve_workflow_context` (returning a `CommandContext`) there. Affected:
+  `tests/cli/test_main.py::test_main_sets_workflow_before_dispatch[implement]`; search `tests/` for other
+  `main()` calls with `create-pr`, `fix-ci`, `implement`, `review-plan`, `review-implementation`.
 
 ## LLM prompt
 > Read `pr_info/steps/summary.md` and `pr_info/steps/step_12.md`. Implement step 12 only: write the
-> fix-conflict context and pipeline tests first, then add `resolve_fix_conflict_context`, select it in
-> `_run_workflow` via `entry.context == "fix-conflict"`, set the registry entry, and convert
-> `execute_fix_conflict` to `(args, ctx)`. Keep fix-conflict's resolution order (auto-merge right after crash
-> logging, no Claude cwd, `--settings` only when given) and its log texts and exit codes.
+> auto-merge context test first, then add the `auto_merge` keyword to `resolve_workflow_context`, the
+> `auto_merge` registry field, pass it from `_run_workflow`, set the registry entries, and convert
+> `create_pr`, `fix_ci`, `implement` and both review commands to `execute_x(args, ctx)`. Update their tests,
+> the `tests/cli/commands/conftest.py` module lists, `tests/integration/test_mcp_config_integration.py`
+> (pass a `CommandContext`) and the `main()` tests that dispatch these commands with only the handler patched.
+> Leave `fix_conflict` for step 13. Resolution order, log texts and exit codes stay identical.

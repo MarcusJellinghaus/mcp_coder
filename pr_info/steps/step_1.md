@@ -45,11 +45,11 @@ Machine: <OS, Python version>. Times: min of 3 fresh interpreters.
 | check file-size --help | … |
 
 ## After
-(filled in by step 15)
+(filled in by step 16)
 ```
 
 ## Tests
-None (measurement only). Keep the probe code in this step file as the reference: step 15 recreates the
+None (measurement only). Keep the probe code in this step file as the reference: step 16 recreates the
 same probe for the "After" table.
 
 ## LLM prompt

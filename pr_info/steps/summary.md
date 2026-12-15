@@ -64,7 +64,11 @@ cli/commands/<cmd>.py      configure_<name>(parser) + execute_*(args) or execute
   kept in `cli/main.py` for tests and docs.
 - **One run pipeline:** today's `main()` work moves into `pipeline.run_command` unchanged in order.
   `main` imports the pipeline lazily, so `--version` and `<cmd> --help` (which exit inside `parse_args`)
-  never load it or its imports (`llm.run_context`, `mcp_workspace_github`, `utils.ssl_setup`).
+  never load it. The pipeline itself imports `mcp_workspace_github` (PyGithub) and `llm.run_context` only
+  inside its `if name:` branch, i.e. when a command was given: top-level `--help` and no command skip them.
+  `mcp-coder help` and `--help <cmd>` set a command name and keep setting the traffic-log context as today, so
+  they load them. `utils.ssl_setup` is imported right before `ensure_truststore()`, which runs for every entry,
+  help included (issue decision).
 - **Shared context:** entries with `context="workflow"` or `"fix-conflict"` get their `CommandContext`
   resolved by the pipeline in today's per-command order, and one workflow boundary
   (`ValueError` → `Invalid project directory: …`, `KeyboardInterrupt` → `Operation cancelled by user.`,
@@ -103,7 +107,7 @@ cli/commands/<cmd>.py      configure_<name>(parser) + execute_*(args) or execute
 - `tests/cli/test_registry.py`, `tests/cli/test_pipeline.py`, `tests/cli/test_context.py`,
   `tests/cli/test_startup_imports.py`, `tests/cli/test_help.py` (from `tests/cli/commands/test_help.py`),
   `tests/cli/test_set_status_epilog.py`, `tests/test_constants.py` (if not present)
-- `pr_info/startup_measurements.md` (step 1, before numbers) → moved in step 15 to
+- `pr_info/startup_measurements.md` (step 1, before numbers) → moved in step 16 to
   `docs/architecture/cli_startup.md` with the after numbers. It has to live outside `pr_info/` because the
   PR summary is generated from the branch diff, which excludes `pr_info/`.
 
@@ -138,7 +142,7 @@ cli/commands/<cmd>.py      configure_<name>(parser) + execute_*(args) or execute
   `test_setup_command.py`, `test_verify.py`, `test_set_status.py`, `test_gh_tool_merge_pr.py`,
   `test_check_branch_status_exit_code.py`, `test_check_branch_status_pr_waiting.py`, workflow-command tests
 - `tests/cli/commands/coordinator/` (8 files importing from the package), `tests/icoder/test_cli_icoder_parser.py`
-- `tests/integration/test_mcp_config_integration.py` (step 11: `execute_implement(args, ctx)`)
+- `tests/integration/test_mcp_config_integration.py` (step 12: `execute_implement(args, ctx)`)
 - Command-module test files that receive the argument tests from `tests/cli/test_parsers.py`,
   `test_workflow_parsers.py`, `test_interactive_parsers.py`, `test_gh_parsers.py` (step 10)
 
@@ -156,8 +160,9 @@ cli/commands/<cmd>.py      configure_<name>(parser) + execute_*(args) or execute
 | 8 | `HelpHintArgumentParser` / `WideHelpFormatter` to `cli/help.py`; `add_auto_merge_arg` to `shared_args` | pure move |
 | 9 | `build_parser` + two-pass parsing; `configure_*` functions (still in parser files) | parser builder |
 | 10 | Move `configure_*` into the command modules; delete the four parser files | pure move |
-| 11 | `CommandContext` + workflow boundary for create-plan, create-pr, fix-ci, implement, review-* | shared context |
-| 12 | fix-conflict on the shared context | shared context |
-| 13 | Shared project-dir helper; `execute_prompt` C901 ≤ 15 | extract function |
-| 14 | `execute_icoder` C901 ≤ 15 | extract function |
-| 15 | Architecture docs + after measurement (to `docs/architecture/cli_startup.md`) | docs |
+| 11 | `CommandContext` + workflow boundary; create-plan as the pilot | shared context |
+| 12 | create-pr, fix-ci, implement, review-* on the shared context (+ `--auto-merge`) | shared context |
+| 13 | fix-conflict on the shared context | shared context |
+| 14 | Shared project-dir helper; `execute_prompt` C901 ≤ 15 | extract function |
+| 15 | `execute_icoder` C901 ≤ 15 | extract function |
+| 16 | Architecture docs + after measurement (to `docs/architecture/cli_startup.md`) | docs |
