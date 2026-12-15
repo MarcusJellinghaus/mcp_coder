@@ -1,0 +1,330 @@
+"""Tests for the workflow runtime (``RunContext``, ``log_step``, ``run_workflow``)."""
+
+from collections.abc import Callable, Iterator
+from dataclasses import replace
+from pathlib import Path
+from typing import Any
+from unittest.mock import MagicMock, patch
+
+import pytest
+
+from mcp_coder.utils.log_utils import OUTPUT
+from mcp_coder.workflow_utils.failure_handling import WorkflowAbort
+from mcp_coder.workflow_utils.runtime import (
+    CommentParts,
+    RunContext,
+    WorkflowDefinition,
+    log_step,
+    run_workflow,
+)
+
+PROJECT_DIR = Path("/fake/project")
+RUNTIME = "mcp_coder.workflow_utils.runtime"
+FAILURE_HANDLING = "mcp_coder.workflow_utils.failure_handling"
+
+
+def _end_line(result: object, elapsed: float) -> str:
+    return f"END result={result} elapsed={elapsed}"
+
+
+def _definition(**overrides: Any) -> WorkflowDefinition:
+    values: dict[str, Any] = {
+        "display_name": "Test",
+        "busy_label_id": "busy",
+        "failure_labels": {"general": "g_failed", "prereq": "g_prereq"},
+        "step_texts": {"k": "Step 1: {key}", "plain": "Step 2: done"},
+        "success_label_id": lambda _project_dir: "g_done",
+        "end_line": _end_line,
+    }
+    values.update(overrides)
+    return WorkflowDefinition(**values)
+
+
+def _run(definition: WorkflowDefinition | None = None, **overrides: Any) -> RunContext:
+    values: dict[str, Any] = {
+        "project_dir": PROJECT_DIR,
+        "issue_number": 7,
+        "provider": "claude",
+        "mcp_config": None,
+        "settings_file": None,
+        "update_issue_labels": True,
+        "post_issue_comments": True,
+        "start_time": 1000.0,
+        "definition": definition or _definition(),
+    }
+    values.update(overrides)
+    return RunContext(**values)
+
+
+def _output_messages(caplog: pytest.LogCaptureFixture) -> list[str]:
+    return [r.getMessage() for r in caplog.records if r.levelno == OUTPUT]
+
+
+@pytest.fixture(autouse=True)
+def _stub_branch_head() -> Iterator[None]:
+    """Keep the comment builder away from real git."""
+    with patch(f"{FAILURE_HANDLING}._branch_head", return_value=("feat", "abc1234")):
+        yield
+
+
+@pytest.fixture(autouse=True)
+def _stub_time() -> Iterator[MagicMock]:
+    """Fix the runtime clock: 605 s after the run's start time."""
+    with patch(f"{RUNTIME}.time") as mock_time:
+        mock_time.time.return_value = 1605.0
+        yield mock_time
+
+
+@pytest.fixture
+def mock_handle() -> Iterator[MagicMock]:
+    """Replace the shared failure handler."""
+    with patch(f"{FAILURE_HANDLING}.handle_workflow_failure") as mock:
+        yield mock
+
+
+@pytest.fixture
+def mock_label() -> Iterator[MagicMock]:
+    """Replace the final-label call; succeeds by default."""
+    with patch(f"{RUNTIME}.apply_final_label", return_value=0) as mock:
+        yield mock
+
+
+def _raising(exc: BaseException) -> Callable[[RunContext], object]:
+    def script(_run_context: RunContext) -> object:
+        raise exc
+
+    return script
+
+
+class TestLogStep:
+    """``log_step`` logs a formatted step text at OUTPUT."""
+
+    def test_logs_formatted_text(self, caplog: pytest.LogCaptureFixture) -> None:
+        with caplog.at_level(OUTPUT, logger=RUNTIME):
+            log_step(_definition(), "k", key="value")
+
+        assert _output_messages(caplog) == ["Step 1: value"]
+
+    def test_text_without_fields(self, caplog: pytest.LogCaptureFixture) -> None:
+        with caplog.at_level(OUTPUT, logger=RUNTIME):
+            log_step(_definition(), "plain")
+
+        assert _output_messages(caplog) == ["Step 2: done"]
+
+    @pytest.mark.parametrize("value", ["{x}", "%s", "100% {key}"])
+    def test_value_logged_literally(
+        self, value: str, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        with caplog.at_level(OUTPUT, logger=RUNTIME):
+            log_step(_definition(), "k", key=value)
+
+        assert _output_messages(caplog) == [f"Step 1: {value}"]
+
+
+class TestSuccess:
+    """A script that returns ends with the success label and the end line."""
+
+    def test_label_end_line_and_rc(
+        self,
+        mock_label: MagicMock,
+        mock_handle: MagicMock,
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        rule = MagicMock(return_value="done_label")
+        run = _run(_definition(success_label_id=rule))
+
+        with caplog.at_level(OUTPUT, logger=RUNTIME):
+            rc = run_workflow(run, lambda _r: None)
+
+        assert rc == 0
+        rule.assert_called_once_with(PROJECT_DIR)
+        mock_label.assert_called_once_with(PROJECT_DIR, "busy", "done_label", 7)
+        assert _output_messages(caplog) == ["END result=None elapsed=605.0"]
+        mock_handle.assert_not_called()
+
+    def test_script_receives_run_and_result_reaches_end_line(
+        self, mock_label: MagicMock, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        run = _run()
+        seen: list[RunContext] = []
+
+        def script(run_context: RunContext) -> str:
+            seen.append(run_context)
+            return "R"
+
+        with caplog.at_level(OUTPUT, logger=RUNTIME):
+            rc = run_workflow(run, script)
+
+        assert rc == 0
+        assert seen == [run]
+        assert _output_messages(caplog) == ["END result=R elapsed=605.0"]
+
+    def test_no_issue_number_passes_three_args(self, mock_label: MagicMock) -> None:
+        rc = run_workflow(_run(issue_number=None), lambda _r: None)
+
+        assert rc == 0
+        mock_label.assert_called_once_with(PROJECT_DIR, "busy", "g_done")
+
+    @pytest.mark.parametrize(
+        "run",
+        [
+            _run(update_issue_labels=False),
+            _run(_definition(success_label_id=None)),
+        ],
+        ids=["labels_off", "no_rule"],
+    )
+    def test_no_label_call(
+        self,
+        run: RunContext,
+        mock_label: MagicMock,
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        with caplog.at_level(OUTPUT, logger=RUNTIME):
+            rc = run_workflow(run, lambda _r: None)
+
+        assert rc == 0
+        mock_label.assert_not_called()
+        assert _output_messages(caplog) == ["END result=None elapsed=605.0"]
+
+    def test_failed_label_returns_rc_without_end_line(
+        self,
+        mock_label: MagicMock,
+        mock_handle: MagicMock,
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        mock_label.return_value = 1
+
+        with caplog.at_level(OUTPUT, logger=RUNTIME):
+            rc = run_workflow(_run(), lambda _r: None)
+
+        assert rc == 1
+        assert not _output_messages(caplog)
+        mock_handle.assert_not_called()
+
+    def test_no_end_line(
+        self, mock_label: MagicMock, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        with caplog.at_level(OUTPUT, logger=RUNTIME):
+            rc = run_workflow(_run(_definition(end_line=None)), lambda _r: None)
+
+        assert rc == 0
+        assert not _output_messages(caplog)
+
+    def test_start_time_unchanged(self, mock_label: MagicMock) -> None:
+        run = _run()
+
+        run_workflow(run, lambda _r: None)
+
+        assert run.start_time == 1000.0
+
+
+class TestAbort:
+    """A ``WorkflowAbort`` is reported as a "Failed" comment and label."""
+
+    def test_reported_as_failed(
+        self,
+        mock_label: MagicMock,
+        mock_handle: MagicMock,
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        script = _raising(WorkflowAbort("prereq", "Stage X", "msg"))
+
+        with caplog.at_level(OUTPUT, logger=RUNTIME):
+            rc = run_workflow(_run(), script)
+
+        assert rc == 1
+        mock_handle.assert_called_once()
+        failure, comment = mock_handle.call_args.args[:2]
+        assert mock_handle.call_args.args[2] == PROJECT_DIR
+        assert failure.category == "g_prereq"
+        assert failure.stage == "Stage X"
+        assert failure.message == "msg"
+        assert failure.elapsed_time == 605.0
+        assert comment.startswith("## ❌ Test Failed\n")
+        assert "**Stage:** Stage X" in comment
+        assert "**Error:** msg" in comment
+        assert "**Branch:** feat @ abc1234" in comment
+        assert "**Elapsed:** 10m 5s" in comment
+        assert mock_handle.call_args.kwargs == {
+            "from_label_id": "busy",
+            "update_issue_labels": True,
+            "post_issue_comments": True,
+            "issue_number": 7,
+        }
+        mock_label.assert_not_called()
+        assert not _output_messages(caplog)
+
+    def test_flags_and_issue_number_passed_through(
+        self, mock_handle: MagicMock
+    ) -> None:
+        run = _run(
+            update_issue_labels=False, post_issue_comments=False, issue_number=None
+        )
+
+        run_workflow(run, _raising(WorkflowAbort("prereq", "S", "m")))
+
+        assert mock_handle.call_args.kwargs == {
+            "from_label_id": "busy",
+            "update_issue_labels": False,
+            "post_issue_comments": False,
+            "issue_number": None,
+        }
+
+    def test_unknown_reason_maps_to_general(self, mock_handle: MagicMock) -> None:
+        rc = run_workflow(_run(), _raising(WorkflowAbort("auth", "S", "m")))
+
+        assert rc == 1
+        assert mock_handle.call_args.args[0].category == "g_failed"
+
+    def test_failed_parts_in_comment(self, mock_handle: MagicMock) -> None:
+        parts: CommentParts = ([("Reason", "because")], "Extra section")
+        failed_parts = MagicMock(return_value=parts)
+        run = _run(_definition(failed_parts=failed_parts))
+
+        run_workflow(run, _raising(WorkflowAbort("prereq", "S", "m")))
+
+        failed_parts.assert_called_once_with(run, "prereq")
+        comment = mock_handle.call_args.args[1]
+        assert "**Reason:** because" in comment
+        assert comment.endswith("\n\nExtra section")
+
+
+class TestCrash:
+    """Any other exception takes the ``run_guarded`` crash net."""
+
+    def test_crash_comment(self, mock_handle: MagicMock) -> None:
+        rc = run_workflow(_run(), _raising(RuntimeError("boom")))
+
+        assert rc == 1
+        mock_handle.assert_called_once()
+        failure, comment = mock_handle.call_args.args[:2]
+        assert failure.category == "g_failed"
+        assert comment.startswith("## ❌ Test Crashed")
+
+    def test_crashed_parts_included(self, mock_handle: MagicMock) -> None:
+        parts: CommentParts = ([("Progress", "2/3")], "Crash section")
+        crashed_parts = MagicMock(return_value=parts)
+        run = _run(_definition(crashed_parts=crashed_parts))
+
+        rc = run_workflow(run, _raising(RuntimeError("boom")))
+
+        assert rc == 1
+        crashed_parts.assert_called_once_with(run)
+        comment = mock_handle.call_args.args[1]
+        assert "**Progress:** 2/3" in comment
+        assert comment.endswith("\n\nCrash section")
+
+    def test_system_exit_reraised(self, mock_handle: MagicMock) -> None:
+        with pytest.raises(SystemExit):
+            run_workflow(_run(), _raising(SystemExit(1)))
+
+        mock_handle.assert_called_once()
+
+
+def test_run_context_is_frozen() -> None:
+    run = _run()
+
+    with pytest.raises(AttributeError):
+        run.start_time = 0.0  # type: ignore[misc]
+
+    assert replace(run, issue_number=3).issue_number == 3
