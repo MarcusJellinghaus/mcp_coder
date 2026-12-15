@@ -130,8 +130,10 @@ r" > \.scratch/merge_pr_\2_\3_\1\.log 2>&1"
 rejects non-ASCII digits; `\1` ties the log file to the **issue** number (`merge-pr`'s
 argument, not the PR number), and the `--repo` forms also put the section, or the owner and
 repo names, into the log name, so a sibling-repo run never shares a local run's log. Only
-`--repo <value>` with a space, not `--repo=<value>`. Anything else → no output,
-exit 0 → no decision: the call prompts, and a background agent's prompt is denied. It reads
+`--repo <value>` with a space, not `--repo=<value>`. Any other `Bash` call, a malformed one
+included, is denied with a reason: JSON with `permissionDecision: "deny"` on stdout, exit 0.
+Without that, normal permission handling would auto-accept a read-only command such as
+`echo`. Other tools get no decision. It reads
 stdin as UTF-8 bytes; the input fields `tool_name` and `tool_input.command` follow Claude
 Code's hooks reference. Unit-tested in `tests/tools/hooks/test_epic_run_operator_allow.py`.
 

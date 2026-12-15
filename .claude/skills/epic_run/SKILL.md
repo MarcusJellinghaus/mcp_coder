@@ -55,7 +55,7 @@ Pointers: `/jenkins_watch` for the watcher mechanics; `watch_list_mode.md` in th
 - Branch switches and deletes, `merge-pr` and your own status writes go through the `epic-run-operator` agent: its hook grant holds for the whole run, a skill grant ends at the user's reply. One operation per launch; the launch prompt names it: `merge <N>`, or `merge <owner/repo>#<N>` for a child in another repo, `switch <branch>` (add "update" for `update=True`), `delete <branch>`, or `status` with number, status, `from_status` (mandatory except `status-99:merged` after your own merge) and `reference_name` for another repo.
 - `status` and `from_status` in the launch prompt are always full `status-*:…` label names (e.g. `status-17f-tasks:code-review-open-tasks`, never `status-17f-tasks`): the operator passes them verbatim and the status tool accepts only existing label names.
 - `merge` → launch in the background; branch and status operations in the foreground.
-- A report that the call prompted, was refused or failed → a stop.
+- A report that the operation's own call prompted, was refused or failed → a stop. A denied extra call that the operator mentions in its report is not a stop.
 - Your own status writes, all through the operator:
   - the retry label after a transient failure (`from_status` = the full failure label name);
   - `status-17:code-review-bot` after `status-17f-tasks:code-review-open-tasks` (`from_status="status-17f-tasks:code-review-open-tasks"`);
@@ -117,6 +117,11 @@ Pointers: `/jenkins_watch` for the watcher mechanics; `watch_list_mode.md` in th
 - **Withdrawn while running:** the user switches merge off or names the issue `merge-self` while its operator `merge` task runs → `TaskStop` the operator task (`merge-pr` writes nothing before its final merge call), then always check `github_pr_view` (`reference_name` for another repo's child): merged → handle it as "Merged".
 - **How:** launch the operator in the background (worst case about 18 min: CI wait, code-scanning wait, mergeable-state poll). It runs `merge-pr` with its output redirected to a log file and reads the result from there.
   - Read the result from its report: the log path, the line starting `merged PR #` or `refused: `, the exit code, and on exit 2 a log line (e.g. "Merge refused (405)…").
+  - After the `merge-pr` call, the operator ends its turn with `waiting: <log path>`.
+    - An `epic-run-operator` task notification with that text is interim: one short line, no tool calls, no status-table rebuild. Keep waiting for its final report.
+    - The task still counts as running: for "never while … still running" and the 3-runs count ("When"), and for `TaskStop` ("Withdrawn while running").
+    - The rule keys on the source, an operator task notification, not on the `waiting:` prefix alone: list-mode watcher lines use it too.
+  - `merge <N>` takes the issue number. The reported `merged PR #<pr> for issue #<N>` normally names a different PR number, which is not a mismatch.
   - Once the report is read, write the Bash log line ("Logs") and delete the log path the operator reported with `delete_this_file`; the operator has no delete tool. When withdrawn (`TaskStop`), the operator reports no log path: once `github_pr_view` is checked, write the Bash log line and leave the log for the end-of-run cleanup ("Watching").
   - Watcher restarts (`TaskStop` of watcher and Monitor) never stop a running operator `merge` task.
 - **Merged** → launch the operator with `status`, `status-99:merged`, no `from_status`, the PR number, and `reference_name` for another repo's child (it confirms the merge with `github_pr_view` first; open or closed issue; PR-health may have relabelled it meanwhile), then "After a merge". A merge is handled once: any later watcher `done` for that entry is ignored.
@@ -154,7 +159,7 @@ Pointers: `/jenkins_watch` for the watcher mechanics; `watch_list_mode.md` in th
 - An open `status-99:merged` sub-issue is shown as finished and needs no step.
 - **Event:**
   - a watcher `RESULT:` or `EVENT:` line, a finished step, a lane's approval returning, a user message, or the follower's `<entry> PR created` line;
-  - except `EVENT: heartbeat` and a capacity `EVENT: waiting` (`watch_list_mode.md`, "Epic mode") → one short line, no tool calls;
+  - except `EVENT: heartbeat`, a capacity `EVENT: waiting` (`watch_list_mode.md`, "Epic mode") and an `epic-run-operator` task notification `waiting: …` ("Merging", "How") → one short line, no tool calls;
   - an `EVENT: your-turn` keeps its `next:` line just before it;
   - a `PR created` line or a `status-10` row → "Merging" (`merge-pr`, or the ready-to-merge stop); no other ready-to-merge message;
   - all other Monitor lines: one short line, no tool calls.

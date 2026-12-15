@@ -11,12 +11,16 @@ three shapes:
 
 The output goes to a log file because the agent runs the command in the
 background, and a background completion notice carries only the exit code:
-the agent reads the result line from the log. Anything else gets no decision, so
-Claude Code falls back to its normal permission handling (a prompt, or a
-denial in a background agent). The hook never blocks: it only allows or
-abstains, and always exits 0.
+the agent reads the result line from the log.
 
-Claude Code passes the tool call as JSON on stdin; an allow is a JSON
+Any other Bash command, a malformed Bash payload included, is denied with a
+reason. Without a decision, Claude Code's normal permission handling would
+auto-accept a read-only command such as ``echo``, or run one matching an
+inherited allow rule. Other tools and unreadable input get no decision. The
+allowed tools are never blocked. Every decision is a JSON object on stdout
+with exit 0, never exit 2.
+
+Claude Code passes the tool call as JSON on stdin; a decision is a JSON
 object on stdout. Stdlib only, so the hook runs in any Python.
 """
 
@@ -74,16 +78,27 @@ ALLOW: dict[str, object] = {
     }
 }
 
+DENY: dict[str, object] = {
+    "hookSpecificOutput": {
+        "hookEventName": "PreToolUse",
+        "permissionDecision": "deny",
+        "permissionDecisionReason": (
+            "epic-run-operator may run only the merge-pr command of its launch prompt"
+        ),
+    }
+}
+
 
 def decide(payload: object) -> dict[str, object] | None:
-    """Return the allow decision for a hook payload, or None to abstain.
+    """Return the decision for a hook payload, or None to abstain.
 
     Args:
         payload: The decoded hook input.
 
     Returns:
         ``ALLOW`` for an allowed MCP tool or one of the exact redirected
-        ``merge-pr`` Bash commands, else None.
+        ``merge-pr`` Bash commands; ``DENY`` for any other Bash payload,
+        a malformed one included; else None.
     """
     if not isinstance(payload, dict):
         return None
@@ -93,21 +108,19 @@ def decide(payload: object) -> dict[str, object] | None:
     if tool_name != "Bash":
         return None
     tool_input = payload.get("tool_input")
-    if not isinstance(tool_input, dict):
-        return None
-    command = tool_input.get("command")
+    command = tool_input.get("command") if isinstance(tool_input, dict) else None
     if isinstance(command, str) and any(
         pattern.fullmatch(command) for pattern in MERGE_PR_PATTERNS
     ):
         return ALLOW
-    return None
+    return DENY
 
 
 def main() -> int:
     """Read the hook payload from stdin and print the decision, if any.
 
     Returns:
-        Always 0: exit 2 would block the call, and this hook never blocks.
+        Always 0: a deny is a JSON decision on stdout, not exit 2.
     """
     try:
         payload = json.loads(sys.stdin.buffer.read().decode("utf-8"))
