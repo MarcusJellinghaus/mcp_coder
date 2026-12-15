@@ -206,7 +206,7 @@ def test_no_end_line_when_final_label_fails(
 def test_no_end_line_on_failed_round(
     env: SimpleNamespace, tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
-    """A round that fails through ``_fail`` logs no end line."""
+    """A round that aborts logs no end line."""
     env.prompt_llm.side_effect = RuntimeError("boom")
     caplog.set_level(OUTPUT)
 

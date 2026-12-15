@@ -3,7 +3,7 @@
 Drives :func:`run_review_workflow` against ``REVIEW_PLAN`` with a mocked
 ``prompt_llm`` raising at the fresh reviewer, the supervisor and the fix-task
 reviewer, and against ``REVIEW_IMPLEMENTATION`` with the CI gate raising, and
-checks what ``_fail`` hands to ``handle_workflow_failure``.
+checks what the runtime hands to ``handle_workflow_failure`` for the abort.
 """
 
 import logging
@@ -141,7 +141,7 @@ def test_general_failure_without_exception_names_cause(
 def test_exception_traceback_is_logged_once(
     env: SimpleNamespace, tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
-    """``_fail`` logs the raised exception with its traceback exactly once."""
+    """``review_abort`` logs the raised exception with its traceback once."""
     error = RuntimeError("kaboom")
     env.prompt_llm.side_effect = error
 
@@ -175,7 +175,7 @@ def test_dismiss_ci_exception_keeps_bare_reason_in_round_log(
 def test_ci_exception_traceback_is_logged_once_by_after_steps(
     env: SimpleNamespace, tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
-    """The CI-gate traceback is logged once, by ``after_steps``, not by ``_fail``."""
+    """The CI-gate traceback is logged once, by ``after_steps``, not by the abort."""
     env.check_and_fix_ci.side_effect = RuntimeError("ci boom")
     env.prompt_llm.side_effect = [_reviewer(), _resp(_DISMISS)]
 

@@ -22,6 +22,7 @@ import pytest
 
 from mcp_coder.checks.branch_status import CIStatus
 from mcp_coder.workflow_steps.rebase import RebaseOutcome
+from mcp_coder.workflow_utils import failure_handling
 from mcp_coder.workflows.review import after_steps, core, gates, handoff, reviewer
 from mcp_coder.workflows.review.config import REVIEW_IMPLEMENTATION
 
@@ -115,7 +116,7 @@ def env(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
     monkeypatch.setattr(handoff, "IssueManager", mocks.issue_manager)
 
     # Whole-tree log flush (handoff._flush_round_log commit + push, used by the
-    # _fail paths): mocked so the flush never touches real git; tests assert the
+    # abort paths): mocked so the flush never touches real git; tests assert the
     # commit fired.
     mocks.commit_all_changes = MagicMock(
         return_value={
@@ -155,9 +156,10 @@ def env(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
 
     mocks.apply_final_label = MagicMock(return_value=0)
     monkeypatch.setattr(handoff, "apply_final_label", mocks.apply_final_label)
+    # The runtime reports aborts and crashes through this one patch point.
     mocks.handle_workflow_failure = MagicMock()
     monkeypatch.setattr(
-        handoff, "handle_workflow_failure", mocks.handle_workflow_failure
+        failure_handling, "handle_workflow_failure", mocks.handle_workflow_failure
     )
 
     # After-steps externals: default to a clean rebase + green CI + a base branch.

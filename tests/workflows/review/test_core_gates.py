@@ -77,7 +77,7 @@ def test_gate2_unprovable_ci_fails_ci_unknown(
     assert "**Stage:** Implementation Review, round 1" in lines
     error = next(line for line in lines if line.startswith("**Error:** "))
     assert ci_status.value in error
-    # The last round's log was flushed to the committed log before _fail.
+    # The last round's log was flushed to the committed log before the abort.
     env.commit_all_changes.assert_called()
 
 

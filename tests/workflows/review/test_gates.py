@@ -23,6 +23,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from mcp_coder.checks.branch_status import CIStatus
+from mcp_coder.workflow_utils import failure_handling
 from mcp_coder.workflow_utils.task_tracker import (
     TaskTrackerFileNotFoundError,
     TaskTrackerSectionNotFoundError,
@@ -156,7 +157,7 @@ class TestGateWiredIntoCore:
         # LLM call, so a failure here would surface as a call, not a stub return.
         reviewer_run = MagicMock(name="_run_reviewer")
         monkeypatch.setattr(reviewer, "_run_reviewer", reviewer_run)
-        monkeypatch.setattr(handoff, "handle_workflow_failure", MagicMock())
+        monkeypatch.setattr(failure_handling, "handle_workflow_failure", MagicMock())
         monkeypatch.setattr(handoff, "IssueManager", MagicMock())
         monkeypatch.setattr(handoff, "apply_final_label", MagicMock(return_value=0))
 

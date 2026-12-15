@@ -103,8 +103,8 @@ def test_generic_exception_at_reviewer_fails_general(
 ) -> None:
     """A generic (non-LLM) exception at the fresh reviewer is categorized general.
 
-    The broadened ``except`` must catch it and route through ``_fail`` with the
-    general label + a comment + exit 1 — never an uncaught escape.
+    The broadened ``except`` must catch it and abort through ``review_abort``
+    with the general label + a comment + exit 1 — never an uncaught escape.
     """
     env.prompt_llm.side_effect = RuntimeError("kaboom")
 
@@ -180,28 +180,23 @@ def test_empty_report_retries_pass_retry_index(
     ]
 
 
-def test_body_escape_is_netted_by_guard(
-    env: SimpleNamespace, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_body_escape_is_netted_by_guard(env: SimpleNamespace, tmp_path: Path) -> None:
     """A ``SystemExit`` escaping ``body()`` is netted (general) then re-raised.
 
     ``SystemExit`` (SIGTERM / ``sys.exit``) is not an ``Exception``, so it slips
     past the in-body classify-and-fail paths and is caught only by the guard,
-    which maps it to the general label and re-raises.
+    which maps it to the general label and re-raises. Deliberate failures share
+    the patch point, so the comment title tells the crash apart.
     """
-    net = MagicMock()
-    monkeypatch.setattr(
-        "mcp_coder.workflow_utils.failure_handling.handle_workflow_failure", net
-    )
     env.prompt_llm.side_effect = SystemExit(1)
 
     with pytest.raises(SystemExit):
         _run(tmp_path)
 
-    net.assert_called_once()
-    failure = net.call_args.args[0]
+    env.handle_workflow_failure.assert_called_once()
+    failure = env.handle_workflow_failure.call_args.args[0]
     assert failure.category == REVIEW_PLAN.failure_labels["general"]
-    comment = net.call_args.args[1]
+    comment = env.handle_workflow_failure.call_args.args[1]
     assert comment.splitlines()[0] == "## ❌ Plan Review Crashed"
 
 
@@ -209,7 +204,7 @@ def test_deliberate_fail_comment_carries_round_verdict_elapsed(
     env: SimpleNamespace, tmp_path: Path
 ) -> None:
     """A deliberate failure comment is enriched with round, verdict, elapsed."""
-    env.commit_changes.return_value = False  # deliberate _fail after a tasks verdict
+    env.commit_changes.return_value = False  # deliberate abort after a tasks verdict
     env.prompt_llm.side_effect = [
         _reviewer(),
         _resp(_TASKS),

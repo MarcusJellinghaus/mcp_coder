@@ -1,7 +1,7 @@
 """Core-level checks that the review formats before its whole-tree flushes.
 
 ``_flush_round_log`` formats only when it commits the whole tree (the dismiss
-flush and the ``_fail`` flushes). The scoped flushes (``only=``: the top of
+flush and the abort flushes). The scoped flushes (``only=``: the top of
 the loop, ``_route_to_human``, the rounds cap) never format.
 """
 

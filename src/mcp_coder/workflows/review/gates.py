@@ -2,9 +2,9 @@
 
 These gates are pure logic that returns ``(reason, details)`` tuples: the round
 loop in :mod:`core` calls each at a single thin call site and turns a blocking
-result into a ``_fail``. Message-building (open-task listing / capping, the
-malformed-tracker cause) lives here, not in ``core.py``, so the core loop stays
-under its line budget.
+result into a ``review_abort``. Message-building (open-task listing / capping,
+the malformed-tracker cause) lives here, not in ``core.py``, so the core loop
+stays under its line budget.
 
 Gate 1 (:func:`check_open_tasks_gate`) is the pre-flight open-tasks check: it
 refuses to start ``review-implementation`` when ``pr_info/TASK_TRACKER.md`` has

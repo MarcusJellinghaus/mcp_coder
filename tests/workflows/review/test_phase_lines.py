@@ -117,7 +117,7 @@ def test_failing_round_logs_error(
     phase_lines: PhaseLines,
     failure: str,
 ) -> None:
-    """A round that ends in ``_fail`` logs its ``review_round`` end as ``error``."""
+    """A round that aborts logs its ``review_round`` end as ``error``."""
     if failure == "ci_proven_gate":
         env.gate_collect_branch_status.return_value = _status(ci_status=CIStatus.FAILED)
         env.prompt_llm.side_effect = [_reviewer(), _resp(_DISMISS)]

@@ -19,7 +19,6 @@ so the ``prompt_llm`` ``side_effect`` list is built to match that sequence.
 
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import MagicMock
 
 import pytest
 
@@ -55,14 +54,13 @@ def test_dismiss_round_one_succeeds(env: SimpleNamespace, tmp_path: Path) -> Non
 def test_final_label_failure_returns_1_without_net(
     env: SimpleNamespace,
     tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
     verdict: str,
 ) -> None:
-    """A failed final label (success or escalate) → exit 1, net stays silent."""
-    net = MagicMock()
-    monkeypatch.setattr(
-        "mcp_coder.workflow_utils.failure_handling.handle_workflow_failure", net
-    )
+    """A failed final label (success or escalate) → exit 1, net stays silent.
+
+    Deliberate failures and crashes share the ``handle_workflow_failure`` patch
+    point, so no call at all means neither a Failed nor a Crashed comment.
+    """
     env.apply_final_label.return_value = 1
     env.prompt_llm.side_effect = [_reviewer(), _resp(verdict)]
 
@@ -71,7 +69,6 @@ def test_final_label_failure_returns_1_without_net(
     assert result == 1
     env.apply_final_label.assert_called_once()
     env.handle_workflow_failure.assert_not_called()
-    net.assert_not_called()
 
 
 def test_escalate_sets_escalate_label_and_logs_reason(

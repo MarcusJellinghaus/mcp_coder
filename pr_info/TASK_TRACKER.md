@@ -43,9 +43,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 4: Run review under the runtime; `review_abort` replaces `_fail` — [step_4.md](./steps/step_4.md)
 
-- [ ] Implementation: update review tests first, then run `body` under `run_workflow` with `review_definition`, replace `_fail` with `raise review_abort(...)`, remove `_fail` and `test_handoff_fail.py`
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: update review tests first, then run `body` under `run_workflow` with `review_definition`, replace `_fail` with `raise review_abort(...)`, remove `_fail` and `test_handoff_fail.py`
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 5: Review as a layered script (step wrappers + split script) — [step_5.md](./steps/step_5.md)
 

@@ -1,10 +1,10 @@
 """Terminal-routing helpers for the shared review engine.
 
 This module owns the *terminal* paths of the review loop — the points where a
-run stops and hands control back to labels / comments / a human. Step 4
-relocates the two existing terminal helpers here verbatim (:func:`_set_label`
-and :func:`_fail`); Step 6 adds the round-log flush and needs-human routing
-helpers alongside them.
+run stops and hands control back to labels / comments / a human: the final
+label (:func:`_set_label`), the abort of a terminal error
+(:func:`review_abort`, reported by the workflow runtime), the round-log flush
+and the needs-human hand-off (:func:`_route_to_human`).
 """
 
 import logging
@@ -36,11 +36,9 @@ from mcp_coder.workflow_steps.rebase import (
 from mcp_coder.workflow_utils.failure_handling import (
     CommentField,
     WorkflowAbort,
-    WorkflowFailure,
     build_failure_comment,
     exception_summary,
     format_elapsed_time,
-    handle_workflow_failure,
 )
 from mcp_coder.workflow_utils.label_transitions import apply_final_label
 from mcp_coder.workflow_utils.phase_log import log_phase
@@ -137,94 +135,6 @@ def _set_label(
     if not update_issue_labels:
         return 0
     return apply_final_label(project_dir, config.busy_label_id, to_label_id)
-
-
-def _fail(
-    config: ReviewConfig,
-    project_dir: Path,
-    reason: str,
-    *,
-    update_issue_labels: bool,
-    post_issue_comments: bool,
-    round_number: int | None = None,
-    verdict: Verdict | None = None,
-    elapsed: float | None = None,
-    details: str | None = None,
-    exc: BaseException | None = None,
-) -> int:
-    """Route a terminal error through the shared failure handler; return ``1``.
-
-    Posts a structured ``## ❌ <Lane> Failed`` comment built by
-    :func:`build_failure_comment`: Category and the default Error sentence come
-    from ``_FAIL_REASONS`` (unknown reasons fall back to ``general``), Stage
-    names the lane plus the round when given, and Verdict / Elapsed are added
-    when supplied. ``branch_moved`` also adds a Next step with the recovery.
-
-    Args:
-        config: The review workflow config (provides busy + failure labels).
-        project_dir: Repository root.
-        reason: Failure reason key into ``config.failure_labels``.
-        update_issue_labels: Whether to apply the failure label transition.
-        post_issue_comments: Whether to post a failure comment on the issue.
-        round_number: Current review round, added to Stage when given.
-        verdict: Most recent verdict, whose ``decision`` is the Verdict field.
-        elapsed: Elapsed seconds since the run started, rendered when given.
-        details: Human-readable cause; replaces the reason's default Error
-            sentence when given.
-        exc: The exception that stopped the run. When given it is logged with
-            its traceback, its summary is appended to the banner message, and
-            its comment-safe summary replaces the default Error sentence unless
-            ``details`` is given.
-
-    Returns:
-        Always ``1``.
-    """
-    label = config.failure_labels.get(reason, config.failure_labels["general"])
-    message = f"{config.name} review failed: {reason}"
-    summary = exception_summary(exc) if exc is not None else None
-    if summary is not None:
-        logger.error("%s: %s", message, summary, exc_info=exc)
-        message = f"{message}: {summary}"
-    failure = WorkflowFailure(
-        category=label,
-        stage="Review",
-        message=message,
-        elapsed_time=elapsed,
-    )
-    category, sentence = _FAIL_REASONS.get(reason, _FAIL_REASONS["general"])
-    error_text = details or (comment_safe(summary) if summary is not None else sentence)
-    stage = (
-        f"{config.display_name}, round {round_number}"
-        if round_number is not None
-        else config.display_name
-    )
-    next_step = (
-        f"{BRANCH_MOVED_NEXT_STEP} Then set `status-17:code-review-bot`."
-        if reason == "branch_moved"
-        else None
-    )
-    comment_body = build_failure_comment(
-        project_dir,
-        title=config.display_name,
-        kind="Failed",
-        fields=[
-            ("Category", category),
-            ("Stage", stage),
-            ("Error", error_text),
-            ("Verdict", verdict.decision if verdict else None),
-            ("Next step", next_step),
-        ],
-        elapsed=elapsed,
-    )
-    handle_workflow_failure(
-        failure,
-        comment_body,
-        project_dir,
-        from_label_id=config.busy_label_id,
-        update_issue_labels=update_issue_labels,
-        post_issue_comments=post_issue_comments,
-    )
-    return 1
 
 
 def review_abort(
@@ -346,7 +256,7 @@ def _flush_round_log(
     """Commit (and usually push) an already-written round log; best-effort.
 
     The round body always *writes* its log to the working tree. Two kinds of
-    caller land that entry in the *committed* review log: the ``_fail`` paths,
+    caller land that entry in the *committed* review log: the abort paths,
     which commit the whole tree and push; and the scoped callers — the top of
     the round loop and :func:`_route_to_human` — which commit that one file and
     nothing else (``only=``), the loop additionally without pushing
@@ -442,8 +352,8 @@ def _route_to_human(
     rounds cap): flush the last round's log to the committed review log, log a
     ``REVIEW HANDED OFF`` warning banner, post a structured
     ``## ❌ <Lane> Handed Off`` comment (gated), then transition to the
-    ``escalate_label_id`` recovery label. Unlike :func:`_fail`, this is **not**
-    an error — it returns ``0`` and never touches a failure label.
+    ``escalate_label_id`` recovery label. Unlike :func:`review_abort`, this is
+    **not** an error — it returns ``0`` and never touches a failure label.
 
     A rebase hand-off passes only ``rebase``; its reason selects Category,
     Reason and Next step from ``_REBASE_HANDOFF``, and the outcome adds the

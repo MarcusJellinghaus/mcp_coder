@@ -42,20 +42,21 @@ from mcp_coder.workflow_steps.commit import (
 from mcp_coder.workflow_utils.failure_handling import (
     format_elapsed_time,
     llm_failure_reason,
-    run_guarded,
 )
 from mcp_coder.workflow_utils.phase_log import log_phase
+from mcp_coder.workflow_utils.runtime import RunContext, run_workflow
 
 from . import reviewer
 from .after_steps import _after_steps, _resolve_context, round_applied
 from .config import ReviewConfig
+from .definition import review_definition
 from .gates import check_ci_proven_gate, check_open_tasks_gate
 from .handoff import (
     FORMAT_BEFORE_GATE_MESSAGE,
-    _fail,
     _flush_round_log,
     _route_to_human,
     _set_label,
+    review_abort,
     round_log_message,
 )
 from .review_log import next_run_number, write_round_log
@@ -120,37 +121,21 @@ def run_review_workflow(  # noqa: C901  # complexity baseline, #1888
     # Most recently parsed verdict; carried into the failure comment when set.
     last_verdict: Verdict | None = None
 
-    def body() -> int:  # noqa: C901  # complexity baseline, #1888
+    def body(_run: RunContext) -> int:  # noqa: C901  # complexity baseline, #1888
         nonlocal supervisor_sid, pending_ci_note, pending_noop_note, last_verdict
 
         # Formatter pre-flight (both lanes): an unresolvable formatter would
         # only surface after an LLM round, at the formatting call below.
         formatter_err = check_formatter_config(project_dir, warn_legacy_key=True)
         if formatter_err:
-            return _fail(
-                config,
-                project_dir,
-                "general",
-                update_issue_labels=update_issue_labels,
-                post_issue_comments=post_issue_comments,
-                details=formatter_err,
-                elapsed=time.time() - start_time,
-            )
+            raise review_abort(config, "general", details=formatter_err)
 
         # Gate 1 (implementation lane only): refuse to start when the tracker's
         # ## Tasks section still has unchecked items — the human is pointed at
         # /implementation_finalise rather than starting a doomed review round.
         reason, details = check_open_tasks_gate(config, project_dir)
         if reason:
-            return _fail(
-                config,
-                project_dir,
-                reason,
-                update_issue_labels=update_issue_labels,
-                post_issue_comments=post_issue_comments,
-                details=details,
-                elapsed=time.time() - start_time,
-            )
+            raise review_abort(config, reason, details=details)
 
         # The successful-`tasks` path at the bottom of the loop leaves its
         # round-log write uncommitted; the next iteration lands it (see below).
@@ -230,33 +215,23 @@ def run_review_workflow(  # noqa: C901  # complexity baseline, #1888
                             retry=retry,
                         )
                     except Exception as exc:  # pylint: disable=broad-exception-caught
-                        phase.fail()
-                        return _fail(
+                        raise review_abort(
                             config,
-                            project_dir,
                             llm_failure_reason(exc) or "general",
-                            update_issue_labels=update_issue_labels,
-                            post_issue_comments=post_issue_comments,
                             round_number=round_number,
                             verdict=last_verdict,
-                            elapsed=time.time() - start_time,
                             exc=exc,
-                        )
+                        ) from exc
                     reviewer_sid = report_response["session_id"]
                     report = reviewer.report_text(report_response)
                     if report.strip():
                         break
                 else:
-                    phase.fail()
-                    return _fail(
+                    raise review_abort(
                         config,
-                        project_dir,
                         "general",
-                        update_issue_labels=update_issue_labels,
-                        post_issue_comments=post_issue_comments,
                         round_number=round_number,
                         verdict=last_verdict,
-                        elapsed=time.time() - start_time,
                         details=(
                             f"Reviewer returned an empty report "
                             f"{EMPTY_REPORT_RETRIES} times"
@@ -283,29 +258,19 @@ def run_review_workflow(  # noqa: C901  # complexity baseline, #1888
                         max_rounds=REVIEW_MAX_ROUNDS,
                     )
                 except Exception as exc:  # pylint: disable=broad-exception-caught
-                    phase.fail()
-                    return _fail(
+                    raise review_abort(
                         config,
-                        project_dir,
                         llm_failure_reason(exc) or "general",
-                        update_issue_labels=update_issue_labels,
-                        post_issue_comments=post_issue_comments,
                         round_number=round_number,
                         verdict=last_verdict,
-                        elapsed=time.time() - start_time,
                         exc=exc,
-                    )
+                    ) from exc
                 if verdict is None:
-                    phase.fail()
-                    return _fail(
+                    raise review_abort(
                         config,
-                        project_dir,
                         "general",
-                        update_issue_labels=update_issue_labels,
-                        post_issue_comments=post_issue_comments,
                         round_number=round_number,
                         verdict=last_verdict,
-                        elapsed=time.time() - start_time,
                         details="Supervisor verdict could not be parsed after repair retries",
                     )
                 last_verdict = verdict
@@ -383,17 +348,12 @@ def run_review_workflow(  # noqa: C901  # complexity baseline, #1888
                             escalate_reason=reason,
                         )
                         _flush_round_log(project_dir, log_message)
-                        phase.fail()
-                        return _fail(
+                        raise review_abort(
                             config,
-                            project_dir,
                             reason,
-                            update_issue_labels=update_issue_labels,
-                            post_issue_comments=post_issue_comments,
                             round_number=round_number,
                             verdict=last_verdict,
                             details=details or ci_detail,
-                            elapsed=time.time() - start_time,
                         )
                     write_round_log(
                         project_dir,
@@ -474,16 +434,11 @@ def run_review_workflow(  # noqa: C901  # complexity baseline, #1888
                         escalate_reason="no-reviewer-session",
                     )
                     _flush_round_log(project_dir, log_message)
-                    phase.fail()
-                    return _fail(
+                    raise review_abort(
                         config,
-                        project_dir,
                         "general",
-                        update_issue_labels=update_issue_labels,
-                        post_issue_comments=post_issue_comments,
                         round_number=round_number,
                         verdict=last_verdict,
-                        elapsed=time.time() - start_time,
                         details="Reviewer returned no session id",
                     )
 
@@ -507,7 +462,7 @@ def run_review_workflow(  # noqa: C901  # complexity baseline, #1888
                     # A real report + `tasks` verdict already exist; the reviewer
                     # crashed only while applying the fixes. Land the executed round
                     # in the committed log before failing (mirrors the after-steps
-                    # `_fail` sub-paths below).
+                    # abort sub-paths below).
                     reason = llm_failure_reason(exc) or "general"
                     write_round_log(
                         project_dir,
@@ -520,18 +475,13 @@ def run_review_workflow(  # noqa: C901  # complexity baseline, #1888
                         escalate_reason=reason,
                     )
                     _flush_round_log(project_dir, log_message)
-                    phase.fail()
-                    return _fail(
+                    raise review_abort(
                         config,
-                        project_dir,
                         reason,
-                        update_issue_labels=update_issue_labels,
-                        post_issue_comments=post_issue_comments,
                         round_number=round_number,
                         verdict=last_verdict,
-                        elapsed=time.time() - start_time,
                         exc=exc,
-                    )
+                    ) from exc
                 outcomes = reviewer.parse_task_outcomes(
                     reviewer.report_text(apply_response)
                 )
@@ -560,16 +510,11 @@ def run_review_workflow(  # noqa: C901  # complexity baseline, #1888
                     # design; it still lands the round log when only the LLM commit
                     # step failed.
                     _flush_round_log(project_dir, log_message)
-                    phase.fail()
-                    return _fail(
+                    raise review_abort(
                         config,
-                        project_dir,
                         "commit-failed",
-                        update_issue_labels=update_issue_labels,
-                        post_issue_comments=post_issue_comments,
                         round_number=round_number,
                         verdict=last_verdict,
-                        elapsed=time.time() - start_time,
                     )
                 if not push_changes(project_dir):
                     write_round_log(
@@ -584,16 +529,11 @@ def run_review_workflow(  # noqa: C901  # complexity baseline, #1888
                     )
                     # Pushing is what is broken, so this flush is best-effort too.
                     _flush_round_log(project_dir, log_message)
-                    phase.fail()
-                    return _fail(
+                    raise review_abort(
                         config,
-                        project_dir,
                         "push-failed",
-                        update_issue_labels=update_issue_labels,
-                        post_issue_comments=post_issue_comments,
                         round_number=round_number,
                         verdict=last_verdict,
-                        elapsed=time.time() - start_time,
                     )
 
                 # Measured before _after_steps, so base-branch changes the rebase
@@ -651,17 +591,12 @@ def run_review_workflow(  # noqa: C901  # complexity baseline, #1888
                         escalate_reason=reason,
                     )
                     _flush_round_log(project_dir, log_message)
-                    phase.fail()
-                    return _fail(
+                    raise review_abort(
                         config,
-                        project_dir,
                         reason,
-                        update_issue_labels=update_issue_labels,
-                        post_issue_comments=post_issue_comments,
                         round_number=round_number,
                         verdict=last_verdict,
                         details=ci_detail,
-                        elapsed=time.time() - start_time,
                     )
                 else:
                     # After-steps clean (CI green / nothing to do): clear stale note.
@@ -697,15 +632,8 @@ def run_review_workflow(  # noqa: C901  # complexity baseline, #1888
             if pending_log is not None:
                 log, message = pending_log
                 _flush_round_log(project_dir, message, only=log)
-            return _fail(
-                config,
-                project_dir,
-                "ci",
-                update_issue_labels=update_issue_labels,
-                post_issue_comments=post_issue_comments,
-                round_number=REVIEW_MAX_ROUNDS,
-                verdict=last_verdict,
-                elapsed=time.time() - start_time,
+            raise review_abort(
+                config, "ci", round_number=REVIEW_MAX_ROUNDS, verdict=last_verdict
             )
         # A plain rounds cap now hands off to a human (escalate label, RC=0)
         # rather than failing: the loop is converging toward the same recovery
@@ -725,13 +653,15 @@ def run_review_workflow(  # noqa: C901  # complexity baseline, #1888
             reason=f"{REVIEW_MAX_ROUNDS} rounds without converging",
         )
 
-    return run_guarded(
-        body,
+    run = RunContext(
         project_dir=project_dir,
-        from_label_id=config.busy_label_id,
-        general_category=config.failure_labels["general"],
-        workflow_title=config.display_name,
+        issue_number=issue_number,
+        provider=provider,
+        mcp_config=mcp_config,
+        settings_file=settings_file,
         update_issue_labels=update_issue_labels,
         post_issue_comments=post_issue_comments,
-        issue_number=issue_number,
+        start_time=start_time,
+        definition=review_definition(config),
     )
+    return run_workflow(run, body)
