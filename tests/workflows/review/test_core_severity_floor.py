@@ -7,7 +7,7 @@ findings is downgraded to ``dismiss``; high or unparseable severity is not.
 from pathlib import Path
 from types import SimpleNamespace
 
-from mcp_coder.workflows.review import core
+from mcp_coder.workflows.review import steps
 from mcp_coder.workflows.review.config import REVIEW_PLAN
 from tests.workflows.review.plan_lane_helpers import (
     _REPORT,
@@ -58,7 +58,7 @@ def test_high_severity_at_strict_round_stays_tasks(
 ) -> None:
     """A high finding at the strict round is not downgraded (loop continues)."""
     per_round = [_reviewer(_REPORT), _resp(_TASKS), _reviewer(session_id="rev-1")]
-    env.prompt_llm.side_effect = per_round * core.REVIEW_MAX_ROUNDS
+    env.prompt_llm.side_effect = per_round * steps.REVIEW_MAX_ROUNDS
 
     result = _run(tmp_path)
 
@@ -77,7 +77,7 @@ def test_unparseable_severity_fails_open_stays_tasks(
         _resp(_TASKS),
         _reviewer(session_id="rev-1"),
     ]
-    env.prompt_llm.side_effect = per_round * core.REVIEW_MAX_ROUNDS
+    env.prompt_llm.side_effect = per_round * steps.REVIEW_MAX_ROUNDS
 
     result = _run(tmp_path)
 

@@ -10,7 +10,7 @@ The ``env`` fixture and ``_run`` come from ``conftest.py``.
 from pathlib import Path
 from types import SimpleNamespace
 
-from mcp_coder.workflows.review import core
+from mcp_coder.workflows.review import steps
 from tests.workflows.review.conftest import _DISMISS, _TASKS, _resp, _reviewer, _run
 
 _ESCALATE = '```json\n{"decision": "escalate", "escalate_reason": "needs a human"}\n```'
@@ -94,13 +94,13 @@ def test_rounds_cap_flushes_the_last_round_label(
 ) -> None:
     """At the rounds cap the last log lands under the last round's label."""
     per_round = [_reviewer(), _resp(_TASKS), _reviewer(session_id="rev-1")]
-    env.prompt_llm.side_effect = per_round * core.REVIEW_MAX_ROUNDS
+    env.prompt_llm.side_effect = per_round * steps.REVIEW_MAX_ROUNDS
 
     assert _run(tmp_path) == 0
 
     messages = [c.args[0] for c in env.commit_paths.call_args_list]
     assert messages == [
         f"Code review round {r}: add review log"
-        for r in range(1, core.REVIEW_MAX_ROUNDS + 1)
+        for r in range(1, steps.REVIEW_MAX_ROUNDS + 1)
     ]
     assert messages[-1] == "Code review round 5: add review log"

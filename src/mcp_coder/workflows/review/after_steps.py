@@ -1,6 +1,7 @@
 """Technical helpers of the review: context resolution, after-steps, round_applied.
 
-The shared review engine (:mod:`core`) delegates to them around the round loop:
+The review entry point (:mod:`core`) and steps (:mod:`steps`) delegate to them
+around the round loop:
 
 * :func:`_resolve_context` — resolve the issue number and (implementation lane
   only) the base branch the reviewer diffs against, *before* the loop.
@@ -132,7 +133,7 @@ def _after_steps(
        origin). A green result returns ``None``. A red result returns
        ``"ci"``: on the final dismiss gate (``is_dismiss``) the caller treats
        that as a terminal ``17f-ci`` failure; mid-loop the caller instead
-       carries it forward as a finding (see :data:`core._CI_NOTE`).
+       carries it forward as a finding (see :data:`steps.CI_NOTE`).
 
     Args:
         config: The review workflow config.

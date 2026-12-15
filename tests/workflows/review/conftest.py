@@ -23,7 +23,14 @@ import pytest
 from mcp_coder.checks.branch_status import CIStatus
 from mcp_coder.workflow_steps.rebase import RebaseOutcome
 from mcp_coder.workflow_utils import failure_handling
-from mcp_coder.workflows.review import after_steps, core, gates, handoff, reviewer
+from mcp_coder.workflows.review import (
+    after_steps,
+    core,
+    gates,
+    handoff,
+    reviewer,
+    steps,
+)
 from mcp_coder.workflows.review.config import REVIEW_IMPLEMENTATION
 
 # --- verdict payloads -------------------------------------------------------
@@ -92,17 +99,19 @@ def env(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
     )
 
     mocks.run_formatters = MagicMock(return_value=True)
-    monkeypatch.setattr(core, "run_formatters", mocks.run_formatters)
+    monkeypatch.setattr(steps, "run_formatters", mocks.run_formatters)
     mocks.commit_changes = MagicMock(return_value=True)
-    monkeypatch.setattr(core, "commit_changes", mocks.commit_changes)
+    monkeypatch.setattr(steps, "commit_changes", mocks.commit_changes)
     mocks.push_changes = MagicMock(return_value=True)
-    monkeypatch.setattr(core, "push_changes", mocks.push_changes)
+    monkeypatch.setattr(steps, "push_changes", mocks.push_changes)
 
     mocks.get_latest_commit_sha = MagicMock(return_value="SHA0")
-    monkeypatch.setattr(core, "get_latest_commit_sha", mocks.get_latest_commit_sha)
+    monkeypatch.setattr(steps, "get_latest_commit_sha", mocks.get_latest_commit_sha)
     # By default every round registers a change outside the review logs.
+    # steps.round_applied calls through the after_steps module, so this patch
+    # reaches it.
     mocks.round_applied = MagicMock(return_value=True)
-    monkeypatch.setattr(core, "round_applied", mocks.round_applied)
+    monkeypatch.setattr(after_steps, "round_applied", mocks.round_applied)
 
     monkeypatch.setattr(
         after_steps, "get_current_branch_name", MagicMock(return_value="1072-review")
@@ -178,7 +187,7 @@ def env(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
     # feedback so existing tests see no note; individual tests override the
     # return value to exercise the threading.
     mocks.collect_branch_status = MagicMock(return_value=_status())
-    monkeypatch.setattr(core, "collect_branch_status", mocks.collect_branch_status)
+    monkeypatch.setattr(steps, "collect_branch_status", mocks.collect_branch_status)
 
     # Gate 2 (exit guard) fetches branch status via gates.collect_branch_status,
     # a *separate* reference from the PR-feedback fetch above. Default to a

@@ -2,8 +2,8 @@
 
 ``context``, ``open_tasks_gate``, ``review_round`` (per round), and inside a
 round ``branch_status``, ``after_steps``, ``ci_proven_gate`` and
-``round_log_flush``. The ``env`` fixture patches ``core.commit_changes`` and
-``core.push_changes``, so the shared ``commit`` / ``push`` lines are not
+``round_log_flush``. The ``env`` fixture patches ``steps.commit_changes`` and
+``steps.push_changes``, so the shared ``commit`` / ``push`` lines are not
 asserted here.
 """
 

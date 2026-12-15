@@ -15,8 +15,8 @@ import pytest
 from mcp_coder.utils.subprocess_runner import CalledProcessError
 from mcp_coder.workflows.review import after_steps, handoff
 from mcp_coder.workflows.review.config import REVIEW_PLAN
-from mcp_coder.workflows.review.core import EMPTY_REPORT_RETRIES
 from mcp_coder.workflows.review.reviewer import VERDICT_REPAIR_RETRIES
+from mcp_coder.workflows.review.steps import EMPTY_REPORT_RETRIES
 from tests.workflows.review.conftest import (
     _DISMISS,
     _TASKS,

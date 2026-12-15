@@ -1,7 +1,7 @@
 """Plan-lane failure paths of :func:`run_review_workflow` (mocked LLM).
 
 LLM, commit and push failures map to their failure labels; empty reports retry
-inline; the guard nets an escape from ``body()``; deliberate failure comments
+inline; the guard nets an escape from the script; deliberate failure comments
 carry round, verdict and elapsed time.
 """
 
@@ -13,7 +13,7 @@ import pytest
 
 from mcp_coder.llm.interface import LLMTimeoutError
 from mcp_coder.llm.providers.claude.claude_code_cli import McpServersUnavailableError
-from mcp_coder.workflows.review import core, reviewer
+from mcp_coder.workflows.review import reviewer, steps
 from mcp_coder.workflows.review.config import REVIEW_PLAN
 from tests.workflows.review.plan_lane_helpers import (
     _DISMISS,
@@ -133,7 +133,7 @@ def test_empty_reports_retry_inline_then_fail_general(
 
     assert result == 1
     # The reviewer is re-invoked as an INNER retry, all within round 1.
-    assert env.prompt_llm.call_count == core.EMPTY_REPORT_RETRIES
+    assert env.prompt_llm.call_count == steps.EMPTY_REPORT_RETRIES
     failure = env.handle_workflow_failure.call_args.args[0]
     assert failure.category == REVIEW_PLAN.failure_labels["general"]
     # No round was consumed by the inner retry: the comment still reports round 1.
@@ -181,7 +181,7 @@ def test_empty_report_retries_pass_retry_index(
 
 
 def test_body_escape_is_netted_by_guard(env: SimpleNamespace, tmp_path: Path) -> None:
-    """A ``SystemExit`` escaping ``body()`` is netted (general) then re-raised.
+    """A ``SystemExit`` escaping the script is netted (general) then re-raised.
 
     ``SystemExit`` (SIGTERM / ``sys.exit``) is not an ``Exception``, so it slips
     past the in-body classify-and-fail paths and is caught only by the guard,

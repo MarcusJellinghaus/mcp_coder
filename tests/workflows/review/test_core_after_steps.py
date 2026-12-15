@@ -26,7 +26,7 @@ from types import SimpleNamespace
 from mcp_coder.llm.interface import LLMTimeoutError
 from mcp_coder.llm.providers.claude.claude_code_cli import McpServersUnavailableError
 from mcp_coder.workflow_steps.rebase import RebaseOutcome
-from mcp_coder.workflows.review import core
+from mcp_coder.workflows.review import steps
 from mcp_coder.workflows.review.config import REVIEW_IMPLEMENTATION, REVIEW_PLAN
 from tests.workflows.review.conftest import (
     _DISMISS,
@@ -229,7 +229,7 @@ def test_tasks_ci_red_every_round_caps_with_ci_label(
     """
     env.check_and_fix_ci.return_value = False
     per_round = [_reviewer(), _resp(_TASKS), _reviewer(session_id="rev-1")]
-    env.prompt_llm.side_effect = per_round * core.REVIEW_MAX_ROUNDS
+    env.prompt_llm.side_effect = per_round * steps.REVIEW_MAX_ROUNDS
 
     result = _run(tmp_path)
 

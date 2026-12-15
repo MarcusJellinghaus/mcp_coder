@@ -92,6 +92,7 @@ name = Workflow Scripts
 type = forbidden
 source_modules =
     mcp_coder.workflows.create_plan.core
+    mcp_coder.workflows.review.core
 forbidden_modules =
     mcp_coder.mcp_workspace_git
     mcp_coder.mcp_workspace_github

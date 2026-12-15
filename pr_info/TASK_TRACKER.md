@@ -49,9 +49,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 5: Review as a layered script (step wrappers + split script) — [step_5.md](./steps/step_5.md)
 
-- [ ] Implementation: update patch targets and write `test_steps.py` first, then new `steps.py`, `RoundState` and split script in `core.py`, `.importlinter` contract, remove both `noqa: C901`
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: update patch targets and write `test_steps.py` first, then new `steps.py`, `RoundState` and split script in `core.py`, `.importlinter` contract, remove both `noqa: C901`
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 6: Architecture docs — [step_6.md](./steps/step_6.md)
 

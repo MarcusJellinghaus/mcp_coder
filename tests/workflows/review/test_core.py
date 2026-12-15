@@ -22,7 +22,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from mcp_coder.workflows.review import core
+from mcp_coder.workflows.review import steps
 from mcp_coder.workflows.review.config import REVIEW_PLAN
 from tests.workflows.review.plan_lane_helpers import (
     _DISMISS,
@@ -268,7 +268,7 @@ def test_rounds_cap_exhausted_hands_off(env: SimpleNamespace, tmp_path: Path) ->
     escalate (plan_review) recovery label, and returns 0 — no failure label.
     """
     per_round = [_reviewer(), _resp(_TASKS), _reviewer(session_id="rev-1")]
-    env.prompt_llm.side_effect = per_round * core.REVIEW_MAX_ROUNDS
+    env.prompt_llm.side_effect = per_round * steps.REVIEW_MAX_ROUNDS
 
     result = _run(tmp_path)
 
@@ -292,7 +292,7 @@ def test_silent_no_op_is_logged_and_loops(env: SimpleNamespace, tmp_path: Path) 
     """tasks with no change outside the review logs logs a no-op yet keeps looping."""
     env.round_applied.return_value = False
     per_round = [_reviewer(), _resp(_TASKS), _reviewer(session_id="rev-1")]
-    env.prompt_llm.side_effect = per_round * core.REVIEW_MAX_ROUNDS
+    env.prompt_llm.side_effect = per_round * steps.REVIEW_MAX_ROUNDS
 
     result = _run(tmp_path)
 

@@ -16,7 +16,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from mcp_coder.utils.log_utils import OUTPUT
-from mcp_coder.workflows.review import after_steps, core
+from mcp_coder.workflows.review import after_steps, core, steps
 from mcp_coder.workflows.review.config import REVIEW_IMPLEMENTATION, REVIEW_PLAN
 from mcp_coder.workflows.review.severity import _apply_severity_floor
 from mcp_coder.workflows.review.verdict import Verdict
@@ -224,6 +224,7 @@ def test_review_output_line_set(
 ) -> None:
     """The run's OUTPUT lines are exactly the round lines, without duplicates."""
     monkeypatch.setattr(core, "time", SimpleNamespace(time=lambda: 100.0))
+    monkeypatch.setattr(steps, "time", SimpleNamespace(time=lambda: 100.0))
     env.check_and_fix_ci.side_effect = [False, True]
     _tasks_then_dismiss(env)
     caplog.set_level(OUTPUT)
