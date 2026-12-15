@@ -98,12 +98,12 @@ def _print_langchain_readiness_warning(
 ) -> None:
     """Warn (exit-neutral) when the configured langchain backend module is missing.
 
-    Runs for non-langchain providers only — its single call site is the
-    else-branch of the langchain gate in ``execute_verify``, where
-    ``verify_langchain`` would otherwise report nothing. Prints nothing when
-    langchain is not configured, or when a known backend's module is
-    installed. Builds no result dict — it only adds rows, so it can never
-    affect the exit code.
+    Runs for non-langchain providers only — its single call site is
+    ``print_llm_provider_sections``, where ``verify_langchain`` is not run
+    for those providers and would otherwise report nothing. Prints nothing
+    when langchain is not configured, or when a known backend's module is
+    installed. It only adds ``[WARN]`` rows, so it can never affect the exit
+    code.
 
     Args:
         symbols: Status-symbol map (e.g. ``STATUS_SYMBOLS``) supplying the

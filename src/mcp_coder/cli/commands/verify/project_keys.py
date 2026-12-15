@@ -1,8 +1,8 @@
 """Unknown, retired, misplaced and conflicting [tool.mcp-coder] keys for verify.
 
 Scans every file in ``MCP_CODER_CONFIG_FILES`` and reports keys the readers
-ignore. The rows are warnings only: they never feed ``ok`` / ``prompts_ok``,
-so ``verify``'s exit code does not change.
+ignore. The rows use the ``[WARN]`` marker, so they never affect ``verify``'s
+exit code: the recorder counts only ``[ERR]`` rows.
 """
 
 from pathlib import Path

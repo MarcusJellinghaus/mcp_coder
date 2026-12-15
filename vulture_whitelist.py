@@ -315,9 +315,6 @@ _.phase_b_mocks
 # utils/test_toolkit_permissions.py - Fixture registered under alias name="perm_project"
 _._perm_project
 
-# cli/commands/verify/test_command_required_servers.py - Fixture registered under alias name="claude_mcp_list"
-_._claude_mcp_list
-
 # workflow_steps/rebase/test_command_toolkit_binding.py - Autouse fixture, never requested by name
 _.command_toolkit_only
 
@@ -681,10 +678,9 @@ _.fixture_fake_cache
 _.fixture_fake_setup
 
 # tests/cli/commands/verify/test_project_setup.py - fixtures pulled in via usefixtures
-# (no_venv, with_venv) and an autouse fixture stubbing verify_toolkit.
+# (no_venv, with_venv).
 _.no_venv
 _.with_venv
-_._no_toolkit_verify
 
 # tests/tools/test_tach_docs.py - fixture registered via
 # @pytest.fixture(name="out_dir"), injected by pytest.
