@@ -36,6 +36,14 @@ _TS_PREFIX = re.compile(rf"^{_TS}")
 TRACEBACK_HEADER = "Traceback (most recent call last):"
 _EXCEPTION_LINE = re.compile(r"^[A-Za-z_][\w.]*(?::.*)?$")
 
+# An "ERROR:" / "CRITICAL:" line at OUTPUT level may carry its message on the
+# following lines; up to this many plain lines after it are "error" matches.
+MAX_CONTINUATION_LINES = 5
+ERROR_START = re.compile(rf"^{_TS}(ERROR|CRITICAL):")
+# Matched on the bare line: a cmd prompt echo ("C:\env>echo x") or a [Pipeline] line.
+_STOP = re.compile(r"^[A-Za-z]:\\[^>]*>|^\[Pipeline\]")
+_STEP_LINE = re.compile(r"\bstep \d+/\d+\b", re.IGNORECASE)
+
 # Checked in this order, first match wins: decisions before warnings, because the
 # review handoff logs its banner and its reason at WARNING level. Each level has
 # two formats: " - WARNING - " at --log-level INFO, "WARNING: " at the line start
@@ -118,6 +126,8 @@ def scan_log(log: str, first: int = 1, last: int | None = None) -> list[LogMatch
 
     After a whole-line traceback header, the first non-indented line is an
     "error" match when it is exception-shaped, whatever LOG_PATTERNS says.
+    After an "ERROR:" / "CRITICAL:" line, up to MAX_CONTINUATION_LINES plain
+    lines are "error" matches too, until a line with its own kind or a stop line.
 
     Args:
         log: Console log text
@@ -129,6 +139,7 @@ def scan_log(log: str, first: int = 1, last: int | None = None) -> list[LogMatch
     """
     matches = []
     in_traceback = False
+    remaining = 0
     for line_number, text in enumerate(log.splitlines(), start=1):
         if line_number < first or (last is not None and line_number > last):
             continue
@@ -142,11 +153,54 @@ def scan_log(log: str, first: int = 1, last: int | None = None) -> list[LogMatch
                 kind = "error"
         if kind is None:
             kind = next((k for k, regex in LOG_PATTERNS if regex.search(text)), None)
+        kind, remaining = _continuation(kind, remaining, text, bare)
         if kind is not None:
             matches.append(LogMatch(kind, line_number, text))
         if bare == TRACEBACK_HEADER:
             in_traceback = True
     return matches
+
+
+def _continuation(
+    kind: str | None, remaining: int, text: str, bare: str
+) -> tuple[str | None, int]:
+    """Apply the multi-line error rule to one line.
+
+    Args:
+        kind: The line's own kind, None without one
+        remaining: Continuation lines still allowed before this line
+        text: Console log line
+        bare: The line without its Timestamper prefix
+
+    Returns:
+        The line's kind and the continuation lines allowed after it
+    """
+    if kind is not None:
+        armed = kind == "error" and ERROR_START.match(text) is not None
+        return kind, MAX_CONTINUATION_LINES if armed else 0
+    if not remaining or _ends_continuation(text, bare):
+        return None, 0
+    return "error", remaining - 1
+
+
+def _ends_continuation(text: str, bare: str) -> bool:
+    """Return whether a line ends a multi-line error without being part of it.
+
+    Args:
+        text: Console log line
+        bare: The line without its Timestamper prefix
+
+    Returns:
+        True for a blank line, a cmd prompt echo, a [Pipeline] line, a
+        section marker or a step line
+    """
+    return bool(
+        not bare.strip()
+        or _STOP.match(bare)
+        or SECTION_START.match(text)
+        or SECTION_END.match(text)
+        or _STEP_LINE.search(bare)
+    )
 
 
 def strip_timestamp(text: str) -> str:

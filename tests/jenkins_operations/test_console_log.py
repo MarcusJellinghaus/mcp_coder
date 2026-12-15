@@ -305,6 +305,74 @@ def test_scan_log_reports_only_the_header_of_an_exception_group() -> None:
     assert [(m.kind, m.line_number) for m in labels.scan_log(log)] == [("error", 1)]
 
 
+def _kinds(log_lines: list[str]) -> list[tuple[str, int]]:
+    log = "\n".join(log_lines)
+    return [(m.kind, m.line_number) for m in labels.scan_log(log)]
+
+
+@pytest.mark.parametrize("prefix", TIMESTAMPS)
+def test_scan_log_reports_the_lines_of_a_multi_line_error(prefix: str) -> None:
+    lines = [
+        'ERROR: Unexpected exception in workflow:   File "C:\\x\\config.toml", line 26',
+        "  key = 1",
+        "  key = 2",
+        "TOML parse error: Cannot overwrite a value",
+    ]
+    assert _kinds([prefix + line for line in lines]) == [
+        ("error", 1),
+        ("error", 2),
+        ("error", 3),
+        ("error", 4),
+    ]
+
+
+@pytest.mark.parametrize("stop", ["C:\\env>echo x", "", "Implement step 2/15: title"])
+def test_scan_log_ends_a_multi_line_error_at_a_stop_line(stop: str) -> None:
+    assert _kinds(["ERROR: x", "reason", stop, "after the stop"]) == [
+        ("error", 1),
+        ("error", 2),
+    ]
+
+
+def test_scan_log_caps_the_continuation_lines_of_an_error() -> None:
+    lines = ["ERROR: x"] + [f"line {i}" for i in range(7)]
+    matches = _kinds(lines)
+    assert matches == [("error", n) for n in range(1, 7)]
+    assert len(matches) - 1 == labels.MAX_CONTINUATION_LINES
+
+
+def test_scan_log_ends_a_multi_line_error_at_a_line_with_its_own_kind() -> None:
+    assert _kinds(["ERROR: x", "reason", "WARNING: y", "plain"]) == [
+        ("error", 1),
+        ("error", 2),
+        ("warning", 3),
+    ]
+
+
+def test_scan_log_rearms_at_an_error_line_inside_a_multi_line_error() -> None:
+    lines = ["ERROR: a"] + [f"line {i}" for i in range(5)] + ["ERROR: b", "x", "y"]
+    assert _kinds(lines) == [("error", n) for n in range(1, 10)]
+
+
+def test_scan_log_continues_after_a_tracebacks_error_exception_line() -> None:
+    lines = [
+        "Traceback (most recent call last):",
+        '  File "a.py", line 1, in f',
+        "ERROR: boom",
+        "more about boom",
+    ]
+    assert _kinds(lines) == [("error", 1), ("error", 3), ("error", 4)]
+
+
+def test_scan_log_does_not_continue_a_text_finder_echo() -> None:
+    assert labels.scan_log("[10:00:00] [10:00:00] ERROR: x\nreason") == []
+
+
+def test_scan_log_does_not_continue_an_info_format_error_line() -> None:
+    lines = ["2026-11-26 18:04:00 - ERROR - LLM timed out", "plain"]
+    assert _kinds(lines) == [("error", 1)]
+
+
 @pytest.mark.parametrize("prefix", TIMESTAMPS)
 def test_strip_timestamp_returns_the_bare_line(prefix: str) -> None:
     assert labels.strip_timestamp(prefix + "ValueError: x") == "ValueError: x"
