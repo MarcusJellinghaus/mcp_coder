@@ -1,6 +1,6 @@
 """Git-only rebase with the LLM rebase as fallback, for automated workflows.
 
-Lives in ``workflows`` rather than in ``workflow_steps/rebase.py``: it composes
+Lives in ``workflows`` rather than in ``workflow_steps/rebase/``: it composes
 ``run_rebase_workflow``, and ``workflow_steps`` sits below ``workflows`` in the
 import-linter layers.
 """

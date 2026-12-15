@@ -12,11 +12,11 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from mcp_coder.workflow_steps import rebase as rebase_module
 from mcp_coder.workflow_steps.rebase import RebaseOutcome, attempt_rebase_and_push
+from mcp_coder.workflow_steps.rebase import git_only as rebase_module
 from tests.conftest import BareRemote
 
-_MODULE = "mcp_coder.workflow_steps.rebase"
+_MODULE = "mcp_coder.workflow_steps.rebase.git_only"
 _PRE_SHA = "a" * 40
 _REMOTE_SHA = "b" * 40
 _BASE_SHA = "c" * 40

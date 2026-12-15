@@ -17,7 +17,7 @@ from mcp_coder.workflow_steps.rebase import (
     rebase_outcome_line,
 )
 
-_MODULE = "mcp_coder.workflow_steps.rebase"
+_MODULE = "mcp_coder.workflow_steps.rebase.git_only"
 _HEAD = "abc1234def5678abc1234def5678abc1234def56"
 _PREFIX = "Before PR creation: "
 _SUFFIX = "; continuing without rebase"

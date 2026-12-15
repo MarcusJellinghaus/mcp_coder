@@ -23,7 +23,7 @@ from mcp_coder.workflow_steps.rebase import (
 )
 
 _MODULE = "mcp_coder.workflow_steps.merge"
-_REBASE = "mcp_coder.workflow_steps.rebase"
+_REBASE = "mcp_coder.workflow_steps.rebase.git_only"
 _PROJECT = Path("/fake/project")
 _BRANCH = "123-feature"
 _SHA = "a" * 40

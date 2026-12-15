@@ -1,7 +1,7 @@
 """Git-backed tests for the low-level git helpers in ``workflows/rebase.py``.
 
 Covers ``_abort_rebase``, ``_restore_note`` (over the shared ``_reset_hard``
-from ``workflow_steps/rebase.py``), ``_rebase_success_shape``
+from ``workflow_steps/rebase/git_only.py``), ``_rebase_success_shape``
 and ``_stage_all_and_continue``, plus the upstream ``stage_all_changes`` /
 ``commit_all_changes`` behaviour the rebase loop relies on. Tests touching a
 real git repository are marked ``git_integration`` and build on a temp-repo

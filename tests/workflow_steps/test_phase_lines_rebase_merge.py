@@ -20,7 +20,7 @@ from mcp_coder.workflow_steps.rebase import (
 
 PhaseLines = Callable[[], list[dict[str, str]]]
 
-_REBASE = "mcp_coder.workflow_steps.rebase"
+_REBASE = "mcp_coder.workflow_steps.rebase.git_only"
 _MERGE = "mcp_coder.workflow_steps.merge"
 _ALERTS = "mcp_coder.workflow_steps.merge_alerts"
 _PR_DESC = "mcp_coder.workflow_steps.pr_description"

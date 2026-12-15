@@ -22,7 +22,7 @@ from mcp_coder.workflows.create_pr.post_creation import (
 )
 
 _MODULE = "mcp_coder.workflows.create_pr.post_creation"
-_REBASE = "mcp_coder.workflow_steps.rebase"
+_REBASE = "mcp_coder.workflow_steps.rebase.git_only"
 _PROJECT = Path("/test")
 _BRANCH = "feat"
 _PROVIDER = "claude"

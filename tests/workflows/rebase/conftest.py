@@ -15,7 +15,7 @@ import pytest
 from git import Repo
 
 from mcp_coder.mcp_workspace_git import checkout_branch, create_branch, rebase_start
-from mcp_coder.workflow_steps import rebase as rebase_step_module
+from mcp_coder.workflow_steps.rebase import git_only as rebase_step_module
 from mcp_coder.workflows import rebase as rebase_module
 from mcp_coder.workflows import rebase_conflicts as conflicts_module
 from mcp_coder.workflows.rebase import (

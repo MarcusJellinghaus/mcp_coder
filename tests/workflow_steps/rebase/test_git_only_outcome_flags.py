@@ -10,7 +10,7 @@ import pytest
 from mcp_coder.utils.log_utils import OUTPUT
 from mcp_coder.workflow_steps.rebase import RebaseOutcome, attempt_rebase_and_push
 
-_MODULE = "mcp_coder.workflow_steps.rebase"
+_MODULE = "mcp_coder.workflow_steps.rebase.git_only"
 _FULL_SHA = "abc1234def5678abc1234def5678abc1234def56"
 
 

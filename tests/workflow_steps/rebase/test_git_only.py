@@ -7,7 +7,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from mcp_coder.workflow_steps.rebase import (
+from mcp_coder.workflow_steps.rebase.git_only import (
     RebaseOutcome,
     _base_sha,
     _classify_failed_rebase,
@@ -16,7 +16,7 @@ from mcp_coder.workflow_steps.rebase import (
     attempt_rebase_and_push,
 )
 
-_MODULE = "mcp_coder.workflow_steps.rebase"
+_MODULE = "mcp_coder.workflow_steps.rebase.git_only"
 _FULL_SHA = "abc1234def5678abc1234def5678abc1234def56"
 
 
@@ -350,7 +350,7 @@ class TestAttemptRebaseOutcomes:
 class TestGetRebaseTargetBranch:
     """Tests for _get_rebase_target_branch function."""
 
-    @patch("mcp_coder.workflow_steps.rebase.detect_base_branch")
+    @patch("mcp_coder.workflow_steps.rebase.git_only.detect_base_branch")
     def test_returns_pr_base_branch(
         self, mock_detect_base: MagicMock, tmp_path: Path
     ) -> None:
@@ -360,7 +360,7 @@ class TestGetRebaseTargetBranch:
         result = _get_rebase_target_branch(tmp_path)
         assert result == "develop"
 
-    @patch("mcp_coder.workflow_steps.rebase.detect_base_branch")
+    @patch("mcp_coder.workflow_steps.rebase.git_only.detect_base_branch")
     def test_returns_none_when_detection_fails(
         self, mock_detect_base: MagicMock, tmp_path: Path
     ) -> None:
@@ -370,7 +370,7 @@ class TestGetRebaseTargetBranch:
         result = _get_rebase_target_branch(tmp_path)
         assert result is None
 
-    @patch("mcp_coder.workflow_steps.rebase.detect_base_branch")
+    @patch("mcp_coder.workflow_steps.rebase.git_only.detect_base_branch")
     def test_returns_valid_branch_from_detection(
         self, mock_detect_base: MagicMock, tmp_path: Path
     ) -> None:

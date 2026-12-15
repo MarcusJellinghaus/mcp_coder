@@ -10,13 +10,13 @@ import pytest
 from git import Repo
 
 from mcp_coder.utils.log_utils import OUTPUT
-from mcp_coder.workflow_steps import rebase as rebase_step_module
 from mcp_coder.workflow_steps.rebase import (
-    BranchCheck,
     LlmRebaseStats,
     RebaseOutcome,
     RebaseReason,
 )
+from mcp_coder.workflow_steps.rebase import git_only as rebase_step_module
+from mcp_coder.workflow_steps.rebase.git_only import BranchCheck
 from mcp_coder.workflows import rebase as rebase_module
 from mcp_coder.workflows import rebase_automated as module
 from mcp_coder.workflows.rebase import RebaseRunResult

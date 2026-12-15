@@ -8,13 +8,13 @@ from unittest.mock import patch
 import pytest
 from git import Repo
 
-from mcp_coder.workflow_steps.rebase import (
+from mcp_coder.workflow_steps.rebase.git_only import (
     RebaseOutcome,
     _clear_line_ending_dirt,
     attempt_rebase_and_push,
 )
 
-_MODULE = "mcp_coder.workflow_steps.rebase"
+_MODULE = "mcp_coder.workflow_steps.rebase.git_only"
 _CRLF_CONTENT = b"line one\r\nline two\r\n"
 
 pytestmark = pytest.mark.git_integration

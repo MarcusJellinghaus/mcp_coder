@@ -446,7 +446,7 @@ class TestRunCreatePrWorkflowAfterCreation:
     ) -> None:
         """Pre-PR rebase push fails → HEAD restored, PR still created, no 09f."""
         pre = "mcp_coder.workflows.create_pr.pre_creation"
-        rebase = "mcp_coder.workflow_steps.rebase"
+        rebase = "mcp_coder.workflow_steps.rebase.git_only"
         mock_prereqs.return_value = True
         mock_generate.return_value = ("Title", "Body")
         mock_push.return_value = {"success": True}

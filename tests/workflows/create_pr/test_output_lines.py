@@ -30,7 +30,7 @@ from tests.section_pattern import SECTION_PATTERN
 _CORE = "mcp_coder.workflows.create_pr.core"
 _PRE = "mcp_coder.workflows.create_pr.pre_creation"
 _POST = "mcp_coder.workflows.create_pr.post_creation"
-_REBASE = "mcp_coder.workflow_steps.rebase"
+_REBASE = "mcp_coder.workflow_steps.rebase.git_only"
 _LABELS = "mcp_coder.workflow_utils.label_transitions"
 _PR = {"number": 42, "url": "https://github.com/test/repo/pull/42"}
 _END = "Create PR workflow completed successfully!"

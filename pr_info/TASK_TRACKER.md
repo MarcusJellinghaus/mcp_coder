@@ -31,9 +31,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 2: `workflow_steps/rebase.py` becomes package `workflow_steps/rebase/` (pure move, part 2a) — [step_2.md](./steps/step_2.md)
 
-- [ ] Implementation (tests + production code): move to `rebase/git_only.py`, add package `__init__.py` re-exports, move/rename git-only tests, retarget patch strings, verify test counts unchanged
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code): move to `rebase/git_only.py`, add package `__init__.py` re-exports, move/rename git-only tests, retarget patch strings, verify test counts unchanged
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 3: Move the LLM rebase modules into `workflow_steps/rebase/` (pure move, part 2b) — [step_3.md](./steps/step_3.md)
 

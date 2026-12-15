@@ -37,7 +37,7 @@ from tests.workflows.rebase.conftest import (  # noqa: F401
 _MODULE = "mcp_coder.workflows.fix_conflict.core"
 _LABELS = "mcp_coder.workflow_utils.label_transitions"
 _FAILURE = "mcp_coder.workflow_utils.failure_handling"
-_STEP = "mcp_coder.workflow_steps.rebase"
+_STEP = "mcp_coder.workflow_steps.rebase.git_only"
 _AUTOMATED = "mcp_coder.workflows.rebase_automated"
 _PROJECT_DIR = Path("/fake/project")
 _ISSUE = 123

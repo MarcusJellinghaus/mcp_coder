@@ -16,7 +16,7 @@ from mcp_coder.workflows.create_pr.pre_creation import (
 )
 
 _MODULE = "mcp_coder.workflows.create_pr.pre_creation"
-_REBASE = "mcp_coder.workflow_steps.rebase"
+_REBASE = "mcp_coder.workflow_steps.rebase.git_only"
 _PROJECT = Path("/test")
 
 

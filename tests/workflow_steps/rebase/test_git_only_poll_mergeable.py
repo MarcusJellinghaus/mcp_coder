@@ -7,7 +7,7 @@ import pytest
 
 from mcp_coder.workflow_steps.rebase import poll_mergeable_state
 
-_MODULE = "mcp_coder.workflow_steps.rebase"
+_MODULE = "mcp_coder.workflow_steps.rebase.git_only"
 
 
 class TestPollMergeableState:

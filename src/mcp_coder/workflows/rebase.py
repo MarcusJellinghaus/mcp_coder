@@ -40,9 +40,9 @@ from mcp_coder.utils.git_utils import get_branch_name_for_logging
 from mcp_coder.utils.log_utils import OUTPUT
 from mcp_coder.utils.toolkit_runner import bash_grants_of, llm_permissions
 from mcp_coder.workflow_steps.commit import run_formatters
-from mcp_coder.workflow_steps.rebase import (
+from mcp_coder.workflow_steps.rebase import LlmRebaseStats
+from mcp_coder.workflow_steps.rebase.git_only import (
     BranchCheck,
-    LlmRebaseStats,
     _check_branch_not_moved,
     _reset_hard,
 )
