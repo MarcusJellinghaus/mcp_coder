@@ -84,7 +84,8 @@ Patch-target mapping (`_CORE = "mcp_coder.workflows.implement.core"`,
 | `failure_reporting.handle_workflow_failure`, `core._fail` | `mcp_coder.workflow_utils.failure_handling.handle_workflow_failure` |
 | `vars(implement_core)["run_formatters"]` (`tests/test_formatter_mocks_fixture.py`) | `vars(implement_steps)["run_formatters"]` |
 
-- `conftest.py`: the autouse `_stub_head_sha` patches `steps.get_latest_commit_sha`. Add one fixture,
+- `conftest.py`: drop the `core.get_latest_commit_sha` stub from the autouse `_stub_head_sha`
+  (`core.py` no longer imports it); it keeps only `steps.get_latest_commit_sha`. Add one fixture,
   e.g. `failure_handler`, that patches `failure_handling.handle_workflow_failure` and a helper
   `reported(mock) -> tuple[WorkflowFailure, str]` reading `call_args[0][0]` / `call_args[0][1]`
   (the runtime calls it positionally).

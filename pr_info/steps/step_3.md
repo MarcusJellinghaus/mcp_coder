@@ -26,6 +26,9 @@ code here (except that it imports the moved tracker-overview helper).
 - Modified: `tests/workflows/implement/test_output_lines.py` (`TestTrackerOverview` imports
   `log_tracker_overview` from `task_tracker_prep`)
 - Modified: `tests/workflows/implement/test_task_tracker_prep.py` (`count_tracker_tasks` tests)
+- Modified: `tests/workflows/implement/conftest.py` (autouse `_stub_head_sha` stubs both
+  `core.get_latest_commit_sha` and `steps.get_latest_commit_sha`, so the `check_ci` tests never
+  read real git)
 
 ## WHAT
 
@@ -177,7 +180,8 @@ Patch helpers at `mcp_coder.workflows.implement.steps.<name>`; build a `RunConte
 - `final_checks_abort`: one case per status (`cap`, `error`, `blocked`, `auth`, `timeout`).
 - `format_after_checks`, `commit_check_fixes` (no changes → no commit; commit fail; push fail), `finalise`
   (False → warning only; `LLMAuthError` → `auth` / `"Finalisation"`; `RuntimeError` propagates).
-- `check_ci`: no branch → error line, `check_and_fix_ci` not called; success; `LLMTimeoutError` →
+- `check_ci` (`steps.get_latest_commit_sha` is stubbed by the autouse `_stub_head_sha`):
+  no branch → error line, `check_and_fix_ci` not called; success; `LLMTimeoutError` →
   `timeout` / `"CI pipeline analysis"` / fixed text; `LLMAuthError` → `auth` with the summary;
   `PushRejectedError` → `branch_moved`, `next_step is None`, `fields` holds the Next step text;
   False → `ci_fix_exhausted`; another exception propagates.

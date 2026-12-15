@@ -16,6 +16,9 @@ step 4 made stale. No behaviour change.
 
 - `.importlinter` (`workflow_scripts.source_modules` += `mcp_coder.workflows.implement.core`)
 - `docs/architecture/workflows.md`:
+  - line 7: name `implement` next to `create_plan` as a workflow built this way, instead of
+    saying the others still report their own failures (the remaining unconverted workflows
+    still link to "Known gaps");
   - remove the `implement:` "Known gaps" bullet;
   - change "Different end lines: `implement`, `fix_conflict`" to `fix_conflict` only;
   - "Rule of two" paragraph (line 81): name `implement` as a current user of

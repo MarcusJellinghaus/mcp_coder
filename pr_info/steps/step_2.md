@@ -25,6 +25,9 @@ in this step; it only switches its imports.
 - Modified: `tests/workflows/implement/test_failure_reporting.py` (drop moved tests, fix imports,
   patch `definition.get_diff_stat` instead of `failure_reporting.get_diff_stat`),
   `tests/workflows/implement/test_core_safety_net.py` (same patch-target change),
+  `tests/workflows/implement/test_core_auth.py` (same patch-target change: its
+  `patch(f"{_REPORTING}.get_diff_stat")` goes through the `_REPORTING` alias; point it at
+  `definition.get_diff_stat`, since `failure_reporting` no longer imports `get_diff_stat`),
   `tests/workflows/implement/test_task_processing_blocked.py` (receives `TestAppendDetail`)
 
 ## WHAT
