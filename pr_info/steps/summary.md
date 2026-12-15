@@ -57,7 +57,7 @@ No change to `failure_handling.py` (667/750 lines).
     keeps its body (rebase once on `dirty`, re-poll, CI wait) and posts the branch-moved
     notice through the shared notice step.
   - `core.py`: entry point, phase A script `create_pr(run, *, existing_pr)` returning
-    `PhaseAResult`, phase B script `post_creation(run) -> int` with the final-label rules.
+    `PhaseAResult`, phase B script `post_creation_checks(run) -> int` with the final-label rules.
 
 ### Script simplifications agreed in review
 

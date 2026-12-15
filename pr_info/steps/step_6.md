@@ -13,6 +13,10 @@
 - Tests: rewrite `tests/workflows/create_pr/test_post_creation.py`; adjust
   `test_workflow_labels.py`, `test_output_lines.py`, `test_phase_lines.py`, `test_resume.py`
   where they patch phase B collaborators
+- Tests that patch `mcp_coder.workflows.create_pr.core.run_post_creation` (deleted here):
+  `tests/workflows/create_pr/test_workflow.py` (the `mock_post_creation` fixture, ~line 17),
+  `tests/workflows/create_pr/test_failure_handling.py` (~line 113),
+  `tests/workflows/test_create_pr_integration.py` (~line 371)
 
 ## WHAT
 
@@ -46,7 +50,7 @@ def log_completed(run: RunContext, *, with_warnings: bool) -> int
 `core.py`:
 
 ```python
-def post_creation(run: RunContext) -> int     # phase B script
+def post_creation_checks(run: RunContext) -> int     # phase B script
 def _finish(run: RunContext, label: str) -> int   # final-label rules, part of the script module
 ```
 
@@ -64,7 +68,7 @@ def _finish(run: RunContext, label: str) -> int   # final-label rules, part of t
 ## ALGORITHM
 
 ```
-def post_creation(run):
+def post_creation_checks(run):
     branch = start_post_creation(run)
     if branch is None: return _finish(run, "pr_created")
     head_before = head_sha(run)
@@ -96,11 +100,19 @@ def _finish(run, label):
   "Post-creation rebase", Reason, Next step); patch `post_issue_comment` at
   `mcp_coder.workflow_steps.notices`.
 - Refresh / auto-merge / label tests (`TestRunPostCreationRefresh`, `…Label`, `…AutoMerge`,
-  `TestApplyPostCreationLabel`): drive the script `core.post_creation(run)` with the steps
+  `TestApplyPostCreationLabel`): drive the script `core.post_creation_checks(run)` with the steps
   patched; assert the same order (refresh before merge), labels, log lines and exit codes.
   Patch `get_latest_commit_sha` / `refresh_pr_description` for the HEAD read and refresh at
   `mcp_coder.workflow_steps.branch`, and the CI wait's `get_latest_commit_sha` at
   `post_creation`.
-- Other create_pr tests that patched `post_creation.run_post_creation` /
-  `apply_post_creation_label` or `core.get_current_branch_name` for phase B → patch the new
-  steps.
+- Tests that patched `mcp_coder.workflows.create_pr.core.run_post_creation`
+  (`test_workflow.py` `mock_post_creation`, `test_failure_handling.py`, `test_resume.py`,
+  `tests/workflows/test_create_pr_integration.py`) → patch the phase B script
+  `mcp_coder.workflows.create_pr.core.post_creation_checks` (the entry point looks it up in
+  `core` at call time). It receives the run context, so assertions read
+  `call_args.args[0].issue_number` where `test_resume.py:150` read
+  `call_args.kwargs["issue_number"]`.
+- Tests that patched `post_creation.apply_post_creation_label` or
+  `core.get_current_branch_name` for phase B → patch the new steps.
+- Re-run `tests/workflows/test_create_pr_integration.py` also with the `git_integration`
+  marker (it mixes marked and unmarked tests).
