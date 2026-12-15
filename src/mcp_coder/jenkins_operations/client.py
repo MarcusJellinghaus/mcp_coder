@@ -579,3 +579,43 @@ class JenkinsClient(JenkinsClientBase):
             raise JenkinsError(f"{context}: {e}") from e
         # self._client is untyped: bytes() keeps the return type honest.
         return bytes(response.content)
+
+    # No @log_function_call: it would log the console text; the hub calls it
+    # every few minutes.
+    def get_console_progress(
+        self, job_path: str, build_number: int, start: int
+    ) -> tuple[str, int, bool]:
+        """Fetch a build's console text from byte offset ``start`` (logText/progressiveText).
+
+        Args:
+            job_path: Jenkins fullName; URL-encoded segments (``feature%2Fx``)
+                are kept as-is and encoded again for the URL.
+            build_number: Build number.
+            start: Byte offset to read from; 0 for the whole log.
+
+        Returns:
+            (text, size, more): the text after ``start``; ``X-Text-Size``, the
+            byte offset after that text (next ``start``); ``X-More-Data`` is true
+            (the build is still writing).
+
+        Raises:
+            JenkinsError: For any Jenkins or transport failure, or a malformed size.
+        """
+        url = (
+            f"{self.base_url}{job_url_path(job_path)}/{build_number}"
+            f"/logText/progressiveText?start={start}"
+        )
+        context = f"Failed to read console progress of '{job_path}' #{build_number}"
+        try:
+            response = self._client.jenkins_request(Request("GET", url))
+            # self._client is untyped: bytes() keeps the type honest.
+            body = bytes(response.content)
+            size = int(response.headers.get("X-Text-Size", start + len(body)))
+            more = str(response.headers.get("X-More-Data", "")).lower() == "true"
+        except JenkinsException as e:
+            raise self._wrap_jenkins_error(
+                e, context, job_path=job_path, build_number=build_number
+            ) from None
+        except Exception as e:  # pylint: disable=broad-exception-caught
+            raise JenkinsError(f"{context}: {e}") from e
+        return body.decode("utf-8", errors="replace"), size, more
