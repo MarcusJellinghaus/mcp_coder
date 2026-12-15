@@ -430,10 +430,19 @@ def test_read_log_without_matches_is_an_empty_excerpt() -> None:
 
 def test_read_log_cuts_a_long_warning_of_an_unstable_build() -> None:
     warning = "WARNING: " + "w" * 250
-    _, excerpt = labels.read_log(f"{warning}\nFinished: UNSTABLE")
-    assert excerpt.matches[0] == labels.LogMatch(
-        "warning", 1, warning[: labels.MAX_WARNING_WIDTH]
+    log = "\n".join(
+        [
+            "command execution  =====",
+            warning,
+            "archive after execution =====",
+            "Finished: UNSTABLE",
+        ]
     )
+    _, excerpt = labels.read_log(log)
+    assert excerpt.matches == (
+        labels.LogMatch("warning", 2, warning[: labels.MAX_WARNING_WIDTH]),
+    )
+    assert excerpt.total == 1
 
 
 def test_log_excerpt_keeps_error_lines_in_full() -> None:
