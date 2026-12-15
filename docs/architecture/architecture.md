@@ -85,7 +85,7 @@ Inside the orchestration band the order is also fixed: `workflows` on top, then 
 
 | Block | Responsibility |
 |-------|----------------|
-| `cli` | Argument parsing and command routing. Commands are thin and one per file. |
+| `cli` | Argument parsing and command routing. `cli/registry.py` lists every command; a command is one registry entry plus one module with `configure_<name>(parser)` and its handler. Commands are thin. |
 | `icoder` | Interactive terminal chat. Logic lives in a Textual-free core; the UI is a thin shell, which keeps it testable. |
 | `hub` | PySide6 window over all active issues. `hub.core` is UI-free (engine, extension points); `hub.ui` is the only `PySide6` importer. Never imports `cli`. |
 | `workflows` | `implement`, `create_plan`, `create_pr`, `fix_ci`, `fix_conflict`, `pr_health`, `review`, `vscodeclaude`, `coordinator`. Each owns its labels, config and failure categories. Layering inside a workflow (script, steps, runtime): [workflows.md](workflows.md). |
@@ -97,6 +97,15 @@ Inside the orchestration band the order is also fixed: `workflows` on top, then 
 | shims | Single entry points to external packages: `mcp_workspace_git`, `mcp_workspace_github`; for mcp-coder-utils `utils/subprocess_runner`, `utils/subprocess_streaming`, `utils/log_utils`, `utils/toolkit` (toolkit contract), `utils/user_app_data`, `utils/verify_render` (status-check render primitives) and `utils/fs` (line endings, path containment). |
 | `toolkits` | Toolkits shipped with mcp-coder (`command`). tach `tools` layer, depends only on `mcp_coder.utils`. The `toolkits_isolation` contracts in `.importlinter` forbid core imports; core reaches them only through the `mcp_coder.toolkits` entry points. |
 | `config`, `constants` | Foundation. No internal dependencies. |
+
+### CLI commands
+
+- **Lazy loading:** command modules are imported only by dispatch (`registry.load`), never at the top of `main.py`, `pipeline.py` or another command module.
+- **Adding a command:** one `CommandEntry` in `cli/registry.py` (in parser order, and in a `HELP_CATEGORIES` list if visible) plus one module under `cli/commands/`.
+- **Pipeline:** `cli/pipeline.py` owns logging setup, traffic-log context, crash logging and the error boundaries. Workflow commands receive a `CommandContext` (`cli/context.py`).
+- **Guard:** `tests/cli/test_startup_imports.py` checks that `--version`, `--help` and a light command load no other command module and no `mcp_coder.workflows` module.
+
+Before / after startup numbers: [cli_startup.md](cli_startup.md)
 
 ### LangChain model layer
 

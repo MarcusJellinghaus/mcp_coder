@@ -115,9 +115,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 16: Architecture docs and the "after" measurement — [step_16.md](./steps/step_16.md)
 
-- [ ] Implementation (docs + "After" measurement in `docs/architecture/cli_startup.md`)
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (docs + "After" measurement in `docs/architecture/cli_startup.md`)
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ## Pull Request
 
