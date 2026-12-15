@@ -13,7 +13,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from mcp_coder.cli.commands.coordinator import (
+from mcp_coder.cli.commands.coordinator.commands import (
     execute_coordinator_run,
     execute_coordinator_test,
     format_job_output,

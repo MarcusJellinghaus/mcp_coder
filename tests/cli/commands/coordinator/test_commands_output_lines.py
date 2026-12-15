@@ -8,7 +8,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from mcp_coder.cli.commands.coordinator import execute_coordinator_run
+from mcp_coder.cli.commands.coordinator.commands import execute_coordinator_run
 from mcp_coder.cli.main import main
 from mcp_coder.jenkins_operations.executor import find_waiting_build
 from mcp_coder.jenkins_operations.models import BuildInfo

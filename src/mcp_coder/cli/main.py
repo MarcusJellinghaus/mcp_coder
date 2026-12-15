@@ -23,9 +23,11 @@ from ..utils.ssl_setup import ensure_truststore
 from .commands.check_file_sizes import execute_check_file_sizes
 from .commands.commit import execute_commit_auto
 from .commands.config import execute_config
-from .commands.coordinator import (
+from .commands.coordinator.commands import (
     execute_coordinator_run,
     execute_coordinator_test,
+)
+from .commands.coordinator.commands_vscodeclaude import (
     execute_coordinator_vscodeclaude,
     execute_coordinator_vscodeclaude_status,
 )
