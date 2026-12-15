@@ -59,3 +59,19 @@ applied
 applied
 applied
 applied
+
+## Round 3 — 2026-12-15
+
+**Findings**:
+
+The branch changes only docs and `pr_info/`, but issue #1875 asks for docs only, so I reviewed the two contract files. Neither has a critical or high finding. All 315 `def test_` functions in the 17 `tests/jenkins_tools/test_watch*.py` files have a mapping row. Every result type and every mode has at least one scenario. Both files are under 750 lines.
+
+docs/hub/watch-contract.md:159 — medium — WC-02 is marked mode `any`, but its output can't happen in mode `all`. That mode prints no GitHub-read `label:` line (WC-01 says so), and it ends only on a log label with `failure: true` (line 16), so `status-07:code-review` gives no `next:` or `RESULT: your-turn`. A #1876 test that runs WC-02 in every mode would expect wrong lines in `all`. Fix: change the mode to `issue`, or add an exception for `all` as WC-01 has.
+
+**Decisions**:
+
+dismiss
+
+**Changes**:
+
+dismiss
