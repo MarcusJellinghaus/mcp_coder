@@ -232,6 +232,85 @@ def test_scan_log_ignores_text_finder_lines_with_a_timestamp(line: str) -> None:
 
 
 @pytest.mark.parametrize("prefix", TIMESTAMPS)
+def test_scan_log_reports_a_tracebacks_exception_line(prefix: str) -> None:
+    log = "\n".join(
+        prefix + line
+        for line in [
+            "Traceback (most recent call last):",
+            '  File "C:\\env\\mcp_coder\\workflows\\implement.py", line 12, in run',
+            "    raise ValueError(message)",
+            "ValueError: no plan file found",
+        ]
+    )
+    assert [(m.kind, m.line_number) for m in labels.scan_log(log)] == [
+        ("error", 1),
+        ("error", 4),
+    ]
+
+
+def test_scan_log_reports_both_exception_lines_of_a_chained_traceback() -> None:
+    log = "\n".join(
+        [
+            "Traceback (most recent call last):",  # 1
+            '  File "a.py", line 1, in f',  # 2
+            "KeyError: 'plan'",  # 3
+            "",  # 4
+            "During handling of the above exception, another exception occurred:",  # 5
+            "",  # 6
+            "Traceback (most recent call last):",  # 7
+            '  File "a.py", line 3, in f',  # 8
+            "ValueError: no plan file found",  # 9
+        ]
+    )
+    assert [(m.kind, m.line_number) for m in labels.scan_log(log)] == [
+        ("error", 1),
+        ("error", 3),
+        ("error", 7),
+        ("error", 9),
+    ]
+
+
+def test_scan_log_skips_a_non_exception_line_after_a_traceback() -> None:
+    log = "\n".join(
+        [
+            "Traceback (most recent call last):",
+            '  File "a.py", line 1, in f',
+            "some text here",
+        ]
+    )
+    assert [(m.kind, m.line_number) for m in labels.scan_log(log)] == [("error", 1)]
+
+
+def test_scan_log_reports_an_exception_line_as_error_before_other_kinds() -> None:
+    log = "\n".join(
+        [
+            "Traceback (most recent call last):",
+            '  File "a.py", line 1, in f',
+            "RuntimeError: Workflow failed",
+        ]
+    )
+    assert [(m.kind, m.line_number) for m in labels.scan_log(log)] == [
+        ("error", 1),
+        ("error", 3),
+    ]
+
+
+def test_scan_log_reports_only_the_header_of_an_exception_group() -> None:
+    log = "\n".join(
+        [
+            "  + Exception Group Traceback (most recent call last):",
+            "  | ValueError: x",
+        ]
+    )
+    assert [(m.kind, m.line_number) for m in labels.scan_log(log)] == [("error", 1)]
+
+
+@pytest.mark.parametrize("prefix", TIMESTAMPS)
+def test_strip_timestamp_returns_the_bare_line(prefix: str) -> None:
+    assert labels.strip_timestamp(prefix + "ValueError: x") == "ValueError: x"
+
+
+@pytest.mark.parametrize("prefix", TIMESTAMPS)
 def test_command_section_finds_timestamped_markers(prefix: str) -> None:
     log = "\n".join(
         [

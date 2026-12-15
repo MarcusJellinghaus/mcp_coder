@@ -28,6 +28,13 @@ IGNORED = re.compile(rf"^{_TS}\[Text Finder\]")
 # echoed script source ("echo command execution ...") does not match.
 SECTION_START = re.compile(rf"^{_TS}{re.escape(SECTION_START_MARKER)}\s+=+\s*$")
 SECTION_END = re.compile(rf"^{_TS}{re.escape(SECTION_END_MARKER)}\s+=+\s*$")
+_TS_PREFIX = re.compile(rf"^{_TS}")
+
+# A whole line (after one Timestamper prefix) starts a traceback block. The first
+# non-indented line after it is the exception line when it has this shape, e.g.
+# "ValueError: no plan file found" or "KeyboardInterrupt".
+TRACEBACK_HEADER = "Traceback (most recent call last):"
+_EXCEPTION_LINE = re.compile(r"^[A-Za-z_][\w.]*(?::.*)?$")
 
 # Checked in this order, first match wins: decisions before warnings, because the
 # review handoff logs its banner and its reason at WARNING level. Each level has
@@ -109,6 +116,9 @@ def command_section(log: str) -> tuple[int, int] | None:
 def scan_log(log: str, first: int = 1, last: int | None = None) -> list[LogMatch]:
     """Find the errors, warnings and deciding lines in a console log.
 
+    After a whole-line traceback header, the first non-indented line is an
+    "error" match when it is exception-shaped, whatever LOG_PATTERNS says.
+
     Args:
         log: Console log text
         first: First line number to scan (1-based)
@@ -118,15 +128,37 @@ def scan_log(log: str, first: int = 1, last: int | None = None) -> list[LogMatch
         Matches in log order; each line counts once, under its first kind
     """
     matches = []
+    in_traceback = False
     for line_number, text in enumerate(log.splitlines(), start=1):
         if line_number < first or (last is not None and line_number > last):
             continue
         if IGNORED.match(text):
             continue
-        kind = next((k for k, regex in LOG_PATTERNS if regex.search(text)), None)
+        bare = strip_timestamp(text)
+        kind: str | None = None
+        if in_traceback and not bare[:1].isspace():
+            in_traceback = False
+            if _EXCEPTION_LINE.match(bare):
+                kind = "error"
+        if kind is None:
+            kind = next((k for k, regex in LOG_PATTERNS if regex.search(text)), None)
         if kind is not None:
             matches.append(LogMatch(kind, line_number, text))
+        if bare == TRACEBACK_HEADER:
+            in_traceback = True
     return matches
+
+
+def strip_timestamp(text: str) -> str:
+    """Return the line without one leading Timestamper prefix.
+
+    Args:
+        text: Console log line
+
+    Returns:
+        The line after its "[10:00:00] "-style prefix; the line itself without one
+    """
+    return _TS_PREFIX.sub("", text, count=1)
 
 
 def label_change(matches: list[LogMatch]) -> str | None:
