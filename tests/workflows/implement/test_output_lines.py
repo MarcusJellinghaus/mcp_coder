@@ -39,6 +39,11 @@ _TP = "mcp_coder.workflows.implement.task_processing"
 _PREP = "mcp_coder.workflows.implement.task_tracker_prep"
 _FIN = "mcp_coder.workflows.implement.finalisation"
 _CORE = "mcp_coder.workflows.implement.core"
+_STEPS = "mcp_coder.workflows.implement.steps"
+_DEF = "mcp_coder.workflows.implement.definition"
+_RT = "mcp_coder.workflow_utils.runtime"
+_FORMATTER_CONFIG = "mcp_coder.workflow_steps.commit.check_formatter_config"
+_HANDLER = "mcp_coder.workflow_utils.failure_handling.handle_workflow_failure"
 
 ONE_OF_THREE_DONE = (
     "# Task Status Tracker\n\n"
@@ -329,30 +334,30 @@ class TestProgressSummaryLevels:
         _write_tracker(tmp_path, ONE_OF_THREE_DONE)
 
         with (
-            patch(f"{_CORE}.check_git_clean", return_value=True),
-            patch(f"{_CORE}.check_main_branch", return_value=True),
-            patch(f"{_CORE}.check_prerequisites", return_value=True),
+            patch(f"{_STEPS}.check_git_clean", return_value=True),
+            patch(f"{_STEPS}.check_main_branch", return_value=True),
+            patch(f"{_STEPS}.check_prerequisites", return_value=True),
             patch(
-                f"{_CORE}._attempt_rebase_and_push", return_value=RebaseOutcome("ok")
+                f"{_STEPS}._attempt_rebase_and_push", return_value=RebaseOutcome("ok")
             ),
-            patch(f"{_CORE}.check_formatter_config", return_value=None),
-            patch(f"{_CORE}.prepare_task_tracker"),
+            patch(_FORMATTER_CONFIG, return_value=None),
+            patch(f"{_STEPS}.prepare_task_tracker"),
             patch(
-                f"{_CORE}.process_task_with_retry",
+                f"{_STEPS}.process_task_with_retry",
                 side_effect=[
                     TaskOutcome(True, "completed"),
                     TaskOutcome(False, "no_tasks"),
                 ],
             ),
-            patch(f"{_CORE}.prepare_llm_environment", return_value={}),
-            patch(f"{_CORE}.check_and_fix", return_value=CheckOutcome("clean")),
-            patch(f"{_CORE}.run_formatters", return_value=True),
-            patch(f"{_CORE}.get_full_status", return_value=_UNCHANGED),
-            patch(f"{_CORE}.run_finalisation", return_value=True),
-            patch(f"{_CORE}.get_current_branch_name", return_value="feat"),
-            patch(f"{_CORE}.get_latest_commit_sha", return_value="abc1234"),
-            patch(f"{_CORE}.check_and_fix_ci", return_value=True),
-            patch(f"{_CORE}._fail", return_value=1) as fail,
+            patch(f"{_STEPS}.prepare_llm_environment", return_value={}),
+            patch(f"{_STEPS}.check_and_fix", return_value=CheckOutcome("clean")),
+            patch(f"{_STEPS}.run_formatters", return_value=True),
+            patch(f"{_STEPS}.get_full_status", return_value=_UNCHANGED),
+            patch(f"{_STEPS}.run_finalisation", return_value=True),
+            patch(f"{_STEPS}.get_current_branch_name", return_value="feat"),
+            patch(f"{_STEPS}.get_latest_commit_sha", return_value="abc1234"),
+            patch(f"{_STEPS}.check_and_fix_ci", return_value=True),
+            patch(_HANDLER) as fail,
         ):
             assert run_implement_workflow(tmp_path, "claude") == 0
 
@@ -379,14 +384,13 @@ def _run_workflow(
     final_label_rc: int | None = None,
     rebase: RebaseOutcome = _REBASE_OK,
 ) -> int:
-    """Run run_implement_workflow with every stage of core mocked."""
+    """Run run_implement_workflow with every step of the script mocked."""
     with ExitStack() as stack:
         for name, value in {
             "check_git_clean": True,
             "check_main_branch": True,
             "check_prerequisites": True,
             "_attempt_rebase_and_push": rebase,
-            "check_formatter_config": None,
             "prepare_task_tracker": None,
             "prepare_llm_environment": {},
             "check_and_fix": CheckOutcome("clean"),
@@ -396,18 +400,19 @@ def _run_workflow(
             "get_current_branch_name": "feat",
             "get_latest_commit_sha": "abc1234",
             "check_and_fix_ci": True,
-            "get_repo_flag": False,
-            "_fail": 1,
         }.items():
-            stack.enter_context(patch(f"{_CORE}.{name}", return_value=value))
+            stack.enter_context(patch(f"{_STEPS}.{name}", return_value=value))
+        stack.enter_context(patch(_FORMATTER_CONFIG, return_value=None))
+        stack.enter_context(patch(f"{_DEF}.get_repo_flag", return_value=False))
+        stack.enter_context(patch(_HANDLER))
         stack.enter_context(
-            patch(f"{_CORE}.process_task_with_retry", side_effect=outcomes)
+            patch(f"{_STEPS}.process_task_with_retry", side_effect=outcomes)
         )
-        clock = stack.enter_context(patch(f"{_CORE}.time"))
-        clock.time.side_effect = [_START, _END]
+        stack.enter_context(patch(f"{_CORE}.time")).time.return_value = _START
+        stack.enter_context(patch(f"{_RT}.time")).time.return_value = _END
         if final_label_rc is not None:
             stack.enter_context(
-                patch(f"{_CORE}.apply_final_label", return_value=final_label_rc)
+                patch(f"{_RT}.apply_final_label", return_value=final_label_rc)
             )
         return run_implement_workflow(
             project_dir, "claude", update_issue_labels=final_label_rc is not None
@@ -630,20 +635,20 @@ def test_implement_output_line_set(
         f"{_CL}.commit_all_changes": {"success": True, "commit_hash": None},
         f"{_CL}.push_changes": True,
         f"{_CL}.run_formatters": True,
-        # core: prerequisites, rebase and git
-        f"{_CORE}.check_git_clean": True,
-        f"{_CORE}.check_main_branch": True,
-        f"{_CORE}.check_prerequisites": True,
-        f"{_CORE}._attempt_rebase_and_push": RebaseOutcome("ok"),
-        f"{_CORE}.check_formatter_config": None,
-        f"{_CORE}.prepare_llm_environment": {},
-        f"{_CORE}.run_formatters": True,
-        f"{_CORE}.get_full_status": _UNCHANGED,
-        f"{_CORE}.commit_changes": True,
-        f"{_CORE}.push_changes": True,
-        f"{_CORE}.get_current_branch_name": _BRANCH,
-        f"{_CORE}.get_latest_commit_sha": _SHA,
-        f"{_CORE}.get_repo_flag": False,
+        # steps: prerequisites, rebase and git
+        f"{_STEPS}.check_git_clean": True,
+        f"{_STEPS}.check_main_branch": True,
+        f"{_STEPS}.check_prerequisites": True,
+        f"{_STEPS}._attempt_rebase_and_push": RebaseOutcome("ok"),
+        _FORMATTER_CONFIG: None,
+        f"{_STEPS}.prepare_llm_environment": {},
+        f"{_STEPS}.run_formatters": True,
+        f"{_STEPS}.get_full_status": _UNCHANGED,
+        f"{_STEPS}.commit_changes": True,
+        f"{_STEPS}.push_changes": True,
+        f"{_STEPS}.get_current_branch_name": _BRANCH,
+        f"{_STEPS}.get_latest_commit_sha": _SHA,
+        f"{_DEF}.get_repo_flag": False,
         # check_and_fix_ci externals
         f"{_CI}.CIResultsManager": ci_manager,
         f"{_CI}.get_latest_commit_sha": _SHA,
@@ -661,8 +666,8 @@ def test_implement_output_line_set(
         stack.enter_context(patch("mcp_coder.workflow_steps.ci_polling.time.sleep"))
         check_clock = stack.enter_context(patch(f"{_CL}.time"))
         check_clock.perf_counter.return_value = 0.0
-        clock = stack.enter_context(patch(f"{_CORE}.time"))
-        clock.time.side_effect = [_START, _END]
+        stack.enter_context(patch(f"{_CORE}.time")).time.return_value = _START
+        stack.enter_context(patch(f"{_RT}.time")).time.return_value = _END
 
         rc = run_implement_workflow(tmp_path, "claude", update_issue_labels=True)
 

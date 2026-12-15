@@ -14,30 +14,30 @@ from mcp_coder.workflows.implement.task_tracker_prep import TrackerPrepError
 class TestRunImplementWorkflow:
     """Test run_implement_workflow function."""
 
-    @patch("mcp_coder.workflows.implement.core.check_and_fix_ci", return_value=True)
-    @patch("mcp_coder.workflows.implement.core.run_finalisation", return_value=True)
+    @patch("mcp_coder.workflows.implement.steps.check_and_fix_ci", return_value=True)
+    @patch("mcp_coder.workflows.implement.steps.run_finalisation", return_value=True)
     @patch(
-        "mcp_coder.workflows.implement.core.get_full_status",
+        "mcp_coder.workflows.implement.steps.get_full_status",
         return_value={"staged": [], "modified": [], "untracked": []},
     )
-    @patch("mcp_coder.workflows.implement.core.run_formatters", return_value=True)
+    @patch("mcp_coder.workflows.implement.steps.run_formatters", return_value=True)
     @patch(
-        "mcp_coder.workflows.implement.core.check_and_fix",
+        "mcp_coder.workflows.implement.steps.check_and_fix",
         return_value=CheckOutcome("clean"),
     )
     @patch(
-        "mcp_coder.workflows.implement.core.prepare_llm_environment", return_value={}
+        "mcp_coder.workflows.implement.steps.prepare_llm_environment", return_value={}
     )
     @patch(
-        "mcp_coder.workflows.implement.core.get_current_branch_name",
+        "mcp_coder.workflows.implement.steps.get_current_branch_name",
         return_value="feature/test-branch",
     )
-    @patch("mcp_coder.workflows.implement.core.process_task_with_retry")
-    @patch("mcp_coder.workflows.implement.core.log_progress_summary")
-    @patch("mcp_coder.workflows.implement.core.prepare_task_tracker")
-    @patch("mcp_coder.workflows.implement.core.check_prerequisites")
-    @patch("mcp_coder.workflows.implement.core.check_main_branch")
-    @patch("mcp_coder.workflows.implement.core.check_git_clean")
+    @patch("mcp_coder.workflows.implement.steps.process_task_with_retry")
+    @patch("mcp_coder.workflows.implement.steps.log_progress_summary")
+    @patch("mcp_coder.workflows.implement.steps.prepare_task_tracker")
+    @patch("mcp_coder.workflows.implement.steps.check_prerequisites")
+    @patch("mcp_coder.workflows.implement.steps.check_main_branch")
+    @patch("mcp_coder.workflows.implement.steps.check_git_clean")
     def test_run_implement_workflow_success(
         self,
         mock_check_git: MagicMock,
@@ -85,31 +85,31 @@ class TestRunImplementWorkflow:
         assert mock_log_progress.call_count >= 2  # Initial + final progress
 
     @pytest.mark.parametrize("sha", ["PUSHEDSHA", None])
-    @patch("mcp_coder.workflows.implement.core.get_latest_commit_sha")
-    @patch("mcp_coder.workflows.implement.core.check_and_fix_ci", return_value=True)
-    @patch("mcp_coder.workflows.implement.core.run_finalisation", return_value=True)
+    @patch("mcp_coder.workflows.implement.steps.get_latest_commit_sha")
+    @patch("mcp_coder.workflows.implement.steps.check_and_fix_ci", return_value=True)
+    @patch("mcp_coder.workflows.implement.steps.run_finalisation", return_value=True)
     @patch(
-        "mcp_coder.workflows.implement.core.get_full_status",
+        "mcp_coder.workflows.implement.steps.get_full_status",
         return_value={"staged": [], "modified": [], "untracked": []},
     )
-    @patch("mcp_coder.workflows.implement.core.run_formatters", return_value=True)
+    @patch("mcp_coder.workflows.implement.steps.run_formatters", return_value=True)
     @patch(
-        "mcp_coder.workflows.implement.core.check_and_fix",
+        "mcp_coder.workflows.implement.steps.check_and_fix",
         return_value=CheckOutcome("clean"),
     )
     @patch(
-        "mcp_coder.workflows.implement.core.prepare_llm_environment", return_value={}
+        "mcp_coder.workflows.implement.steps.prepare_llm_environment", return_value={}
     )
     @patch(
-        "mcp_coder.workflows.implement.core.get_current_branch_name",
+        "mcp_coder.workflows.implement.steps.get_current_branch_name",
         return_value="feature/test-branch",
     )
-    @patch("mcp_coder.workflows.implement.core.process_task_with_retry")
-    @patch("mcp_coder.workflows.implement.core.log_progress_summary")
-    @patch("mcp_coder.workflows.implement.core.prepare_task_tracker")
-    @patch("mcp_coder.workflows.implement.core.check_prerequisites")
-    @patch("mcp_coder.workflows.implement.core.check_main_branch")
-    @patch("mcp_coder.workflows.implement.core.check_git_clean")
+    @patch("mcp_coder.workflows.implement.steps.process_task_with_retry")
+    @patch("mcp_coder.workflows.implement.steps.log_progress_summary")
+    @patch("mcp_coder.workflows.implement.steps.prepare_task_tracker")
+    @patch("mcp_coder.workflows.implement.steps.check_prerequisites")
+    @patch("mcp_coder.workflows.implement.steps.check_main_branch")
+    @patch("mcp_coder.workflows.implement.steps.check_git_clean")
     def test_ci_check_receives_head_sha_as_expected_sha(
         self,
         mock_check_git: MagicMock,
@@ -142,7 +142,7 @@ class TestRunImplementWorkflow:
         mock_check_ci.assert_called_once()
         assert mock_check_ci.call_args.kwargs["expected_sha"] == sha
 
-    @patch("mcp_coder.workflows.implement.core.check_git_clean")
+    @patch("mcp_coder.workflows.implement.steps.check_git_clean")
     def test_run_implement_workflow_git_not_clean(
         self, mock_check_git: MagicMock
     ) -> None:
@@ -154,8 +154,8 @@ class TestRunImplementWorkflow:
         assert result == 1
         mock_check_git.assert_called_once()
 
-    @patch("mcp_coder.workflows.implement.core.check_main_branch")
-    @patch("mcp_coder.workflows.implement.core.check_git_clean")
+    @patch("mcp_coder.workflows.implement.steps.check_main_branch")
+    @patch("mcp_coder.workflows.implement.steps.check_git_clean")
     def test_run_implement_workflow_on_main_branch(
         self, mock_check_git: MagicMock, mock_check_branch: MagicMock
     ) -> None:
@@ -169,9 +169,9 @@ class TestRunImplementWorkflow:
         mock_check_git.assert_called_once()
         mock_check_branch.assert_called_once()
 
-    @patch("mcp_coder.workflows.implement.core.check_prerequisites")
-    @patch("mcp_coder.workflows.implement.core.check_main_branch")
-    @patch("mcp_coder.workflows.implement.core.check_git_clean")
+    @patch("mcp_coder.workflows.implement.steps.check_prerequisites")
+    @patch("mcp_coder.workflows.implement.steps.check_main_branch")
+    @patch("mcp_coder.workflows.implement.steps.check_git_clean")
     def test_run_implement_workflow_prerequisites_fail(
         self,
         mock_check_git: MagicMock,
@@ -190,10 +190,10 @@ class TestRunImplementWorkflow:
         mock_check_branch.assert_called_once()
         mock_check_prereq.assert_called_once()
 
-    @patch("mcp_coder.workflows.implement.core.prepare_task_tracker")
-    @patch("mcp_coder.workflows.implement.core.check_prerequisites")
-    @patch("mcp_coder.workflows.implement.core.check_main_branch")
-    @patch("mcp_coder.workflows.implement.core.check_git_clean")
+    @patch("mcp_coder.workflows.implement.steps.prepare_task_tracker")
+    @patch("mcp_coder.workflows.implement.steps.check_prerequisites")
+    @patch("mcp_coder.workflows.implement.steps.check_main_branch")
+    @patch("mcp_coder.workflows.implement.steps.check_git_clean")
     def test_run_implement_workflow_task_tracker_preparation_fails(
         self,
         mock_check_git: MagicMock,
@@ -214,15 +214,15 @@ class TestRunImplementWorkflow:
         assert result == 1
         mock_prepare_tracker.assert_called_once()
 
-    @patch("mcp_coder.workflows.implement.failure_reporting.handle_workflow_failure")
+    @patch("mcp_coder.workflow_utils.failure_handling.handle_workflow_failure")
     @patch(
-        "mcp_coder.workflows.implement.core.check_formatter_config",
+        "mcp_coder.workflow_steps.commit.check_formatter_config",
         return_value="No formatter configured",
     )
-    @patch("mcp_coder.workflows.implement.core.prepare_task_tracker")
-    @patch("mcp_coder.workflows.implement.core.check_prerequisites", return_value=True)
-    @patch("mcp_coder.workflows.implement.core.check_main_branch", return_value=True)
-    @patch("mcp_coder.workflows.implement.core.check_git_clean", return_value=True)
+    @patch("mcp_coder.workflows.implement.steps.prepare_task_tracker")
+    @patch("mcp_coder.workflows.implement.steps.check_prerequisites", return_value=True)
+    @patch("mcp_coder.workflows.implement.steps.check_main_branch", return_value=True)
+    @patch("mcp_coder.workflows.implement.steps.check_git_clean", return_value=True)
     def test_formatter_config_error_fails_before_task_tracker(
         self,
         _mock_check_git: MagicMock,
@@ -240,17 +240,17 @@ class TestRunImplementWorkflow:
             Path("/test/project"), warn_legacy_key=True
         )
         mock_prepare_tracker.assert_not_called()
-        failure_arg = mock_handle_failure.call_args[1]["failure"]
+        failure_arg = mock_handle_failure.call_args[0][0]
         assert failure_arg.category == "implementing_failed"
         assert failure_arg.stage == "Formatter configuration"
         assert failure_arg.message == "No formatter configured"
 
-    @patch("mcp_coder.workflows.implement.core.process_task_with_retry")
-    @patch("mcp_coder.workflows.implement.core.log_progress_summary")
-    @patch("mcp_coder.workflows.implement.core.prepare_task_tracker")
-    @patch("mcp_coder.workflows.implement.core.check_prerequisites")
-    @patch("mcp_coder.workflows.implement.core.check_main_branch")
-    @patch("mcp_coder.workflows.implement.core.check_git_clean")
+    @patch("mcp_coder.workflows.implement.steps.process_task_with_retry")
+    @patch("mcp_coder.workflows.implement.steps.log_progress_summary")
+    @patch("mcp_coder.workflows.implement.steps.prepare_task_tracker")
+    @patch("mcp_coder.workflows.implement.steps.check_prerequisites")
+    @patch("mcp_coder.workflows.implement.steps.check_main_branch")
+    @patch("mcp_coder.workflows.implement.steps.check_git_clean")
     def test_run_implement_workflow_task_processing_error(
         self,
         mock_check_git: MagicMock,
@@ -273,20 +273,20 @@ class TestRunImplementWorkflow:
         mock_process_task.assert_called_once()
 
     @patch(
-        "mcp_coder.workflows.implement.core.get_full_status",
+        "mcp_coder.workflows.implement.steps.get_full_status",
         return_value={"staged": [], "modified": [], "untracked": []},
     )
-    @patch("mcp_coder.workflows.implement.core.run_formatters", return_value=True)
+    @patch("mcp_coder.workflows.implement.steps.run_formatters", return_value=True)
     @patch(
-        "mcp_coder.workflows.implement.core.check_and_fix",
+        "mcp_coder.workflows.implement.steps.check_and_fix",
         return_value=CheckOutcome("clean"),
     )
-    @patch("mcp_coder.workflows.implement.core.process_task_with_retry")
-    @patch("mcp_coder.workflows.implement.core.log_progress_summary")
-    @patch("mcp_coder.workflows.implement.core.prepare_task_tracker")
-    @patch("mcp_coder.workflows.implement.core.check_prerequisites")
-    @patch("mcp_coder.workflows.implement.core.check_main_branch")
-    @patch("mcp_coder.workflows.implement.core.check_git_clean")
+    @patch("mcp_coder.workflows.implement.steps.process_task_with_retry")
+    @patch("mcp_coder.workflows.implement.steps.log_progress_summary")
+    @patch("mcp_coder.workflows.implement.steps.prepare_task_tracker")
+    @patch("mcp_coder.workflows.implement.steps.check_prerequisites")
+    @patch("mcp_coder.workflows.implement.steps.check_main_branch")
+    @patch("mcp_coder.workflows.implement.steps.check_git_clean")
     def test_run_implement_workflow_no_tasks_initially(
         self,
         mock_check_git: MagicMock,
@@ -312,32 +312,32 @@ class TestRunImplementWorkflow:
         mock_process_task.assert_called_once()
         mock_check_mypy.assert_called_once()
 
-    @patch("mcp_coder.workflows.implement.core.check_and_fix_ci", return_value=True)
-    @patch("mcp_coder.workflows.implement.core.run_finalisation", return_value=True)
+    @patch("mcp_coder.workflows.implement.steps.check_and_fix_ci", return_value=True)
+    @patch("mcp_coder.workflows.implement.steps.run_finalisation", return_value=True)
     @patch(
-        "mcp_coder.workflows.implement.core.get_full_status",
+        "mcp_coder.workflows.implement.steps.get_full_status",
         return_value={"staged": [], "modified": [], "untracked": []},
     )
-    @patch("mcp_coder.workflows.implement.core.run_formatters", return_value=True)
+    @patch("mcp_coder.workflows.implement.steps.run_formatters", return_value=True)
     @patch(
-        "mcp_coder.workflows.implement.core.check_and_fix",
+        "mcp_coder.workflows.implement.steps.check_and_fix",
         return_value=CheckOutcome("clean"),
     )
     @patch(
-        "mcp_coder.workflows.implement.core.prepare_llm_environment", return_value={}
+        "mcp_coder.workflows.implement.steps.prepare_llm_environment", return_value={}
     )
     @patch(
-        "mcp_coder.workflows.implement.core.get_current_branch_name",
+        "mcp_coder.workflows.implement.steps.get_current_branch_name",
         return_value="feature/test-branch",
     )
-    @patch("mcp_coder.workflows.implement.core.process_task_with_retry")
-    @patch("mcp_coder.workflows.implement.core.log_progress_summary")
-    @patch("mcp_coder.workflows.implement.core.prepare_task_tracker")
-    @patch("mcp_coder.workflows.implement.core.check_prerequisites")
-    @patch("mcp_coder.workflows.implement.core.check_main_branch")
-    @patch("mcp_coder.workflows.implement.core.check_git_clean")
+    @patch("mcp_coder.workflows.implement.steps.process_task_with_retry")
+    @patch("mcp_coder.workflows.implement.steps.log_progress_summary")
+    @patch("mcp_coder.workflows.implement.steps.prepare_task_tracker")
+    @patch("mcp_coder.workflows.implement.steps.check_prerequisites")
+    @patch("mcp_coder.workflows.implement.steps.check_main_branch")
+    @patch("mcp_coder.workflows.implement.steps.check_git_clean")
     @patch(
-        "mcp_coder.workflows.implement.core.read_and_clear_blocked", return_value=None
+        "mcp_coder.workflows.implement.steps.read_and_clear_blocked", return_value=None
     )
     def test_final_mypy_clears_marker_and_formats(
         self,
@@ -383,31 +383,33 @@ class TestRunImplementWorkflow:
 
     @pytest.mark.real_formatters
     @patch("mcp_coder.workflow_steps.commit.run_binding")
-    @patch("mcp_coder.workflows.implement.core.check_and_fix_ci", return_value=True)
-    @patch("mcp_coder.workflows.implement.core.run_finalisation", return_value=True)
+    @patch("mcp_coder.workflows.implement.steps.check_and_fix_ci", return_value=True)
+    @patch("mcp_coder.workflows.implement.steps.run_finalisation", return_value=True)
     @patch(
-        "mcp_coder.workflows.implement.core.get_full_status",
+        "mcp_coder.workflows.implement.steps.get_full_status",
         return_value={"staged": [], "modified": [], "untracked": []},
     )
     @patch(
-        "mcp_coder.workflows.implement.core.check_and_fix",
+        "mcp_coder.workflows.implement.steps.check_and_fix",
         return_value=CheckOutcome("clean"),
     )
     @patch(
-        "mcp_coder.workflows.implement.core.prepare_llm_environment", return_value={}
+        "mcp_coder.workflows.implement.steps.prepare_llm_environment", return_value={}
     )
     @patch(
-        "mcp_coder.workflows.implement.core.get_current_branch_name",
+        "mcp_coder.workflows.implement.steps.get_current_branch_name",
         return_value="feature/test-branch",
     )
-    @patch("mcp_coder.workflows.implement.core.process_task_with_retry")
-    @patch("mcp_coder.workflows.implement.core.log_progress_summary")
-    @patch("mcp_coder.workflows.implement.core.prepare_task_tracker", return_value=True)
-    @patch("mcp_coder.workflows.implement.core.check_prerequisites", return_value=True)
-    @patch("mcp_coder.workflows.implement.core.check_main_branch", return_value=True)
-    @patch("mcp_coder.workflows.implement.core.check_git_clean", return_value=True)
+    @patch("mcp_coder.workflows.implement.steps.process_task_with_retry")
+    @patch("mcp_coder.workflows.implement.steps.log_progress_summary")
     @patch(
-        "mcp_coder.workflows.implement.core.read_and_clear_blocked", return_value=None
+        "mcp_coder.workflows.implement.steps.prepare_task_tracker", return_value=True
+    )
+    @patch("mcp_coder.workflows.implement.steps.check_prerequisites", return_value=True)
+    @patch("mcp_coder.workflows.implement.steps.check_main_branch", return_value=True)
+    @patch("mcp_coder.workflows.implement.steps.check_git_clean", return_value=True)
+    @patch(
+        "mcp_coder.workflows.implement.steps.read_and_clear_blocked", return_value=None
     )
     def test_format_code_false_skips_formatter(
         self,

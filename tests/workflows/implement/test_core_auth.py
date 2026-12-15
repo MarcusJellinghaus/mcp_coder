@@ -11,12 +11,12 @@ from mcp_coder.llm.interface import LLMAuthError, LLMTimeoutError
 from mcp_coder.workflow_steps.rebase import RebaseOutcome
 from mcp_coder.workflows.implement.check_loop import CheckOutcome
 from mcp_coder.workflows.implement.core import run_implement_workflow
-from mcp_coder.workflows.implement.failure_reporting import _fail
 from mcp_coder.workflows.implement.task_processing import TaskOutcome
 from tests.logged_out_capture import AUTH_HINT, AUTH_MESSAGE
 
-_CORE = "mcp_coder.workflows.implement.core"
-_REPORTING = "mcp_coder.workflows.implement.failure_reporting"
+from .conftest import reported
+
+_STEPS = "mcp_coder.workflows.implement.steps"
 _DEFINITION = "mcp_coder.workflows.implement.definition"
 _DETAIL = f"LLMAuthError: {AUTH_MESSAGE}"
 
@@ -30,58 +30,58 @@ class _Mocks:
     rescue: MagicMock
     finalise: MagicMock
     ci: MagicMock
-    fail: MagicMock
     handle: MagicMock
 
 
 @pytest.fixture(name="mocks")
-def _mocks_fixture() -> Iterator[_Mocks]:
+def _mocks_fixture(failure_handler: MagicMock) -> Iterator[_Mocks]:
     """One completed task, then the final check; everything else succeeds."""
     with (
-        patch(f"{_CORE}.check_git_clean", return_value=True),
-        patch(f"{_CORE}.check_main_branch", return_value=True),
-        patch(f"{_CORE}.check_prerequisites", return_value=True),
-        patch(f"{_CORE}._attempt_rebase_and_push", return_value=RebaseOutcome("ok")),
-        patch(f"{_CORE}.check_formatter_config", return_value=None),
-        patch(f"{_CORE}.prepare_task_tracker"),
-        patch(f"{_CORE}.log_progress_summary"),
-        patch(f"{_CORE}.get_step_progress", return_value={}),
+        patch(f"{_STEPS}.check_git_clean", return_value=True),
+        patch(f"{_STEPS}.check_main_branch", return_value=True),
+        patch(f"{_STEPS}.check_prerequisites", return_value=True),
+        patch(f"{_STEPS}._attempt_rebase_and_push", return_value=RebaseOutcome("ok")),
         patch(
-            f"{_CORE}.process_task_with_retry",
+            "mcp_coder.workflow_steps.commit.check_formatter_config",
+            return_value=None,
+        ),
+        patch(f"{_STEPS}.prepare_task_tracker"),
+        patch(f"{_STEPS}.log_progress_summary"),
+        patch(f"{_STEPS}.count_tracker_tasks", return_value=0),
+        patch(
+            f"{_STEPS}.process_task_with_retry",
             side_effect=[
                 TaskOutcome(True, "completed"),
                 TaskOutcome(False, "no_tasks"),
             ],
         ) as task,
-        patch(f"{_CORE}.prepare_llm_environment", return_value={}),
-        patch(f"{_CORE}.check_and_fix", return_value=CheckOutcome("clean")) as check,
-        patch(f"{_CORE}.rescue_commit", return_value="pushed abc1234") as rescue,
-        patch(f"{_CORE}.run_formatters", return_value=True),
+        patch(f"{_STEPS}.prepare_llm_environment", return_value={}),
+        patch(f"{_STEPS}.check_and_fix", return_value=CheckOutcome("clean")) as check,
+        patch(f"{_STEPS}.rescue_commit", return_value="pushed abc1234") as rescue,
+        patch(f"{_STEPS}.run_formatters", return_value=True),
         patch(
-            f"{_CORE}.get_full_status",
+            f"{_STEPS}.get_full_status",
             return_value={"staged": [], "modified": [], "untracked": []},
         ),
-        patch(f"{_CORE}.run_finalisation", return_value=True) as finalise,
-        patch(f"{_CORE}.get_current_branch_name", return_value="feat"),
-        patch(f"{_CORE}.check_and_fix_ci", return_value=True) as ci,
-        patch(f"{_CORE}._fail", wraps=_fail) as fail,
+        patch(f"{_STEPS}.run_finalisation", return_value=True) as finalise,
+        patch(f"{_STEPS}.get_current_branch_name", return_value="feat"),
+        patch(f"{_STEPS}.check_and_fix_ci", return_value=True) as ci,
         patch(f"{_DEFINITION}.get_diff_stat", return_value=""),
-        patch(f"{_REPORTING}.handle_workflow_failure") as handle,
     ):
-        yield _Mocks(task, check, rescue, finalise, ci, fail, handle)
+        yield _Mocks(task, check, rescue, finalise, ci, failure_handler)
 
 
 def _failure(mocks: _Mocks) -> tuple[str, str, str]:
-    """Return (reason, stage, message) of the single _fail call."""
-    mocks.fail.assert_called_once()
-    call = mocks.fail.call_args
-    return call.args[1], call.kwargs["stage"], call.kwargs["message"]
+    """Return (comment, stage, message) of the single reported failure."""
+    mocks.handle.assert_called_once()
+    failure, comment = reported(mocks.handle)
+    return comment, failure.stage, failure.message
 
 
 def _label(mocks: _Mocks) -> str:
     """Return the label category handed to handle_workflow_failure."""
     mocks.handle.assert_called_once()
-    category: str = mocks.handle.call_args.kwargs["failure"].category
+    category: str = reported(mocks.handle)[0].category
     return category
 
 
@@ -99,11 +99,11 @@ class TestTaskAuth:
         assert mocks.task.call_count == 1
         mocks.rescue.assert_not_called()
         mocks.check.assert_not_called()
-        reason, stage, message = _failure(mocks)
-        assert reason == "auth"
+        comment, stage, message = _failure(mocks)
+        assert "**Category:** Auth" in comment
         assert stage == "Task implementation"
         assert AUTH_HINT in message
-        assert mocks.fail.call_args.kwargs.get("work_saved") is None
+        assert "**Work saved:**" not in comment
         assert _label(mocks) == "implementing_failed"
 
     def test_fix_turn_auth_is_rescued(self, mocks: _Mocks, tmp_path: Path) -> None:
@@ -116,11 +116,11 @@ class TestTaskAuth:
 
         assert mocks.task.call_count == 1
         mocks.rescue.assert_called_once_with(tmp_path, "auth")
-        reason, stage, message = _failure(mocks)
-        assert reason == "auth"
+        comment, stage, message = _failure(mocks)
+        assert "**Category:** Auth" in comment
         assert stage == "Task implementation"
         assert AUTH_HINT in message
-        assert mocks.fail.call_args.kwargs["work_saved"] == "pushed abc1234"
+        assert "**Work saved:** pushed abc1234" in comment
         assert " — rescue commit" not in message
         mocks.check.assert_not_called()
 
@@ -135,8 +135,8 @@ class TestFinalCheckAuth:
         assert run_implement_workflow(tmp_path, "claude") == 1
 
         mocks.rescue.assert_called_once_with(tmp_path, "auth")
-        reason, stage, message = _failure(mocks)
-        assert reason == "auth"
+        comment, stage, message = _failure(mocks)
+        assert "**Category:** Auth" in comment
         assert stage == "Final checks"
         assert message.startswith(_DETAIL)
         assert "agent reported" not in message
@@ -162,8 +162,9 @@ class TestFinalisationAndCiAuth:
 
         assert run_implement_workflow(tmp_path, "claude") == 1
 
-        reason, stage, message = _failure(mocks)
-        assert reason == "auth"
+        comment, stage, message = _failure(mocks)
+        assert "**Category:** Auth" in comment
+        assert "## ❌ Implementation Failed" in comment
         assert stage == "Finalisation"
         assert AUTH_HINT in message
         mocks.ci.assert_not_called()
@@ -176,8 +177,8 @@ class TestFinalisationAndCiAuth:
 
         assert run_implement_workflow(tmp_path, "claude") == 1
 
-        reason, stage, message = _failure(mocks)
-        assert reason == "auth"
+        comment, stage, message = _failure(mocks)
+        assert "**Category:** Auth" in comment
         assert stage == "CI pipeline analysis"
         assert AUTH_HINT in message
         assert _label(mocks) == "implementing_failed"
@@ -188,7 +189,8 @@ class TestFinalisationAndCiAuth:
 
         assert run_implement_workflow(tmp_path, "claude") == 1
 
-        reason, stage, message = _failure(mocks)
-        assert reason == "timeout"
+        comment, stage, message = _failure(mocks)
+        assert "**Category:** Llm Timeout" in comment
         assert stage == "CI pipeline analysis"
         assert message == "LLM failure during CI failure analysis"
+        assert _label(mocks) == "llm_timeout"

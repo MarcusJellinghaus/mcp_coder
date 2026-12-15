@@ -21,7 +21,7 @@ from mcp_coder.workflows.implement.task_tracker_prep import TrackerPrepError
 PhaseLines = Callable[[], list[dict[str, str]]]
 
 _TASK = "mcp_coder.workflows.implement.task_processing"
-_CORE = "mcp_coder.workflows.implement.core"
+_STEPS = "mcp_coder.workflows.implement.steps"
 _FINAL = "mcp_coder.workflows.implement.finalisation"
 _COMMIT = "mcp_coder.workflow_steps.commit"
 
@@ -245,7 +245,7 @@ class TestWorkflowPhases:
         self, phase_lines: PhaseLines
     ) -> None:
         """A failed prerequisite logs one ``prerequisites`` pair, ``error``."""
-        with patch(f"{_CORE}.check_git_clean", return_value=False):
+        with patch(f"{_STEPS}.check_git_clean", return_value=False):
             result = run_implement_workflow(Path("/test/project"), "claude")
 
         assert result == 1
@@ -254,18 +254,15 @@ class TestWorkflowPhases:
     def test_tracker_prep_error_logs_error(self, phase_lines: PhaseLines) -> None:
         """A ``TrackerPrepError`` ends the ``task_tracker_prep`` phase with ``error``."""
         with (
-            patch(f"{_CORE}.check_git_clean", return_value=True),
-            patch(f"{_CORE}.check_main_branch", return_value=True),
-            patch(f"{_CORE}.check_prerequisites", return_value=True),
-            patch(f"{_CORE}._attempt_rebase_and_push"),
+            patch(f"{_STEPS}.check_git_clean", return_value=True),
+            patch(f"{_STEPS}.check_main_branch", return_value=True),
+            patch(f"{_STEPS}.check_prerequisites", return_value=True),
+            patch(f"{_STEPS}._attempt_rebase_and_push"),
             patch(
-                f"{_CORE}.prepare_task_tracker",
+                f"{_STEPS}.prepare_task_tracker",
                 side_effect=TrackerPrepError("task_tracker_prep_failed", "failed"),
             ),
-            patch(
-                "mcp_coder.workflows.implement.failure_reporting."
-                "handle_workflow_failure"
-            ),
+            patch("mcp_coder.workflow_utils.failure_handling.handle_workflow_failure"),
         ):
             result = run_implement_workflow(Path("/test/project"), "claude")
 

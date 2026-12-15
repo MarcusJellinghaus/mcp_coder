@@ -43,9 +43,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 4: Switch `core.py` to the script and `run_workflow`; migrate tests — [step_4.md](./steps/step_4.md)
 
-- [ ] Implementation: rewrite `core.py`, delete `failure_reporting.py` and `test_failure_reporting.py`, migrate tests to the new patch targets
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: rewrite `core.py`, delete `failure_reporting.py` and `test_failure_reporting.py`, migrate tests to the new patch targets
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 5: Import contract, docs, whitelist and stale comments — [step_5.md](./steps/step_5.md)
 
