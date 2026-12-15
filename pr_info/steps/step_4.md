@@ -28,6 +28,15 @@ no code. One commit.
   `--repo` takes `owner/repo`.
 - Any other `tools/jenkins_watch*` mention outside the fallback / `--list` / `--inspect`: point it at
   `mcp-coder watch`.
+- "Stops that need the user", **Waiting pickup label** (~line 145): replace "an `EVENT: waiting` line
+  with no running builds" by the WX-14 rule: an `EVENT: waiting` line whose reason is
+  `waiting: nothing running or queued` → stop and report it with that line (busy / queue reasons are
+  capacity, one line, as the `waiting` row in `watch_list_mode.md` "Epic mode").
+- "Start" (lines 34-35): drop `coordinator.executor_capacity` from the values read and from the
+  warning rule ("these three entries" → `epic_run.lanes`, `epic_run.merge`). Its only use was the
+  `of C` text of the old `waiting` event; the new watch puts the limit into the `waiting:` reason
+  itself (WX-13: `<limit>` = `coordinator.executor_capacity`, else the online executor total).
+  `mcp-coder config get --json` stays (lanes, merge).
 
 ## WHAT — `watch_list_mode.md`
 
@@ -79,4 +88,5 @@ no code. One commit.
 ## Acceptance
 
 No `unwatched`, `merged #<pr> into`, `PR #N closed`, `not watched`, `watching its GitHub labels only`,
-`running builds: epic` or `jenkins_watch_follow` left in either file.
+`running builds: epic`, `no running builds`, `executor_capacity` or `jenkins_watch_follow` left in
+either file.

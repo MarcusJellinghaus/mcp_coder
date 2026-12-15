@@ -29,9 +29,9 @@ _RETRY_ATTEMPTS = 5
 _RETRY_DELAY = 0.05
 
 def watched_ancestor(start: int | None, table: Mapping[int, tuple[int, str]]) -> int | None: ...
-def make_parent_alive() -> Callable[[], bool]: ...          # win32 and POSIX variants, as before
-def _retry(call: Callable[[], T]) -> T: ...                 # unchanged
-def save_cursor(cursor_file: Path, cursor: int) -> None: ... # unchanged
+def make_parent_alive() -> Callable[[], bool]: ...          # win32 and POSIX variants
+def _retry(call: Callable[[], T]) -> T: ...                 # same logic
+def save_cursor(cursor_file: Path, cursor: int) -> None: ... # same logic
 def follow(
     file: Path,
     sleep: Callable[[float], None] = time.sleep,
@@ -41,14 +41,19 @@ def follow(
 
 - `follow` is the old `main` minus argparse: it takes the file directly. The loop body, the
   cursor handling, the messages (`ERROR: <file> disappeared`, `WARNING: could not save …`) and the
-  exit codes are copied unchanged. It does not reconfigure stdout (the CLI does, step 2).
+  exit codes keep their behaviour. It does not reconfigure stdout (the CLI does, step 2).
+- **Not a verbatim copy:** `src/` has no `tools/**` ruff relaxations (`pyproject.toml`
+  per-file-ignores: `DOC201`, `PLC0415`), so the copy must pass ruff as `src/` code:
+  - `import ctypes` / `from ctypes import wintypes` move out of `make_parent_alive` to module level,
+    under `if sys.platform == "win32":` (PLC0415; "Windows-only" is not an allowed noqa reason).
+  - The docstrings of `make_parent_alive`, `_retry` and `follow` get a `Returns:` section (DOC201).
 - Module docstring: adapted from the old one (usage `mcp-coder watch --follow FILE`; exit codes
   0 / 1 / 3; stdlib only so it can be loaded by file path; the old script stays as fallback).
 
 ## HOW
 
 - `make_parent_alive` (win32): build `table = {th32ProcessID: (th32ParentProcessID, szExeFile)}`
-  from the Toolhelp snapshot (same ctypes code as the old script). Keep the existing venv check,
+  from the Toolhelp snapshot (the old script's ctypes calls, imports at module level as above). Keep the existing venv check,
   then call the walk:
   ```
   start = os.getppid()

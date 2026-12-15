@@ -49,6 +49,8 @@ until #1878. Text only, no code. One commit.
    - `mcp-coder issue-timeline` row: "Pre-approved by" → "not pre-approved (prompts); not in
      `settings.local.json`".
    - Skill grants sentence: `epic_run` (`mcp-coder watch`, `jenkins_watch`, `config get`).
+   - `mcp-coder config get *` row: "the skill uses `epic_run.*` and `coordinator.executor_capacity`"
+     → "the skill uses `epic_run.*`" (step 4 dropped the capacity read).
 
 6. **`docs/processes-prompts/claude_cheat_sheet.md`**, `/jenkins_watch` row:
    `/jenkins_watch [issue] [repo] [--since <minutes\|HH:MM>]` — add "repo: section name or
@@ -57,6 +59,7 @@ until #1878. Text only, no code. One commit.
 ## Acceptance
 
 - `search_files(pattern="jenkins_watch_follow", glob="**/*.md")` hits only fallback / history
-  mentions (internal.md, design-concept.md, tool-inventory.md, the two skills' fallback lines,
-  watch-contract.md nowhere).
+  mentions: internal.md, design-concept.md, tool-inventory.md and the fallback line of
+  `.claude/skills/jenkins_watch/SKILL.md`. No hit in `.claude/skills/epic_run/` (step 4) or
+  watch-contract.md.
 - `search_files(pattern="cli/main.py would return 2", glob="docs/hub/watch-contract.md")` → no hit.

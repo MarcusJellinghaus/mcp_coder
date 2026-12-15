@@ -41,6 +41,11 @@ mcp-coder watch --since <value> --log-dir <run folder> --output <run folder>/wat
 Add a **Fallback** line (mcp_coder repository only): the same options with `tools/jenkins_watch.sh`
 (old watcher) and `tools/jenkins_watch_follow.sh <file>` as the Monitor, until #1878. A stale
 project `.venv` matters only for that fallback; `mcp-coder watch` runs from the installed tool env.
+State in the skill: `tools/jenkins_watch.sh` (the fallback and its `--list` / `--inspect`) takes
+only a coordinator section name for `--repo` (`jenkins_tools/watch_cli.py`), and without `--repo`
+it does no GitHub check. So the fallback and `--list` / `--inspect` always pass
+`--repo <section name>`: the repo argument when it is a section name; when the user gave
+`owner/repo` or no repo, ask the user for the section name before running them.
 
 Step 1.4 Monitor: command `mcp-coder watch --follow <run folder>/watch_<n>.out`, `timeout_ms`
 1800000; the follower's `IDLE_LIMIT_SECONDS` (35 min) now lives in `mcp_coder.utils.watch_follow`;
@@ -77,16 +82,22 @@ Step 2:
   `watch_<n>.out` has `label:` lines; old tool env: `invalid choice` / `unrecognized arguments` →
   update the installed mcp-coder), exit 3 "Jenkins not configured", and a crash:
   `mcp-coder watch: crashed: <exc>`, exit 1, no traceback. Drop "a traceback" and "exit 3 with
-  `Error: …`" (WX-29: a first-listing error now ends `RESULT: jenkins-error`).
+  `Error: …`" (WX-29: a first-listing error now ends `RESULT: jenkins-error`). Drop the same ending
+  from step 1.3's `--since` paragraph too ("A run that ends without a `RESULT:` line (exit 3
+  `Error:`, a crash)" → "(a crash, or a start-check error)").
 - `stuck` row: drop the no-reason variant (WX-10).
 - `unresolved` row: unchanged; `--inspect … --job <job_path>` stays on `tools/jenkins_watch.sh`
   (mcp_coder repository only), job path from the `unresolved …` line.
 
 Step 3 "More logs": `tools/jenkins_watch.sh --list` / `--inspect` stay (mcp_coder repository only,
-not part of `mcp-coder watch`; #1878 moves them).
+not part of `mcp-coder watch`; #1878 moves them). `--list --issue <N> --repo <section name>`: the
+section name as in the Fallback line (ask the user when the repo argument was `owner/repo` or
+missing).
 
 ## Acceptance
 
 - `search_files(pattern="jenkins_watch_follow", glob=".claude/skills/jenkins_watch/SKILL.md")`
   hits only the fallback line.
 - No `--interval`, no `not watched`, no `watching the logs only` left in the file.
+- No `exit 3` ending with `` `Error:` `` left in the file:
+  `search_files(pattern="exit 3[^|]*Error:", glob=".claude/skills/jenkins_watch/SKILL.md")` → no hit.
