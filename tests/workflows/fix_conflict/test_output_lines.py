@@ -34,7 +34,10 @@ from tests.rebase_fixtures import (  # noqa: F401
 )
 from tests.section_pattern import SECTION_PATTERN
 
-_MODULE = "mcp_coder.workflows.fix_conflict.core"
+_STEPS = "mcp_coder.workflows.fix_conflict.steps"
+_BRANCH_STEPS = "mcp_coder.workflow_steps.branch"
+_NOTICES = "mcp_coder.workflow_steps.notices"
+_MERGE_FINISH = "mcp_coder.workflow_steps.merge_finish"
 _LABELS = "mcp_coder.workflow_utils.label_transitions"
 _FAILURE = "mcp_coder.workflow_utils.failure_handling"
 _STEP = "mcp_coder.workflow_steps.rebase.git_only"
@@ -103,8 +106,8 @@ def _verdict_patches(state: str) -> Iterator[None]:
     issue_manager_cls = MagicMock()
     issue_manager_cls.return_value.transition_issue_label.return_value = True
     with (
-        patch(f"{_MODULE}.get_current_branch_name", return_value=_BRANCH),
-        patch(f"{_MODULE}.poll_mergeable_state", return_value=state),
+        patch(f"{_BRANCH_STEPS}.get_current_branch_name", return_value=_BRANCH),
+        patch(f"{_STEPS}.poll_mergeable_state", return_value=state),
         patch(f"{_LABELS}.IssueManager", issue_manager_cls),
         patch(f"{_LABELS}.IssueBranchManager"),
         patch(f"{_LABELS}.get_current_branch_name", return_value=_BRANCH),
@@ -121,7 +124,7 @@ def _outcome_patches(state: str, outcome: RebaseOutcome) -> Iterator[None]:
     """``rebase_with_llm_fallback`` returns ``outcome``; ``state`` after the poll."""
     with (
         _verdict_patches(state),
-        patch(f"{_MODULE}.rebase_with_llm_fallback", return_value=outcome),
+        patch(f"{_STEPS}.rebase_with_llm_fallback", return_value=outcome),
     ):
         yield
 
@@ -298,7 +301,7 @@ def test_branch_moved_warning_names_the_real_branch(
     outcome = RebaseOutcome("branch_moved", "main", "abc1234")
     with (
         _outcome_patches("clean", outcome),
-        patch(f"{_MODULE}.post_issue_comment"),
+        patch(f"{_NOTICES}.post_issue_comment"),
     ):
         assert run_fix_conflict_workflow(_PROJECT_DIR, "claude") == 0
 
@@ -378,9 +381,9 @@ def test_auto_merge_end_line_precedes_auto_merge(
 
     with (
         _outcome_patches("clean", RebaseOutcome("ok", "main", "abc1234")),
-        patch(f"{_MODULE}.resolve_merge_issue_number", return_value=_ISSUE),
-        patch(f"{_MODULE}.run_auto_merge", side_effect=merge),
-        patch(f"{_MODULE}.finish_auto_merge", return_value=0),
+        patch(f"{_MERGE_FINISH}.resolve_merge_issue_number", return_value=_ISSUE),
+        patch(f"{_MERGE_FINISH}.run_auto_merge", side_effect=merge),
+        patch(f"{_MERGE_FINISH}.finish_auto_merge", return_value=0),
     ):
         assert run_fix_conflict_workflow(_PROJECT_DIR, "claude", auto_merge=True) == 0
 

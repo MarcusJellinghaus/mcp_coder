@@ -4,7 +4,11 @@ import logging
 from pathlib import Path
 
 from mcp_coder.utils.log_utils import OUTPUT
-from mcp_coder.workflow_steps.merge import MergeOutcome
+from mcp_coder.workflow_steps.merge import (
+    MergeOutcome,
+    resolve_merge_issue_number,
+    run_auto_merge,
+)
 from mcp_coder.workflow_utils.failure_handling import (
     WorkflowFailure,
     build_failure_comment,
@@ -13,10 +17,11 @@ from mcp_coder.workflow_utils.failure_handling import (
 )
 from mcp_coder.workflow_utils.github_target import Target
 from mcp_coder.workflow_utils.label_transitions import apply_final_label
+from mcp_coder.workflow_utils.runtime import RunContext
 
 logger = logging.getLogger(__name__)
 
-__all__ = ["finish_auto_merge", "finish_merge_outcome"]
+__all__ = ["auto_merge_after_fix", "finish_auto_merge", "finish_merge_outcome"]
 
 _EXIT_1_LABELS = frozenset({"pr_merge_conflict", "merge_failed"})
 
@@ -116,3 +121,28 @@ def finish_auto_merge(
         update_issue_labels=update_issue_labels,
         post_issue_comments=post_issue_comments,
     )[0]
+
+
+def auto_merge_after_fix(run: RunContext, branch: str) -> int:
+    """Terminal outcome step: auto-merge the fixed PR and return the run's rc.
+
+    Resolves the branch's issue, runs the auto-merge and finishes it with the
+    workflow's busy label as the label to move from.
+
+    Args:
+        run: The run context; its definition names the busy label.
+        branch: The PR's head branch.
+
+    Returns:
+        The exit code of :func:`finish_auto_merge`; the script returns it.
+    """
+    issue_number = resolve_merge_issue_number(run.project_dir, branch)
+    outcome = run_auto_merge(run.project_dir, branch)
+    return finish_auto_merge(
+        run.project_dir,
+        outcome,
+        from_label_id=run.definition.busy_label_id,
+        issue_number=issue_number,
+        update_issue_labels=run.update_issue_labels,
+        post_issue_comments=run.post_issue_comments,
+    )

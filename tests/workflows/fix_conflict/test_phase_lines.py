@@ -7,7 +7,10 @@ from unittest.mock import patch
 from mcp_coder.workflow_steps.rebase import RebaseOutcome
 from mcp_coder.workflows.fix_conflict.core import run_fix_conflict_workflow
 
-MODULE = "mcp_coder.workflows.fix_conflict.core"
+STEPS = "mcp_coder.workflows.fix_conflict.steps"
+BRANCH_LOOKUP = "mcp_coder.workflow_steps.branch.get_current_branch_name"
+APPLY_FINAL_LABEL = "mcp_coder.workflow_utils.runtime.apply_final_label"
+HANDLE_FAILURE = "mcp_coder.workflow_utils.failure_handling.handle_workflow_failure"
 _BRANCH_HEAD = "mcp_coder.workflow_utils.failure_handling._branch_head"
 PROJECT_DIR = Path("/fake/project")
 BRANCH_NAME = "123-fix-something"
@@ -32,11 +35,11 @@ def _assert_one_pair(lines: list[dict[str, str]], phase: str, status: str) -> No
 def _run(state: str) -> int:
     """Run the workflow with the rebase ok and the mergeable state fixed."""
     with (
-        patch(f"{MODULE}.get_current_branch_name", return_value=BRANCH_NAME),
-        patch(f"{MODULE}.rebase_with_llm_fallback", return_value=_OK_OUTCOME),
-        patch(f"{MODULE}.poll_mergeable_state", return_value=state),
-        patch(f"{MODULE}.apply_final_label", return_value=0),
-        patch(f"{MODULE}.handle_workflow_failure"),
+        patch(BRANCH_LOOKUP, return_value=BRANCH_NAME),
+        patch(f"{STEPS}.rebase_with_llm_fallback", return_value=_OK_OUTCOME),
+        patch(f"{STEPS}.poll_mergeable_state", return_value=state),
+        patch(APPLY_FINAL_LABEL, return_value=0),
+        patch(HANDLE_FAILURE),
         patch(_BRANCH_HEAD, return_value=(BRANCH_NAME, "abc1234")),
     ):
         return run_fix_conflict_workflow(PROJECT_DIR, PROVIDER)
@@ -61,8 +64,8 @@ def test_clean_state_logs_merge_verdict_ok(phase_lines: PhaseLines) -> None:
 def test_no_branch_logs_branch_lookup_error(phase_lines: PhaseLines) -> None:
     """No current branch → branch_lookup error, no merge_verdict."""
     with (
-        patch(f"{MODULE}.get_current_branch_name", return_value=None),
-        patch(f"{MODULE}.rebase_with_llm_fallback") as mock_rebase,
+        patch(BRANCH_LOOKUP, return_value=None),
+        patch(f"{STEPS}.rebase_with_llm_fallback") as mock_rebase,
     ):
         result = run_fix_conflict_workflow(PROJECT_DIR, PROVIDER)
 

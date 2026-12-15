@@ -16,9 +16,13 @@ _POST = "mcp_coder.workflows.create_pr.post_creation"
 def mock_post_creation() -> Iterator[MagicMock]:
     """Phase B never polls GitHub: the checks return a label, the label write runs."""
     with (
-        patch(f"{_POST}.get_latest_commit_sha", return_value="abc123"),
         patch(
-            f"{_POST}._check_mergeability_and_ci", return_value=("pr_created", None)
+            "mcp_coder.workflow_steps.branch.get_latest_commit_sha",
+            return_value="abc123",
+        ),
+        patch(
+            "mcp_coder.workflows.create_pr.core.check_mergeability_and_ci",
+            return_value=("pr_created", None),
         ) as mock,
     ):
         yield mock
@@ -28,17 +32,17 @@ class TestIssueLabelLinkage:
     """Issue linkage, closing-references fallback and the final label."""
 
     @patch(f"{_POST}.apply_final_label")
-    @patch("mcp_coder.workflows.create_pr.core.validate_branch_issue_linkage")
-    @patch("mcp_coder.workflows.create_pr.core.check_prerequisites")
-    @patch("mcp_coder.workflows.create_pr.core.generate_pr_summary")
-    @patch("mcp_coder.workflows.create_pr.core.git_push")
-    @patch("mcp_coder.workflows.create_pr.core.create_pull_request")
-    @patch("mcp_coder.workflows.create_pr.core.cleanup_repository")
-    @patch("mcp_coder.workflows.create_pr.core.is_working_directory_clean")
-    @patch("mcp_coder.workflows.create_pr.core.commit_all_changes")
-    @patch("mcp_coder.workflows.create_pr.core.get_current_branch_name")
-    @patch("mcp_coder.workflows.create_pr.core.detect_base_branch")
-    @patch("mcp_coder.workflows.create_pr.core._rebase_if_needed")
+    @patch("mcp_coder.workflows.create_pr.steps.validate_branch_issue_linkage")
+    @patch("mcp_coder.workflows.create_pr.steps.check_prerequisites")
+    @patch("mcp_coder.workflows.create_pr.steps.generate_pr_summary")
+    @patch("mcp_coder.workflows.create_pr.pr_ops.git_push")
+    @patch("mcp_coder.workflows.create_pr.steps.create_pull_request")
+    @patch("mcp_coder.workflows.create_pr.pr_ops.cleanup_repository")
+    @patch("mcp_coder.workflows.create_pr.pr_ops.is_working_directory_clean")
+    @patch("mcp_coder.workflows.create_pr.pr_ops.commit_all_changes")
+    @patch("mcp_coder.workflows.create_pr.steps.get_current_branch_name")
+    @patch("mcp_coder.workflows.create_pr.steps.detect_base_branch")
+    @patch("mcp_coder.workflows.create_pr.steps._rebase_if_needed")
     def test_workflow_caches_issue_number_before_pr_creation(
         self,
         _mock_rebase: MagicMock,
@@ -83,18 +87,18 @@ class TestIssueLabelLinkage:
         )
 
     @patch(f"{_POST}.apply_final_label")
-    @patch("mcp_coder.workflows.create_pr.core.PullRequestManager")
-    @patch("mcp_coder.workflows.create_pr.core.validate_branch_issue_linkage")
-    @patch("mcp_coder.workflows.create_pr.core.check_prerequisites")
-    @patch("mcp_coder.workflows.create_pr.core.generate_pr_summary")
-    @patch("mcp_coder.workflows.create_pr.core.git_push")
-    @patch("mcp_coder.workflows.create_pr.core.create_pull_request")
-    @patch("mcp_coder.workflows.create_pr.core.cleanup_repository")
-    @patch("mcp_coder.workflows.create_pr.core.is_working_directory_clean")
-    @patch("mcp_coder.workflows.create_pr.core.commit_all_changes")
-    @patch("mcp_coder.workflows.create_pr.core.get_current_branch_name")
-    @patch("mcp_coder.workflows.create_pr.core.detect_base_branch")
-    @patch("mcp_coder.workflows.create_pr.core._rebase_if_needed")
+    @patch("mcp_coder.workflows.create_pr.pr_ops.PullRequestManager")
+    @patch("mcp_coder.workflows.create_pr.steps.validate_branch_issue_linkage")
+    @patch("mcp_coder.workflows.create_pr.steps.check_prerequisites")
+    @patch("mcp_coder.workflows.create_pr.steps.generate_pr_summary")
+    @patch("mcp_coder.workflows.create_pr.pr_ops.git_push")
+    @patch("mcp_coder.workflows.create_pr.steps.create_pull_request")
+    @patch("mcp_coder.workflows.create_pr.pr_ops.cleanup_repository")
+    @patch("mcp_coder.workflows.create_pr.pr_ops.is_working_directory_clean")
+    @patch("mcp_coder.workflows.create_pr.pr_ops.commit_all_changes")
+    @patch("mcp_coder.workflows.create_pr.steps.get_current_branch_name")
+    @patch("mcp_coder.workflows.create_pr.steps.detect_base_branch")
+    @patch("mcp_coder.workflows.create_pr.steps._rebase_if_needed")
     def test_workflow_skips_label_update_when_not_linked(
         self,
         _mock_rebase: MagicMock,
@@ -141,17 +145,17 @@ class TestIssueLabelLinkage:
         mock_apply_label.assert_not_called()
 
     @patch(f"{_POST}.apply_final_label")
-    @patch("mcp_coder.workflows.create_pr.core.PullRequestManager")
-    @patch("mcp_coder.workflows.create_pr.core.validate_branch_issue_linkage")
-    @patch("mcp_coder.workflows.create_pr.core.check_prerequisites")
-    @patch("mcp_coder.workflows.create_pr.core.generate_pr_summary")
-    @patch("mcp_coder.workflows.create_pr.core.git_push")
-    @patch("mcp_coder.workflows.create_pr.core.create_pull_request")
-    @patch("mcp_coder.workflows.create_pr.core.cleanup_repository")
-    @patch("mcp_coder.workflows.create_pr.core.is_working_directory_clean")
-    @patch("mcp_coder.workflows.create_pr.core.get_current_branch_name")
-    @patch("mcp_coder.workflows.create_pr.core.detect_base_branch")
-    @patch("mcp_coder.workflows.create_pr.core._rebase_if_needed")
+    @patch("mcp_coder.workflows.create_pr.pr_ops.PullRequestManager")
+    @patch("mcp_coder.workflows.create_pr.steps.validate_branch_issue_linkage")
+    @patch("mcp_coder.workflows.create_pr.steps.check_prerequisites")
+    @patch("mcp_coder.workflows.create_pr.steps.generate_pr_summary")
+    @patch("mcp_coder.workflows.create_pr.pr_ops.git_push")
+    @patch("mcp_coder.workflows.create_pr.steps.create_pull_request")
+    @patch("mcp_coder.workflows.create_pr.pr_ops.cleanup_repository")
+    @patch("mcp_coder.workflows.create_pr.pr_ops.is_working_directory_clean")
+    @patch("mcp_coder.workflows.create_pr.steps.get_current_branch_name")
+    @patch("mcp_coder.workflows.create_pr.steps.detect_base_branch")
+    @patch("mcp_coder.workflows.create_pr.steps._rebase_if_needed")
     def test_workflow_fallback_finds_issue_via_closing_references(
         self,
         _mock_rebase: MagicMock,
@@ -201,17 +205,17 @@ class TestIssueLabelLinkage:
         assert "completed successfully!" in caplog.text
 
     @patch(f"{_POST}.apply_final_label")
-    @patch("mcp_coder.workflows.create_pr.core.PullRequestManager")
-    @patch("mcp_coder.workflows.create_pr.core.validate_branch_issue_linkage")
-    @patch("mcp_coder.workflows.create_pr.core.check_prerequisites")
-    @patch("mcp_coder.workflows.create_pr.core.generate_pr_summary")
-    @patch("mcp_coder.workflows.create_pr.core.git_push")
-    @patch("mcp_coder.workflows.create_pr.core.create_pull_request")
-    @patch("mcp_coder.workflows.create_pr.core.cleanup_repository")
-    @patch("mcp_coder.workflows.create_pr.core.is_working_directory_clean")
-    @patch("mcp_coder.workflows.create_pr.core.get_current_branch_name")
-    @patch("mcp_coder.workflows.create_pr.core.detect_base_branch")
-    @patch("mcp_coder.workflows.create_pr.core._rebase_if_needed")
+    @patch("mcp_coder.workflows.create_pr.pr_ops.PullRequestManager")
+    @patch("mcp_coder.workflows.create_pr.steps.validate_branch_issue_linkage")
+    @patch("mcp_coder.workflows.create_pr.steps.check_prerequisites")
+    @patch("mcp_coder.workflows.create_pr.steps.generate_pr_summary")
+    @patch("mcp_coder.workflows.create_pr.pr_ops.git_push")
+    @patch("mcp_coder.workflows.create_pr.steps.create_pull_request")
+    @patch("mcp_coder.workflows.create_pr.pr_ops.cleanup_repository")
+    @patch("mcp_coder.workflows.create_pr.pr_ops.is_working_directory_clean")
+    @patch("mcp_coder.workflows.create_pr.steps.get_current_branch_name")
+    @patch("mcp_coder.workflows.create_pr.steps.detect_base_branch")
+    @patch("mcp_coder.workflows.create_pr.steps._rebase_if_needed")
     def test_workflow_fallback_multiple_closing_issues_uses_first(
         self,
         _mock_rebase: MagicMock,
@@ -256,17 +260,17 @@ class TestIssueLabelLinkage:
             Path("/test"), "pr_creating", "pr_created", 92
         )
 
-    @patch("mcp_coder.workflows.create_pr.core.PullRequestManager")
-    @patch("mcp_coder.workflows.create_pr.core.validate_branch_issue_linkage")
-    @patch("mcp_coder.workflows.create_pr.core.check_prerequisites")
-    @patch("mcp_coder.workflows.create_pr.core.generate_pr_summary")
-    @patch("mcp_coder.workflows.create_pr.core.git_push")
-    @patch("mcp_coder.workflows.create_pr.core.create_pull_request")
-    @patch("mcp_coder.workflows.create_pr.core.cleanup_repository")
-    @patch("mcp_coder.workflows.create_pr.core.is_working_directory_clean")
-    @patch("mcp_coder.workflows.create_pr.core.get_current_branch_name")
-    @patch("mcp_coder.workflows.create_pr.core.detect_base_branch")
-    @patch("mcp_coder.workflows.create_pr.core._rebase_if_needed")
+    @patch("mcp_coder.workflows.create_pr.pr_ops.PullRequestManager")
+    @patch("mcp_coder.workflows.create_pr.steps.validate_branch_issue_linkage")
+    @patch("mcp_coder.workflows.create_pr.steps.check_prerequisites")
+    @patch("mcp_coder.workflows.create_pr.steps.generate_pr_summary")
+    @patch("mcp_coder.workflows.create_pr.pr_ops.git_push")
+    @patch("mcp_coder.workflows.create_pr.steps.create_pull_request")
+    @patch("mcp_coder.workflows.create_pr.pr_ops.cleanup_repository")
+    @patch("mcp_coder.workflows.create_pr.pr_ops.is_working_directory_clean")
+    @patch("mcp_coder.workflows.create_pr.steps.get_current_branch_name")
+    @patch("mcp_coder.workflows.create_pr.steps.detect_base_branch")
+    @patch("mcp_coder.workflows.create_pr.steps._rebase_if_needed")
     def test_workflow_fallback_no_closing_issues_skips_labels(
         self,
         _mock_rebase: MagicMock,
@@ -308,17 +312,17 @@ class TestIssueLabelLinkage:
         assert result == 0
         assert "completed with warnings" in caplog.text
 
-    @patch("mcp_coder.workflows.create_pr.core.PullRequestManager")
-    @patch("mcp_coder.workflows.create_pr.core.validate_branch_issue_linkage")
-    @patch("mcp_coder.workflows.create_pr.core.check_prerequisites")
-    @patch("mcp_coder.workflows.create_pr.core.generate_pr_summary")
-    @patch("mcp_coder.workflows.create_pr.core.git_push")
-    @patch("mcp_coder.workflows.create_pr.core.create_pull_request")
-    @patch("mcp_coder.workflows.create_pr.core.cleanup_repository")
-    @patch("mcp_coder.workflows.create_pr.core.is_working_directory_clean")
-    @patch("mcp_coder.workflows.create_pr.core.get_current_branch_name")
-    @patch("mcp_coder.workflows.create_pr.core.detect_base_branch")
-    @patch("mcp_coder.workflows.create_pr.core._rebase_if_needed")
+    @patch("mcp_coder.workflows.create_pr.pr_ops.PullRequestManager")
+    @patch("mcp_coder.workflows.create_pr.steps.validate_branch_issue_linkage")
+    @patch("mcp_coder.workflows.create_pr.steps.check_prerequisites")
+    @patch("mcp_coder.workflows.create_pr.steps.generate_pr_summary")
+    @patch("mcp_coder.workflows.create_pr.pr_ops.git_push")
+    @patch("mcp_coder.workflows.create_pr.steps.create_pull_request")
+    @patch("mcp_coder.workflows.create_pr.pr_ops.cleanup_repository")
+    @patch("mcp_coder.workflows.create_pr.pr_ops.is_working_directory_clean")
+    @patch("mcp_coder.workflows.create_pr.steps.get_current_branch_name")
+    @patch("mcp_coder.workflows.create_pr.steps.detect_base_branch")
+    @patch("mcp_coder.workflows.create_pr.steps._rebase_if_needed")
     def test_workflow_completed_with_warnings_when_no_issue_found(
         self,
         _mock_rebase: MagicMock,
@@ -362,17 +366,17 @@ class TestIssueLabelLinkage:
         assert "completed successfully!" not in caplog.text
 
     @patch(f"{_POST}.apply_final_label", return_value=0)
-    @patch("mcp_coder.workflows.create_pr.core.PullRequestManager")
-    @patch("mcp_coder.workflows.create_pr.core.validate_branch_issue_linkage")
-    @patch("mcp_coder.workflows.create_pr.core.check_prerequisites")
-    @patch("mcp_coder.workflows.create_pr.core.generate_pr_summary")
-    @patch("mcp_coder.workflows.create_pr.core.git_push")
-    @patch("mcp_coder.workflows.create_pr.core.create_pull_request")
-    @patch("mcp_coder.workflows.create_pr.core.cleanup_repository")
-    @patch("mcp_coder.workflows.create_pr.core.is_working_directory_clean")
-    @patch("mcp_coder.workflows.create_pr.core.get_current_branch_name")
-    @patch("mcp_coder.workflows.create_pr.core.detect_base_branch")
-    @patch("mcp_coder.workflows.create_pr.core._rebase_if_needed")
+    @patch("mcp_coder.workflows.create_pr.pr_ops.PullRequestManager")
+    @patch("mcp_coder.workflows.create_pr.steps.validate_branch_issue_linkage")
+    @patch("mcp_coder.workflows.create_pr.steps.check_prerequisites")
+    @patch("mcp_coder.workflows.create_pr.steps.generate_pr_summary")
+    @patch("mcp_coder.workflows.create_pr.pr_ops.git_push")
+    @patch("mcp_coder.workflows.create_pr.steps.create_pull_request")
+    @patch("mcp_coder.workflows.create_pr.pr_ops.cleanup_repository")
+    @patch("mcp_coder.workflows.create_pr.pr_ops.is_working_directory_clean")
+    @patch("mcp_coder.workflows.create_pr.steps.get_current_branch_name")
+    @patch("mcp_coder.workflows.create_pr.steps.detect_base_branch")
+    @patch("mcp_coder.workflows.create_pr.steps._rebase_if_needed")
     def test_workflow_skips_fallback_when_issue_already_found(
         self,
         _mock_rebase: MagicMock,
@@ -411,6 +415,15 @@ class TestIssueLabelLinkage:
 
 
 _CORE = "mcp_coder.workflows.create_pr.core"
+_STEPS = "mcp_coder.workflows.create_pr.steps"
+_PR_OPS = "mcp_coder.workflows.create_pr.pr_ops"
+# Collaborators of the pr_ops helpers; patched where those helpers look them up.
+_PR_OPS_NAMES = {
+    "cleanup_repository",
+    "is_working_directory_clean",
+    "git_push",
+    "PullRequestManager",
+}
 
 
 @pytest.fixture
@@ -430,18 +443,25 @@ def phase_a_ok() -> Iterator[dict[str, MagicMock]]:
         ),
         "branch": ("get_current_branch_name", "feature-branch"),
         "base": ("detect_base_branch", "main"),
-        "assignee": ("_add_pr_assignee_best_effort", None),
+        "assignee": ("add_pr_assignee_best_effort", None),
         "pr_manager": ("PullRequestManager", None),
     }
     patchers = {
-        key: patch(f"{_CORE}.{name}", return_value=value)
+        key: patch(
+            f"{_PR_OPS if name in _PR_OPS_NAMES else _STEPS}.{name}",
+            return_value=value,
+        )
         for key, (name, value) in targets.items()
     }
     patchers["apply_label"] = patch(f"{_POST}.apply_final_label", return_value=0)
     mocks = {key: p.start() for key, p in patchers.items()}
+    # Phase B looks up the branch in its step module; it sees the same mock.
+    phase_b_branch = patch(f"{_POST}.get_current_branch_name", mocks["branch"])
+    phase_b_branch.start()
     try:
         yield mocks
     finally:
+        phase_b_branch.stop()
         for p in patchers.values():
             p.stop()
 
@@ -464,12 +484,11 @@ class TestPhaseB:
         )
 
         assert result == 0
-        mock_post_creation.assert_called_once_with(
-            Path("/test"),
-            "feature-branch",
-            issue_number=123,
-            post_issue_comments=False,
-        )
+        mock_post_creation.assert_called_once()
+        run, branch = mock_post_creation.call_args.args
+        assert branch == "feature-branch"
+        assert (run.project_dir, run.issue_number) == (Path("/test"), 123)
+        assert run.post_issue_comments is False
         phase_a_ok["apply_label"].assert_called_once_with(
             Path("/test"), "pr_creating", label, 123
         )
@@ -516,10 +535,15 @@ class TestPhaseB:
         assert "completed successfully!" not in caplog.text
         assert "final issue label not applied" in caplog.text
 
-    @patch(f"{_CORE}._handle_create_pr_failure")
+    @patch(
+        "mcp_coder.workflow_utils.failure_handling._branch_head",
+        return_value=("feat", "abc1234"),
+    )
+    @patch("mcp_coder.workflow_utils.failure_handling.handle_workflow_failure")
     def test_phase_a_failure_skips_phase_b(
         self,
-        _mock_handle_failure: MagicMock,
+        mock_workflow_failure: MagicMock,
+        _mock_branch_head: MagicMock,
         phase_a_ok: dict[str, MagicMock],
         mock_post_creation: MagicMock,
     ) -> None:
@@ -533,6 +557,12 @@ class TestPhaseB:
         assert result == 1
         mock_post_creation.assert_not_called()
         phase_a_ok["apply_label"].assert_not_called()
+        failure = mock_workflow_failure.call_args.args[0]
+        assert (failure.category, failure.stage) == (
+            "pr_creating_failed",
+            "prerequisites",
+        )
+        assert mock_workflow_failure.call_args.kwargs["issue_number"] == 123
 
     @patch(
         "mcp_coder.workflow_utils.failure_handling._branch_head",
@@ -601,7 +631,7 @@ class TestPhaseB:
     ) -> None:
         """An issue found by the fallback in phase A reaches phase B."""
         phase_a_ok["validate"].return_value = None
-        with patch(f"{_CORE}._resolve_issue_from_pr", return_value=9):
+        with patch(f"{_STEPS}.resolve_issue_from_pr", return_value=9):
             result = run_create_pr_workflow(
                 Path("/test"), "claude", update_issue_labels=True
             )

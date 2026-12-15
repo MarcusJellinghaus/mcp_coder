@@ -1,5 +1,8 @@
 """Tests for the fix_conflict workflow (rebase + poll + label transition)."""
 
+from collections.abc import Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 from unittest.mock import MagicMock, patch
@@ -13,9 +16,13 @@ from mcp_coder.workflow_steps.rebase import (
 )
 from mcp_coder.workflows.fix_conflict.core import run_fix_conflict_workflow
 
-MODULE = "mcp_coder.workflows.fix_conflict.core"
+STEPS = "mcp_coder.workflows.fix_conflict.steps"
+BRANCH_LOOKUP = "mcp_coder.workflow_steps.branch.get_current_branch_name"
+POST_COMMENT = "mcp_coder.workflow_steps.notices.post_issue_comment"
+APPLY_FINAL_LABEL = "mcp_coder.workflow_utils.runtime.apply_final_label"
+MERGE_FINISH = "mcp_coder.workflow_steps.merge_finish"
 _REBASE_MODULE = "mcp_coder.workflow_steps.rebase.git_only"
-_SHARED_HANDLER = "mcp_coder.workflow_utils.failure_handling.handle_workflow_failure"
+_HANDLE_FAILURE = "mcp_coder.workflow_utils.failure_handling.handle_workflow_failure"
 _BRANCH_HEAD = "mcp_coder.workflow_utils.failure_handling._branch_head"
 PROJECT_DIR = Path("/fake/project")
 BRANCH_NAME = "123-fix-something"
@@ -24,27 +31,41 @@ _OK_OUTCOME = RebaseOutcome("ok", "main", "abc1234")
 _BRANCH_MOVED_OUTCOME = RebaseOutcome("branch_moved", "main", "abc1234")
 
 
-def _patch_all(
+@dataclass
+class _Mocks:
+    rebase: MagicMock
+    handle: MagicMock
+    label: MagicMock
+    sleep: MagicMock
+    post: MagicMock
+
+
+@contextmanager
+def _patched(
     mergeable_states: list[list[dict[str, Any]]],
     outcome: RebaseOutcome = _OK_OUTCOME,
-) -> tuple[tuple[Any, ...], MagicMock]:
+    branch: str | None = BRANCH_NAME,
+) -> Iterator[_Mocks]:
     """Patch every external dependency used by run_fix_conflict_workflow.
 
     ``mergeable_states`` is the sequence of ``find_pull_request_by_head``
-    return values, one per poll attempt (repeats the last value once the
-    list is exhausted). ``outcome`` is the rebase attempt's return value.
+    return values, one per poll attempt. ``outcome`` is the rebase attempt's
+    return value. ``handle`` receives both deliberate failures (category
+    ``pr_merge_conflict``) and crashes (``merge_conflict_failed``).
     """
     pr_manager = MagicMock()
     pr_manager.find_pull_request_by_head.side_effect = mergeable_states
-    return (
-        patch(f"{MODULE}.get_current_branch_name", return_value=BRANCH_NAME),
-        patch(f"{MODULE}.rebase_with_llm_fallback", return_value=outcome),
+    with (
+        patch(BRANCH_LOOKUP, return_value=branch),
+        patch(f"{STEPS}.rebase_with_llm_fallback", return_value=outcome) as rebase,
         patch(f"{_REBASE_MODULE}.PullRequestManager", return_value=pr_manager),
-        patch(_SHARED_HANDLER),
-        patch(f"{MODULE}.apply_final_label", return_value=0),
-        patch(f"{_REBASE_MODULE}.time.sleep"),
-        patch(f"{MODULE}.handle_workflow_failure"),
-    ), pr_manager
+        patch(_HANDLE_FAILURE) as handle,
+        patch(APPLY_FINAL_LABEL, return_value=0) as label,
+        patch(f"{_REBASE_MODULE}.time.sleep") as sleep,
+        patch(_BRANCH_HEAD, return_value=(BRANCH_NAME, "abc1234")),
+        patch(POST_COMMENT) as post,
+    ):
+        yield _Mocks(rebase=rebase, handle=handle, label=label, sleep=sleep, post=post)
 
 
 @pytest.mark.parametrize(
@@ -149,37 +170,31 @@ def test_unresolved_outcomes_go_to_pr_merge_conflict(
     absent: list[str],
     expected_sleeps: int,
 ) -> None:
-    patches, _ = _patch_all(states, outcome)
-    with (
-        patches[0],
-        patches[1],
-        patches[2],
-        patches[3] as mock_net,
-        patches[4] as mock_update,
-        patches[5] as mock_sleep,
-        patches[6] as mock_fail,
-        patch(_BRANCH_HEAD, return_value=(BRANCH_NAME, "abc1234")),
-    ):
+    with _patched(states, outcome) as mocks:
         result = run_fix_conflict_workflow(PROJECT_DIR, PROVIDER)
 
     assert result == 1
-    mock_net.assert_not_called()
-    mock_fail.assert_called_once()
-    assert mock_fail.call_args[0][0].category == "pr_merge_conflict"
-    assert mock_fail.call_args[0][0].message == message
-    comment = mock_fail.call_args[0][1]
+    mocks.handle.assert_called_once()
+    failure = mocks.handle.call_args[0][0]
+    assert failure.category == "pr_merge_conflict"
+    assert failure.stage == "Merge-conflict verdict"
+    assert failure.message == message
+    comment = mocks.handle.call_args[0][1]
     assert comment.splitlines()[0] == "## ❌ Fix Conflict Failed"
     assert f"**Verdict:** {verdict}\n" in comment + "\n"
+    assert "**Stage:**" not in comment
+    assert "**Error:**" not in comment
+    assert any(line.startswith("**Elapsed:** ") for line in comment.splitlines())
     for text in present:
         assert text in comment
     for text in absent:
         assert text not in comment
-    kwargs = mock_fail.call_args.kwargs
+    kwargs = mocks.handle.call_args.kwargs
     assert kwargs["from_label_id"] == "fixing_merge_conflict"
     assert kwargs["update_issue_labels"] is True
     assert kwargs["post_issue_comments"] is True
-    mock_update.assert_not_called()
-    assert mock_sleep.call_count == expected_sleeps
+    mocks.label.assert_not_called()
+    assert mocks.sleep.call_count == expected_sleeps
 
 
 @pytest.mark.parametrize(
@@ -192,41 +207,29 @@ def test_unresolved_outcomes_go_to_pr_merge_conflict(
 def test_settled_or_self_healing_outcomes_go_to_pr_created(
     states: list[list[dict[str, Any]]], expected_sleeps: int
 ) -> None:
-    patches, _ = _patch_all(states)
-    with (
-        patches[0],
-        patches[1],
-        patches[2],
-        patches[3],
-        patches[4] as mock_update,
-        patches[5] as mock_sleep,
-        patches[6] as mock_fail,
-    ):
+    with _patched(states) as mocks:
         result = run_fix_conflict_workflow(PROJECT_DIR, PROVIDER)
 
     assert result == 0
-    mock_update.assert_called_once_with(
+    mocks.label.assert_called_once_with(
         PROJECT_DIR, "fixing_merge_conflict", "pr_created"
     )
-    mock_fail.assert_not_called()
-    assert mock_sleep.call_count == expected_sleeps
+    mocks.handle.assert_not_called()
+    assert mocks.sleep.call_count == expected_sleeps
 
 
 @pytest.mark.parametrize("finish_code", [0, 1])
 def test_auto_merge_success_path_runs_helper_chain(finish_code: int) -> None:
-    patches, _ = _patch_all([[{"mergeable_state": "clean"}]])
     calls = MagicMock()
     with (
-        patches[0],
-        patches[1],
-        patches[2],
-        patches[3],
-        patches[4] as mock_update,
-        patches[5] as _mock_sleep,
-        patches[6] as mock_fail,
-        patch(f"{MODULE}.resolve_merge_issue_number", return_value=123) as mock_resolve,
-        patch(f"{MODULE}.run_auto_merge") as mock_merge,
-        patch(f"{MODULE}.finish_auto_merge", return_value=finish_code) as mock_finish,
+        _patched([[{"mergeable_state": "clean"}]]) as mocks,
+        patch(
+            f"{MERGE_FINISH}.resolve_merge_issue_number", return_value=123
+        ) as mock_resolve,
+        patch(f"{MERGE_FINISH}.run_auto_merge") as mock_merge,
+        patch(
+            f"{MERGE_FINISH}.finish_auto_merge", return_value=finish_code
+        ) as mock_finish,
     ):
         calls.attach_mock(mock_resolve, "resolve")
         calls.attach_mock(mock_merge, "merge")
@@ -244,55 +247,41 @@ def test_auto_merge_success_path_runs_helper_chain(finish_code: int) -> None:
         update_issue_labels=True,
         post_issue_comments=True,
     )
-    mock_update.assert_not_called()
-    mock_fail.assert_not_called()
+    mocks.label.assert_not_called()
+    mocks.handle.assert_not_called()
 
 
 def test_auto_merge_verdict_path_skips_helper() -> None:
-    patches, _ = _patch_all(
-        [[{"mergeable_state": "dirty"}]],
-        RebaseOutcome("conflict", "main", "abc1234", ("a.py",)),
-    )
     with (
-        patches[0],
-        patches[1],
-        patches[2],
-        patches[3],
-        patches[4] as mock_update,
-        patches[5] as _mock_sleep,
-        patches[6] as mock_fail,
-        patch(_BRANCH_HEAD, return_value=(BRANCH_NAME, "abc1234")) as _mock_head,
-        patch(f"{MODULE}.resolve_merge_issue_number") as mock_resolve,
-        patch(f"{MODULE}.run_auto_merge") as mock_merge,
-        patch(f"{MODULE}.finish_auto_merge") as mock_finish,
+        _patched(
+            [[{"mergeable_state": "dirty"}]],
+            RebaseOutcome("conflict", "main", "abc1234", ("a.py",)),
+        ) as mocks,
+        patch(f"{MERGE_FINISH}.resolve_merge_issue_number") as mock_resolve,
+        patch(f"{MERGE_FINISH}.run_auto_merge") as mock_merge,
+        patch(f"{MERGE_FINISH}.finish_auto_merge") as mock_finish,
     ):
         result = run_fix_conflict_workflow(PROJECT_DIR, PROVIDER, auto_merge=True)
 
     assert result == 1
-    mock_fail.assert_called_once()
-    mock_update.assert_not_called()
+    mocks.handle.assert_called_once()
+    assert mocks.handle.call_args[0][0].category == "pr_merge_conflict"
+    mocks.label.assert_not_called()
     mock_resolve.assert_not_called()
     mock_merge.assert_not_called()
     mock_finish.assert_not_called()
 
 
 def test_auto_merge_off_does_not_call_helper() -> None:
-    patches, _ = _patch_all([[{"mergeable_state": "clean"}]])
     with (
-        patches[0],
-        patches[1],
-        patches[2],
-        patches[3],
-        patches[4] as mock_update,
-        patches[5] as _mock_sleep,
-        patches[6] as _mock_fail,
-        patch(f"{MODULE}.run_auto_merge") as mock_merge,
-        patch(f"{MODULE}.finish_auto_merge") as mock_finish,
+        _patched([[{"mergeable_state": "clean"}]]) as mocks,
+        patch(f"{MERGE_FINISH}.run_auto_merge") as mock_merge,
+        patch(f"{MERGE_FINISH}.finish_auto_merge") as mock_finish,
     ):
         result = run_fix_conflict_workflow(PROJECT_DIR, PROVIDER, auto_merge=False)
 
     assert result == 0
-    mock_update.assert_called_once_with(
+    mocks.label.assert_called_once_with(
         PROJECT_DIR, "fixing_merge_conflict", "pr_created"
     )
     mock_merge.assert_not_called()
@@ -300,116 +289,64 @@ def test_auto_merge_off_does_not_call_helper() -> None:
 
 
 def test_passes_llm_args_to_fallback_helper() -> None:
-    patches, _ = _patch_all([[{"mergeable_state": "clean"}]])
-    with (
-        patches[0],
-        patches[2],
-        patches[3],
-        patches[4],
-        patches[5],
-        patches[6],
-        patches[1] as mock_rebase,
-    ):
+    with _patched([[{"mergeable_state": "clean"}]]) as mocks:
         result = run_fix_conflict_workflow(
             PROJECT_DIR, PROVIDER, "mcp.json", "settings.json"
         )
 
     assert result == 0
-    mock_rebase.assert_called_once_with(
+    mocks.rebase.assert_called_once_with(
         PROJECT_DIR, PROVIDER, "mcp.json", "settings.json"
     )
 
 
 def test_final_label_failure_returns_1_without_net() -> None:
-    patches, _ = _patch_all([[{"mergeable_state": "clean"}]])
-    with (
-        patches[0],
-        patches[1],
-        patches[2],
-        patches[3] as mock_net,
-        patches[4] as mock_update,
-        patches[5] as _mock_sleep,
-        patches[6] as mock_fail,
-    ):
-        mock_update.return_value = 1
+    with _patched([[{"mergeable_state": "clean"}]]) as mocks:
+        mocks.label.return_value = 1
         result = run_fix_conflict_workflow(PROJECT_DIR, PROVIDER)
 
     assert result == 1
-    mock_update.assert_called_once()
-    mock_fail.assert_not_called()
-    mock_net.assert_not_called()
+    mocks.label.assert_called_once()
+    mocks.handle.assert_not_called()
 
 
 def test_branch_moved_verdict_adds_next_step_without_second_comment() -> None:
-    patches, _ = _patch_all([[{"mergeable_state": "dirty"}]], _BRANCH_MOVED_OUTCOME)
-    with (
-        patches[0],
-        patches[1],
-        patches[2],
-        patches[3],
-        patches[4],
-        patches[5],
-        patches[6] as mock_fail,
-        patch(_BRANCH_HEAD, return_value=(BRANCH_NAME, "abc1234")),
-        patch(f"{MODULE}.post_issue_comment") as mock_post,
-    ):
+    with _patched([[{"mergeable_state": "dirty"}]], _BRANCH_MOVED_OUTCOME) as mocks:
         result = run_fix_conflict_workflow(PROJECT_DIR, PROVIDER)
 
     assert result == 1
-    mock_fail.assert_called_once()
-    assert mock_fail.call_args[0][0].message == (
+    mocks.handle.assert_called_once()
+    assert mocks.handle.call_args[0][0].message == (
         f"still conflicting - origin/{BRANCH_NAME} has commits this checkout "
         "does not have"
     )
-    assert f"**Next step:** {BRANCH_MOVED_NEXT_STEP}" in mock_fail.call_args[0][1]
-    mock_post.assert_not_called()
+    assert f"**Next step:** {BRANCH_MOVED_NEXT_STEP}" in mocks.handle.call_args[0][1]
+    mocks.post.assert_not_called()
 
 
 def test_other_reason_verdict_has_no_next_step() -> None:
-    patches, _ = _patch_all(
+    with _patched(
         [[{"mergeable_state": "dirty"}]],
         RebaseOutcome("conflict", "main", "abc1234", ("a.py",)),
-    )
-    with (
-        patches[0],
-        patches[1],
-        patches[2],
-        patches[3],
-        patches[4],
-        patches[5],
-        patches[6] as mock_fail,
-        patch(_BRANCH_HEAD, return_value=(BRANCH_NAME, "abc1234")),
-        patch(f"{MODULE}.post_issue_comment") as mock_post,
-    ):
+    ) as mocks:
         result = run_fix_conflict_workflow(PROJECT_DIR, PROVIDER)
 
     assert result == 1
-    assert "**Next step:**" not in mock_fail.call_args[0][1]
-    mock_post.assert_not_called()
+    assert "**Next step:**" not in mocks.handle.call_args[0][1]
+    mocks.post.assert_not_called()
 
 
 def test_branch_moved_without_verdict_comments_and_goes_to_pr_created() -> None:
     llm_detail = "Branch check failed; nothing pushed; pre-rebase state restored"
-    patches, _ = _patch_all(
+    with _patched(
         [[{"mergeable_state": "clean"}]],
         RebaseOutcome("branch_moved", "main", "abc1234", llm_detail=llm_detail),
-    )
-    with (
-        patches[0],
-        patches[1],
-        patches[2],
-        patches[3],
-        patches[4] as mock_update,
-        patches[5] as _mock_sleep,
-        patches[6] as mock_fail,
-        patch(_BRANCH_HEAD, return_value=(BRANCH_NAME, "abc1234")),
-        patch(f"{MODULE}.post_issue_comment") as mock_post,
-    ):
+    ) as mocks:
         result = run_fix_conflict_workflow(PROJECT_DIR, PROVIDER)
 
     assert result == 0
-    mock_post.assert_called_once()
-    project_dir, issue_number, comment = mock_post.call_args[0]
+    mocks.post.assert_called_once()
+    project_dir, issue_number, comment = mocks.post.call_args[0]
     assert project_dir == PROJECT_DIR
     assert issue_number == 123
     assert comment.splitlines()[0] == "## ❌ Fix Conflict Failed"
@@ -417,30 +354,21 @@ def test_branch_moved_without_verdict_comments_and_goes_to_pr_created() -> None:
     assert f"**Reason:** {BRANCH_MOVED_REASON}" in comment
     assert f"**LLM rebase:** {llm_detail}" in comment
     assert f"**Next step:** {BRANCH_MOVED_NEXT_STEP}" in comment
-    mock_update.assert_called_once_with(
+    mocks.label.assert_called_once_with(
         PROJECT_DIR, "fixing_merge_conflict", "pr_created"
     )
-    mock_fail.assert_not_called()
+    mocks.handle.assert_not_called()
 
 
 def test_branch_moved_without_verdict_comments_before_auto_merge() -> None:
-    patches, _ = _patch_all([[{"mergeable_state": "clean"}]], _BRANCH_MOVED_OUTCOME)
     calls = MagicMock()
     with (
-        patches[0],
-        patches[1],
-        patches[2],
-        patches[3],
-        patches[4],
-        patches[5],
-        patches[6],
-        patch(_BRANCH_HEAD, return_value=(BRANCH_NAME, "abc1234")),
-        patch(f"{MODULE}.post_issue_comment") as mock_post,
-        patch(f"{MODULE}.resolve_merge_issue_number", return_value=123),
-        patch(f"{MODULE}.run_auto_merge") as mock_merge,
-        patch(f"{MODULE}.finish_auto_merge", return_value=0),
+        _patched([[{"mergeable_state": "clean"}]], _BRANCH_MOVED_OUTCOME) as mocks,
+        patch(f"{MERGE_FINISH}.resolve_merge_issue_number", return_value=123),
+        patch(f"{MERGE_FINISH}.run_auto_merge") as mock_merge,
+        patch(f"{MERGE_FINISH}.finish_auto_merge", return_value=0),
     ):
-        calls.attach_mock(mock_post, "comment")
+        calls.attach_mock(mocks.post, "comment")
         calls.attach_mock(mock_merge, "merge")
         result = run_fix_conflict_workflow(PROJECT_DIR, PROVIDER, auto_merge=True)
 
@@ -449,62 +377,40 @@ def test_branch_moved_without_verdict_comments_before_auto_merge() -> None:
 
 
 def test_branch_moved_on_branch_without_issue_number_skips_comment() -> None:
-    patches, _ = _patch_all([[{"mergeable_state": "clean"}]], _BRANCH_MOVED_OUTCOME)
-    with (
-        patch(f"{MODULE}.get_current_branch_name", return_value="no-number"),
-        patches[1],
-        patches[2],
-        patches[3],
-        patches[4] as mock_update,
-        patches[5] as _mock_sleep,
-        patches[6] as _mock_fail,
-        patch(f"{MODULE}.post_issue_comment") as mock_post,
-    ):
+    with _patched(
+        [[{"mergeable_state": "clean"}]], _BRANCH_MOVED_OUTCOME, branch="no-number"
+    ) as mocks:
         result = run_fix_conflict_workflow(PROJECT_DIR, PROVIDER)
 
     assert result == 0
-    mock_post.assert_not_called()
-    mock_update.assert_called_once_with(
+    mocks.post.assert_not_called()
+    mocks.label.assert_called_once_with(
         PROJECT_DIR, "fixing_merge_conflict", "pr_created"
     )
 
 
 def test_settled_ok_rebase_posts_no_comment() -> None:
-    patches, _ = _patch_all([[{"mergeable_state": "clean"}]])
-    with (
-        patches[0],
-        patches[1],
-        patches[2],
-        patches[3],
-        patches[4],
-        patches[5],
-        patches[6],
-        patch(f"{MODULE}.post_issue_comment") as mock_post,
-    ):
+    with _patched([[{"mergeable_state": "clean"}]]) as mocks:
         result = run_fix_conflict_workflow(PROJECT_DIR, PROVIDER)
 
     assert result == 0
-    mock_post.assert_not_called()
+    mocks.post.assert_not_called()
 
 
 def test_no_current_branch_returns_1_without_rebase() -> None:
-    with (
-        patch(f"{MODULE}.get_current_branch_name", return_value=None),
-        patch(
-            f"{MODULE}.rebase_with_llm_fallback",
-            return_value=RebaseOutcome("ok", "main", "abc1234"),
-        ) as mock_rebase,
-    ):
+    with _patched([[{"mergeable_state": "clean"}]], branch=None) as mocks:
         result = run_fix_conflict_workflow(PROJECT_DIR, PROVIDER)
 
     assert result == 1
-    mock_rebase.assert_not_called()
+    mocks.rebase.assert_not_called()
+    mocks.handle.assert_not_called()
+    mocks.label.assert_not_called()
 
 
 def test_unexpected_exception_is_caught_and_returns_1() -> None:
     with (
-        patch(f"{MODULE}.get_current_branch_name", side_effect=RuntimeError("boom")),
-        patch(_SHARED_HANDLER) as mock_shared,
+        patch(BRANCH_LOOKUP, side_effect=RuntimeError("boom")),
+        patch(_HANDLE_FAILURE) as mock_shared,
         patch(_BRANCH_HEAD, return_value=("feat", "abc1234")),
     ):
         result = run_fix_conflict_workflow(PROJECT_DIR, PROVIDER)
@@ -519,8 +425,8 @@ def test_unexpected_exception_is_caught_and_returns_1() -> None:
 
 def test_system_exit_is_netted_and_reraised() -> None:
     with (
-        patch(f"{MODULE}.get_current_branch_name", side_effect=SystemExit(1)),
-        patch(_SHARED_HANDLER) as mock_shared,
+        patch(BRANCH_LOOKUP, side_effect=SystemExit(1)),
+        patch(_HANDLE_FAILURE) as mock_shared,
     ):
         with pytest.raises(SystemExit):
             run_fix_conflict_workflow(PROJECT_DIR, PROVIDER)

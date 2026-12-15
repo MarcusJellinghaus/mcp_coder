@@ -1,0 +1,195 @@
+"""Tests for the steps of the fix_conflict workflow."""
+
+import logging
+from collections.abc import Callable
+from pathlib import Path
+from unittest.mock import MagicMock, patch
+
+import pytest
+
+from mcp_coder.utils.log_utils import OUTPUT
+from mcp_coder.workflow_steps.rebase import (
+    BRANCH_MOVED_NEXT_STEP,
+    BRANCH_MOVED_REASON,
+    LlmRebaseStats,
+    RebaseOutcome,
+)
+from mcp_coder.workflow_utils.runtime import RunContext
+from mcp_coder.workflows.fix_conflict.definition import FIX_CONFLICT
+from mcp_coder.workflows.fix_conflict.steps import (
+    log_end_line,
+    merge_verdict,
+    verdict_abort,
+    verdict_for,
+)
+
+STEPS = "mcp_coder.workflows.fix_conflict.steps"
+PROJECT_DIR = Path("/fake/project")
+BRANCH = "123-fix-something"
+_OK = RebaseOutcome("ok", "main", "abc1234")
+_FAILED = RebaseOutcome("push_failed", "main", "abc1234")
+
+PhaseLines = Callable[[], list[dict[str, str]]]
+
+
+def _run(*, auto_merge: bool = False, start_time: float = 1000.0) -> RunContext:
+    return RunContext(
+        project_dir=PROJECT_DIR,
+        issue_number=None,
+        provider="claude",
+        mcp_config=None,
+        settings_file=None,
+        update_issue_labels=True,
+        post_issue_comments=True,
+        start_time=start_time,
+        definition=FIX_CONFLICT,
+        auto_merge=auto_merge,
+    )
+
+
+@pytest.mark.parametrize(
+    ("state", "outcome", "expected"),
+    [
+        ("dirty", _OK, "still conflicting"),
+        ("dirty", _FAILED, "still conflicting"),
+        (None, _OK, "no open PR found for branch"),
+        ("unknown", _FAILED, "mergeable state unknown, rebase did not complete"),
+        ("unknown", _OK, None),
+        ("clean", _OK, None),
+        ("clean", _FAILED, None),
+        ("blocked", _OK, None),
+    ],
+)
+def test_verdict_for(
+    state: str | None, outcome: RebaseOutcome, expected: str | None
+) -> None:
+    assert verdict_for(state, outcome) == expected
+
+
+@pytest.mark.parametrize(
+    ("state", "verdict", "status"),
+    [
+        ("dirty", "still conflicting", "error"),
+        ("clean", None, "ok"),
+    ],
+)
+def test_merge_verdict_phase(
+    phase_lines: PhaseLines, state: str, verdict: str | None, status: str
+) -> None:
+    with patch(f"{STEPS}.poll_mergeable_state", return_value=state) as poll:
+        assert merge_verdict(_run(), BRANCH, _OK) == (state, verdict)
+
+    poll.assert_called_once_with(PROJECT_DIR, BRANCH)
+    selected = [line for line in phase_lines() if line["phase"] == "merge_verdict"]
+    assert [line["event"] for line in selected] == ["start", "end"]
+    assert selected[1]["status"] == status
+
+
+def test_verdict_abort_ok_outcome() -> None:
+    abort = verdict_abort("no open PR found for branch", _OK, BRANCH)
+
+    assert abort.reason == "general"
+    assert abort.stage == "Merge-conflict verdict"
+    assert abort.message == "no open PR found for branch"
+    assert abort.next_step is None
+    assert dict(abort.fields) == {
+        "Verdict": "no open PR found for branch",
+        "Reason": None,
+        "Base": "main",
+        "Uncommitted files": None,
+        "LLM rebase": None,
+        "Next step": None,
+    }
+
+
+def test_verdict_abort_conflict_outcome() -> None:
+    outcome = RebaseOutcome(
+        "conflict", "main", "abc1234", ("a.py", "b.py"), llm_detail="markers remain"
+    )
+
+    abort = verdict_abort("still conflicting", outcome, BRANCH)
+
+    assert abort.message == (
+        "still conflicting - rebase stopped on conflicts - markers remain"
+    )
+    assert dict(abort.fields) == {
+        "Verdict": "still conflicting",
+        "Reason": "rebase stopped on conflicts",
+        "Base": "main",
+        "Likely conflicting files": "a.py, b.py",
+        "LLM rebase": "markers remain",
+        "Next step": None,
+    }
+
+
+def test_verdict_abort_branch_moved_outcome() -> None:
+    outcome = RebaseOutcome("branch_moved", "main", "abc1234")
+
+    abort = verdict_abort("still conflicting", outcome, BRANCH)
+
+    assert abort.message == (
+        f"still conflicting - origin/{BRANCH} has commits this checkout does not have"
+    )
+    fields = dict(abort.fields)
+    assert fields["Reason"] == BRANCH_MOVED_REASON
+    assert fields["Next step"] == BRANCH_MOVED_NEXT_STEP
+    assert fields["Uncommitted files"] is None
+
+
+def _end_line_records(
+    caplog: pytest.LogCaptureFixture, outcome: RebaseOutcome, *, auto_merge: bool
+) -> list[tuple[int, str]]:
+    caplog.set_level(OUTPUT)
+    clock = MagicMock()
+    clock.time.return_value = 1065.0
+    with patch(f"{STEPS}.time", clock):
+        log_end_line(_run(auto_merge=auto_merge), outcome, BRANCH)
+    return [
+        (r.levelno, r.getMessage())
+        for r in caplog.records
+        if r.getMessage().startswith("Fix conflict:")
+    ]
+
+
+@pytest.mark.parametrize(
+    ("auto_merge", "extra"), [(False, ""), (True, ", auto-merge next")]
+)
+def test_end_line_git_only(
+    caplog: pytest.LogCaptureFixture, auto_merge: bool, extra: str
+) -> None:
+    assert _end_line_records(caplog, _OK, auto_merge=auto_merge) == [
+        (OUTPUT, f"Fix conflict: ok - git-only rebase{extra} (1m 5s)")
+    ]
+
+
+@pytest.mark.parametrize(
+    ("auto_merge", "extra"), [(False, ""), (True, ", auto-merge next")]
+)
+def test_end_line_llm(
+    caplog: pytest.LogCaptureFixture, auto_merge: bool, extra: str
+) -> None:
+    outcome = RebaseOutcome(
+        "ok", "main", "abc1234", llm_stats=LlmRebaseStats(2, 1, 30.0)
+    )
+    assert _end_line_records(caplog, outcome, auto_merge=auto_merge) == [
+        (
+            OUTPUT,
+            "Fix conflict: ok - LLM rebase, 2 file(s) resolved, "
+            f"1 regression(s) fixed{extra} (1m 5s, checks 30s)",
+        )
+    ]
+
+
+@pytest.mark.parametrize(
+    ("auto_merge", "extra"), [(False, ""), (True, ", auto-merge next")]
+)
+def test_end_line_not_ok(
+    caplog: pytest.LogCaptureFixture, auto_merge: bool, extra: str
+) -> None:
+    assert _end_line_records(caplog, _FAILED, auto_merge=auto_merge) == [
+        (
+            logging.WARNING,
+            "Fix conflict: ok - branch not pushed (push failed), "
+            f"but GitHub reports no conflict{extra} (1m 5s)",
+        )
+    ]

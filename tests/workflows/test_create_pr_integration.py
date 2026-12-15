@@ -337,7 +337,7 @@ class TestWorkflowErrorHandling:
 
     def test_parse_pr_summary_edge_cases(self) -> None:
         """Test PR summary parsing with various edge cases."""
-        from mcp_coder.workflows.create_pr.core import parse_pr_summary
+        from mcp_coder.workflow_steps.pr_description import parse_pr_summary
 
         # Test empty response
         title, body = parse_pr_summary("")
@@ -368,7 +368,7 @@ class TestWorkflowMainFunction:
     def _mock_post_creation(self) -> Iterator[MagicMock]:
         """Phase B never polls GitHub in these tests."""
         with patch(
-            "mcp_coder.workflows.create_pr.core.run_post_creation",
+            "mcp_coder.workflows.create_pr.core.post_creation_checks",
             return_value=0,
         ) as mock:
             yield mock
@@ -377,16 +377,16 @@ class TestWorkflowMainFunction:
     def _mock_find_open_pr(self) -> Iterator[MagicMock]:
         """No open PR for the branch: the normal phase A runs."""
         with patch(
-            "mcp_coder.workflows.create_pr.core._find_open_pr", return_value=None
+            "mcp_coder.workflows.create_pr.steps._find_open_pr", return_value=None
         ) as mock:
             yield mock
 
     @patch(
-        "mcp_coder.workflows.create_pr.core.validate_branch_issue_linkage",
+        "mcp_coder.workflows.create_pr.steps.validate_branch_issue_linkage",
         return_value=None,
     )
-    @patch("mcp_coder.workflows.create_pr.core.check_prerequisites")
-    @patch("mcp_coder.workflows.create_pr.core._rebase_if_needed")
+    @patch("mcp_coder.workflows.create_pr.steps.check_prerequisites")
+    @patch("mcp_coder.workflows.create_pr.steps._rebase_if_needed")
     def test_main_workflow_prerequisite_failure(
         self,
         _mock_rebase: MagicMock,
@@ -407,16 +407,16 @@ class TestWorkflowMainFunction:
         mock_check_prereqs.assert_called_once_with(Path("/test/project"))
 
     @patch(
-        "mcp_coder.workflows.create_pr.core.validate_branch_issue_linkage",
+        "mcp_coder.workflows.create_pr.steps.validate_branch_issue_linkage",
         return_value=None,
     )
-    @patch("mcp_coder.workflows.create_pr.core.check_prerequisites")
-    @patch("mcp_coder.workflows.create_pr.core.generate_pr_summary")
-    @patch("mcp_coder.workflows.create_pr.core.cleanup_repository")
-    @patch("mcp_coder.workflows.create_pr.core.is_working_directory_clean")
-    @patch("mcp_coder.workflows.create_pr.core.git_push")
-    @patch("mcp_coder.workflows.create_pr.core.create_pull_request")
-    @patch("mcp_coder.workflows.create_pr.core._rebase_if_needed")
+    @patch("mcp_coder.workflows.create_pr.steps.check_prerequisites")
+    @patch("mcp_coder.workflows.create_pr.steps.generate_pr_summary")
+    @patch("mcp_coder.workflows.create_pr.pr_ops.cleanup_repository")
+    @patch("mcp_coder.workflows.create_pr.pr_ops.is_working_directory_clean")
+    @patch("mcp_coder.workflows.create_pr.pr_ops.git_push")
+    @patch("mcp_coder.workflows.create_pr.steps.create_pull_request")
+    @patch("mcp_coder.workflows.create_pr.steps._rebase_if_needed")
     def test_main_workflow_pr_creation_failure(
         self,
         _mock_rebase: MagicMock,

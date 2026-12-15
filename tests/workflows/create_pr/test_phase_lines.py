@@ -7,18 +7,18 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from mcp_coder.workflow_steps.rebase import RebaseOutcome
-from mcp_coder.workflows.create_pr.core import (
-    _add_pr_assignee_best_effort,
-    _cleanup_commit_push,
-    _resolve_issue_from_pr,
+from mcp_coder.workflows.create_pr.pr_ops import (
+    add_pr_assignee_best_effort,
+    cleanup_commit_push,
     create_pull_request,
+    resolve_issue_from_pr,
     validate_branch_issue_linkage,
 )
 from mcp_coder.workflows.create_pr.pre_creation import _find_open_pr, _rebase_if_needed
 from mcp_coder.workflows.create_pr.prerequisites import check_prerequisites
 from mcp_coder.workflows.create_pr.summary import generate_pr_summary
 
-_CORE = "mcp_coder.workflows.create_pr.core"
+_PR_OPS = "mcp_coder.workflows.create_pr.pr_ops"
 _PREREQ = "mcp_coder.workflows.create_pr.prerequisites"
 _SUMMARY = "mcp_coder.workflows.create_pr.summary"
 _PRE = "mcp_coder.workflows.create_pr.pre_creation"
@@ -84,20 +84,20 @@ def test_find_open_pr_logs_one_pair(phase_lines: PhaseLines) -> None:
 def test_add_pr_assignee_swallowed_failure_logs_ok(phase_lines: PhaseLines) -> None:
     """A swallowed assignee failure still logs pr_assignee ok."""
     with (
-        patch(f"{_CORE}.get_repo_flag", return_value=True),
-        patch(f"{_CORE}.get_authenticated_username", return_value="octocat"),
-        patch(f"{_CORE}.PullRequestManager", side_effect=RuntimeError("boom")),
+        patch(f"{_PR_OPS}.get_repo_flag", return_value=True),
+        patch(f"{_PR_OPS}.get_authenticated_username", return_value="octocat"),
+        patch(f"{_PR_OPS}.PullRequestManager", side_effect=RuntimeError("boom")),
     ):
-        _add_pr_assignee_best_effort(_PROJECT, 42)
+        add_pr_assignee_best_effort(_PROJECT, 42)
 
     _assert_one_pair(phase_lines(), "pr_assignee", "ok")
 
 
 def test_resolve_issue_from_pr_logs_one_pair(phase_lines: PhaseLines) -> None:
     """The closing-references fallback logs one pair and returns the issue."""
-    with patch(f"{_CORE}.PullRequestManager") as manager_class:
+    with patch(f"{_PR_OPS}.PullRequestManager") as manager_class:
         manager_class.return_value.get_closing_issue_numbers.return_value = [7]
-        assert _resolve_issue_from_pr(_PROJECT, 42) == 7
+        assert resolve_issue_from_pr(_PROJECT, 42) == 7
 
     _assert_one_pair(phase_lines(), "closing_refs_fallback", "ok")
 
@@ -112,8 +112,8 @@ def test_validate_branch_issue_linkage_logs_one_pair(
         [],
     )
     with (
-        patch(f"{_CORE}.get_current_branch_name", return_value="123-feature"),
-        patch(f"{_CORE}.IssueBranchManager", return_value=manager),
+        patch(f"{_PR_OPS}.get_current_branch_name", return_value="123-feature"),
+        patch(f"{_PR_OPS}.IssueBranchManager", return_value=manager),
     ):
         assert validate_branch_issue_linkage(tmp_path) == 123
 
@@ -123,10 +123,10 @@ def test_validate_branch_issue_linkage_logs_one_pair(
 def test_create_pull_request_logs_one_pair(phase_lines: PhaseLines) -> None:
     """The real create_pull_request logs exactly one pr_create pair."""
     with (
-        patch(f"{_CORE}.get_current_branch_name", return_value="feature-branch"),
-        patch(f"{_CORE}.detect_base_branch", return_value="main"),
-        patch(f"{_CORE}.check_base_branch_on_origin", return_value=None),
-        patch(f"{_CORE}.PullRequestManager") as manager_class,
+        patch(f"{_PR_OPS}.get_current_branch_name", return_value="feature-branch"),
+        patch(f"{_PR_OPS}.detect_base_branch", return_value="main"),
+        patch(f"{_PR_OPS}.check_base_branch_on_origin", return_value=None),
+        patch(f"{_PR_OPS}.PullRequestManager") as manager_class,
     ):
         manager_class.return_value.create_pull_request.return_value = {
             "number": 123,
@@ -140,17 +140,17 @@ def test_create_pull_request_logs_one_pair(phase_lines: PhaseLines) -> None:
 
 
 def test_cleanup_commit_push_logs_one_pair(phase_lines: PhaseLines) -> None:
-    """The real _cleanup_commit_push logs exactly one cleanup pair."""
+    """The real cleanup_commit_push logs exactly one cleanup pair."""
     with (
-        patch(f"{_CORE}.cleanup_repository", return_value=True),
-        patch(f"{_CORE}.is_working_directory_clean", return_value=False),
+        patch(f"{_PR_OPS}.cleanup_repository", return_value=True),
+        patch(f"{_PR_OPS}.is_working_directory_clean", return_value=False),
         patch(
-            f"{_CORE}.commit_all_changes",
+            f"{_PR_OPS}.commit_all_changes",
             return_value={"success": True, "commit_hash": "abc"},
         ),
-        patch(f"{_CORE}.git_push", return_value={"success": True}),
+        patch(f"{_PR_OPS}.git_push", return_value={"success": True}),
     ):
-        assert _cleanup_commit_push(_PROJECT) is None
+        assert cleanup_commit_push(_PROJECT) is None
 
     _assert_one_pair(phase_lines(), "cleanup", "ok")
 

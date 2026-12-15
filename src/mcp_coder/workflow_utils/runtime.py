@@ -8,9 +8,10 @@ net. All of it is driven by the workflow's :class:`WorkflowDefinition`.
 
 Workflow scripts and their steps own none of this: a step returns its
 result or raises :class:`WorkflowAbort`; it never returns an exit code and
-never touches labels or comments (except terminal outcome steps, which
-return the exit code the script returns). A script that returns an ``int``
-exits with that code and skips the success label and the end line.
+never touches labels or comments. Two kinds of step are exceptions: terminal
+outcome steps, which return the exit code the script returns, and notice
+steps, which post a comment and let the run continue. A script that returns
+an ``int`` exits with that code and skips the success label and the end line.
 """
 
 import logging
@@ -42,7 +43,8 @@ class WorkflowDefinition:
         display_name: Title of the failure comment, e.g. ``"Planning"``.
         busy_label_id: Label ID held while the workflow runs.
         failure_labels: Failure reason -> label ID; must contain ``"general"``,
-            which unknown reasons and crashes map to.
+            which unknown reasons map to, and crashes too unless
+            ``crash_label_id`` is set.
         step_texts: Step key -> :meth:`str.format` template for :func:`log_step`.
         success_label_id: Rule returning the success label ID for the project
             directory; ``None`` sets no success label.
@@ -52,6 +54,8 @@ class WorkflowDefinition:
         crashed_parts: Extra comment parts for a crash, from the run.
         end_line: Line logged at OUTPUT after success, from the script's
             result and the elapsed seconds.
+        crash_label_id: Label ID set on a crash; ``None`` uses
+            ``failure_labels["general"]``. Aborts never use it.
     """
 
     display_name: str
@@ -62,6 +66,7 @@ class WorkflowDefinition:
     failed_parts: Callable[["RunContext", str], CommentParts] | None = None
     crashed_parts: Callable[["RunContext"], CommentParts] | None = None
     end_line: Callable[[object, float], str] | None = None
+    crash_label_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -78,6 +83,7 @@ class RunContext:
         post_issue_comments: Whether failure comments are posted.
         start_time: ``time.time()`` at the start of the workflow.
         definition: The workflow's definition.
+        auto_merge: Whether the workflow may merge the PR after success.
     """
 
     project_dir: Path
@@ -89,6 +95,7 @@ class RunContext:
     post_issue_comments: bool
     start_time: float
     definition: WorkflowDefinition
+    auto_merge: bool = False
 
 
 def log_step(definition: WorkflowDefinition, key: str, /, **values: object) -> None:
@@ -113,8 +120,9 @@ def run_workflow(run: RunContext, script: Callable[[RunContext], object]) -> int
     success: the success label is applied (when the definition has a rule and
     labels are updated), then the end line is logged. A :class:`WorkflowAbort`
     is reported as a "Failed" comment with the label of its reason; any other
-    exception takes the ``run_guarded`` crash net. ``run.start_time`` is used
-    as given.
+    exception takes the ``run_guarded`` crash net, with the definition's
+    ``crash_label_id`` (default: the general failure label). ``run.start_time``
+    is used as given.
 
     Args:
         run: The run context; its definition drives labels and comments.
@@ -125,14 +133,41 @@ def run_workflow(run: RunContext, script: Callable[[RunContext], object]) -> int
         exit code when the success label could not be applied, ``1`` on an
         abort or a netted exception.
     """
+    return run_workflow_result(run, script)[0]
+
+
+def run_workflow_result(
+    run: RunContext, script: Callable[[RunContext], object]
+) -> tuple[int, object | None]:
+    """Run ``script`` as :func:`run_workflow` does; also return its result.
+
+    Used to hand a script's result over to a second runtime call.
+
+    Args:
+        run: The run context; its definition drives labels and comments.
+        script: The workflow script.
+
+    Returns:
+        The exit code :func:`run_workflow` returns, and the script's return
+        value, or ``None`` when the script did not return (abort or crash).
+    """
     definition = run.definition
     crashed_parts = definition.crashed_parts
     build_comment = (lambda _outcome: crashed_parts(run)) if crashed_parts else None
-    return failure_handling.run_guarded(
-        lambda: _finish(run, script(run)),
+    results: list[object] = []
+
+    def body() -> int:
+        value = script(run)
+        results.append(value)
+        return _finish(run, value)
+
+    rc = failure_handling.run_guarded(
+        body,
         project_dir=run.project_dir,
         from_label_id=definition.busy_label_id,
-        general_category=definition.failure_labels["general"],
+        general_category=(
+            definition.crash_label_id or definition.failure_labels["general"]
+        ),
         workflow_title=definition.display_name,
         build_comment=build_comment,
         update_issue_labels=run.update_issue_labels,
@@ -140,6 +175,7 @@ def run_workflow(run: RunContext, script: Callable[[RunContext], object]) -> int
         issue_number=run.issue_number,
         on_abort=lambda abort: _report_abort(run, abort),
     )
+    return rc, (results[0] if results else None)
 
 
 def _apply_success_label(run: RunContext) -> int:
