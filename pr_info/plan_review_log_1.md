@@ -70,3 +70,20 @@ applied
 applied
 applied
 applied
+
+## Round 3 — 2026-12-15
+
+**Findings**:
+
+pr_info/steps/step_6.md:114 — high — The plan never defines what `--watch-only` does. `WatchOptions.watch_only` is declared and then never used in steps 6–11. Step 6 tests WC-03 (mode `issue`, `--watch-only`), which expects `watching 43; 1 builds known` before the `label:` line, and the `your-turn` result only from an issue read after start. Step 6's gate and slot order give the opposite: the gate waits for the first issue read, `label:` lines print before `watching`, and label results can fire at start. WC-05 (step 9: no `newest` line, `idle` instead of `problem`) and WC-80 (step 11: `label:` before `watching`, events only after a read after start) also depend on the missing rule. Fix: state the `--watch-only` rule in step 6, using `jenkins_tools/watch.py` lines 495, 569 and 588 as the reference. It skips the start check (no `newest` lines, no start-check result). It decides no label result from the read at start. In modes `issue`/`issues`, that read's labels are not recorded as printed, so the first read after start prints `label:` and decides. Then reference the same rule from steps 9 and 11.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_6.md (around line 114), define the `--watch-only` rule (`WatchOptions.watch_only`), using `jenkins_tools/watch.py` lines 495, 569 and 588 as the reference. (1) It skips the start check: no `newest` lines and no start-check result. (2) It decides no label result from the issue read at start. (3) In modes `issue`/`issues`, the labels of that first read are not recorded as printed, so the first read after start prints `label:` and decides the result. Check that this gives WC-03's expected order: `watching 43; 1 builds known` before `label:`, and `your-turn` only from a read after start. Then reference the same rule from pr_info/steps/step_9.md for WC-05 (no `newest` line, `idle` instead of `problem`) and from pr_info/steps/step_11.md for WC-80 (`label:` before `watching`, events only after a read after start).
+
+**Changes**:
+
+applied
+applied
