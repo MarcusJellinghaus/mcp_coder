@@ -17,12 +17,12 @@ from ...icoder.core.event_log import (
 )
 from ...icoder.core.log_inventory import list_icoder_logs
 from ...icoder.env_setup import setup_icoder_environment
-from ...icoder.permissions import load_permission_config
+from ...icoder.permissions import PermissionConfig, load_permission_config
 from ...icoder.permissions.approval import ApprovalEngine
 from ...icoder.permissions.gateway import LangchainEnforcementGateway
-from ...icoder.permissions.skill_frame import build_frame
+from ...icoder.permissions.skill_frame import SkillFrame, build_frame
 from ...icoder.services.llm_service import RealLLMService
-from ...icoder.skills import load_skills, register_skill_commands
+from ...icoder.skills import ClaudeSkill, load_skills, register_skill_commands
 from ...icoder.ui.app import ICoderApp
 from ...icoder.ui.widgets.session_picker import run_startup_picker
 from ...llm.providers.langchain._mcp_tools import (  # noqa: PLC2701
@@ -44,6 +44,7 @@ from ..utils import (
     parse_llm_method_from_args,
     resolve_claude_cwd,
     resolve_claude_settings_path,
+    resolve_existing_project_dir,
     resolve_llm_method,
     resolve_mcp_config_path,
 )
@@ -57,7 +58,114 @@ logger = logging.getLogger(__name__)
 ENFORCE_SKILL_TOOLS = False
 
 
-def execute_icoder(args: argparse.Namespace) -> int:  # noqa: C901  # complexity baseline, #1766
+def _build_langchain_permissions(
+    config: PermissionConfig,
+    mcp_config: str | None,
+    env_vars: dict[str, str],
+    provider: str,
+) -> tuple[
+    MCPManager | None,
+    LangchainEnforcementGateway | None,
+    ApprovalEngine | None,
+    bool,
+]:
+    """Build the MCP manager and permission enforcement objects (langchain only).
+
+    Returns:
+        ``(mcp_manager, gateway, approval_engine, permission_degraded)``; all
+        None / False unless the provider is langchain and an MCP config is set.
+    """
+    # Create MCPManager for persistent MCP connections + the permission
+    # enforcement gateway (langchain only). The adapter capability check
+    # fires first so a <0.3.0 adapter yields a clear ImportError before the
+    # manager builds tools with tool_interceptors, instead of the raw
+    # TypeError raised at the first convert_...(tool_interceptors=...) call
+    # (Decisions D1/D2/D3). One PermissionConfig snapshot + one gateway are
+    # shared by the interceptor (call level) and RealLLMService (turn level).
+    mcp_manager: MCPManager | None = None
+    gateway: LangchainEnforcementGateway | None = None
+    # ONE engine instance, referenced three times (gateway, service, core):
+    # the gateway asks it, the provider attaches it per turn, and AppCore is
+    # the UI's only route to it.
+    approval_engine: ApprovalEngine | None = None
+    # The degraded banner claims MCP calls are being denied, which is only
+    # true where the gateway enforces — so the flag is set inside the
+    # langchain gate and stays False elsewhere, even for a degraded config
+    # (D12).
+    permission_degraded = False
+    if provider == "langchain" and mcp_config:
+        _assert_tool_interceptors_supported()
+        permission_degraded = config.degraded
+        approval_engine = ApprovalEngine()
+        gateway = LangchainEnforcementGateway(config, approval_engine)
+        server_config = _load_mcp_server_config(mcp_config, env_vars)
+        mcp_manager = MCPManager(server_config, tool_interceptors=[gateway.interceptor])
+    return mcp_manager, gateway, approval_engine, permission_degraded
+
+
+def _resolve_resume_log_path(
+    args: argparse.Namespace, project_dir: Path, provider: str
+) -> tuple[bool, Path | None]:
+    """Resolve --continue-session-from / --continue-session to a log path.
+
+    Returns:
+        ``(ok, path)``: ``ok`` is False after logging an invalid
+        --continue-session-from path; ``path`` is None for a fresh session.
+    """
+    resume_log_path: Path | None = None
+
+    if getattr(args, "continue_session_from", None):
+        fp = Path(args.continue_session_from)
+        if fp.suffix.lower() == ".json":
+            logger.error(
+                "--continue-session-from now expects a .jsonl event-log "
+                "path, not a response JSON. Refusing to resume."
+            )
+            return False, None
+        if fp.suffix.lower() != ".jsonl" or not fp.exists():
+            logger.error("Log file not found or not a .jsonl: %s", fp)
+            return False, None
+        resume_log_path = fp
+    elif getattr(args, "continue_session", False):
+        summaries = list_icoder_logs(project_dir / "logs", provider=provider)
+        if not summaries:
+            logger.log(OUTPUT, "No previous sessions in this project.")
+        else:
+            chosen = run_startup_picker(summaries)
+            if chosen is not None:
+                resume_log_path = chosen
+            # else: Esc → fresh session
+    return True, resume_log_path
+
+
+def _build_frame_map(
+    skills: list[ClaudeSkill], provider: str, config: PermissionConfig
+) -> dict[str, SkillFrame]:
+    """Build the permission frame of every loaded skill.
+
+    Returns:
+        ``{skill_name: SkillFrame}``, built for every provider.
+    """
+    # Build the {skill_name: SkillFrame} snapshot unconditionally, for
+    # every provider (build_frame is pure and needs no mcp_config), so a
+    # malformed tools: block blocks its skill regardless of provider (D12).
+    # The legacy allowed-tools path is Claude-native, so its enforcement
+    # flag is langchain-only — do NOT simplify to a bare ENFORCE_SKILL_TOOLS.
+    return {
+        s.name: build_frame(
+            s.tools_block,
+            tuple(s.allowed_tools) or None,
+            enforce_skill_tools=(
+                ENFORCE_SKILL_TOOLS if provider == "langchain" else False
+            ),
+            groups=config.groups,
+            scenarios=config.scenarios,
+        )
+        for s in skills
+    }
+
+
+def execute_icoder(args: argparse.Namespace) -> int:
     """Execute the iCoder interactive TUI.
 
     Resolves CLI parameters, creates core components, launches Textual app.
@@ -67,18 +175,9 @@ def execute_icoder(args: argparse.Namespace) -> int:  # noqa: C901  # complexity
     """
     logger.log(OUTPUT, "Starting iCoder...")
     try:
-        # Resolve project directory
-        project_dir_arg = getattr(args, "project_dir", None)
-        if project_dir_arg:
-            project_dir = Path(project_dir_arg).resolve()
-            if not project_dir.exists():
-                logger.error("Project directory does not exist: %s", project_dir)
-                return 1
-            if not project_dir.is_dir():
-                logger.error("Project path is not a directory: %s", project_dir)
-                return 1
-        else:
-            project_dir = Path.cwd()
+        project_dir = resolve_existing_project_dir(getattr(args, "project_dir", None))
+        if project_dir is None:
+            return 1
 
         # Resolve the working directory for the Claude subprocess
         project_dir = resolve_claude_cwd(project_dir)
@@ -112,37 +211,12 @@ def execute_icoder(args: argparse.Namespace) -> int:  # noqa: C901  # complexity
 
         env_vars = runtime_info.env_vars
 
-        # Create MCPManager for persistent MCP connections + the permission
-        # enforcement gateway (langchain only). The adapter capability check
-        # fires first so a <0.3.0 adapter yields a clear ImportError before the
-        # manager builds tools with tool_interceptors, instead of the raw
-        # TypeError raised at the first convert_...(tool_interceptors=...) call
-        # (Decisions D1/D2/D3). One PermissionConfig snapshot + one gateway are
-        # shared by the interceptor (call level) and RealLLMService (turn level).
-        mcp_manager: MCPManager | None = None
-        gateway: LangchainEnforcementGateway | None = None
-        # ONE engine instance, referenced three times (gateway, service, core):
-        # the gateway asks it, the provider attaches it per turn, and AppCore is
-        # the UI's only route to it. Hoisted like ``gateway`` because AppCore is
-        # constructed later at outer scope.
-        approval_engine: ApprovalEngine | None = None
         # Loaded for every provider (D9): build_frame needs its groups/scenarios
         # so skill @ref/use: resolution is provider-agnostic.
         config = load_permission_config(project_dir)
-        # The degraded banner claims MCP calls are being denied, which is only
-        # true where the gateway enforces — so the flag is set inside the
-        # langchain gate and stays False elsewhere, even for a degraded config
-        # (D12).
-        permission_degraded = False
-        if provider == "langchain" and mcp_config:
-            _assert_tool_interceptors_supported()
-            permission_degraded = config.degraded
-            approval_engine = ApprovalEngine()
-            gateway = LangchainEnforcementGateway(config, approval_engine)
-            server_config = _load_mcp_server_config(mcp_config, env_vars)
-            mcp_manager = MCPManager(
-                server_config, tool_interceptors=[gateway.interceptor]
-            )
+        mcp_manager, gateway, approval_engine, permission_degraded = (
+            _build_langchain_permissions(config, mcp_config, env_vars, provider)
+        )
 
         # Resume resolution.
         # The three flags (--session-id / --continue-session-from /
@@ -151,29 +225,9 @@ def execute_icoder(args: argparse.Namespace) -> int:  # noqa: C901  # complexity
         # directly via ``resume_session_id`` below; the other two flags
         # need to resolve to a log path first.
         resume_session_id = getattr(args, "session_id", None)
-        resume_log_path: Path | None = None
-
-        if getattr(args, "continue_session_from", None):
-            fp = Path(args.continue_session_from)
-            if fp.suffix.lower() == ".json":
-                logger.error(
-                    "--continue-session-from now expects a .jsonl event-log "
-                    "path, not a response JSON. Refusing to resume."
-                )
-                return 1
-            if fp.suffix.lower() != ".jsonl" or not fp.exists():
-                logger.error("Log file not found or not a .jsonl: %s", fp)
-                return 1
-            resume_log_path = fp
-        elif getattr(args, "continue_session", False):
-            summaries = list_icoder_logs(project_dir / "logs", provider=provider)
-            if not summaries:
-                logger.log(OUTPUT, "No previous sessions in this project.")
-            else:
-                chosen = run_startup_picker(summaries)
-                if chosen is not None:
-                    resume_log_path = chosen
-                # else: Esc → fresh session
+        ok, resume_log_path = _resolve_resume_log_path(args, project_dir, provider)
+        if not ok:
+            return 1
 
         if resume_log_path is not None:
             resume_session_id = read_session_id_from_log(resume_log_path)
@@ -185,23 +239,7 @@ def execute_icoder(args: argparse.Namespace) -> int:  # noqa: C901  # complexity
         # Create registry and load skills
         registry = create_default_registry()
         skills = load_skills(project_dir)
-        # Build the {skill_name: SkillFrame} snapshot unconditionally, for
-        # every provider (build_frame is pure and needs no mcp_config), so a
-        # malformed tools: block blocks its skill regardless of provider (D12).
-        # The legacy allowed-tools path is Claude-native, so its enforcement
-        # flag is langchain-only — do NOT simplify to a bare ENFORCE_SKILL_TOOLS.
-        frame_map = {
-            s.name: build_frame(
-                s.tools_block,
-                tuple(s.allowed_tools) or None,
-                enforce_skill_tools=(
-                    ENFORCE_SKILL_TOOLS if provider == "langchain" else False
-                ),
-                groups=config.groups,
-                scenarios=config.scenarios,
-            )
-            for s in skills
-        }
+        frame_map = _build_frame_map(skills, provider, config)
         # A blocked frame (malformed tools: block, bare use:, empty allow) marks
         # its command as refusing to run — provider-agnostic, since the map is
         # built for every provider (D12).

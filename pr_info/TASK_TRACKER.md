@@ -109,9 +109,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 15: `execute_icoder` at C901 ≤ 15 — [step_15.md](./steps/step_15.md)
 
-- [ ] Implementation (tests + production code)
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code)
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 16: Architecture docs and the "after" measurement — [step_16.md](./steps/step_16.md)
 
