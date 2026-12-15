@@ -39,13 +39,17 @@ class WatchScope:
   loop. `keys()` never reads `favourites.local`.
 - Show is written by repo name for every configured repo (`repos.*.show` would have no
   effect: lookups fall back to the built-in defaults).
-- Docstring: an empty set is all-builds mode; one caller at a time (the front end).
+- Docstring: an empty set is all-builds mode; a non-empty set whose keys are all of
+  unconfigured repos keeps the previous state (only the unknown keys are returned); one
+  caller at a time (the front end).
 
 ## ALGORITHM
 
 ```
 registry = self._registry()[0]
+keys = list(keys)
 canon = {registry.canonical_key(*k) for k in keys} - {None}; unknown = keys whose canonical_key is None
+if keys and not canon: return unknown          # all unknown: keep the previous state, never all-builds mode
 with self._lock: if canon == self._keys: return unknown; self._keys = frozenset(canon)
 shown = {repo for repo, _ in canon} if canon else {r.full_name for r in registry.refs if r.executor_job_path}
 store.update(LOCAL_FAVOURITES_KEY, -> sorted(format_key(k) for k in canon))   # [] in all-builds mode
@@ -68,6 +72,10 @@ where needed).
   returned as unknown and not in `keys()`.
 - Watched mode: `favourites.local == ["owner/a#1", "owner/b#2"]`; Show on for `a`, `b`,
   off for `c` (read with `store.get("repos.c.show")`).
+- All keys unknown: after `set_keys([("owner/a", 1)])`, `set_keys([("x/y", 2)])` returns
+  `{("x/y", 2)}` and keeps the previous state — `keys()`, `favourites.local` and Show
+  unchanged, no write (change callback not called). On a fresh scope it writes nothing
+  and `keys()` stays empty.
 - All-builds mode (`set_keys([])`): `keys()` empty, `favourites.local == []`, Show on only
   for the repos with an `executor_job_path`.
 - Runtime change: a second `set_keys` with another set updates `keys()`, favourites and

@@ -36,8 +36,11 @@ class PrHealthSource:
 - Only the selection at the top of `poll` changes; everything downstream (`selected`,
   `_in_rows`, `_needs_list`, memory trimming) works on the result as today.
 - Extend the class docstring by one line naming both switches.
-- `pr_health.py` must stay ≤ 750 lines and `poll` within C901 15. If either trips, move
-  the selection loop into a private helper in the same file — do not move other code.
+- `pr_health.py` must stay ≤ 750 lines and `poll` within C901 15.
+  - C901 trips → move the selection loop into a private helper in the same file.
+  - Line limit trips → move an existing module-level helper of `pr_health.py` (one that
+    `PrHealthSource` only calls) into `pr_health_rules.py` or `open_prs.py` with
+    `move_symbol`, so the imports are updated; a same-file helper does not cut lines.
 
 ## ALGORITHM
 

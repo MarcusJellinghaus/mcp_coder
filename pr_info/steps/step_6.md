@@ -99,6 +99,15 @@ Use `FakeSource`, `FakeClock`, `wait_for` (`tests/hub/fakes.py`), `issue_facts`,
   interval); `set_keys([("owner/a", 1)])`, `start()`, wait for one poll; then
   `set_keys([("owner/a", 1), ("owner/b", 2)])` → a second `issue_cache` poll,
   `favourites.local` lists both, `repos.b.show` is true, `scope.keys()` has both.
+- Closed watched issue survives a full refresh (engine level): registry `repo`,
+  `sources=[IssueCacheSource(keys=scope.keys, launch_preview=False)]` with the `g2`
+  fixture of `tests/hub/core/sources/test_issue_cache.py` (imported as in step 1);
+  `set_keys([("owner/repo", 1)])`, `start()`. `G2.cached` is static, so patch
+  `issue_cache.build_cached_issues_by_repo` with a test function that records the call and
+  returns issue 1 (closed) only when `extra_issues` lists it, as the real full refresh lists
+  open issues only;
+  call `engine.refresh("issue_cache", full=True).result()` and wait for the publish →
+  `("owner/repo", 1)` is in `engine.snapshot.issues` with state `closed`.
 - `watch_sources(scope)`: types in the order above, no `CpuSource`, fresh instances (not
   the objects in `sources.SOURCES`).
 - `pr_created_filter()`: true for an issue with the `pr_created` label name, false for
