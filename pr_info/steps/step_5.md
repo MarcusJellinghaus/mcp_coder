@@ -58,8 +58,9 @@ until #1878. Text only, no code. One commit.
 
 ## Acceptance
 
-- `search_files(pattern="jenkins_watch_follow", glob="**/*.md")` hits only fallback / history
-  mentions: internal.md, design-concept.md, tool-inventory.md and the fallback line of
-  `.claude/skills/jenkins_watch/SKILL.md`. No hit in `.claude/skills/epic_run/` (step 4) or
-  watch-contract.md.
+- `search_files(pattern="jenkins_watch_follow", glob="**/*.md")`, ignoring hits under `pr_info/`
+  (plan files, deleted later), hits only fallback / history mentions: internal.md,
+  design-concept.md, tool-inventory.md and the fallback line of
+  `.claude/skills/jenkins_watch/SKILL.md`. No hit in `.claude/CLAUDE.md`, `.claude/skills/epic_run/`
+  (step 4) or watch-contract.md.
 - `search_files(pattern="cli/main.py would return 2", glob="docs/hub/watch-contract.md")` → no hit.

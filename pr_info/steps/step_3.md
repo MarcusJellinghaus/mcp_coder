@@ -42,8 +42,9 @@ Add a **Fallback** line (mcp_coder repository only): the same options with `tool
 (old watcher) and `tools/jenkins_watch_follow.sh <file>` as the Monitor, until #1878. A stale
 project `.venv` matters only for that fallback; `mcp-coder watch` runs from the installed tool env.
 State in the skill: `tools/jenkins_watch.sh` (the fallback and its `--list` / `--inspect`) takes
-only a coordinator section name for `--repo` (`jenkins_tools/watch_cli.py`), and without `--repo`
-it does no GitHub check. So the fallback and `--list` / `--inspect` always pass
+only a coordinator section name for `--repo`, and without `--repo` it does no GitHub check.
+(Plan note, not skill text: the source is `src/mcp_coder/jenkins_tools/watch_cli.py`; the skill
+names no file with that suffix, see the constraint above.) So the fallback and `--list` / `--inspect` always pass
 `--repo <section name>`: the repo argument when it is a section name; when the user gave
 `owner/repo` or no repo, ask the user for the section name before running them.
 
