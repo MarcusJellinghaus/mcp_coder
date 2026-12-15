@@ -23,6 +23,25 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ## Tasks
 
-<!-- Tasks populated from pr_info/steps/ by prepare_task_tracker -->
+### Step 1: Contract fixed sections, mapping header, README row — [step_1.md](./steps/step_1.md)
+
+- [ ] Implementation (documentation only: `docs/hub/watch-contract.md` sections 1–7, `docs/hub/watch-test-mapping.md` header, `docs/hub/README.md` row)
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared
+
+### Step 2: Scenarios and mapping — single issue, all builds, `--since`, CLI, helpers — [step_2.md](./steps/step_2.md)
+
+- [ ] Implementation (documentation only: scenario sections `Start and exit`, `Single issue`, `All builds and --since`; mapping sections for 9 test files)
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared
+
+### Step 3: Scenarios and mapping — list and epic mode; completeness check — [step_3.md](./steps/step_3.md)
+
+- [ ] Implementation (documentation only: scenario sections `List` and `Epic`; mapping sections for 8 test files; completeness check passes)
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared
 
 ## Pull Request
+
+- [ ] PR review: review the full branch diff against the base branch and address findings
+- [ ] PR summary prepared
