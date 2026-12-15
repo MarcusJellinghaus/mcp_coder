@@ -19,9 +19,9 @@ Behaviour stays identical except for the listed deviations. Both C901 baseline e
 
 | Layer | Module | Contains |
 |---|---|---|
-| Script + entry point | `workflows/review/core.py` | `review(run, *, state)` plus 3 private round functions; `run_review_workflow(...)` builds the `RunContext` and calls `run_workflow` |
+| Script + entry point | `workflows/review/core.py` | `RoundState`, `review(run, *, state)` plus 3 private round functions; `run_review_workflow(...)` builds the `RunContext` and calls `run_workflow` |
 | Definition | `workflows/review/definition.py` (new) | `ReviewDefinition(WorkflowDefinition)` with a `config: ReviewConfig` field, `review_definition(config)`, typed accessor `review_config(run)` |
-| Step wrappers | `workflows/review/steps.py` (new content) | One function per script line; takes `run`; returns a result, raises `WorkflowAbort`, or (terminal outcome steps only) returns an rc. Also `RoundState` and the loop constants |
+| Step wrappers | `workflows/review/steps.py` (new content) | One function per script line; takes `run`; returns a result, raises `WorkflowAbort`, or (terminal outcome steps only) returns an rc. Also the loop constants |
 | Technical helpers | `after_steps.py` (renamed from today's `steps.py`), `handoff.py`, `reviewer.py`, `gates.py`, `severity.py`, `review_log.py`, `verdict.py` | The actual work; never receive the run context |
 | Runtime | `workflow_utils/runtime.py` (unchanged code) | Failed comment + label on `WorkflowAbort`, crash net, int return rule |
 
@@ -33,7 +33,8 @@ Behaviour stays identical except for the listed deviations. Both C901 baseline e
   - Banner message: `"<name> review failed: <reason>[: <summary>]"`, with stage `"Review"`.
   - Comment Category, Stage, Error, Verdict and Next step all go through `WorkflowAbort.fields`, so the banner and the comment both look as they do today.
   - It logs the exception traceback once, on the `handoff` logger.
-- **One state object.** `RoundState` is a small mutable dataclass: `run_number`, `base_branch`, `supervisor_sid`, `pending_ci_note`, `pending_noop_note`, `last_verdict`, `pending_log`.
+- **One state object.** `RoundState` is a small mutable dataclass in `core.py`: `run_number`, `base_branch`, `supervisor_sid`, `pending_ci_note`, `pending_noop_note`, `last_verdict`, `pending_log`.
+  - `steps.py` imports it for type checking only (`if TYPE_CHECKING: from .core import RoundState`), so `core` → `steps` stays the only runtime import.
   - The entry point creates it and passes it into the script with `functools.partial(review, state=state)`.
   - Only the script assigns its fields; steps only read it.
   - `RunContext` stays frozen and generic.
@@ -68,13 +69,12 @@ def review(run, *, state) -> int:
                     reason=f"{REVIEW_MAX_ROUNDS} rounds without converging")
 ```
 
-`_review_round`, `_on_dismiss` and `_on_tasks` hold the round, dismiss and tasks rules (see step 4). Each function stays at C901 ≤ 15.
+`_review_round`, `_on_dismiss` and `_on_tasks` hold the round, dismiss and tasks rules (see step 5). Each function stays at C901 ≤ 15.
 
 ### Behaviour deviations (list them in the PR)
 
 1. **Phase nesting.** An abort inside `review_round` ends that phase with `error`. The runtime's `failure_comment` phase is then logged after the round's end line, not inside it, which changes nesting and self-time in `phase_timeline`. `round_log_flush` stays inside the round.
 2. **`issue_number=` keyword.** `handle_workflow_failure` now receives `issue_number=` (the value from `_resolve_context`; `None` falls back to the branch, as before).
-3. **`RoundState` lives in `steps.py`, not `core.py`.** Steps read it, and `core.py` imports `steps.py`, so defining it in `core.py` would create an import cycle. Only the script writes it.
 
 ## Files
 
@@ -118,5 +118,6 @@ def review(run, *, state) -> int:
 1. Rename `review/steps.py` → `after_steps.py` (pure move).
 2. `definition.py`: `ReviewDefinition`, `review_definition`, `review_config`.
 3. `handoff.review_abort`, with its tests.
-4. Convert: new `steps.py`, the script + entry point in `core.py`, remove `_fail`, migrate the tests, add the import contract.
-5. Docs: `workflows.md` and the `runtime.py` docstring.
+4. Runtime wiring: the existing `body` runs under `run_workflow` with `review_definition`; `raise review_abort(...)` replaces every `return _fail(...)`; the failure patch point moves to `failure_handling`; remove `_fail` and `test_handoff_fail.py`. The `noqa: C901` comments stay.
+5. Layered script: new `steps.py`, `RoundState` and the split script in `core.py`, `core.*` patch targets move to `steps.*`, add the import contract, remove both `noqa: C901`.
+6. Docs: `workflows.md` and the `runtime.py` docstring.

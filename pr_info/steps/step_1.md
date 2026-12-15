@@ -4,10 +4,9 @@
 
 > Read `pr_info/steps/summary.md`, then implement `pr_info/steps/step_1.md`. This step is a pure move with no behaviour change: rename the review helper module and update every import and patch target. Produce one commit.
 
-## Precondition
+## Note on #1890
 
-#1890 must be merged into this branch: `src/mcp_coder/workflow_steps/rebase/__init__.py` exists and `src/mcp_coder/workflows/rebase_automated.py` does not.
-- If not, write one line to `pr_info/.blocked.txt` (`#1890 not merged: workflow_steps/rebase/ package missing`) and stop.
+If #1890 has been merged, use its new import paths (e.g. the rebase import in `after_steps.py`); otherwise use the current paths. Whichever lands second rebases.
 
 ## WHERE
 
