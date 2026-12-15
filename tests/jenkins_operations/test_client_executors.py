@@ -12,7 +12,7 @@ from jenkins import JenkinsException
 from mcp_coder.jenkins_operations.builds import EXECUTORS_QUERY, QUEUE_QUERY
 from mcp_coder.jenkins_operations.client import JenkinsClient
 from mcp_coder.jenkins_operations.client_base import JenkinsError
-from mcp_coder.jenkins_operations.models import ExecutorSummary
+from mcp_coder.jenkins_operations.models import ExecutorSummary, OfflineNode
 
 from .conftest import BASE_URL, _mock_jenkins
 
@@ -71,3 +71,50 @@ class TestGetExecutorSummary:
 
         assert str(exc_info.value).startswith("Failed to read Jenkins executors")
         assert not any(r.levelno >= logging.ERROR for r in caplog.records)
+
+    @patch(_JENKINS)
+    def test_reads_offline_nodes_from_computer(
+        self, mock_jenkins_class: MagicMock
+    ) -> None:
+        """The computer response fills offline_nodes; still two requests."""
+        mock_client = _mock_jenkins(mock_jenkins_class)
+        mock_client.get_info.side_effect = [
+            {
+                "busyExecutors": 1,
+                "totalExecutors": 3,
+                "computer": [
+                    {
+                        "_class": "hudson.model.Hudson$MasterComputer",
+                        "displayName": "Built-In Node",
+                        "offline": False,
+                    },
+                    {
+                        "_class": "hudson.slaves.SlaveComputer",
+                        "displayName": "agent-1",
+                        "offline": True,
+                        "temporarilyOffline": False,
+                        "offlineCauseReason": "Connection lost",
+                    },
+                ],
+            },
+            {"items": []},
+        ]
+
+        client = JenkinsClient(BASE_URL, "user", "token")
+        summary = client.get_executor_summary()
+
+        assert mock_client.get_info.call_args_list == [
+            call(item="computer", query=EXECUTORS_QUERY),
+            call(item="queue", query=QUEUE_QUERY),
+        ]
+        assert EXECUTORS_QUERY.endswith(
+            ",computer[displayName,offline,temporarilyOffline,offlineCauseReason]"
+        )
+        assert summary == ExecutorSummary(
+            busy=1,
+            total=3,
+            queued=0,
+            offline_nodes=(
+                OfflineNode("agent-1", temporarily=False, reason="Connection lost"),
+            ),
+        )

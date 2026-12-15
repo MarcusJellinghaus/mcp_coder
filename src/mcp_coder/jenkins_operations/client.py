@@ -37,6 +37,7 @@ from .builds import (
     flatten_builds,
     parse_build,
     parse_executors,
+    parse_offline_nodes,
     parse_queue,
     select_builds,
     select_overview,
@@ -388,7 +389,7 @@ class JenkinsClient(JenkinsClientBase):
 
     # No @log_function_call: the hub polls this every 10 s; the caller logs.
     def get_executor_summary(self) -> ExecutorSummary:
-        """Read busy/total executors and the parameterised queue items.
+        """Read busy/total executors, offline agents and the parameterised queue.
 
         Returns:
             The server-wide ExecutorSummary.
@@ -396,16 +397,19 @@ class JenkinsClient(JenkinsClientBase):
         Raises:
             JenkinsError: If either request fails.
         """  # noqa: DOC502 - raised by _get_json, part of this contract
-        busy, total = self._get_json(
+        busy, total, offline_nodes = self._get_json(
             "computer",
             EXECUTORS_QUERY,
             "Failed to read Jenkins executors",
-            parse_executors,
+            lambda computer: (
+                *parse_executors(computer),
+                parse_offline_nodes(computer),
+            ),
         )
         queued, labels = self._get_json(
             "queue", QUEUE_QUERY, "Failed to read the Jenkins queue", parse_queue
         )
-        return ExecutorSummary(busy, total, queued, labels)
+        return ExecutorSummary(busy, total, queued, labels, offline_nodes)
 
     # No @log_function_call: it logs ERROR with a traceback before re-raising, and a
     # wrong executor_job_path must end the coordinator run with one error line.

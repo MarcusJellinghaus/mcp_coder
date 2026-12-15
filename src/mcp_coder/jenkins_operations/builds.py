@@ -14,7 +14,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from .executor import is_unnamed
-from .models import BuildInfo
+from .models import BuildInfo, OfflineNode
 
 VALID_STATUSES: tuple[str, ...] = (
     "running",
@@ -30,7 +30,12 @@ PROBLEM_STATUSES = frozenset({"failure", "unstable", "aborted"})
 MAX_DEPTH = 4
 BUILDS_CAP = 100  # Jenkins returns at most the newest 100 builds per job via `builds`
 
-EXECUTORS_QUERY = "?tree=busyExecutors,totalExecutors"
+EXECUTORS_QUERY = (
+    "?tree=busyExecutors,totalExecutors,"
+    "computer[displayName,offline,temporarilyOffline,offlineCauseReason]"
+)
+# Jenkins adds ``_class`` to every object; the built-in node's ends with this.
+_BUILT_IN_NODE_CLASS_SUFFIX = "$MasterComputer"
 QUEUE_QUERY = "?tree=items[id,inQueueSince,actions[parameters[name,value]]]"
 
 _BUILD_FIELDS = "number,building,result,timestamp,duration,url,displayName"
@@ -121,6 +126,32 @@ def parse_executors(computer: dict[str, Any]) -> tuple[int, int]:
     busy = int(computer.get("busyExecutors") or 0)
     total = int(computer.get("totalExecutors") or 0)
     return busy, total
+
+
+def parse_offline_nodes(computer: dict[str, Any]) -> tuple[OfflineNode, ...]:
+    """Read the offline agents from a ``computer`` response.
+
+    Args:
+        computer: JSON response of ``computer/api/json`` with EXECUTORS_QUERY
+
+    Returns:
+        Offline nodes in Jenkins order; the built-in node is skipped even
+        when offline, missing fields default to "" / False
+    """
+    nodes: list[OfflineNode] = []
+    for node in computer.get("computer") or []:
+        if not node.get("offline"):
+            continue
+        if str(node.get("_class", "")).endswith(_BUILT_IN_NODE_CLASS_SUFFIX):
+            continue
+        nodes.append(
+            OfflineNode(
+                name=str(node.get("displayName") or ""),
+                temporarily=bool(node.get("temporarilyOffline")),
+                reason=str(node.get("offlineCauseReason") or ""),
+            )
+        )
+    return tuple(nodes)
 
 
 def parse_queue(queue: dict[str, Any]) -> tuple[int, tuple[str, ...]]:

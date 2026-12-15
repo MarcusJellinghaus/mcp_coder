@@ -149,7 +149,7 @@ JENKINS: PartKey[JenkinsPart] = PartKey("jenkins")
 | cycle global `LAUNCH_CAPACITY` | `LaunchCapacity(current, max_sessions)` — sessions N / max of the last cycle run | `cycles/interactive_launch.py` | F1 |
 | `JENKINS` | `JenkinsPart` (§4.7) | `sources/jenkins.py` | F2 |
 | `PR` | `PrPart` (§4.6) | `sources/pr_health.py` | F3 |
-| footer: `EXECUTORS`, `CPU`, `RATE_LIMIT` | `JenkinsExecutors(summary: ExecutorSummary, waiting: BuildInfo \| None, capacity: int \| None)` (hub-side wrapper; `capacity` = configured `coordinator.executor_capacity`, `None` when unset or invalid; `Fact(None)` = Jenkins not configured), `float`, `Mapping[str, RateLimitStatus]` | `sources/jenkins.py`, `sources/cpu.py`, `rate_budget.py` | F2, F14 |
+| footer: `EXECUTORS`, `CPU`, `RATE_LIMIT` | `JenkinsExecutors(summary: ExecutorSummary, waiting: BuildInfo \| None, capacity: int \| None)` (hub-side wrapper; `capacity` = configured `coordinator.executor_capacity`, `None` when unset or invalid; `summary.offline_nodes` feeds the `agents_offline` segment; `Fact(None)` = Jenkins not configured), `float`, `Mapping[str, RateLimitStatus]` | `sources/jenkins.py`, `sources/cpu.py`, `rate_budget.py` | F2, F14 |
 | global `FINISHED_BUILDS` | `tuple[FinishedBuild, ...]` — builds finished after hub start, kept 2 h; each entry carries its `log_label` and, for `failure` / `unstable` / `aborted`, the scrubbed `excerpt` (`LogExcerpt`) | `sources/jenkins.py` | F2 |
 | global `STARTED_BUILDS` | `frozenset[tuple[IssueKey, str]]` — `(issue, step)` queued or running, appeared after hub start / first read of the job path; leaves when neither is seen | `sources/jenkins.py` | #1725 |
 | cells: `TASKS`, `PR_CELL`, `JENKINS_CELL` | `TaskCount \| None`, per column; `JENKINS_CELL` carries `excerpt` (the shown build's `LogExcerpt` or `None`), shown in Details… and the tooltip `log:` line | the contributor's module | T1, F3, F2 |
@@ -332,7 +332,7 @@ Source: one tree query per poll (5–10 s) for every running build plus the newe
 | `excerpt` | `LogExcerpt \| None` | the matched log lines of a `failure` / `unstable` / `aborted` build, from the same `read_log` scan, scrubbed; stored in `RowMemory.build_excerpt` and carried by `JENKINS_CELL` | Details… "Jenkins log" section; tooltip `log:` line | — |
 | `mismatch` | dark red reason, or a wait line for `bot_pickup` | F2 rules M1–M3 (D-05) through the shared rule function in `jenkins_operations`; none while Jenkins is unreachable | why line | R-31, R-47 |
 
-Footer: `ExecutorSummary(busy, total, queued, queued_labels)` (G5), the configured `coordinator.executor_capacity` (`JenkinsExecutors.capacity`, re-read with the client when config.toml's mtime changes; unset or invalid → `None`, not shown), `cpu_percent` (psutil, F2), the Jenkins source's `SourceState.last_ok` ("Jenkins unreachable (last OK HH:MM)").
+Footer: `ExecutorSummary(busy, total, queued, queued_labels, offline_nodes)` (G5; `offline_nodes`: `OfflineNode(name, temporarily, reason)` per offline agent, built-in node skipped, from the same `computer` request → `agents_offline` segment "N agent(s) offline", red when one is not temporarily offline, names and reasons in the tooltip), the configured `coordinator.executor_capacity` (`JenkinsExecutors.capacity`, re-read with the client when config.toml's mtime changes; unset or invalid → `None`, not shown), `cpu_percent` (psutil, F2), the Jenkins source's `SourceState.last_ok` ("Jenkins unreachable (last OK HH:MM)").
 
 ### 4.8 Sessions (`SessionPart`)
 

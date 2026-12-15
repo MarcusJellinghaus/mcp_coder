@@ -1,4 +1,4 @@
-"""Footer segments: Jenkins executors / queue and the machine's CPU load.
+"""Footer segments: Jenkins executors / queue, offline agents, the CPU load.
 
 Times are shown in local time.
 """
@@ -82,5 +82,37 @@ def render_cpu(snapshot: HubSnapshot) -> FooterItem | None:
     return FooterItem(text) if text is not None else None
 
 
+def render_agents_offline(snapshot: HubSnapshot) -> FooterItem | None:
+    """Render the offline Jenkins agents (the built-in node is not counted).
+
+    Returns:
+        ``1 agent offline`` / ``<n> agents offline``, one tooltip line per
+        agent with its reason; red when at least one agent is not marked
+        temporarily offline by a user. ``None`` without an ``EXECUTORS``
+        fact, while it carries an error, when Jenkins is not configured or
+        no agent is offline.
+    """
+    fact = snapshot.global_facts.get(EXECUTORS)
+    if fact is None or fact.error is not None or fact.value is None:
+        return None
+    nodes = fact.value.summary.offline_nodes
+    if not nodes:
+        return None
+    text = "1 agent offline" if len(nodes) == 1 else f"{len(nodes)} agents offline"
+    lines = []
+    for node in nodes:
+        line = f"{node.name}: {node.reason or 'no reason given'}"
+        if node.temporarily:
+            line += " (temporarily offline)"
+        lines.append(line)
+    attention = (
+        Attention.RED if any(not n.temporarily for n in nodes) else Attention.NONE
+    )
+    return FooterItem(text, "\n".join(lines), attention)
+
+
 EXECUTORS_SEGMENT = FooterSegment("executors", 45, render_executors, "centre")
+AGENTS_OFFLINE_SEGMENT = FooterSegment(
+    "agents_offline", 46, render_agents_offline, "centre"
+)
 CPU_SEGMENT = FooterSegment("cpu", 50, render_cpu, "right")
