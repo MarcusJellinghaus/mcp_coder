@@ -220,6 +220,46 @@ class TestSuccess:
         assert run.start_time == 1000.0
 
 
+class TestIntReturn:
+    """An ``int`` return is the exit code; any other value is success."""
+
+    @pytest.mark.parametrize("value", [0, 1, 3])
+    def test_int_is_exit_code(
+        self,
+        value: int,
+        mock_label: MagicMock,
+        mock_handle: MagicMock,
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        with caplog.at_level(OUTPUT, logger=RUNTIME):
+            rc = run_workflow(_run(), lambda _r: value)
+
+        assert rc == value
+        mock_label.assert_not_called()
+        assert not _output_messages(caplog)
+        mock_handle.assert_not_called()
+
+    @pytest.mark.parametrize(
+        "value", [True, False, object()], ids=["true", "false", "result_object"]
+    )
+    def test_non_int_is_success(
+        self,
+        value: object,
+        mock_label: MagicMock,
+        mock_handle: MagicMock,
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        with caplog.at_level(OUTPUT, logger=RUNTIME):
+            rc = run_workflow(_run(), lambda _r: value)
+
+        assert rc == 0
+        mock_label.assert_called_once()
+        messages = _output_messages(caplog)
+        assert len(messages) == 1
+        assert messages[0].startswith("END result=")
+        mock_handle.assert_not_called()
+
+
 class TestAbort:
     """A ``WorkflowAbort`` is reported as a "Failed" comment and label."""
 

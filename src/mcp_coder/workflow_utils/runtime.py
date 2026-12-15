@@ -8,7 +8,8 @@ net. All of it is driven by the workflow's :class:`WorkflowDefinition`.
 
 Workflow scripts and their steps own none of this: a step returns its
 result or raises :class:`WorkflowAbort`; it never returns an exit code and
-never touches labels or comments.
+never touches labels or comments. A script that returns an ``int`` exits
+with that code and skips the success label and the end line.
 """
 
 import logging
@@ -106,19 +107,22 @@ def log_step(definition: WorkflowDefinition, key: str, /, **values: object) -> N
 def run_workflow(run: RunContext, script: Callable[[RunContext], object]) -> int:
     """Run ``script`` under the shared safety net and report its outcome.
 
-    Any return value of ``script`` counts as success: the success label is
-    applied (when the definition has a rule and labels are updated), then the
-    end line is logged. A :class:`WorkflowAbort` is reported as a "Failed"
-    comment with the label of its reason; any other exception takes the
-    ``run_guarded`` crash net. ``run.start_time`` is used as given.
+    An ``int`` returned by ``script`` that is not a ``bool`` is the exit
+    code, with no success label and no end line. Any other return value is
+    success: the success label is applied (when the definition has a rule and
+    labels are updated), then the end line is logged. A :class:`WorkflowAbort`
+    is reported as a "Failed" comment with the label of its reason; any other
+    exception takes the ``run_guarded`` crash net. ``run.start_time`` is used
+    as given.
 
     Args:
         run: The run context; its definition drives labels and comments.
         script: The workflow script.
 
     Returns:
-        ``0`` on success, the label exit code when the success label could
-        not be applied, ``1`` on an abort or a netted exception.
+        The script's ``int`` return value; else ``0`` on success, the label
+        exit code when the success label could not be applied, ``1`` on an
+        abort or a netted exception.
     """
     definition = run.definition
     crashed_parts = definition.crashed_parts
@@ -153,11 +157,14 @@ def _apply_success_label(run: RunContext) -> int:
 
 
 def _finish(run: RunContext, result: object) -> int:
-    """Success path: success label, then the end line.
+    """Success path, unless the script returned an exit code.
 
     Returns:
-        ``0``, or the label rc (and no end line) when the label failed.
+        The script's ``int`` as given; otherwise ``0``, or the label rc (with
+        no end line) when the label failed.
     """
+    if isinstance(result, int) and not isinstance(result, bool):
+        return result
     rc = _apply_success_label(run)
     if rc:
         return rc
