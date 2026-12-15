@@ -37,9 +37,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 3: Abort builder `handoff.review_abort` — [step_3.md](./steps/step_3.md)
 
-- [ ] Implementation: `test_review_abort.py` first (ported `_fail` cases + new banner/branch_moved/exc cases), then `review_abort` in `handoff.py`
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: `test_review_abort.py` first (ported `_fail` cases + new banner/branch_moved/exc cases), then `review_abort` in `handoff.py`
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 4: Run review under the runtime; `review_abort` replaces `_fail` — [step_4.md](./steps/step_4.md)
 

@@ -35,6 +35,7 @@ from mcp_coder.workflow_steps.rebase import (
 )
 from mcp_coder.workflow_utils.failure_handling import (
     CommentField,
+    WorkflowAbort,
     WorkflowFailure,
     build_failure_comment,
     exception_summary,
@@ -224,6 +225,70 @@ def _fail(
         post_issue_comments=post_issue_comments,
     )
     return 1
+
+
+def review_abort(
+    config: ReviewConfig,
+    reason: str,
+    *,
+    round_number: int | None = None,
+    verdict: Verdict | None = None,
+    details: str | None = None,
+    exc: BaseException | None = None,
+) -> WorkflowAbort:
+    """Build the :class:`WorkflowAbort` of a terminal review error.
+
+    Reports nothing itself: the caller raises it and the runtime posts the
+    ``## ❌ <Lane> Failed`` comment and applies the failure label. Category
+    and the default Error sentence come from ``_FAIL_REASONS`` (unknown
+    reasons fall back to ``general``), Stage names the lane plus the round
+    when given, and Verdict is added when supplied. ``branch_moved`` adds a
+    Next step with the recovery to the comment only, never to the banner.
+
+    Args:
+        config: The review workflow config (provides the lane name).
+        reason: Failure reason key into ``config.failure_labels``.
+        round_number: Current review round, added to Stage when given.
+        verdict: Most recent verdict, whose ``decision`` is the Verdict field.
+        details: Human-readable cause; replaces the reason's default Error
+            sentence when given.
+        exc: The exception that stopped the run. When given it is logged with
+            its traceback, its summary is appended to the banner message, and
+            its comment-safe summary replaces the default Error sentence unless
+            ``details`` is given.
+
+    Returns:
+        The abort, with stage ``"Review"`` and the comment fields set.
+    """
+    message = f"{config.name} review failed: {reason}"
+    summary = exception_summary(exc) if exc is not None else None
+    if summary is not None:
+        logger.error("%s: %s", message, summary, exc_info=exc)
+        message = f"{message}: {summary}"
+    category, sentence = _FAIL_REASONS.get(reason, _FAIL_REASONS["general"])
+    error_text = details or (comment_safe(summary) if summary is not None else sentence)
+    stage = (
+        f"{config.display_name}, round {round_number}"
+        if round_number is not None
+        else config.display_name
+    )
+    next_step = (
+        f"{BRANCH_MOVED_NEXT_STEP} Then set `status-17:code-review-bot`."
+        if reason == "branch_moved"
+        else None
+    )
+    return WorkflowAbort(
+        reason,
+        "Review",
+        message,
+        fields=(
+            ("Category", category),
+            ("Stage", stage),
+            ("Error", error_text),
+            ("Verdict", verdict.decision if verdict else None),
+            ("Next step", next_step),
+        ),
+    )
 
 
 def _unstage_path(only: Path, project_dir: Path) -> None:
