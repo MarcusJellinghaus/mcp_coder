@@ -8,11 +8,13 @@ import pytest
 
 from mcp_coder.workflow_steps.merge import MergeOutcome
 from mcp_coder.workflow_steps.merge_finish import (
+    auto_merge_after_fix,
     finish_auto_merge,
     finish_merge_outcome,
 )
 from mcp_coder.workflow_utils.failure_handling import WorkflowFailure
 from mcp_coder.workflow_utils.github_target import Target
+from mcp_coder.workflow_utils.runtime import RunContext, WorkflowDefinition
 
 _MOD = "mcp_coder.workflow_steps.merge_finish"
 _FIELDS = (("Stage", "Auto-merge"), ("Error", "refused"))
@@ -281,3 +283,61 @@ def test_finish_auto_merge_returns_int(mocks: _Mocks) -> None:
 
     assert isinstance(result, int)
     assert result == 0
+
+
+def _fix_run(*, update_issue_labels: bool, post_issue_comments: bool) -> RunContext:
+    definition = WorkflowDefinition(
+        display_name="Test",
+        busy_label_id="busy_label",
+        failure_labels={"general": "x"},
+        step_texts={},
+    )
+    return RunContext(
+        project_dir=Path("/fake"),
+        issue_number=None,
+        provider="claude",
+        mcp_config=None,
+        settings_file=None,
+        update_issue_labels=update_issue_labels,
+        post_issue_comments=post_issue_comments,
+        start_time=0.0,
+        definition=definition,
+        auto_merge=True,
+    )
+
+
+@pytest.mark.parametrize(
+    ("update_issue_labels", "post_issue_comments"), [(True, False), (False, True)]
+)
+@pytest.mark.parametrize("finish_rc", [0, 1])
+def test_auto_merge_after_fix_resolves_merges_and_finishes(
+    update_issue_labels: bool, post_issue_comments: bool, finish_rc: int
+) -> None:
+    parent = MagicMock()
+    outcome = MergeOutcome("merged")
+    parent.resolve.return_value = 7
+    parent.merge.return_value = outcome
+    parent.finish.return_value = finish_rc
+    run = _fix_run(
+        update_issue_labels=update_issue_labels,
+        post_issue_comments=post_issue_comments,
+    )
+    with (
+        patch(f"{_MOD}.resolve_merge_issue_number", parent.resolve),
+        patch(f"{_MOD}.run_auto_merge", parent.merge),
+        patch(f"{_MOD}.finish_auto_merge", parent.finish),
+    ):
+        result = auto_merge_after_fix(run, "feat")
+
+    assert result == finish_rc
+    assert [c[0] for c in parent.mock_calls] == ["resolve", "merge", "finish"]
+    parent.resolve.assert_called_once_with(Path("/fake"), "feat")
+    parent.merge.assert_called_once_with(Path("/fake"), "feat")
+    parent.finish.assert_called_once_with(
+        Path("/fake"),
+        outcome,
+        from_label_id="busy_label",
+        issue_number=7,
+        update_issue_labels=update_issue_labels,
+        post_issue_comments=post_issue_comments,
+    )

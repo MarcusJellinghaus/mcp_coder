@@ -42,7 +42,7 @@ Rebasing is a technical helper package: `workflow_steps/rebase/` (git-only rebas
 ## Contracts
 
 - **Step** — returns its result or raises `WorkflowAbort(reason, stage, message, next_step=None, *, fields=())`. Never returns an exit code, never touches labels or comments — except *terminal outcome steps* (review's `finish_dismissed`, `hand_off`), which return the run's exit code and may set the final label or post a hand-off comment; the script returns that rc (see [Script return value](#script-return-value)). Raises only after the helper's `log_phase` block has ended, so the phase end line comes before the failure report (`commit_and_push`, `require_formatter_config`).
-- **Terminal outcome steps** — end the run with an rc that the script returns; the runtime then adds no success label and no end line (#1888).
+- **Terminal outcome steps** — end the run with an rc that the script returns; the runtime then adds no success label and no end line (#1888). Shared: `auto_merge_after_fix(run, branch)` (`workflow_steps/merge_finish.py`) resolves the issue, auto-merges and returns `finish_auto_merge`'s rc.
 - **Script** — every business decision is a visible line or `if`. No git, GitHub, LLM or subprocess imports: the `workflow_scripts` contract in [`.importlinter`](../../.importlinter) checks direct imports only (the steps below legitimately import them). Add each converted script to its `source_modules`. A script may open a phase (`log_phase`) around a loop body (review's `review_round`); an abort escaping that phase ends it with `error`, and the runtime's `failure_comment` phase follows the loop phase's end line.
 - **Definition** — one frozen `WorkflowDefinition`:
   - `display_name` (comment title), `busy_label_id`;
@@ -82,7 +82,7 @@ Rebasing is a technical helper package: `workflow_steps/rebase/` (git-only rebas
 
 ## Rule of two
 
-A step moves to `workflow_steps` only when two workflows need identical behaviour; stage text and reason may be parameters. Example: `workflow_steps.commit.require_formatter_config(run, *, reason, stage)`: `create_plan` and `implement` use it; `fix_ci` runs the same `check_formatter_config` gate and takes it over when converted.
+A step moves to `workflow_steps` only when two workflows need identical behaviour; stage text and reason may be parameters. Example: `workflow_steps.commit.require_formatter_config(run, *, reason, stage)`: `create_plan`, `implement` and `fix_ci` use it.
 
 Look-alikes that stay workflow-specific: the clean-tree check, commit and push, the "Uncommitted Changes" comment section.
 

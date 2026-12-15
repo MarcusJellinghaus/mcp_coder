@@ -94,6 +94,7 @@ source_modules =
     mcp_coder.workflows.create_plan.core
     mcp_coder.workflows.review.core
     mcp_coder.workflows.implement.core
+    mcp_coder.workflows.fix_ci.core
     mcp_coder.cli.commands.rebase
 forbidden_modules =
     mcp_coder.mcp_workspace_git

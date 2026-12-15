@@ -19,7 +19,9 @@ from mcp_coder.workflows.fix_ci import run_fix_ci_workflow
 from tests.ci_fix_drive import patch_ci_fix_externals
 from tests.section_pattern import SECTION_PATTERN
 
-_MODULE = "mcp_coder.workflows.fix_ci.core"
+_BRANCH_STEPS = "mcp_coder.workflow_steps.branch"
+_CHECK_AND_FIX = "mcp_coder.workflows.fix_ci.steps.check_and_fix_ci"
+_CHECK_FORMATTER = "mcp_coder.workflow_steps.commit.check_formatter_config"
 _MERGE = "mcp_coder.workflow_steps.merge"
 _ALERTS = "mcp_coder.workflow_steps.merge_alerts"
 _LABELS = "mcp_coder.workflow_utils.label_transitions"
@@ -70,11 +72,11 @@ def test_pushed_commits_line_at_output(caplog: pytest.LogCaptureFixture) -> None
     """HEAD moved during the fix loop → refresh line at OUTPUT, no start line."""
     caplog.set_level(OUTPUT)
     with (
-        patch(f"{_MODULE}.check_formatter_config", return_value=None),
-        patch(f"{_MODULE}.get_current_branch_name", return_value=_BRANCH),
-        patch(f"{_MODULE}.get_latest_commit_sha", side_effect=[_SHA1, _SHA2]),
-        patch(f"{_MODULE}.check_and_fix_ci", return_value=True),
-        patch(f"{_MODULE}.refresh_pr_description", return_value=True),
+        patch(_CHECK_FORMATTER, return_value=None),
+        patch(f"{_BRANCH_STEPS}.get_current_branch_name", return_value=_BRANCH),
+        patch(f"{_BRANCH_STEPS}.get_latest_commit_sha", side_effect=[_SHA1, _SHA2]),
+        patch(_CHECK_AND_FIX, return_value=True),
+        patch(f"{_BRANCH_STEPS}.refresh_pr_description", return_value=True),
     ):
         assert run_fix_ci_workflow(Path("/fake/project"), "claude") == 0
 
@@ -122,10 +124,10 @@ def test_fix_ci_output_line_set(
     issue_manager_cls.return_value.transition_issue_label.return_value = True
 
     with (
-        patch(f"{_MODULE}.check_formatter_config", return_value=None),
-        patch(f"{_MODULE}.get_current_branch_name", return_value=_BRANCH),
-        patch(f"{_MODULE}.get_latest_commit_sha", side_effect=[_SHA1, _SHA2]),
-        patch(f"{_MODULE}.refresh_pr_description", return_value=True),
+        patch(_CHECK_FORMATTER, return_value=None),
+        patch(f"{_BRANCH_STEPS}.get_current_branch_name", return_value=_BRANCH),
+        patch(f"{_BRANCH_STEPS}.get_latest_commit_sha", side_effect=[_SHA1, _SHA2]),
+        patch(f"{_BRANCH_STEPS}.refresh_pr_description", return_value=True),
         patch(f"{_MERGE}.IssueBranchManager"),
         patch(f"{_MERGE}.is_branch_linked_to_issue", return_value=True),
         patch(f"{_MERGE}.PullRequestManager", pr_manager),

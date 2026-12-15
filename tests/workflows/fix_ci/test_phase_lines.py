@@ -10,7 +10,10 @@ import pytest
 from mcp_coder.llm.interface import LLMTimeoutError
 from mcp_coder.workflows.fix_ci import run_fix_ci_workflow
 
-MODULE = "mcp_coder.workflows.fix_ci.core"
+BRANCH_STEPS = "mcp_coder.workflow_steps.branch"
+CHECK_AND_FIX = "mcp_coder.workflows.fix_ci.steps.check_and_fix_ci"
+APPLY_FINAL_LABEL = "mcp_coder.workflow_utils.runtime.apply_final_label"
+HANDLE_FAILURE = "mcp_coder.workflow_utils.failure_handling.handle_workflow_failure"
 PROJECT_DIR = Path("/fake/project")
 BRANCH_NAME = "123-fix-something"
 BRANCH_HEAD = "mcp_coder.workflow_utils.failure_handling._branch_head"
@@ -33,8 +36,8 @@ def _assert_one_pair(lines: list[dict[str, str]], phase: str, status: str) -> No
 def test_no_branch_logs_branch_lookup_error(phase_lines: PhaseLines) -> None:
     """No current branch → branch_lookup error, return 1, no ci_fix_flow."""
     with (
-        patch(f"{MODULE}.get_current_branch_name", return_value=None),
-        patch(f"{MODULE}.check_and_fix_ci") as mock_check,
+        patch(f"{BRANCH_STEPS}.get_current_branch_name", return_value=None),
+        patch(CHECK_AND_FIX) as mock_check,
     ):
         result = run_fix_ci_workflow(PROJECT_DIR, "claude")
 
@@ -63,11 +66,11 @@ def test_ci_fix_flow_status(
 ) -> None:
     """The ci_fix_flow status follows check_and_fix_ci; failures still return 1."""
     with (
-        patch(f"{MODULE}.get_current_branch_name", return_value=BRANCH_NAME),
-        patch(f"{MODULE}.get_latest_commit_sha", return_value="same"),
-        patch(f"{MODULE}.check_and_fix_ci", **check_kwargs),
-        patch(f"{MODULE}.apply_final_label", return_value=0),
-        patch(f"{MODULE}.handle_workflow_failure") as mock_handle,
+        patch(f"{BRANCH_STEPS}.get_current_branch_name", return_value=BRANCH_NAME),
+        patch(f"{BRANCH_STEPS}.get_latest_commit_sha", return_value="same"),
+        patch(CHECK_AND_FIX, **check_kwargs),
+        patch(APPLY_FINAL_LABEL, return_value=0),
+        patch(HANDLE_FAILURE) as mock_handle,
         patch(BRANCH_HEAD, return_value=("feat", "abc1234")),
     ):
         result = run_fix_ci_workflow(PROJECT_DIR, "claude", update_issue_labels=True)

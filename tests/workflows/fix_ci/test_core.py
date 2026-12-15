@@ -15,7 +15,12 @@ from mcp_coder.workflows.fix_ci import run_fix_ci_workflow
 from tests.ci_fix_drive import patch_ci_fix_externals
 from tests.logged_out_capture import AUTH_HINT, AUTH_MESSAGE
 
-MODULE = "mcp_coder.workflows.fix_ci.core"
+BRANCH_STEPS = "mcp_coder.workflow_steps.branch"
+CHECK_AND_FIX = "mcp_coder.workflows.fix_ci.steps.check_and_fix_ci"
+CHECK_FORMATTER = "mcp_coder.workflow_steps.commit.check_formatter_config"
+APPLY_FINAL_LABEL = "mcp_coder.workflow_utils.runtime.apply_final_label"
+MERGE_FINISH = "mcp_coder.workflow_steps.merge_finish"
+HANDLE_FAILURE = "mcp_coder.workflow_utils.failure_handling.handle_workflow_failure"
 PROJECT_DIR = Path("/fake/project")
 BRANCH_NAME = "123-fix-something"
 BRANCH_HEAD = "mcp_coder.workflow_utils.failure_handling._branch_head"
@@ -34,17 +39,21 @@ class _RefreshMocks:
 def refresh_mocks() -> Iterator[_RefreshMocks]:
     """Keep HEAD unchanged and the PR description refresh mocked by default."""
     with (
-        patch(f"{MODULE}.get_latest_commit_sha", return_value="same") as sha,
-        patch(f"{MODULE}.refresh_pr_description", return_value=True) as refresh,
+        patch(f"{BRANCH_STEPS}.get_latest_commit_sha", return_value="same") as sha,
+        patch(f"{BRANCH_STEPS}.refresh_pr_description", return_value=True) as refresh,
     ):
         yield _RefreshMocks(sha=sha, refresh=refresh)
 
 
+def _branch(name: str | None = BRANCH_NAME) -> Any:
+    return patch(f"{BRANCH_STEPS}.get_current_branch_name", return_value=name)
+
+
 def test_ci_passes_transitions_to_pr_created() -> None:
     with (
-        patch(f"{MODULE}.get_current_branch_name", return_value=BRANCH_NAME),
-        patch(f"{MODULE}.check_and_fix_ci", return_value=True),
-        patch(f"{MODULE}.apply_final_label", return_value=0) as mock_update,
+        _branch(),
+        patch(CHECK_AND_FIX, return_value=True),
+        patch(APPLY_FINAL_LABEL, return_value=0) as mock_update,
     ):
         result = run_fix_ci_workflow(PROJECT_DIR, "claude", update_issue_labels=True)
 
@@ -54,12 +63,10 @@ def test_ci_passes_transitions_to_pr_created() -> None:
 
 def test_final_label_failure_returns_1_without_net() -> None:
     with (
-        patch(f"{MODULE}.get_current_branch_name", return_value=BRANCH_NAME),
-        patch(f"{MODULE}.check_and_fix_ci", return_value=True),
-        patch(f"{MODULE}.apply_final_label", return_value=1),
-        patch(
-            "mcp_coder.workflow_utils.failure_handling.handle_workflow_failure"
-        ) as mock_net,
+        _branch(),
+        patch(CHECK_AND_FIX, return_value=True),
+        patch(APPLY_FINAL_LABEL, return_value=1),
+        patch(HANDLE_FAILURE) as mock_net,
     ):
         result = run_fix_ci_workflow(PROJECT_DIR, "claude", update_issue_labels=True)
 
@@ -69,9 +76,9 @@ def test_final_label_failure_returns_1_without_net() -> None:
 
 def test_ci_passes_no_label_update_when_disabled() -> None:
     with (
-        patch(f"{MODULE}.get_current_branch_name", return_value=BRANCH_NAME),
-        patch(f"{MODULE}.check_and_fix_ci", return_value=True),
-        patch(f"{MODULE}.apply_final_label") as mock_update,
+        _branch(),
+        patch(CHECK_AND_FIX, return_value=True),
+        patch(APPLY_FINAL_LABEL) as mock_update,
     ):
         result = run_fix_ci_workflow(PROJECT_DIR, "claude", update_issue_labels=False)
 
@@ -87,14 +94,16 @@ class TestAutoMerge:
         manager = MagicMock()
         outcome = MagicMock(name="outcome")
         with (
-            patch(f"{MODULE}.get_current_branch_name", return_value=BRANCH_NAME),
-            patch(f"{MODULE}.check_and_fix_ci", return_value=True),
-            patch(f"{MODULE}.apply_final_label") as mock_label,
+            _branch(),
+            patch(CHECK_AND_FIX, return_value=True),
+            patch(APPLY_FINAL_LABEL) as mock_label,
             patch(
-                f"{MODULE}.resolve_merge_issue_number", return_value=123
+                f"{MERGE_FINISH}.resolve_merge_issue_number", return_value=123
             ) as mock_resolve,
-            patch(f"{MODULE}.run_auto_merge", return_value=outcome) as mock_merge,
-            patch(f"{MODULE}.finish_auto_merge", return_value=finish_rc) as mock_finish,
+            patch(f"{MERGE_FINISH}.run_auto_merge", return_value=outcome) as mock_merge,
+            patch(
+                f"{MERGE_FINISH}.finish_auto_merge", return_value=finish_rc
+            ) as mock_finish,
         ):
             manager.attach_mock(mock_resolve, "resolve")
             manager.attach_mock(mock_merge, "merge")
@@ -123,13 +132,13 @@ class TestAutoMerge:
 
     def test_ci_not_ok_skips_merge(self) -> None:
         with (
-            patch(f"{MODULE}.get_current_branch_name", return_value=BRANCH_NAME),
-            patch(f"{MODULE}.check_and_fix_ci", return_value=False),
-            patch(f"{MODULE}.handle_workflow_failure"),
+            _branch(),
+            patch(CHECK_AND_FIX, return_value=False),
+            patch(HANDLE_FAILURE),
             patch(BRANCH_HEAD, return_value=("feat", "abc1234")),
-            patch(f"{MODULE}.resolve_merge_issue_number") as mock_resolve,
-            patch(f"{MODULE}.run_auto_merge") as mock_merge,
-            patch(f"{MODULE}.finish_auto_merge") as mock_finish,
+            patch(f"{MERGE_FINISH}.resolve_merge_issue_number") as mock_resolve,
+            patch(f"{MERGE_FINISH}.run_auto_merge") as mock_merge,
+            patch(f"{MERGE_FINISH}.finish_auto_merge") as mock_finish,
         ):
             result = run_fix_ci_workflow(PROJECT_DIR, "claude", auto_merge=True)
 
@@ -140,10 +149,10 @@ class TestAutoMerge:
 
     def test_auto_merge_off_skips_merge(self) -> None:
         with (
-            patch(f"{MODULE}.get_current_branch_name", return_value=BRANCH_NAME),
-            patch(f"{MODULE}.check_and_fix_ci", return_value=True),
-            patch(f"{MODULE}.apply_final_label", return_value=0) as mock_label,
-            patch(f"{MODULE}.run_auto_merge") as mock_merge,
+            _branch(),
+            patch(CHECK_AND_FIX, return_value=True),
+            patch(APPLY_FINAL_LABEL, return_value=0) as mock_label,
+            patch(f"{MERGE_FINISH}.run_auto_merge") as mock_merge,
         ):
             result = run_fix_ci_workflow(
                 PROJECT_DIR, "claude", update_issue_labels=True
@@ -159,9 +168,9 @@ def test_ci_exhausted_posts_comment_and_sets_label(
 ) -> None:
     monkeypatch.delenv("BUILD_URL", raising=False)
     with (
-        patch(f"{MODULE}.get_current_branch_name", return_value=BRANCH_NAME),
-        patch(f"{MODULE}.check_and_fix_ci", return_value=False),
-        patch(f"{MODULE}.handle_workflow_failure") as mock_handle,
+        _branch(),
+        patch(CHECK_AND_FIX, return_value=False),
+        patch(HANDLE_FAILURE) as mock_handle,
         patch(BRANCH_HEAD, return_value=("feat", "abc1234")),
     ):
         result = run_fix_ci_workflow(
@@ -182,6 +191,7 @@ def test_ci_exhausted_posts_comment_and_sets_label(
     assert "**Stage:** CI pipeline fix" in lines
     assert "**Error:** CI check failed after maximum fix attempts" in lines
     assert "**Branch:** feat @ abc1234" in lines
+    assert any(line.startswith("**Elapsed:** ") for line in lines)
     assert "**Build:**" not in comment
 
 
@@ -190,9 +200,9 @@ def test_ci_exhausted_comment_includes_build_url(
 ) -> None:
     monkeypatch.setenv("BUILD_URL", "https://ci.example/job/1/")
     with (
-        patch(f"{MODULE}.get_current_branch_name", return_value=BRANCH_NAME),
-        patch(f"{MODULE}.check_and_fix_ci", return_value=False),
-        patch(f"{MODULE}.handle_workflow_failure") as mock_handle,
+        _branch(),
+        patch(CHECK_AND_FIX, return_value=False),
+        patch(HANDLE_FAILURE) as mock_handle,
         patch(BRANCH_HEAD, return_value=("feat", "abc1234")),
     ):
         run_fix_ci_workflow(PROJECT_DIR, "claude", post_issue_comments=True)
@@ -203,12 +213,9 @@ def test_ci_exhausted_comment_includes_build_url(
 
 def test_llm_timeout_posts_comment_and_sets_label() -> None:
     with (
-        patch(f"{MODULE}.get_current_branch_name", return_value=BRANCH_NAME),
-        patch(
-            f"{MODULE}.check_and_fix_ci",
-            side_effect=LLMTimeoutError("timed out"),
-        ),
-        patch(f"{MODULE}.handle_workflow_failure") as mock_handle,
+        _branch(),
+        patch(CHECK_AND_FIX, side_effect=LLMTimeoutError("timed out")),
+        patch(HANDLE_FAILURE) as mock_handle,
         patch(BRANCH_HEAD, return_value=("feat", "abc1234")),
     ):
         result = run_fix_ci_workflow(
@@ -231,12 +238,9 @@ def test_llm_timeout_posts_comment_and_sets_label() -> None:
 
 def test_mcp_unavailable_posts_comment_and_sets_label() -> None:
     with (
-        patch(f"{MODULE}.get_current_branch_name", return_value=BRANCH_NAME),
-        patch(
-            f"{MODULE}.check_and_fix_ci",
-            side_effect=McpServersUnavailableError("unavailable"),
-        ),
-        patch(f"{MODULE}.handle_workflow_failure") as mock_handle,
+        _branch(),
+        patch(CHECK_AND_FIX, side_effect=McpServersUnavailableError("unavailable")),
+        patch(HANDLE_FAILURE) as mock_handle,
         patch(BRANCH_HEAD, return_value=("feat", "abc1234")),
     ):
         result = run_fix_ci_workflow(
@@ -254,16 +258,11 @@ def test_mcp_unavailable_posts_comment_and_sets_label() -> None:
 
 
 def test_auth_error_posts_comment_and_sets_label() -> None:
+    """An auth error is a deliberate failure, not a crash."""
     with (
-        patch(f"{MODULE}.get_current_branch_name", return_value=BRANCH_NAME),
-        patch(
-            f"{MODULE}.check_and_fix_ci",
-            side_effect=LLMAuthError(AUTH_MESSAGE),
-        ),
-        patch(f"{MODULE}.handle_workflow_failure") as mock_handle,
-        patch(
-            "mcp_coder.workflow_utils.failure_handling.handle_workflow_failure"
-        ) as mock_net,
+        _branch(),
+        patch(CHECK_AND_FIX, side_effect=LLMAuthError(AUTH_MESSAGE)),
+        patch(HANDLE_FAILURE) as mock_handle,
         patch(BRANCH_HEAD, return_value=("feat", "abc1234")),
     ):
         result = run_fix_ci_workflow(
@@ -274,7 +273,7 @@ def test_auth_error_posts_comment_and_sets_label() -> None:
         )
 
     assert result == 1
-    mock_net.assert_not_called()
+    mock_handle.assert_called_once()
     failure = mock_handle.call_args[0][0]
     comment = mock_handle.call_args[0][1]
     assert failure.category == "pr_ci_failed"
@@ -288,12 +287,9 @@ def test_auth_error_posts_comment_and_sets_label() -> None:
 
 def test_push_rejected_posts_comment_and_sets_label() -> None:
     with (
-        patch(f"{MODULE}.get_current_branch_name", return_value=BRANCH_NAME),
-        patch(
-            f"{MODULE}.check_and_fix_ci",
-            side_effect=commit.PushRejectedError("Push rejected"),
-        ),
-        patch(f"{MODULE}.handle_workflow_failure") as mock_handle,
+        _branch(),
+        patch(CHECK_AND_FIX, side_effect=commit.PushRejectedError("Push rejected")),
+        patch(HANDLE_FAILURE) as mock_handle,
         patch(BRANCH_HEAD, return_value=("feat", "abc1234")),
     ):
         result = run_fix_ci_workflow(
@@ -309,6 +305,7 @@ def test_push_rejected_posts_comment_and_sets_label() -> None:
     comment = mock_handle.call_args[0][1]
     assert failure.category == "pr_ci_failed"
     assert failure.stage == "CI pipeline fix"
+    assert failure.next_step is None
     assert mock_handle.call_args[1]["from_label_id"] == "fixing_ci"
     lines = comment.splitlines()
     assert "**Category:** Branch Moved" in lines
@@ -319,9 +316,9 @@ def test_push_rejected_posts_comment_and_sets_label() -> None:
 
 def test_no_next_step_renders_no_field() -> None:
     with (
-        patch(f"{MODULE}.get_current_branch_name", return_value=BRANCH_NAME),
-        patch(f"{MODULE}.check_and_fix_ci", return_value=False),
-        patch(f"{MODULE}.handle_workflow_failure") as mock_handle,
+        _branch(),
+        patch(CHECK_AND_FIX, return_value=False),
+        patch(HANDLE_FAILURE) as mock_handle,
         patch(BRANCH_HEAD, return_value=("feat", "abc1234")),
     ):
         run_fix_ci_workflow(PROJECT_DIR, "claude", post_issue_comments=True)
@@ -331,29 +328,23 @@ def test_no_next_step_renders_no_field() -> None:
 
 def test_no_current_branch_returns_one() -> None:
     with (
-        patch(f"{MODULE}.get_current_branch_name", return_value=None),
-        patch(f"{MODULE}.check_and_fix_ci") as mock_check,
+        _branch(None),
+        patch(CHECK_AND_FIX) as mock_check,
+        patch(HANDLE_FAILURE) as mock_handle,
     ):
         result = run_fix_ci_workflow(PROJECT_DIR, "claude")
 
     assert result == 1
     mock_check.assert_not_called()
+    mock_handle.assert_not_called()
 
 
 def test_unexpected_exception_netted_by_run_guarded() -> None:
     with (
-        patch(f"{MODULE}.get_current_branch_name", return_value=BRANCH_NAME),
-        patch(
-            f"{MODULE}.check_and_fix_ci",
-            side_effect=RuntimeError("boom"),
-        ),
-        patch(
-            "mcp_coder.workflow_utils.failure_handling.handle_workflow_failure"
-        ) as mock_handle,
-        patch(
-            "mcp_coder.workflow_utils.failure_handling._branch_head",
-            return_value=("feat", "abc1234"),
-        ),
+        _branch(),
+        patch(CHECK_AND_FIX, side_effect=RuntimeError("boom")),
+        patch(HANDLE_FAILURE) as mock_handle,
+        patch(BRANCH_HEAD, return_value=("feat", "abc1234")),
     ):
         result = run_fix_ci_workflow(
             PROJECT_DIR,
@@ -374,12 +365,11 @@ def test_formatter_config_error_fails_before_ci_fix() -> None:
     """Unresolvable formatter → ``Formatter configuration`` failure; no CI fix."""
     with (
         patch(
-            f"{MODULE}.check_formatter_config",
-            return_value="No formatter declared: X",
+            CHECK_FORMATTER, return_value="No formatter declared: X"
         ) as mock_check_formatter,
-        patch(f"{MODULE}.get_current_branch_name", return_value=BRANCH_NAME),
-        patch(f"{MODULE}.check_and_fix_ci") as mock_check,
-        patch(f"{MODULE}.handle_workflow_failure") as mock_handle,
+        _branch(),
+        patch(CHECK_AND_FIX) as mock_check,
+        patch(HANDLE_FAILURE) as mock_handle,
         patch(BRANCH_HEAD, return_value=("feat", "abc1234")),
     ):
         result = run_fix_ci_workflow(
@@ -395,6 +385,7 @@ def test_formatter_config_error_fails_before_ci_fix() -> None:
     mock_handle.assert_called_once()
     failure = mock_handle.call_args[0][0]
     comment = mock_handle.call_args[0][1]
+    assert failure.category == "pr_ci_failed"
     assert failure.stage == "Formatter configuration"
     assert failure.message == "No formatter declared: X"
     lines = comment.splitlines()
@@ -415,7 +406,7 @@ def test_format_code_false_skips_formatter(
     wrapper = MagicMock(return_value=[])
     monkeypatch.setattr(commit, "run_binding", wrapper)
 
-    with patch(f"{MODULE}.get_current_branch_name", return_value=BRANCH_NAME):
+    with _branch():
         result = run_fix_ci_workflow(tmp_path, "claude")
 
     assert result == 0
@@ -433,10 +424,10 @@ class TestRefreshPrDescription:
         manager = MagicMock()
         manager.attach_mock(refresh_mocks.refresh, "refresh")
         with (
-            patch(f"{MODULE}.get_current_branch_name", return_value=BRANCH_NAME),
-            patch(f"{MODULE}.check_and_fix_ci", **check_kwargs),
-            patch(f"{MODULE}.apply_final_label", return_value=0) as mock_update,
-            patch(f"{MODULE}.handle_workflow_failure") as mock_handle,
+            _branch(),
+            patch(CHECK_AND_FIX, **check_kwargs),
+            patch(APPLY_FINAL_LABEL, return_value=0) as mock_update,
+            patch(HANDLE_FAILURE) as mock_handle,
             patch(BRANCH_HEAD, return_value=("feat", "abc1234")),
         ):
             manager.attach_mock(mock_update, "update_label")
@@ -532,9 +523,9 @@ class TestRefreshPrDescription:
     ) -> None:
         refresh_mocks.sha.side_effect = ["before", "after"]
         with (
-            patch(f"{MODULE}.get_current_branch_name", return_value=BRANCH_NAME),
-            patch(f"{MODULE}.check_and_fix_ci", side_effect=RuntimeError("boom")),
-            patch("mcp_coder.workflow_utils.failure_handling.handle_workflow_failure"),
+            _branch(),
+            patch(CHECK_AND_FIX, side_effect=RuntimeError("boom")),
+            patch(HANDLE_FAILURE),
             patch(BRANCH_HEAD, return_value=("feat", "abc1234")),
         ):
             result = run_fix_ci_workflow(
@@ -549,9 +540,9 @@ class TestRefreshPrDescription:
     ) -> None:
         refresh_mocks.sha.side_effect = ["before", "after"]
         with (
-            patch(f"{MODULE}.get_current_branch_name", return_value=BRANCH_NAME),
-            patch(f"{MODULE}.check_and_fix_ci", side_effect=SystemExit(143)),
-            patch("mcp_coder.workflow_utils.failure_handling.handle_workflow_failure"),
+            _branch(),
+            patch(CHECK_AND_FIX, side_effect=SystemExit(143)),
+            patch(HANDLE_FAILURE),
             patch(BRANCH_HEAD, return_value=("feat", "abc1234")),
         ):
             with pytest.raises(SystemExit):
