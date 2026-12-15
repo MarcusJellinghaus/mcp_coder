@@ -23,6 +23,71 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ## Tasks
 
-<!-- Tasks populated from pr_info/steps/ by prepare_task_tracker -->
+### Step 1: Scanner — traceback exception line (decision 9)
+
+See [step_1.md](./steps/step_1.md)
+
+- [ ] Implementation (tests + production code)
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared
+
+### Step 2: Scanner — multi-line `ERROR:` / `CRITICAL:` continuation (decision 10)
+
+See [step_2.md](./steps/step_2.md)
+
+- [ ] Implementation (tests + production code)
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared
+
+### Step 3: Log excerpt, shared limits and `PROBLEM_STATUSES` in `jenkins_operations`
+
+See [step_3.md](./steps/step_3.md)
+
+- [ ] Implementation (tests + production code)
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared
+
+### Step 4: Move `scrub_text` to `hub/core/redaction.py` (pure move)
+
+See [step_4.md](./steps/step_4.md)
+
+- [ ] Implementation (tests + production code)
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared
+
+### Step 5: Hub storage — `FinishedBuild.excerpt` and `RowMemory.build_excerpt`
+
+See [step_5.md](./steps/step_5.md)
+
+- [ ] Implementation (tests + production code)
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared
+
+### Step 6: `jenkins_cell` contributor sets `JenkinsCell.excerpt`
+
+See [step_6.md](./steps/step_6.md)
+
+- [ ] Implementation (tests + production code)
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared
+
+### Step 7: Details… — the "Jenkins log" section
+
+See [step_7.md](./steps/step_7.md)
+
+- [ ] Implementation (tests + production code)
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared
+
+### Step 8: Jenkins cell tooltip `log:` line, and docs
+
+See [step_8.md](./steps/step_8.md)
+
+- [ ] Implementation (tests + production code + docs)
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared
 
 ## Pull Request
+
+- [ ] PR review — review the full branch diff against the base branch
+- [ ] PR summary prepared
