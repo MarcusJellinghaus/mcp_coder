@@ -13,6 +13,7 @@ from mcp_coder.hub.core.repos import RepoRegistry
 from mcp_coder.hub.core.settings import Settings
 from mcp_coder.hub.core.sources.base import PollContext
 from mcp_coder.hub.core.sources.jenkins import JenkinsSource
+from mcp_coder.hub.core.sources.log_growth import QUIET_AFTER
 from mcp_coder.jenkins_operations.client import JenkinsClient
 from mcp_coder.jenkins_operations.log_cache import LogCache
 from mcp_coder.jenkins_operations.models import BuildInfo, ExecutorSummary
@@ -85,6 +86,8 @@ class FakeClient:
         self.summary = ExecutorSummary(0, 4, 0)
         self.logs: dict[tuple[str, int], str | Exception] = {}
         self.downloads: list[tuple[str, int]] = []
+        self.progress: dict[tuple[str, int], tuple[str, int] | Exception] = {}
+        self.progress_calls: list[tuple[str, int, int]] = []
 
     def get_executor_summary(self) -> ExecutorSummary:
         """Return the scripted summary (default: an idle server)."""
@@ -105,6 +108,17 @@ class FakeClient:
         if isinstance(log, Exception):
             raise log
         return log
+
+    def get_console_progress(
+        self, job_path: str, number: int, start: int
+    ) -> tuple[str, int, bool]:
+        """Record the call; raise or return the scripted ``(text, size)``."""
+        self.progress_calls.append((job_path, number, start))
+        scripted = self.progress.get((job_path, number), ("", 0))
+        if isinstance(scripted, Exception):
+            raise scripted
+        text, size = scripted
+        return text, size, True
 
 
 class Factory:
@@ -153,7 +167,12 @@ class Harness:
     clock: FakeClock
 
 
-def make_harness(tmp_path: Path, builds: Iterable[BuildInfo] = ()) -> Harness:
+def make_harness(
+    tmp_path: Path,
+    builds: Iterable[BuildInfo] = (),
+    *,
+    quiet_after: timedelta = QUIET_AFTER,
+) -> Harness:
     """Return a source wired to fresh fakes; logs are cached under ``tmp_path``."""
     client = FakeClient(builds)
     factory = Factory(client)
@@ -166,5 +185,6 @@ def make_harness(tmp_path: Path, builds: Iterable[BuildInfo] = ()) -> Harness:
         clock=clock,
         log_cache_factory=cache,
         capacity_reader=lambda: None,
+        quiet_after=quiet_after,
     )
     return Harness(source, client, factory, mtime, cache, clock)

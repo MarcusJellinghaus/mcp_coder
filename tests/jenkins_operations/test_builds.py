@@ -20,13 +20,14 @@ from mcp_coder.jenkins_operations.builds import (
     parameter_value,
     parse_build,
     parse_executors,
+    parse_offline_nodes,
     parse_queue,
     select_builds,
     select_overview,
     split_job_path,
     validate_statuses,
 )
-from mcp_coder.jenkins_operations.models import BuildInfo
+from mcp_coder.jenkins_operations.models import BuildInfo, OfflineNode
 from tests.jenkins_operations.build_helpers import NOW, watch_build
 
 BASE = "https://jenkins.example.com"
@@ -468,6 +469,63 @@ class TestParseExecutors:
 
     def test_missing_fields(self) -> None:
         assert parse_executors({}) == (0, 0)
+
+
+class TestParseOfflineNodes:
+    """Tests for parse_offline_nodes."""
+
+    def test_offline_agents_in_jenkins_order(self) -> None:
+        computer = {
+            "computer": [
+                {
+                    "_class": "hudson.slaves.SlaveComputer",
+                    "displayName": "agent-1",
+                    "offline": True,
+                    "temporarilyOffline": False,
+                    "offlineCauseReason": "Connection lost",
+                },
+                {
+                    "_class": "hudson.slaves.SlaveComputer",
+                    "displayName": "agent-2",
+                    "offline": False,
+                    "temporarilyOffline": False,
+                    "offlineCauseReason": "",
+                },
+                {
+                    "_class": "hudson.slaves.SlaveComputer",
+                    "displayName": "agent-3",
+                    "offline": True,
+                    "temporarilyOffline": True,
+                    "offlineCauseReason": "maintenance",
+                },
+            ]
+        }
+        assert parse_offline_nodes(computer) == (
+            OfflineNode("agent-1", temporarily=False, reason="Connection lost"),
+            OfflineNode("agent-3", temporarily=True, reason="maintenance"),
+        )
+
+    def test_built_in_node_skipped_even_when_offline(self) -> None:
+        computer = {
+            "computer": [
+                {
+                    "_class": "hudson.model.Hudson$MasterComputer",
+                    "displayName": "Built-In Node",
+                    "offline": True,
+                    "temporarilyOffline": True,
+                }
+            ]
+        }
+        assert parse_offline_nodes(computer) == ()
+
+    def test_missing_fields_default(self) -> None:
+        computer = {"computer": [{"offline": True, "offlineCauseReason": None}]}
+        assert parse_offline_nodes(computer) == (
+            OfflineNode("", temporarily=False, reason=""),
+        )
+
+    def test_empty(self) -> None:
+        assert parse_offline_nodes({}) == ()
 
 
 class TestParseQueue:

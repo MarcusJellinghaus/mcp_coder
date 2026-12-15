@@ -6,15 +6,21 @@ from datetime import datetime, timedelta
 from typing import Any
 
 from mcp_coder.hub.core.footer.jenkins import (
+    AGENTS_OFFLINE_SEGMENT,
     CPU_SEGMENT,
     EXECUTORS_SEGMENT,
+    render_agents_offline,
     render_cpu,
     render_executors,
 )
 from mcp_coder.hub.core.model import Attention, Fact, FooterItem, PartKey, SourceState
 from mcp_coder.hub.core.sources.cpu import CPU
 from mcp_coder.hub.core.sources.jenkins import EXECUTORS, JenkinsExecutors
-from mcp_coder.jenkins_operations.models import BuildInfo, ExecutorSummary
+from mcp_coder.jenkins_operations.models import (
+    BuildInfo,
+    ExecutorSummary,
+    OfflineNode,
+)
 from tests.hub.builders import NOW, make_snapshot
 
 JOB = "A/Executor"
@@ -163,7 +169,74 @@ def test_cpu_without_fact_is_hidden() -> None:
     assert render_cpu(make_snapshot()) is None
 
 
+def _offline(*nodes: OfflineNode) -> Fact[JenkinsExecutors]:
+    return Fact(
+        JenkinsExecutors(ExecutorSummary(1, 4, 0, offline_nodes=nodes), None, None),
+        NOW,
+    )
+
+
+AGENT_DOWN = OfflineNode("agent-1", temporarily=False, reason="Connection lost")
+AGENT_PAUSED = OfflineNode("agent-2", temporarily=True, reason="")
+
+
+def test_agents_offline_without_fact_is_hidden() -> None:
+    assert render_agents_offline(make_snapshot()) is None
+
+
+def test_agents_offline_not_configured_is_hidden() -> None:
+    snapshot = make_snapshot(global_facts=_facts(executors=Fact(None, NOW)))
+    assert render_agents_offline(snapshot) is None
+
+
+def test_agents_offline_errored_fact_is_hidden() -> None:
+    snapshot = make_snapshot(
+        global_facts=_facts(executors=Fact(None, NOW, "connection refused"))
+    )
+    assert render_agents_offline(snapshot) is None
+
+
+def test_agents_offline_none_offline_is_hidden() -> None:
+    snapshot = make_snapshot(global_facts=_facts(executors=_executors()))
+    assert render_agents_offline(snapshot) is None
+
+
+def test_agents_offline_one_down_is_red() -> None:
+    snapshot = make_snapshot(global_facts=_facts(executors=_offline(AGENT_DOWN)))
+    assert render_agents_offline(snapshot) == FooterItem(
+        "1 agent offline", "agent-1: Connection lost", Attention.RED
+    )
+
+
+def test_agents_offline_only_temporarily_offline_is_not_red() -> None:
+    snapshot = make_snapshot(global_facts=_facts(executors=_offline(AGENT_PAUSED)))
+    assert render_agents_offline(snapshot) == FooterItem(
+        "1 agent offline",
+        "agent-2: no reason given (temporarily offline)",
+        Attention.NONE,
+    )
+
+
+def test_agents_offline_plural() -> None:
+    snapshot = make_snapshot(
+        global_facts=_facts(executors=_offline(AGENT_PAUSED, AGENT_DOWN))
+    )
+    assert render_agents_offline(snapshot) == FooterItem(
+        "2 agents offline",
+        "agent-2: no reason given (temporarily offline)\nagent-1: Connection lost",
+        Attention.RED,
+    )
+
+
 def test_segment_ids_and_order() -> None:
     assert (EXECUTORS_SEGMENT.id, EXECUTORS_SEGMENT.order) == ("executors", 45)
+    assert (AGENTS_OFFLINE_SEGMENT.id, AGENTS_OFFLINE_SEGMENT.order) == (
+        "agents_offline",
+        46,
+    )
     assert (CPU_SEGMENT.id, CPU_SEGMENT.order) == ("cpu", 50)
-    assert (EXECUTORS_SEGMENT.zone, CPU_SEGMENT.zone) == ("centre", "right")
+    assert (EXECUTORS_SEGMENT.zone, AGENTS_OFFLINE_SEGMENT.zone, CPU_SEGMENT.zone) == (
+        "centre",
+        "centre",
+        "right",
+    )

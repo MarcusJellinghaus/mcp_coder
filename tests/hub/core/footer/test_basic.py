@@ -27,7 +27,11 @@ from mcp_coder.hub.core.footer.filters import (
     FILTERS_ACTIVE_SEGMENT,
     HIDDEN_BY_SHOW_SEGMENT,
 )
-from mcp_coder.hub.core.footer.jenkins import CPU_SEGMENT, EXECUTORS_SEGMENT
+from mcp_coder.hub.core.footer.jenkins import (
+    AGENTS_OFFLINE_SEGMENT,
+    CPU_SEGMENT,
+    EXECUTORS_SEGMENT,
+)
 from mcp_coder.hub.core.footer.launch_bot import LAUNCH_BOT_SEGMENT
 from mcp_coder.hub.core.footer.rate_limit import RATE_LIMIT_SEGMENT
 from mcp_coder.hub.core.footer.sessions import SESSIONS_SEGMENT
@@ -217,6 +221,7 @@ def test_segments_registered_in_order() -> None:
         SESSIONS_SEGMENT,
         LAUNCH_BOT_SEGMENT,
         EXECUTORS_SEGMENT,
+        AGENTS_OFFLINE_SEGMENT,
         CPU_SEGMENT,
         FILTERS_ACTIVE_SEGMENT,
         HIDDEN_BY_SHOW_SEGMENT,
@@ -230,6 +235,7 @@ def test_segments_registered_in_order() -> None:
         "sessions",
         "launch_bot",
         "executors",
+        "agents_offline",
         "cpu",
         "filters_active",
         "hidden_by_show",
@@ -248,6 +254,7 @@ def test_segment_orders_are_distinct_and_zones_as_listed() -> None:
         ("sessions", 35, "centre"),
         ("launch_bot", 40, "centre"),
         ("executors", 45, "centre"),
+        ("agents_offline", 46, "centre"),
         ("cpu", 50, "right"),
         ("filters_active", 60, "right"),
         ("hidden_by_show", 61, "right"),

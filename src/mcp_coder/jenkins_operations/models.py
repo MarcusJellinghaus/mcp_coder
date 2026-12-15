@@ -70,6 +70,21 @@ class JobStatus:
 
 
 @dataclass(frozen=True)
+class OfflineNode:
+    """A Jenkins agent that is offline.
+
+    Attributes:
+        name: Jenkins displayName of the node
+        temporarily: Marked offline by a user (``temporarilyOffline``)
+        reason: Jenkins ``offlineCauseReason``, "" without one
+    """
+
+    name: str
+    temporarily: bool
+    reason: str
+
+
+@dataclass(frozen=True)
 class ExecutorSummary:
     """Executors and queue of the whole Jenkins server.
 
@@ -79,12 +94,15 @@ class ExecutorSummary:
         queued: Queue items with build parameters (a parameterless
             PlaceholderTask of a build waiting for an agent is not counted)
         queued_labels: The LABEL parameter of each counted item that has one
+        offline_nodes: Offline nodes other than the built-in node, in Jenkins
+            order
     """
 
     busy: int
     total: int
     queued: int
     queued_labels: tuple[str, ...] = ()
+    offline_nodes: tuple[OfflineNode, ...] = ()
 
 
 @dataclass(frozen=True)

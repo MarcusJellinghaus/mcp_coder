@@ -19,6 +19,12 @@ Started builds: an ``(issue, step)`` pair that is queued or running and was not
 seen by the previous poll is published as ``STARTED_BUILDS`` while it stays
 queued or running. Pairs already there on the first poll of their job path are
 baseline only.
+
+Log growth: each issue's newest running build, when it has a display name of
+its own (not waiting for an agent), gets its console log checked for
+growth every ``CHECK_EVERY`` (``LogGrowth``); the tail and since when the log
+is quiet travel as ``JenkinsPart.log_tail``. Progress errors are logged and
+never fail the source.
 """
 
 from __future__ import annotations
@@ -64,6 +70,7 @@ from ..repos import RepoRegistry
 from ..results import MemoryUpdate, SourceResult
 from ..settings import Settings
 from .base import PollContext
+from .log_growth import QUIET_AFTER, BuildKey, LogGrowth, LogTail
 
 logger = logging.getLogger(__name__)
 
@@ -88,6 +95,8 @@ class JenkinsPart:
     """Steps of the queue items naming the issue."""
     running: BuildInfo | None
     """Newest running build of the issue, also when a newer build already ended."""
+    log_tail: LogTail | None = None
+    """Log tail of ``running``; ``None`` before its first check or without one."""
 
 
 @dataclass(frozen=True)
@@ -301,6 +310,31 @@ def _start_pairs(
     return pairs
 
 
+def _log_checked(
+    by_issue: Mapping[IssueKey, list[tuple[str, BuildInfo]]],
+) -> list[BuildInfo]:
+    """Return each issue's newest running build (``JenkinsPart.running``).
+
+    Only that build's tail is published, so older running builds of the issue
+    are not read. A newest running build without an agent (unnamed) is skipped.
+    """
+    checked: list[BuildInfo] = []
+    for pairs in by_issue.values():
+        running = _newest(build for _, build in pairs if build.status == "running")
+        if running is not None and not is_unnamed(running.display_name, running.number):
+            checked.append(running)
+    return checked
+
+
+def _tail_of(
+    running: BuildInfo | None, tails: Mapping[BuildKey, LogTail]
+) -> LogTail | None:
+    """Return the tail of ``running``; ``None`` without one."""
+    if running is None:
+        return None
+    return tails.get((running.job_path, running.number))
+
+
 class JenkinsSource:
     """Reads executors, queue and recent builds of the shown repos' job paths."""
 
@@ -317,6 +351,7 @@ class JenkinsSource:
         clock: Callable[[], datetime] = utc_now,
         log_cache_factory: Callable[[], LogCache] = open_log_cache,
         capacity_reader: Callable[[], int | None] = user_config.get_executor_capacity,
+        quiet_after: timedelta = QUIET_AFTER,
     ) -> None:
         self._client_factory = client_factory
         self._config_mtime = config_mtime
@@ -339,6 +374,7 @@ class JenkinsSource:
         """Queued / running pairs of the previous poll."""
         self._started: frozenset[StartKey] = frozenset()
         """Pairs published as ``STARTED_BUILDS``."""
+        self._growth = LogGrowth(quiet_after)
 
     def enabled(self, settings: Settings) -> bool:
         """Return ``True``; without credentials the poll reports not configured."""
@@ -529,6 +565,7 @@ class JenkinsSource:
             mapped = _issue_of(parse_build_name(label), ctx.repos)
             if mapped is not None:
                 queued.setdefault(mapped[0], set()).add(mapped[1])
+        tails = self._growth.update(client, _log_checked(by_issue), now)
 
         facts: dict[IssueKey, Fact[Any]] = {}
         memory: dict[IssueKey, MemoryUpdate] = {}
@@ -546,7 +583,13 @@ class JenkinsSource:
                 build for _, build in issue_builds if build.status == "running"
             )
             facts[key] = Fact(
-                JenkinsPart(newest, finished, frozenset(queued.get(key, ())), running),
+                JenkinsPart(
+                    newest,
+                    finished,
+                    frozenset(queued.get(key, ())),
+                    running,
+                    log_tail=_tail_of(running, tails),
+                ),
                 now,
             )
             if newest is not None:

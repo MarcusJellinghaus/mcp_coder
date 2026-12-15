@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import logging
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Any, NamedTuple
 
 from mcp_coder.hub.core.assess.jenkins_cell import JENKINS_CELL, JenkinsCell
@@ -44,6 +44,7 @@ from mcp_coder.hub.core.publish import STATUS_ROWS
 from mcp_coder.hub.core.settings import Settings
 from mcp_coder.hub.core.sources.cpu import CPU
 from mcp_coder.hub.core.sources.issue_cache import LAUNCH_PREVIEW, LaunchPreview
+from mcp_coder.hub.core.sources.log_growth import LogTail
 from mcp_coder.hub.core.sources.open_prs import OPEN_PRS, OpenPrs, PrRowData
 from mcp_coder.hub.core.stall_text import STALL_LOGGER
 from mcp_coder.jenkins_operations.console_log import LogExcerpt, LogMatch
@@ -316,6 +317,43 @@ def test_row_details_text_jenkins_log_without_url() -> None:
 def test_row_details_text_jenkins_cell_without_excerpt() -> None:
     text = row_details_text(_jenkins_row(None))
     assert text.split("\n") == ["Attention: RED", "Listed because: active"]
+
+
+def _running_jenkins_row(tail: LogTail | None) -> RowView:
+    cell = JenkinsCell(
+        number=412,
+        status="running",
+        url="https://jenkins/job/x/412/",
+        waiting=False,
+        running_minutes=90,
+        step="implement",
+        start=NOW - timedelta(minutes=90),
+        duration_ms=None,
+        label="repo - #1 - implement",
+        log_tail=tail,
+    )
+    return make_row(cells=CellMap({JENKINS_CELL.name: cell}))
+
+
+def test_row_details_text_quiet_log_tail() -> None:
+    since = NOW - timedelta(minutes=70)
+    tail = LogTail(412, ("step 3 started", "call token=abc123 now"), since)
+    lines = row_details_text(_running_jenkins_row(tail)).split("\n")
+    assert lines == [
+        "Attention: NONE",
+        "Listed because: active",
+        f"Jenkins log tail (#412, no log output since {since.astimezone():%H:%M}):",
+        "  step 3 started",
+        "  call token=*** now",
+    ]
+    assert all("abc123" not in line for line in lines)
+
+
+def test_row_details_text_no_tail_section_unless_quiet() -> None:
+    plain = ["Attention: NONE", "Listed because: active"]
+    not_quiet = LogTail(412, ("step 3 started",), None)
+    assert row_details_text(_running_jenkins_row(not_quiet)).split("\n") == plain
+    assert row_details_text(_running_jenkins_row(None)).split("\n") == plain
 
 
 SECTIONS = [

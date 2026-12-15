@@ -88,6 +88,13 @@ class FakeClient:
         self.calls.append(("overview", list(paths), recent_limit))
         return list(self.builds)
 
+    def get_console_progress(
+        self, job_path: str, number: int, start: int
+    ) -> tuple[str, int, bool]:
+        """Return an empty log; not recorded in ``calls``."""
+        del job_path, number, start
+        return "", 0, True
+
 
 class Factory:
     """Client factory: returns ``client``, or raises ``ValueError`` when ``None``."""
