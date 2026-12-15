@@ -21,13 +21,15 @@
 - `src/mcp_coder/workflows/create_plan/__init__.py` (drop `_handle_workflow_failure`)
 - `src/mcp_coder/workflows/create_plan/constants.py` (delete)
 - `.importlinter` (new contract)
-- `tests/workflows/create_plan/` (new `conftest.py`; edits listed below)
+- `tests/workflows/create_plan/` (new `conftest.py`, `test_definition.py`, `test_steps.py`; edits listed below)
 
 ## WHAT
 
 ### `definition.py`
 
 ```python
+PLAN_CREATION_LABEL = "Plan creation"   # prefixes the step lines and the plan commit message
+
 def success_label(project_dir: Path) -> str          # "plan_review_bot" if get_repo_flag(project_dir, "auto_review_plan") else "plan_review"
 def failed_parts(run: RunContext, reason: str) -> CommentParts   # ([], diff-stat section or None); ignores reason
 def end_line(result: object, elapsed: float) -> str  # "Create plan workflow completed successfully in {format_elapsed_time(elapsed)}!"
@@ -42,13 +44,13 @@ CREATE_PLAN = WorkflowDefinition(
         "prereq": "planning_prereq_failed",
     },  # other reasons (e.g. "auth") fall back to planning_failed
     step_texts={
-        "prerequisites": "Plan creation step 1/7: Validating prerequisites...",
-        "branch": "Plan creation step 2/7: Managing branch...",
-        "pr_info": "Plan creation step 3/7: Setting up pr_info/ directory structure...",
-        "analysis": "Plan creation step 4/7: Running initial analysis for issue #{number} '{title}'...",
-        "simplification": "Plan creation step 5/7: Running simplification review...",
-        "plan": "Plan creation step 6/7: Generating implementation plan...",
-        "validation": "Plan creation step 7/7: Validating output files...",
+        "prerequisites": f"{PLAN_CREATION_LABEL} step 1/7: Validating prerequisites...",
+        "branch": f"{PLAN_CREATION_LABEL} step 2/7: Managing branch...",
+        "pr_info": f"{PLAN_CREATION_LABEL} step 3/7: Setting up pr_info/ directory structure...",
+        "analysis": f"{PLAN_CREATION_LABEL} step 4/7: Running initial analysis for issue #{{number}} '{{title}}'...",
+        "simplification": f"{PLAN_CREATION_LABEL} step 5/7: Running simplification review...",
+        "plan": f"{PLAN_CREATION_LABEL} step 6/7: Generating implementation plan...",
+        "validation": f"{PLAN_CREATION_LABEL} step 7/7: Validating output files...",
     },
     success_label_id=success_label,
     failed_parts=failed_parts,
@@ -58,14 +60,16 @@ CREATE_PLAN = WorkflowDefinition(
 
 `failed_parts` section text, exactly as today:
 `f"### Uncommitted Changes\n```\n{diff_stat}\n```"` when `get_diff_stat(project_dir)`
-is non-empty, else `None`. Imports: `get_repo_flag` (`utils.repo_config`),
+is non-empty, else `None`. The step texts are f-strings over `PLAN_CREATION_LABEL`;
+the `log_step` fields of step 4 are escaped (`{{number}}`, `{{title}}`) so they stay
+`str.format` fields, and the rendered lines are byte-identical to today's. Imports: `get_repo_flag` (`utils.repo_config`),
 `get_diff_stat`, `format_elapsed_time`, `CommentField` (`failure_handling`),
 `RunContext`, `WorkflowDefinition`, `CommentParts` (`runtime`).
 
 ### `steps.py`
 
 ```python
-PLAN_CREATION_LABEL = "Plan creation"   # prefixes the plan commit message
+from .definition import PLAN_CREATION_LABEL   # one source for the label; prefixes the commit message
 
 def require_clean_tree(run: RunContext) -> None
 def require_issue(run: RunContext) -> IssueData
@@ -219,12 +223,42 @@ Constants used below: `_STEPS = "mcp_coder.workflows.create_plan.steps"`,
 - **Prompt chain mocks**: `return_value=(True, None)` → `return_value=None`;
   `return_value=(False, failure)` → `side_effect=WorkflowAbort(reason, stage, message)`
   (e.g. `WorkflowAbort("timeout", "Prompt 2 (timeout)", "LLM request timed out after 600s")`).
+- **New `tests/workflows/create_plan/test_definition.py`** (mirrors `definition.py`;
+  calls the module functions directly):
+  - `failed_parts`: the two diff-stat cases moved from `test_failure_handling.py`,
+    with `f"{_DEF}.get_diff_stat"` patched — a stat gives
+    `([], "### Uncommitted Changes\n```\n<stat>\n```")`; `""` gives `([], None)`;
+    the reason argument does not change the result;
+  - `success_label`: parametrized on `f"{_DEF}.get_repo_flag"` → `True` gives
+    `"plan_review_bot"`, `False` gives `"plan_review"`; called with
+    `(project_dir, "auto_review_plan")`;
+  - `end_line(None, 65.0) == "Create plan workflow completed successfully in 1m 5s!"`;
+  - `CREATE_PLAN.step_texts` render today's seven lines byte-identically (step 4 via
+    `.format(number=123, title="T")`) and each matches `SECTION_PATTERN`.
+- **New `tests/workflows/create_plan/test_steps.py`** (mirrors `steps.py`; calls each
+  step directly with a `RunContext` over `CREATE_PLAN`, `issue_number=123`, helpers
+  patched at `f"{_STEPS}.<name>"`):
+  - one parametrized failure table, one row per abort in the step table above
+    (helper return value / side effect → `pytest.raises(WorkflowAbort)` with the
+    listed `reason`, `stage`, `message`);
+  - success rows: `require_issue` returns the patched `IssueData`; the other steps
+    return `None`;
+  - `checkout_issue_branch` calls `manage_branch(project_dir, 123, "Test Issue",
+    base_branch=<value>)` and logs "Using base branch from issue" only when set;
+  - `require_issue` with `issue_number=None` aborts without calling
+    `check_prerequisites`;
+  - `commit_and_push`: commit message `"Plan creation: <message>"`; a failed commit
+    raises after the `plan_commit` phase ended with status `error` and never calls
+    `git_push`;
+  - `require_formatter_config` calls the shared step with
+    `reason="prereq", stage="Prerequisites (formatter config)"`.
+  End-to-end workflow tests stay in the existing files; `test_steps.py` covers the
+  step contract per function.
 - `test_failure_handling.py`:
-  - delete `TestFailureComment` and `TestHandleWorkflowFailure` except the two
-    diff-stat cases, rewritten against `CREATE_PLAN.failed_parts(run, "general")`
-    with `f"{_DEF}.get_diff_stat"` patched (section present with a stat; `None`
-    without). `test_no_elapsed_time_when_none` has no equivalent and goes (the
-    generic comment cases are covered by `tests/workflow_utils/test_runtime.py`);
+  - delete `TestFailureComment` and `TestHandleWorkflowFailure`; their two diff-stat
+    cases move to `test_definition.py`. `test_no_elapsed_time_when_none` has no
+    equivalent and goes (the generic comment cases are covered by
+    `tests/workflow_utils/test_runtime.py`);
   - keep one end-to-end deliberate-failure test (replaces `test_general_failure_comment`
     and `test_calls_shared_handler_with_correct_args`): drive `run_create_plan_workflow`
     to the output-validation failure (`f"{_STEPS}.validate_output_files"` → `False`),

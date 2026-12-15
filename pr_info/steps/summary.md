@@ -109,6 +109,8 @@ def create_plan(run: RunContext) -> None:
 | `tests/workflow_utils/test_runtime.py` | Runtime tests |
 | `tests/workflow_steps/test_commit_formatter_step.py` | Shared formatter step |
 | `tests/workflows/create_plan/conftest.py` | Autouse stubs keeping failure comments away from real git |
+| `tests/workflows/create_plan/test_definition.py` | `success_label`, `failed_parts`, `end_line`, step texts |
+| `tests/workflows/create_plan/test_steps.py` | Step wrappers: results and `WorkflowAbort` per failure |
 | `docs/architecture/workflows.md` | Layers, contracts, how to write a workflow |
 
 ### Modified
@@ -130,7 +132,7 @@ def create_plan(run: RunContext) -> None:
 
 | File | Reason |
 |---|---|
-| `src/mcp_coder/workflows/create_plan/constants.py` | `FAILURE_LABELS` moves into the definition, `PLAN_CREATION_LABEL` into `steps.py` |
+| `src/mcp_coder/workflows/create_plan/constants.py` | `FAILURE_LABELS` and `PLAN_CREATION_LABEL` move into the definition (`steps.py` imports the label) |
 
 Unchanged: `cli/commands/create_plan.py`, `tach.toml`, `test_argument_parsing.py`,
 `test_branch_management.py`, `test_prerequisites.py`, `test_prerequisites_trust.py`.
