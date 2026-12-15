@@ -90,9 +90,13 @@ Transitional: #1878 deletes this file together with the old watcher and its test
 | `test_jenkins_error_keeps_the_last_successful_listing_time` | WC-48 |
 | `test_listing_dropped_by_a_failed_log_check_keeps_the_previous_listing_time` | dropped: internal — no per-poll log check |
 | `test_build_finishing_during_the_listing_is_found_after_a_restart` | WC-48 |
-| 4 helper tests (`look_back` log reads: `test_unreadable_log_stops_search`, `test_label_search_stops_at_first_label`, `test_success_ending_on_failure_label_reported`, `test_older_failure_status_ignored_after_success`) | dropped: WX-19 — `--since` reads no log (issue decision 2) |
+| 3 helper tests (`look_back` log reads: `test_unreadable_log_stops_search`, `test_label_search_stops_at_first_label`, `test_success_ending_on_failure_label_reported`) | dropped: WX-19 — `--since` reads no log (issue decision 2) |
+| 1 helper test (`look_back` status: `test_older_failure_status_ignored_after_success`) | WC-45 — a newest `success` resolves older `failure` / `aborted` builds |
 | 4 helper tests (`look_back` truncation: `test_truncation_warning_oldest_inside_window`, `test_truncation_warning_oldest_started_two_hours_before`, `test_no_truncation_warning_oldest_four_hours_before`, `test_no_truncation_warning_below_limit`) | covered by WC-47; the limit changes from 100 to 50 builds (WX-18) |
-| 18 helper tests (`look_back`, `names=`: window, clock time, grouping, finding and summary lines) | covered by WC-44, WC-45, WC-46 |
+| 1 helper test (`look_back`: `test_not_built_newest_ignored`) | WC-92 |
+| 2 helper tests (`look_back` window end: `test_started_before_window_ended_inside_counts`, `test_ended_before_window_ignored`) | WC-93 (end from `JenkinsCell` start plus duration, WX-19) |
+| 2 helper tests (`look_back`: `test_success_of_other_issue_does_not_resolve`, `test_unmatched_names_ignored`) | WC-94 |
+| 13 helper tests (`look_back`, `names=`: `test_failed_issue_reported_running_issue_skipped`, `test_newer_success_resolves_failure`, `test_aborted_newest_reported`, `test_clock_time_window`, `test_clock_time_later_than_now_is_yesterday`, `test_clock_time_summary_names_window_start`, `test_unnamed_running_build_noted`, `test_summary_line_names_start_and_issue_count`, `test_finding_line_names_repo_issue_job_and_number`, `test_two_findings_come_last`, `test_names_label_the_finding_lines`, `test_names_not_covering_a_group_keep_the_default_line`, `test_names_none_matches_a_call_without_names`) | covered by WC-44, WC-45, WC-46, WC-62 |
 
 ## test_watch_log_cache.py
 
@@ -128,7 +132,7 @@ Transitional: #1878 deletes this file together with the old watcher and its test
 | `test_epic_outside_watch_mode_or_with_issue_exits_2` | WC-07 (the `--list` / `--inspect` cases: kept) |
 | `test_repo_with_epic_passes_the_repo_check` | WC-07 |
 | `test_epic_sets_up_the_epic_and_passes_it_to_the_watch` | dropped: internal — set-up wiring; the epic `note:` line is in the Epic scenarios |
-| `test_epic_setup_error_exits_2` | WC-16 |
+| `test_epic_setup_error_exits_2` | WC-16, WC-70 |
 | `test_inspect_without_job_exits_2` | dropped: kept |
 | `test_blank_token_exits_3` | WC-06 |
 | `test_output_copies_stdout_to_a_new_file` | WC-10 |
@@ -147,7 +151,7 @@ Transitional: #1878 deletes this file together with the old watcher and its test
 | Test | Maps to |
 |---|---|
 | 7 helper tests (`inspect_log`) | dropped: kept — `--inspect` (#1876 decision 6); the `log:` block of WC-32 and WC-40 is #1872's excerpt |
-| 12 helper tests (`decide`, `ignored_names`, `next_commands`, `timeout_result`) | covered by WC-18 to WC-26, WC-33, WC-34 |
+| 12 helper tests (`decide`, `ignored_names`, `next_commands`, `timeout_result`) | covered by WC-18 to WC-26, WC-33, WC-34; the label rule ignores the `ignore_status` selector, assignment and sessions: WC-89 (WX-05), WC-90 (WX-06), WC-91 (WX-07) |
 
 ## test_watch_labels_github.py
 
