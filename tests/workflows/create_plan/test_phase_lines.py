@@ -13,7 +13,8 @@ from mcp_coder.workflows.create_plan.prerequisites import (
 )
 from tests.github_factories import make_issue_data
 
-_CORE = "mcp_coder.workflows.create_plan.core"
+_STEPS = "mcp_coder.workflows.create_plan.steps"
+_FH = "mcp_coder.workflow_utils.failure_handling"
 _PREREQ = "mcp_coder.workflows.create_plan.prerequisites"
 
 PhaseLines = Callable[[], list[dict[str, str]]]
@@ -40,17 +41,17 @@ def _run_workflow(
     (tmp_path / ".git").mkdir()
     issue = make_issue_data(number=123, title="Test Issue")
     with (
-        patch(f"{_CORE}.is_working_directory_clean", return_value=True),
-        patch(f"{_CORE}.check_prerequisites", return_value=(True, issue)),
-        patch(f"{_CORE}.manage_branch", return_value="feature-branch"),
-        patch(f"{_CORE}.check_pr_info_not_exists", return_value=True),
-        patch(f"{_CORE}.create_pr_info_structure", return_value=True),
-        patch(f"{_CORE}.run_planning_prompts", return_value=(True, None)),
-        patch(f"{_CORE}.validate_output_files", return_value=True),
-        patch(f"{_CORE}.format_best_effort"),
-        patch(f"{_CORE}.commit_all_changes", return_value=commit_rv),
-        patch(f"{_CORE}.git_push", return_value=push_rv),
-        patch(f"{_CORE}._handle_workflow_failure"),
+        patch(f"{_STEPS}.is_working_directory_clean", return_value=True),
+        patch(f"{_STEPS}.check_prerequisites", return_value=(True, issue)),
+        patch(f"{_STEPS}.manage_branch", return_value="feature-branch"),
+        patch(f"{_STEPS}.check_pr_info_not_exists", return_value=True),
+        patch(f"{_STEPS}.create_pr_info_structure", return_value=True),
+        patch(f"{_STEPS}.run_planning_prompts", return_value=None),
+        patch(f"{_STEPS}.validate_output_files", return_value=True),
+        patch(f"{_STEPS}.format_best_effort"),
+        patch(f"{_STEPS}.commit_all_changes", return_value=commit_rv),
+        patch(f"{_STEPS}.git_push", return_value=push_rv),
+        patch(f"{_FH}.handle_workflow_failure"),
     ):
         return run_create_plan_workflow(123, tmp_path, "claude")
 

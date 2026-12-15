@@ -6,12 +6,13 @@ from unittest.mock import patch
 import pytest
 
 from mcp_coder.mcp_workspace_github import IssueData, create_empty_issue_data
-from mcp_coder.workflow_utils.failure_handling import WorkflowFailure
+from mcp_coder.workflow_utils.failure_handling import WorkflowAbort
 from mcp_coder.workflows.create_plan import run_create_plan_workflow
 from tests.github_factories import make_issue_data
 
 # Common patch prefix
-_CORE = "mcp_coder.workflows.create_plan.core"
+_STEPS = "mcp_coder.workflows.create_plan.steps"
+_FH = "mcp_coder.workflow_utils.failure_handling"
 
 
 class TestMain:
@@ -42,7 +43,7 @@ class TestMain:
         manage_branch_rv: str | None = "feature-branch",
         pr_info_not_exists: bool = True,
         create_pr_info: bool = True,
-        planning_prompts_rv: tuple[bool, WorkflowFailure | None] = (True, None),
+        planning_prompts_effect: BaseException | None = None,
         validate_output: bool = True,
         commit_rv: dict[str, object] | None = None,
         push_rv: dict[str, object] | None = None,
@@ -61,16 +62,20 @@ class TestMain:
             push_rv = {"success": True}
 
         with (
-            patch(f"{_CORE}.is_working_directory_clean", return_value=is_clean),
-            patch(f"{_CORE}.check_prerequisites", return_value=check_prereqs),
-            patch(f"{_CORE}.manage_branch", return_value=manage_branch_rv),
-            patch(f"{_CORE}.check_pr_info_not_exists", return_value=pr_info_not_exists),
-            patch(f"{_CORE}.create_pr_info_structure", return_value=create_pr_info),
-            patch(f"{_CORE}.run_planning_prompts", return_value=planning_prompts_rv),
-            patch(f"{_CORE}.validate_output_files", return_value=validate_output),
-            patch(f"{_CORE}.commit_all_changes", return_value=commit_rv),
-            patch(f"{_CORE}.git_push", return_value=push_rv),
-            patch(f"{_CORE}._handle_workflow_failure"),
+            patch(f"{_STEPS}.is_working_directory_clean", return_value=is_clean),
+            patch(f"{_STEPS}.check_prerequisites", return_value=check_prereqs),
+            patch(f"{_STEPS}.manage_branch", return_value=manage_branch_rv),
+            patch(
+                f"{_STEPS}.check_pr_info_not_exists", return_value=pr_info_not_exists
+            ),
+            patch(f"{_STEPS}.create_pr_info_structure", return_value=create_pr_info),
+            patch(
+                f"{_STEPS}.run_planning_prompts", side_effect=planning_prompts_effect
+            ),
+            patch(f"{_STEPS}.validate_output_files", return_value=validate_output),
+            patch(f"{_STEPS}.commit_all_changes", return_value=commit_rv),
+            patch(f"{_STEPS}.git_push", return_value=push_rv),
+            patch(f"{_FH}.handle_workflow_failure"),
         ):
             return run_create_plan_workflow(
                 issue_number,
@@ -96,24 +101,24 @@ class TestMain:
         (tmp_path / ".git").mkdir()
 
         with (
-            patch(f"{_CORE}.is_working_directory_clean", return_value=True),
+            patch(f"{_STEPS}.is_working_directory_clean", return_value=True),
             patch(
-                f"{_CORE}.check_prerequisites",
+                f"{_STEPS}.check_prerequisites",
                 return_value=(True, mock_issue_data),
             ),
-            patch(f"{_CORE}.manage_branch", return_value="feature-branch"),
-            patch(f"{_CORE}.check_pr_info_not_exists", return_value=True),
-            patch(f"{_CORE}.create_pr_info_structure", return_value=True),
+            patch(f"{_STEPS}.manage_branch", return_value="feature-branch"),
+            patch(f"{_STEPS}.check_pr_info_not_exists", return_value=True),
+            patch(f"{_STEPS}.create_pr_info_structure", return_value=True),
             patch(
-                f"{_CORE}.run_planning_prompts",
-                return_value=(True, None),
+                f"{_STEPS}.run_planning_prompts",
+                return_value=None,
             ) as mock_prompts,
-            patch(f"{_CORE}.validate_output_files", return_value=True),
+            patch(f"{_STEPS}.validate_output_files", return_value=True),
             patch(
-                f"{_CORE}.commit_all_changes",
+                f"{_STEPS}.commit_all_changes",
                 return_value={"success": True, "commit_hash": "abc123"},
             ),
-            patch(f"{_CORE}.git_push", return_value={"success": True}),
+            patch(f"{_STEPS}.git_push", return_value={"success": True}),
         ):
             result = run_create_plan_workflow(123, tmp_path, "claude", None)
 
@@ -129,12 +134,12 @@ class TestMain:
         empty_issue_data = create_empty_issue_data()
 
         with (
-            patch(f"{_CORE}.is_working_directory_clean", return_value=True),
+            patch(f"{_STEPS}.is_working_directory_clean", return_value=True),
             patch(
-                f"{_CORE}.check_prerequisites",
+                f"{_STEPS}.check_prerequisites",
                 return_value=(False, empty_issue_data),
             ),
-            patch(f"{_CORE}._handle_workflow_failure"),
+            patch(f"{_FH}.handle_workflow_failure"),
         ):
             result = run_create_plan_workflow(123, tmp_path, "claude")
 
@@ -175,13 +180,9 @@ class TestMain:
     ) -> None:
         """Test main function when planning prompts execution fails."""
         (tmp_path / ".git").mkdir()
-        failure = WorkflowFailure(
-            category="planning_failed",
-            stage="Prompt 1 (general)",
-            message="LLM error",
-        )
+        abort = WorkflowAbort("general", "Prompt 1 (general)", "LLM error")
         result = self._run_workflow_with_patches(
-            tmp_path, mock_issue_data, planning_prompts_rv=(False, failure)
+            tmp_path, mock_issue_data, planning_prompts_effect=abort
         )
         assert result == 1
 
@@ -202,21 +203,21 @@ class TestMain:
         (tmp_path / ".git").mkdir()
 
         with (
-            patch(f"{_CORE}.is_working_directory_clean", return_value=True),
+            patch(f"{_STEPS}.is_working_directory_clean", return_value=True),
             patch(
-                f"{_CORE}.check_prerequisites",
+                f"{_STEPS}.check_prerequisites",
                 return_value=(True, mock_issue_data),
             ),
-            patch(f"{_CORE}.manage_branch", return_value="feature-branch"),
-            patch(f"{_CORE}.check_pr_info_not_exists", return_value=True),
-            patch(f"{_CORE}.create_pr_info_structure", return_value=True),
+            patch(f"{_STEPS}.manage_branch", return_value="feature-branch"),
+            patch(f"{_STEPS}.check_pr_info_not_exists", return_value=True),
+            patch(f"{_STEPS}.create_pr_info_structure", return_value=True),
             patch(
-                f"{_CORE}.run_planning_prompts",
-                return_value=(True, None),
+                f"{_STEPS}.run_planning_prompts",
+                return_value=None,
             ),
-            patch(f"{_CORE}.validate_output_files", return_value=True),
-            patch(f"{_CORE}.commit_all_changes") as mock_commit,
-            patch(f"{_CORE}.git_push", return_value={"success": True}),
+            patch(f"{_STEPS}.validate_output_files", return_value=True),
+            patch(f"{_STEPS}.commit_all_changes") as mock_commit,
+            patch(f"{_STEPS}.git_push", return_value={"success": True}),
         ):
             mock_commit.return_value = {"success": True, "commit_hash": "abc123"}
             result = run_create_plan_workflow(123, tmp_path, "claude")
@@ -233,25 +234,25 @@ class TestMain:
         (tmp_path / ".git").mkdir()
 
         with (
-            patch(f"{_CORE}.is_working_directory_clean", return_value=True),
+            patch(f"{_STEPS}.is_working_directory_clean", return_value=True),
             patch(
-                f"{_CORE}.check_prerequisites",
+                f"{_STEPS}.check_prerequisites",
                 return_value=(True, mock_issue_data),
             ),
-            patch(f"{_CORE}.manage_branch", return_value="feature-branch"),
-            patch(f"{_CORE}.check_pr_info_not_exists", return_value=True),
-            patch(f"{_CORE}.create_pr_info_structure", return_value=True),
+            patch(f"{_STEPS}.manage_branch", return_value="feature-branch"),
+            patch(f"{_STEPS}.check_pr_info_not_exists", return_value=True),
+            patch(f"{_STEPS}.create_pr_info_structure", return_value=True),
             patch(
-                f"{_CORE}.run_planning_prompts",
-                return_value=(True, None),
+                f"{_STEPS}.run_planning_prompts",
+                return_value=None,
             ),
-            patch(f"{_CORE}.validate_output_files", return_value=True),
+            patch(f"{_STEPS}.validate_output_files", return_value=True),
             patch(
-                f"{_CORE}.commit_all_changes",
+                f"{_STEPS}.commit_all_changes",
                 return_value={"success": False, "error": "Commit failed"},
             ),
-            patch(f"{_CORE}.git_push") as mock_push,
-            patch(f"{_CORE}._handle_workflow_failure"),
+            patch(f"{_STEPS}.git_push") as mock_push,
+            patch(f"{_FH}.handle_workflow_failure"),
         ):
             result = run_create_plan_workflow(123, tmp_path, "claude")
 
@@ -295,26 +296,26 @@ class TestMain:
         (tmp_path / ".git").mkdir()
 
         with (
-            patch(f"{_CORE}.is_working_directory_clean", return_value=True),
+            patch(f"{_STEPS}.is_working_directory_clean", return_value=True),
             patch(
-                f"{_CORE}.check_prerequisites",
+                f"{_STEPS}.check_prerequisites",
                 return_value=(True, mock_issue_data),
             ) as mock_check,
             patch(
-                f"{_CORE}.manage_branch", return_value="feature-branch"
+                f"{_STEPS}.manage_branch", return_value="feature-branch"
             ) as mock_manage,
-            patch(f"{_CORE}.check_pr_info_not_exists", return_value=True),
-            patch(f"{_CORE}.create_pr_info_structure", return_value=True),
+            patch(f"{_STEPS}.check_pr_info_not_exists", return_value=True),
+            patch(f"{_STEPS}.create_pr_info_structure", return_value=True),
             patch(
-                f"{_CORE}.run_planning_prompts",
-                return_value=(True, None),
+                f"{_STEPS}.run_planning_prompts",
+                return_value=None,
             ) as mock_prompts,
-            patch(f"{_CORE}.validate_output_files", return_value=True),
+            patch(f"{_STEPS}.validate_output_files", return_value=True),
             patch(
-                f"{_CORE}.commit_all_changes",
+                f"{_STEPS}.commit_all_changes",
                 return_value={"success": True, "commit_hash": "abc123"},
             ),
-            patch(f"{_CORE}.git_push", return_value={"success": True}),
+            patch(f"{_STEPS}.git_push", return_value={"success": True}),
         ):
             result = run_create_plan_workflow(123, tmp_path, "claude")
 

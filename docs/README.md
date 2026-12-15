@@ -45,6 +45,7 @@ Developing MCP Coder itself: see [CONTRIBUTING.md](CONTRIBUTING.md).
 ### Architecture & Design
 
 - **[Architecture Overview](architecture/architecture.md)** - System architecture and design decisions
+- **[Workflows](architecture/workflows.md)** - Workflow scripts, steps and the workflow runtime
 - **[Toolkit Interface](architecture/toolkit-interface.md)** - What mcp-coder does with a toolkit, and how to write one
 - **[Logging](architecture/logging.md)** - Which log level to use for what, and the OUTPUT line shapes
 - **[Architecture Enforcement](architecture/enforcement.md)** - Why the architecture rules are enforced mechanically

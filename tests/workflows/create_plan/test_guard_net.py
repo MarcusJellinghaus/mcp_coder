@@ -10,7 +10,7 @@ from mcp_coder.workflows.create_plan import run_create_plan_workflow
 from tests.github_factories import make_issue_data
 
 # Common patch prefix
-_CORE = "mcp_coder.workflows.create_plan.core"
+_STEPS = "mcp_coder.workflows.create_plan.steps"
 
 # Shared handler run_guarded invokes on a netted escape.
 _SHARED_HANDLER = "mcp_coder.workflow_utils.failure_handling.handle_workflow_failure"
@@ -47,12 +47,14 @@ class TestGuardNet:
         (tmp_path / ".git").mkdir()
 
         with (
-            patch(f"{_CORE}.is_working_directory_clean", return_value=True),
-            patch(f"{_CORE}.check_prerequisites", return_value=(True, mock_issue_data)),
-            patch(f"{_CORE}.manage_branch", return_value="feature-branch"),
-            patch(f"{_CORE}.check_pr_info_not_exists", return_value=True),
-            patch(f"{_CORE}.create_pr_info_structure", return_value=True),
-            patch(f"{_CORE}.run_planning_prompts", side_effect=SystemExit(1)),
+            patch(f"{_STEPS}.is_working_directory_clean", return_value=True),
+            patch(
+                f"{_STEPS}.check_prerequisites", return_value=(True, mock_issue_data)
+            ),
+            patch(f"{_STEPS}.manage_branch", return_value="feature-branch"),
+            patch(f"{_STEPS}.check_pr_info_not_exists", return_value=True),
+            patch(f"{_STEPS}.create_pr_info_structure", return_value=True),
+            patch(f"{_STEPS}.run_planning_prompts", side_effect=SystemExit(1)),
             patch(_SHARED_HANDLER) as mock_shared,
         ):
             with pytest.raises(SystemExit):
@@ -75,13 +77,15 @@ class TestGuardNet:
         (tmp_path / ".git").mkdir()
 
         with (
-            patch(f"{_CORE}.is_working_directory_clean", return_value=True),
-            patch(f"{_CORE}.check_prerequisites", return_value=(True, mock_issue_data)),
-            patch(f"{_CORE}.manage_branch", return_value="feature-branch"),
-            patch(f"{_CORE}.check_pr_info_not_exists", return_value=True),
-            patch(f"{_CORE}.create_pr_info_structure", return_value=True),
+            patch(f"{_STEPS}.is_working_directory_clean", return_value=True),
             patch(
-                f"{_CORE}.run_planning_prompts",
+                f"{_STEPS}.check_prerequisites", return_value=(True, mock_issue_data)
+            ),
+            patch(f"{_STEPS}.manage_branch", return_value="feature-branch"),
+            patch(f"{_STEPS}.check_pr_info_not_exists", return_value=True),
+            patch(f"{_STEPS}.create_pr_info_structure", return_value=True),
+            patch(
+                f"{_STEPS}.run_planning_prompts",
                 side_effect=RuntimeError("unexpected boom"),
             ),
             patch(_SHARED_HANDLER) as mock_shared,

@@ -81,6 +81,30 @@ forbidden_modules =
     argparse
 
 # -----------------------------------------------------------------------------
+# Contract: Workflow Scripts
+# -----------------------------------------------------------------------------
+# A workflow script holds step order and business decisions only; it never calls
+# git, GitHub, the LLM or a subprocess itself. Its steps below legitimately do,
+# so only direct imports are checked. See docs/architecture/workflows.md.
+# -----------------------------------------------------------------------------
+[importlinter:contract:workflow_scripts]
+name = Workflow Scripts
+type = forbidden
+source_modules =
+    mcp_coder.workflows.create_plan.core
+forbidden_modules =
+    mcp_coder.mcp_workspace_git
+    mcp_coder.mcp_workspace_github
+    mcp_coder.mcp_workspace
+    mcp_coder.llm
+    mcp_coder.utils.git_utils
+    mcp_coder.utils.subprocess_runner
+    mcp_coder.utils.subprocess_streaming
+    mcp_workspace
+    subprocess
+allow_indirect_imports = True
+
+# -----------------------------------------------------------------------------
 # Contract: MCP Workspace Isolation
 # -----------------------------------------------------------------------------
 # The 'mcp_workspace' package is imported only by the modules listed in

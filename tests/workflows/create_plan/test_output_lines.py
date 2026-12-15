@@ -19,8 +19,11 @@ from tests.github_factories import make_issue_data
 from tests.section_pattern import SECTION_PATTERN
 
 _CORE = "mcp_coder.workflows.create_plan.core"
+_STEPS = "mcp_coder.workflows.create_plan.steps"
+_DEF = "mcp_coder.workflows.create_plan.definition"
+_SHARED = "mcp_coder.workflow_steps.commit"
+_RT = "mcp_coder.workflow_utils.runtime"
 _PROMPTS_MODULE = "mcp_coder.workflows.create_plan.prompts"
-_PREREQ = "mcp_coder.workflows.create_plan.prerequisites"
 _LT = "mcp_coder.workflow_utils.label_transitions"
 _GUARD = "mcp_coder.workflow_utils.failure_handling"
 
@@ -47,28 +50,29 @@ def issue_manager() -> MagicMock:
 
 
 @pytest.fixture
-def run_env(tmp_path: Path, issue_manager: MagicMock) -> Iterator[MagicMock]:
-    """Patch the externals of a create-plan run; yield the core clock mock.
+def run_env(tmp_path: Path, issue_manager: MagicMock) -> Iterator[None]:
+    """Patch the externals and the clock of a create-plan run.
 
-    ``run_planning_prompts`` and ``apply_final_label`` run for real, so their
-    step and label lines are part of the captured run.
+    The run starts at ``_START`` and the runtime reads ``_END`` when it logs
+    the end line. ``run_planning_prompts`` and ``apply_final_label`` run for
+    real, so their step and label lines are part of the captured run.
     """
     (tmp_path / ".git").mkdir()
     issue_data = make_issue_data(number=_ISSUE, title=_TITLE, body="Body")
     patches: dict[str, Any] = {
-        f"{_CORE}.is_working_directory_clean": True,
-        f"{_CORE}.check_prerequisites": (True, issue_data),
-        f"{_CORE}.manage_branch": "123-test-issue",
-        f"{_CORE}.check_formatter_config": None,
-        f"{_CORE}.check_pr_info_not_exists": True,
-        f"{_CORE}.create_pr_info_structure": True,
+        f"{_STEPS}.is_working_directory_clean": True,
+        f"{_STEPS}.check_prerequisites": (True, issue_data),
+        f"{_STEPS}.manage_branch": "123-test-issue",
+        f"{_SHARED}.check_formatter_config": None,
+        f"{_STEPS}.check_pr_info_not_exists": True,
+        f"{_STEPS}.create_pr_info_structure": True,
         f"{_PROMPTS_MODULE}.get_prompt": "Test prompt",
         f"{_PROMPTS_MODULE}.store_session": "/fake/path.json",
-        f"{_CORE}.validate_output_files": True,
-        f"{_CORE}.format_best_effort": None,
-        f"{_CORE}.commit_all_changes": {"success": True, "commit_hash": "abc123"},
-        f"{_CORE}.git_push": {"success": True},
-        f"{_PREREQ}.get_repo_flag": False,
+        f"{_STEPS}.validate_output_files": True,
+        f"{_STEPS}.format_best_effort": None,
+        f"{_STEPS}.commit_all_changes": {"success": True, "commit_hash": "abc123"},
+        f"{_STEPS}.git_push": {"success": True},
+        f"{_DEF}.get_repo_flag": False,
         f"{_LT}.IssueManager": issue_manager,
         f"{_GUARD}.handle_workflow_failure": None,
     }
@@ -82,14 +86,16 @@ def run_env(tmp_path: Path, issue_manager: MagicMock) -> Iterator[MagicMock]:
             )
         )
         stack.enter_context(patch(f"{_LT}.FINAL_LABEL_RETRY_DELAY_SECONDS", 0))
-        yield stack.enter_context(patch(f"{_CORE}.time"))
+        stack.enter_context(patch(f"{_CORE}.time")).time.return_value = _START
+        stack.enter_context(patch(f"{_RT}.time")).time.return_value = _END
+        yield
 
 
+@pytest.mark.usefixtures("run_env")
 def test_create_plan_output_line_set(
-    tmp_path: Path, run_env: MagicMock, caplog: pytest.LogCaptureFixture
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
     """A successful run logs exactly the step lines, the label line, the end line."""
-    run_env.time.side_effect = [_START, _END]
     caplog.set_level(OUTPUT)
 
     rc = run_create_plan_workflow(_ISSUE, tmp_path, "claude", update_issue_labels=True)
@@ -118,14 +124,13 @@ def test_create_plan_output_line_set(
     assert [line for line in lines if SECTION_PATTERN.search(line)] == steps
 
 
+@pytest.mark.usefixtures("run_env")
 def test_create_plan_label_failure_has_no_end_line(
     tmp_path: Path,
-    run_env: MagicMock,
     issue_manager: MagicMock,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     """A failed final label update → exit 1 and no end line."""
-    run_env.time.return_value = _START
     issue_manager.transition_issue_label.return_value = False
     caplog.set_level(OUTPUT)
 

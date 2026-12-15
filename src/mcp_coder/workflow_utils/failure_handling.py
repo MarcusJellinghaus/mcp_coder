@@ -71,12 +71,65 @@ class WorkflowFailure:
         stage: Workflow stage where failure occurred, e.g. "prerequisites".
         message: Human-readable error description.
         elapsed_time: Optional elapsed time in seconds.
+        next_step: Optional hint on what to do next; shown in the banner when set.
     """
 
     category: str
     stage: str
     message: str
     elapsed_time: float | None = None
+    next_step: str | None = None
+
+
+class WorkflowAbort(BaseException):
+    """A step's deliberate workflow failure; reported by the runtime, never swallowed.
+
+    Derives from :class:`BaseException` so the many ``except Exception``
+    handlers between a step and the runtime let it pass. A plain subclass, not
+    a frozen dataclass: ``contextlib`` sets ``__traceback__`` on it while it
+    passes through a ``with`` block. Never raise it in async / langchain code
+    or in worker threads, and never let it escape ``run_workflow``.
+
+    Attributes:
+        reason: Key of the workflow definition's failure labels, e.g.
+            ``"timeout"``; unknown keys map to ``"general"``.
+        stage: Stage shown in the failure comment and banner.
+        message: Human-readable error description; also ``str(abort)``.
+        next_step: Optional hint for the user on what to do next.
+    """
+
+    def __init__(
+        self, reason: str, stage: str, message: str, next_step: str | None = None
+    ) -> None:
+        super().__init__(message)
+        self.reason = reason
+        self.stage = stage
+        self.message = message
+        self.next_step = next_step
+
+    @classmethod
+    def from_llm_error(
+        cls, exc: BaseException, stage: str, message: str | None = None
+    ) -> "WorkflowAbort":
+        """Build an abort from an LLM exception, classified by :func:`llm_failure_reason`.
+
+        Args:
+            exc: The exception raised by an LLM call.
+            stage: Stage template; ``{reason}`` is replaced by the reason.
+            message: Explicit message; defaults to the server-naming MCP
+                message for :class:`McpServersUnavailableError`, else ``str(exc)``.
+
+        Returns:
+            The abort, with reason ``"general"`` for an unclassified exception.
+        """
+        reason = llm_failure_reason(exc) or "general"
+        if message is None:
+            message = (
+                format_mcp_unavailable_message(exc)
+                if isinstance(exc, McpServersUnavailableError)
+                else str(exc)
+            )
+        return cls(reason, stage.format(reason=reason), message)
 
 
 def llm_failure_reason(exc: BaseException) -> str | None:
@@ -338,6 +391,8 @@ def parse_failure_comment(body: str) -> FailureComment | None:
 def log_failure_banner(failure: WorkflowFailure) -> None:
     """Log the shared WORKFLOW FAILED banner (ERROR): Category, Stage, Error.
 
+    A ``Next step`` line follows ``Error`` only when ``failure.next_step`` is set.
+
     Args:
         failure: Structured failure information shown in the banner.
     """
@@ -346,6 +401,8 @@ def log_failure_banner(failure: WorkflowFailure) -> None:
     logger.error("Category: %s", failure.category)
     logger.error("Stage: %s", failure.stage)
     logger.error("Error: %s", failure.message)
+    if failure.next_step:
+        logger.error("Next step: %s", failure.next_step)
     logger.error("=" * 60)
 
 
@@ -464,6 +521,14 @@ class GuardOutcome:
     message: str
 
 
+def _safe(handler: Callable[[Any], None], arg: Any) -> None:
+    """Call ``handler(arg)``; log any exception so failure handling never crashes."""
+    try:
+        handler(arg)
+    except Exception as exc:  # pylint: disable=broad-exception-caught
+        logger.error("Safety net failure handling also failed: %s", exc, exc_info=True)
+
+
 def run_guarded(
     body: Callable[[], int],
     *,
@@ -477,6 +542,7 @@ def run_guarded(
     update_issue_labels: bool = False,
     post_issue_comments: bool = False,
     issue_number: int | None = None,
+    on_abort: Callable[[WorkflowAbort], None] | None = None,
 ) -> int:
     """Run ``body`` under a shared LLM-failure safety net.
 
@@ -501,10 +567,14 @@ def run_guarded(
         update_issue_labels: Whether to attempt a label transition.
         post_issue_comments: Whether to post a failure comment.
         issue_number: Caller-provided issue number for the failure handler.
+        on_abort: Optional handler for a :class:`WorkflowAbort` escaping
+            ``body``; called instead of the net (a failing handler is logged,
+            never raised). Without it a ``WorkflowAbort`` is netted like any
+            other unexpected exception.
 
     Returns:
         ``body``'s exit code on a clean return, or ``1`` on a netted
-        (non-``SystemExit``) escape.
+        (non-``SystemExit``) escape or a handled :class:`WorkflowAbort`.
 
     Raises:
         SystemExit: Re-raised after netting when ``body`` exits via
@@ -558,14 +628,6 @@ def run_guarded(
             issue_number=issue_number,
         )
 
-    def _safe_net(caught: BaseException | None) -> None:
-        try:
-            _net(caught)
-        except Exception as exc:  # pylint: disable=broad-exception-caught
-            logger.error(
-                "Safety net failure handling also failed: %s", exc, exc_info=True
-            )
-
     previous_handler = None
     try:
         previous_handler = signal.signal(signal.SIGTERM, sigterm_handler)
@@ -575,11 +637,18 @@ def run_guarded(
     try:
         return body()
     except SystemExit:
-        _safe_net(None)
+        _safe(_net, None)
         raise
+    except WorkflowAbort as abort:
+        if on_abort is None:
+            logger.error("Unexpected exception in workflow: %s", abort, exc_info=True)
+            _safe(_net, abort)
+        else:
+            _safe(on_abort, abort)
+        return 1
     except Exception as exc:  # pylint: disable=broad-exception-caught
         logger.error("Unexpected exception in workflow: %s", exc, exc_info=True)
-        _safe_net(exc)
+        _safe(_net, exc)
         return 1
     finally:
         if previous_handler is not None:
