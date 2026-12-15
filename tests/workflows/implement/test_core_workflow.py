@@ -9,7 +9,9 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from mcp_coder.workflow_steps.commit import BRANCH_MOVED_NEXT_STEP, PushRejectedError
 from mcp_coder.workflow_steps.rebase import RebaseOutcome
+from mcp_coder.workflow_utils.failure_handling import log_failure_banner
 from mcp_coder.workflow_utils.task_tracker import TASK_TRACKER_TEMPLATE
 from mcp_coder.workflows.implement.check_loop import CheckOutcome
 from mcp_coder.workflows.implement.core import run_implement_workflow
@@ -21,13 +23,9 @@ from mcp_coder.workflows.implement.task_tracker_prep import (
 )
 from mcp_coder.workflows.utils import resolve_project_dir
 
-# Patch targets for the two failure boundaries after the run_guarded migration:
-# - deliberate in-body failures go through implement's `_fail` -> this handler
-_DELIBERATE_HANDLER = (
-    "mcp_coder.workflows.implement.failure_reporting.handle_workflow_failure"
-)
-# - the SIGTERM / unexpected-exit safety net lives in run_guarded -> this handler
-_NET_HANDLER = "mcp_coder.workflow_utils.failure_handling.handle_workflow_failure"
+# Deliberate failures (reported by the runtime) and the SIGTERM / unexpected-exit
+# net in run_guarded share this handler.
+_HANDLER = "mcp_coder.workflow_utils.failure_handling.handle_workflow_failure"
 
 
 @pytest.fixture(autouse=True)
@@ -35,12 +33,12 @@ def _stub_final_check() -> Iterator[None]:
     """Stub the final check stage, which runs even when no task was completed."""
     with (
         patch(
-            "mcp_coder.workflows.implement.core.check_and_fix",
+            "mcp_coder.workflows.implement.steps.check_and_fix",
             return_value=CheckOutcome("clean"),
         ),
-        patch("mcp_coder.workflows.implement.core.run_formatters", return_value=True),
+        patch("mcp_coder.workflows.implement.steps.run_formatters", return_value=True),
         patch(
-            "mcp_coder.workflows.implement.core.get_full_status",
+            "mcp_coder.workflows.implement.steps.get_full_status",
             return_value={"staged": [], "modified": [], "untracked": []},
         ),
     ):
@@ -67,30 +65,30 @@ class TestIntegration:
         reason="Log capture behaves differently on Linux",
     )
     @patch(
-        "mcp_coder.workflows.implement.core.get_current_branch_name",
+        "mcp_coder.workflows.implement.steps.get_current_branch_name",
         return_value=None,
     )
-    @patch("mcp_coder.workflows.implement.core.run_finalisation", return_value=True)
+    @patch("mcp_coder.workflows.implement.steps.run_finalisation", return_value=True)
     @patch(
-        "mcp_coder.workflows.implement.core.get_full_status",
+        "mcp_coder.workflows.implement.steps.get_full_status",
         return_value={"staged": [], "modified": [], "untracked": []},
     )
-    @patch("mcp_coder.workflows.implement.core.run_formatters", return_value=True)
+    @patch("mcp_coder.workflows.implement.steps.run_formatters", return_value=True)
     @patch(
-        "mcp_coder.workflows.implement.core.check_and_fix",
+        "mcp_coder.workflows.implement.steps.check_and_fix",
         return_value=CheckOutcome("clean"),
     )
-    @patch("mcp_coder.workflows.implement.core.process_task_with_retry")
-    @patch("mcp_coder.workflows.implement.core.get_step_progress")
+    @patch("mcp_coder.workflows.implement.steps.process_task_with_retry")
+    @patch("mcp_coder.workflows.implement.task_tracker_prep.get_step_progress")
     @patch("mcp_coder.workflows.implement.task_tracker_prep.commit_paths")
     @patch("mcp_coder.workflows.implement.task_tracker_prep.get_full_status")
     @patch("mcp_coder.workflows.implement.task_tracker_prep.store_session")
     @patch("mcp_coder.workflows.implement.task_tracker_prep.prompt_llm")
     @patch("mcp_coder.workflows.implement.task_tracker_prep.get_prompt")
     @patch("mcp_coder.workflows.implement.task_tracker_prep.prepare_llm_environment")
-    @patch("mcp_coder.workflows.implement.core.check_prerequisites")
-    @patch("mcp_coder.workflows.implement.core.check_main_branch")
-    @patch("mcp_coder.workflows.implement.core.check_git_clean")
+    @patch("mcp_coder.workflows.implement.steps.check_prerequisites")
+    @patch("mcp_coder.workflows.implement.steps.check_main_branch")
+    @patch("mcp_coder.workflows.implement.steps.check_git_clean")
     def test_full_workflow_success(
         self,
         mock_check_git: MagicMock,
@@ -209,18 +207,18 @@ class TestIntegration:
 class TestRunImplementWorkflowLabelTransitions:
     """Test that labels always transition on success/failure."""
 
-    @patch("mcp_coder.workflows.implement.core.get_repo_flag")
-    @patch("mcp_coder.workflows.implement.core.apply_final_label", return_value=0)
-    @patch("mcp_coder.workflows.implement.core.check_and_fix_ci")
-    @patch("mcp_coder.workflows.implement.core.run_finalisation")
-    @patch("mcp_coder.workflows.implement.core.log_progress_summary")
-    @patch("mcp_coder.workflows.implement.core.process_task_with_retry")
-    @patch("mcp_coder.workflows.implement.core.prepare_task_tracker")
-    @patch("mcp_coder.workflows.implement.core._attempt_rebase_and_push")
-    @patch("mcp_coder.workflows.implement.core.check_prerequisites")
-    @patch("mcp_coder.workflows.implement.core.check_main_branch")
-    @patch("mcp_coder.workflows.implement.core.check_git_clean")
-    @patch("mcp_coder.workflows.implement.core.get_current_branch_name")
+    @patch("mcp_coder.workflows.implement.definition.get_repo_flag")
+    @patch("mcp_coder.workflow_utils.runtime.apply_final_label", return_value=0)
+    @patch("mcp_coder.workflows.implement.steps.check_and_fix_ci")
+    @patch("mcp_coder.workflows.implement.steps.run_finalisation")
+    @patch("mcp_coder.workflows.implement.steps.log_progress_summary")
+    @patch("mcp_coder.workflows.implement.steps.process_task_with_retry")
+    @patch("mcp_coder.workflows.implement.steps.prepare_task_tracker")
+    @patch("mcp_coder.workflows.implement.steps._attempt_rebase_and_push")
+    @patch("mcp_coder.workflows.implement.steps.check_prerequisites")
+    @patch("mcp_coder.workflows.implement.steps.check_main_branch")
+    @patch("mcp_coder.workflows.implement.steps.check_git_clean")
+    @patch("mcp_coder.workflows.implement.steps.get_current_branch_name")
     def test_success_updates_label_when_update_issue_labels_enabled(
         self,
         mock_branch: MagicMock,
@@ -257,23 +255,25 @@ class TestRunImplementWorkflowLabelTransitions:
             Path("/project"), "implementing", "code_review"
         )
 
-    @patch(_NET_HANDLER)
-    @patch("mcp_coder.workflows.implement.core.get_repo_flag", return_value=False)
-    @patch("mcp_coder.workflows.implement.core.apply_final_label", return_value=1)
-    @patch("mcp_coder.workflows.implement.core.check_and_fix_ci", return_value=True)
-    @patch("mcp_coder.workflows.implement.core.run_finalisation", return_value=True)
-    @patch("mcp_coder.workflows.implement.core.log_progress_summary")
-    @patch("mcp_coder.workflows.implement.core.process_task_with_retry")
-    @patch("mcp_coder.workflows.implement.core.prepare_task_tracker", return_value=True)
+    @patch(_HANDLER)
+    @patch("mcp_coder.workflows.implement.definition.get_repo_flag", return_value=False)
+    @patch("mcp_coder.workflow_utils.runtime.apply_final_label", return_value=1)
+    @patch("mcp_coder.workflows.implement.steps.check_and_fix_ci", return_value=True)
+    @patch("mcp_coder.workflows.implement.steps.run_finalisation", return_value=True)
+    @patch("mcp_coder.workflows.implement.steps.log_progress_summary")
+    @patch("mcp_coder.workflows.implement.steps.process_task_with_retry")
     @patch(
-        "mcp_coder.workflows.implement.core._attempt_rebase_and_push",
+        "mcp_coder.workflows.implement.steps.prepare_task_tracker", return_value=True
+    )
+    @patch(
+        "mcp_coder.workflows.implement.steps._attempt_rebase_and_push",
         return_value=RebaseOutcome("ok"),
     )
-    @patch("mcp_coder.workflows.implement.core.check_prerequisites", return_value=True)
-    @patch("mcp_coder.workflows.implement.core.check_main_branch", return_value=True)
-    @patch("mcp_coder.workflows.implement.core.check_git_clean", return_value=True)
+    @patch("mcp_coder.workflows.implement.steps.check_prerequisites", return_value=True)
+    @patch("mcp_coder.workflows.implement.steps.check_main_branch", return_value=True)
+    @patch("mcp_coder.workflows.implement.steps.check_git_clean", return_value=True)
     @patch(
-        "mcp_coder.workflows.implement.core.get_current_branch_name",
+        "mcp_coder.workflows.implement.steps.get_current_branch_name",
         return_value="189-feature",
     )
     def test_final_label_failure_returns_1_without_net(
@@ -303,18 +303,18 @@ class TestRunImplementWorkflowLabelTransitions:
         mock_update_label.assert_called_once()
         mock_net.assert_not_called()
 
-    @patch("mcp_coder.workflows.implement.core.get_repo_flag")
-    @patch("mcp_coder.workflows.implement.core.apply_final_label", return_value=0)
-    @patch("mcp_coder.workflows.implement.core.check_and_fix_ci")
-    @patch("mcp_coder.workflows.implement.core.run_finalisation")
-    @patch("mcp_coder.workflows.implement.core.log_progress_summary")
-    @patch("mcp_coder.workflows.implement.core.process_task_with_retry")
-    @patch("mcp_coder.workflows.implement.core.prepare_task_tracker")
-    @patch("mcp_coder.workflows.implement.core._attempt_rebase_and_push")
-    @patch("mcp_coder.workflows.implement.core.check_prerequisites")
-    @patch("mcp_coder.workflows.implement.core.check_main_branch")
-    @patch("mcp_coder.workflows.implement.core.check_git_clean")
-    @patch("mcp_coder.workflows.implement.core.get_current_branch_name")
+    @patch("mcp_coder.workflows.implement.definition.get_repo_flag")
+    @patch("mcp_coder.workflow_utils.runtime.apply_final_label", return_value=0)
+    @patch("mcp_coder.workflows.implement.steps.check_and_fix_ci")
+    @patch("mcp_coder.workflows.implement.steps.run_finalisation")
+    @patch("mcp_coder.workflows.implement.steps.log_progress_summary")
+    @patch("mcp_coder.workflows.implement.steps.process_task_with_retry")
+    @patch("mcp_coder.workflows.implement.steps.prepare_task_tracker")
+    @patch("mcp_coder.workflows.implement.steps._attempt_rebase_and_push")
+    @patch("mcp_coder.workflows.implement.steps.check_prerequisites")
+    @patch("mcp_coder.workflows.implement.steps.check_main_branch")
+    @patch("mcp_coder.workflows.implement.steps.check_git_clean")
+    @patch("mcp_coder.workflows.implement.steps.get_current_branch_name")
     def test_success_updates_label_to_bot_when_auto_review_enabled(
         self,
         mock_branch: MagicMock,
@@ -354,17 +354,17 @@ class TestRunImplementWorkflowLabelTransitions:
             Path("/project"), "implementing", "code_review_bot"
         )
 
-    @patch("mcp_coder.workflows.implement.core.apply_final_label")
-    @patch("mcp_coder.workflows.implement.core.check_and_fix_ci")
-    @patch("mcp_coder.workflows.implement.core.run_finalisation")
-    @patch("mcp_coder.workflows.implement.core.log_progress_summary")
-    @patch("mcp_coder.workflows.implement.core.process_task_with_retry")
-    @patch("mcp_coder.workflows.implement.core.prepare_task_tracker")
-    @patch("mcp_coder.workflows.implement.core._attempt_rebase_and_push")
-    @patch("mcp_coder.workflows.implement.core.check_prerequisites")
-    @patch("mcp_coder.workflows.implement.core.check_main_branch")
-    @patch("mcp_coder.workflows.implement.core.check_git_clean")
-    @patch("mcp_coder.workflows.implement.core.get_current_branch_name")
+    @patch("mcp_coder.workflow_utils.runtime.apply_final_label")
+    @patch("mcp_coder.workflows.implement.steps.check_and_fix_ci")
+    @patch("mcp_coder.workflows.implement.steps.run_finalisation")
+    @patch("mcp_coder.workflows.implement.steps.log_progress_summary")
+    @patch("mcp_coder.workflows.implement.steps.process_task_with_retry")
+    @patch("mcp_coder.workflows.implement.steps.prepare_task_tracker")
+    @patch("mcp_coder.workflows.implement.steps._attempt_rebase_and_push")
+    @patch("mcp_coder.workflows.implement.steps.check_prerequisites")
+    @patch("mcp_coder.workflows.implement.steps.check_main_branch")
+    @patch("mcp_coder.workflows.implement.steps.check_git_clean")
+    @patch("mcp_coder.workflows.implement.steps.get_current_branch_name")
     def test_success_skips_label_when_update_issue_labels_disabled(
         self,
         mock_branch: MagicMock,
@@ -397,21 +397,23 @@ class TestRunImplementWorkflowLabelTransitions:
         assert result == 0
         mock_apply_label.assert_not_called()
 
-    @patch("mcp_coder.workflows.implement.core.apply_final_label", return_value=0)
-    @patch("mcp_coder.workflows.implement.core.check_and_fix_ci", return_value=True)
-    @patch("mcp_coder.workflows.implement.core.run_finalisation", return_value=True)
-    @patch("mcp_coder.workflows.implement.core.log_progress_summary")
-    @patch("mcp_coder.workflows.implement.core.process_task_with_retry")
-    @patch("mcp_coder.workflows.implement.core.prepare_task_tracker", return_value=True)
+    @patch("mcp_coder.workflow_utils.runtime.apply_final_label", return_value=0)
+    @patch("mcp_coder.workflows.implement.steps.check_and_fix_ci", return_value=True)
+    @patch("mcp_coder.workflows.implement.steps.run_finalisation", return_value=True)
+    @patch("mcp_coder.workflows.implement.steps.log_progress_summary")
+    @patch("mcp_coder.workflows.implement.steps.process_task_with_retry")
     @patch(
-        "mcp_coder.workflows.implement.core._attempt_rebase_and_push",
+        "mcp_coder.workflows.implement.steps.prepare_task_tracker", return_value=True
+    )
+    @patch(
+        "mcp_coder.workflows.implement.steps._attempt_rebase_and_push",
         return_value=RebaseOutcome("dirty_tree"),
     )
-    @patch("mcp_coder.workflows.implement.core.check_prerequisites", return_value=True)
-    @patch("mcp_coder.workflows.implement.core.check_main_branch", return_value=True)
-    @patch("mcp_coder.workflows.implement.core.check_git_clean", return_value=True)
+    @patch("mcp_coder.workflows.implement.steps.check_prerequisites", return_value=True)
+    @patch("mcp_coder.workflows.implement.steps.check_main_branch", return_value=True)
+    @patch("mcp_coder.workflows.implement.steps.check_git_clean", return_value=True)
     @patch(
-        "mcp_coder.workflows.implement.core.get_current_branch_name",
+        "mcp_coder.workflows.implement.steps.get_current_branch_name",
         return_value="189-feature",
     )
     def test_rebase_outcome_reason_logged_and_workflow_continues(
@@ -445,10 +447,10 @@ class TestRunImplementWorkflowLabelTransitions:
         ) in warnings
         mock_process.assert_called()
 
-    @patch(_DELIBERATE_HANDLER)
-    @patch("mcp_coder.workflows.implement.core.check_prerequisites")
-    @patch("mcp_coder.workflows.implement.core.check_main_branch")
-    @patch("mcp_coder.workflows.implement.core.check_git_clean")
+    @patch(_HANDLER)
+    @patch("mcp_coder.workflows.implement.steps.check_prerequisites")
+    @patch("mcp_coder.workflows.implement.steps.check_main_branch")
+    @patch("mcp_coder.workflows.implement.steps.check_git_clean")
     def test_prerequisite_failures_dont_change_labels(
         self,
         mock_git_clean: MagicMock,
@@ -468,14 +470,14 @@ class TestRunImplementWorkflowLabelTransitions:
 class TestNoPostErrorProgressDisplay:
     """Verify post-error progress display is removed."""
 
-    @patch(_DELIBERATE_HANDLER)
-    @patch("mcp_coder.workflows.implement.core.log_progress_summary")
-    @patch("mcp_coder.workflows.implement.core.process_task_with_retry")
-    @patch("mcp_coder.workflows.implement.core.prepare_task_tracker")
-    @patch("mcp_coder.workflows.implement.core._attempt_rebase_and_push")
-    @patch("mcp_coder.workflows.implement.core.check_prerequisites")
-    @patch("mcp_coder.workflows.implement.core.check_main_branch")
-    @patch("mcp_coder.workflows.implement.core.check_git_clean")
+    @patch(_HANDLER)
+    @patch("mcp_coder.workflows.implement.steps.log_progress_summary")
+    @patch("mcp_coder.workflows.implement.steps.process_task_with_retry")
+    @patch("mcp_coder.workflows.implement.steps.prepare_task_tracker")
+    @patch("mcp_coder.workflows.implement.steps._attempt_rebase_and_push")
+    @patch("mcp_coder.workflows.implement.steps.check_prerequisites")
+    @patch("mcp_coder.workflows.implement.steps.check_main_branch")
+    @patch("mcp_coder.workflows.implement.steps.check_git_clean")
     def test_no_progress_summary_after_error(
         self,
         mock_git_clean: MagicMock,
@@ -502,3 +504,58 @@ class TestNoPostErrorProgressDisplay:
         # NOT called again after error (post-error display removed)
         mock_progress.assert_called_once()
         mock_handle_failure.assert_called_once()
+
+
+class TestBranchMovedNextStep:
+    """The branch_moved next step is in the comment only, never in the banner."""
+
+    @patch(_HANDLER)
+    @patch(
+        "mcp_coder.workflows.implement.steps.check_and_fix_ci",
+        side_effect=PushRejectedError("Push rejected"),
+    )
+    @patch("mcp_coder.workflows.implement.steps.run_finalisation", return_value=True)
+    @patch("mcp_coder.workflows.implement.steps.log_progress_summary")
+    @patch(
+        "mcp_coder.workflows.implement.steps.process_task_with_retry",
+        return_value=TaskOutcome(False, "no_tasks"),
+    )
+    @patch("mcp_coder.workflows.implement.steps.prepare_task_tracker")
+    @patch(
+        "mcp_coder.workflows.implement.steps._attempt_rebase_and_push",
+        return_value=RebaseOutcome("ok"),
+    )
+    @patch("mcp_coder.workflows.implement.steps.check_prerequisites", return_value=True)
+    @patch("mcp_coder.workflows.implement.steps.check_main_branch", return_value=True)
+    @patch("mcp_coder.workflows.implement.steps.check_git_clean", return_value=True)
+    @patch(
+        "mcp_coder.workflows.implement.steps.get_current_branch_name",
+        return_value="189-feature",
+    )
+    def test_banner_has_no_next_step_while_comment_has(
+        self,
+        _mock_branch: MagicMock,
+        _mock_git_clean: MagicMock,
+        _mock_main_branch: MagicMock,
+        _mock_prereq: MagicMock,
+        _mock_rebase: MagicMock,
+        _mock_prepare: MagicMock,
+        _mock_process: MagicMock,
+        _mock_progress: MagicMock,
+        _mock_finalise: MagicMock,
+        _mock_ci: MagicMock,
+        mock_handle: MagicMock,
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        """The banner logs no Next step line; the comment carries it."""
+        mock_handle.side_effect = lambda failure, *_a, **_k: log_failure_banner(failure)
+
+        with caplog.at_level(logging.ERROR):
+            result = run_implement_workflow(Path("/project"), "claude")
+
+        assert result == 1
+        mock_handle.assert_called_once()
+        comment = mock_handle.call_args[0][1]
+        assert f"**Next step:** {BRANCH_MOVED_NEXT_STEP}" in comment
+        assert "WORKFLOW FAILED" in caplog.text
+        assert "Next step:" not in caplog.text

@@ -13,7 +13,9 @@ from mcp_coder.workflows.implement.check_loop import CheckOutcome
 from mcp_coder.workflows.implement.core import run_implement_workflow
 from mcp_coder.workflows.implement.task_processing import TaskOutcome
 
-_CORE = "mcp_coder.workflows.implement.core"
+from .conftest import comment_fields, comment_reason, reported
+
+_STEPS = "mcp_coder.workflows.implement.steps"
 
 
 @dataclass
@@ -23,53 +25,58 @@ class _Mocks:
     task: MagicMock
     check: MagicMock
     rescue: MagicMock
-    fail: MagicMock
+    handle: MagicMock
 
 
 @pytest.fixture(name="mocks")
-def _mocks_fixture() -> Iterator[_Mocks]:
+def _mocks_fixture(failure_handler: MagicMock) -> Iterator[_Mocks]:
     """One completed task, then the final check; everything else succeeds."""
     with (
-        patch(f"{_CORE}.check_git_clean", return_value=True),
-        patch(f"{_CORE}.check_main_branch", return_value=True),
-        patch(f"{_CORE}.check_prerequisites", return_value=True),
-        patch(f"{_CORE}._attempt_rebase_and_push", return_value=RebaseOutcome("ok")),
-        patch(f"{_CORE}.check_formatter_config", return_value=None),
-        patch(f"{_CORE}.prepare_task_tracker"),
-        patch(f"{_CORE}.log_progress_summary"),
-        patch(f"{_CORE}.get_step_progress", return_value={}),
+        patch(f"{_STEPS}.check_git_clean", return_value=True),
+        patch(f"{_STEPS}.check_main_branch", return_value=True),
+        patch(f"{_STEPS}.check_prerequisites", return_value=True),
+        patch(f"{_STEPS}._attempt_rebase_and_push", return_value=RebaseOutcome("ok")),
         patch(
-            f"{_CORE}.process_task_with_retry",
+            "mcp_coder.workflow_steps.commit.check_formatter_config",
+            return_value=None,
+        ),
+        patch(f"{_STEPS}.prepare_task_tracker"),
+        patch(f"{_STEPS}.log_progress_summary"),
+        patch(f"{_STEPS}.count_tracker_tasks", return_value=0),
+        patch(
+            f"{_STEPS}.process_task_with_retry",
             side_effect=[
                 TaskOutcome(True, "completed"),
                 TaskOutcome(False, "no_tasks"),
             ],
         ) as task,
-        patch(f"{_CORE}.prepare_llm_environment", return_value={}),
-        patch(f"{_CORE}.check_and_fix", return_value=CheckOutcome("clean")) as check,
-        patch(f"{_CORE}.rescue_commit", return_value="pushed abc1234") as rescue,
-        patch(f"{_CORE}.run_formatters", return_value=True),
+        patch(f"{_STEPS}.prepare_llm_environment", return_value={}),
+        patch(f"{_STEPS}.check_and_fix", return_value=CheckOutcome("clean")) as check,
+        patch(f"{_STEPS}.rescue_commit", return_value="pushed abc1234") as rescue,
+        patch(f"{_STEPS}.run_formatters", return_value=True),
         patch(
-            f"{_CORE}.get_full_status",
+            f"{_STEPS}.get_full_status",
             return_value={"staged": [], "modified": [], "untracked": []},
         ),
-        patch(f"{_CORE}.run_finalisation", return_value=True),
-        patch(f"{_CORE}.get_current_branch_name", return_value="feat"),
-        patch(f"{_CORE}.check_and_fix_ci", return_value=True),
-        patch(f"{_CORE}._fail", return_value=1) as fail,
+        patch(f"{_STEPS}.run_finalisation", return_value=True),
+        patch(f"{_STEPS}.get_current_branch_name", return_value="feat"),
+        patch(f"{_STEPS}.check_and_fix_ci", return_value=True),
+        patch(
+            "mcp_coder.workflows.implement.definition.get_diff_stat", return_value=""
+        ),
     ):
-        yield _Mocks(task, check, rescue, fail)
+        yield _Mocks(task, check, rescue, failure_handler)
 
 
 def _failure(mocks: _Mocks) -> tuple[str, str, str, str | None]:
-    """Return (reason, stage, message, work_saved) of the single _fail call."""
-    mocks.fail.assert_called_once()
-    call = mocks.fail.call_args
+    """Return (reason, stage, message, work_saved) of the single reported failure."""
+    mocks.handle.assert_called_once()
+    failure, comment = reported(mocks.handle)
     return (
-        call.args[1],
-        call.kwargs["stage"],
-        call.kwargs["message"],
-        call.kwargs.get("work_saved"),
+        comment_reason(comment),
+        failure.stage,
+        failure.message,
+        comment_fields(comment).get("Work saved"),
     )
 
 

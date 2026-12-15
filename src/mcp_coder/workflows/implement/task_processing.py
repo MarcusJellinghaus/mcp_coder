@@ -35,7 +35,7 @@ from mcp_coder.workflow_utils.task_tracker import (
     get_incomplete_tasks_and_step,
 )
 
-from .blocked import read_and_clear_blocked
+from .blocked import append_detail, read_and_clear_blocked
 from .check_loop import CheckOutcome, check_and_fix
 from .constants import (
     COMMIT_MESSAGE_FILE,
@@ -44,7 +44,6 @@ from .constants import (
     PR_INFO_DIR,
     implement_label,
 )
-from .failure_reporting import append_detail
 
 # Setup logger
 logger = logging.getLogger(__name__)
@@ -217,7 +216,7 @@ def process_single_task(
     return outcome
 
 
-def _run_task(  # pylint: disable=too-many-arguments  # noqa: C901  # complexity baseline, #1887
+def _run_task(  # pylint: disable=too-many-arguments
     project_dir: Path,
     provider: str,
     *,
@@ -249,6 +248,65 @@ def _run_task(  # pylint: disable=too-many-arguments  # noqa: C901  # complexity
     Returns:
         TaskOutcome as documented on ``process_single_task``.
     """
+    loaded = _load_prompt(project_dir, provider)
+    if loaded is None:
+        return TaskOutcome(False, "error")
+    prompt_template, bash_grants = loaded
+
+    llm_error, llm_detail, blocked = _call_llm(
+        project_dir,
+        provider,
+        prompt=_build_prompt(prompt_template, next_task, attempt, previous_reason),
+        env_vars=env_vars,
+        mcp_config=mcp_config,
+        settings_file=settings_file,
+        bash_grants=bash_grants,
+        step_num=step_num,
+        next_task=next_task,
+    )
+    # Branch once, BEFORE the files-changed check below. The marker is itself an
+    # untracked change, so checking it later would read as "files changed ->
+    # success" and commit the marker - the inverted path this exists to prevent.
+    outcome = _llm_outcome(llm_error, llm_detail, blocked)
+    if outcome is not None:
+        return outcome
+
+    outcome = _changes_outcome(project_dir, next_task)
+    if outcome is not None:
+        return outcome
+
+    outcome = _check_outcome(
+        project_dir,
+        provider,
+        step_num=step_num,
+        env_vars=env_vars,
+        mcp_config=mcp_config,
+        settings_file=settings_file,
+    )
+    if outcome is not None:
+        return outcome
+
+    return _commit_and_gate(
+        project_dir,
+        provider,
+        mcp_config=mcp_config,
+        settings_file=settings_file,
+        commit_label=commit_label,
+        next_task=next_task,
+        tasks_before=tasks_before,
+    )
+
+
+def _load_prompt(project_dir: Path, provider: str) -> tuple[str, list[str]] | None:
+    """Load the filled implementation prompt template and its bash grants.
+
+    Args:
+        project_dir: Path to the project directory
+        provider: LLM provider (e.g., 'claude')
+
+    Returns:
+        ``(prompt_template, bash_grants)``, or None (logged) on any error.
+    """
     # Step 3: Get implementation prompt template
     logger.debug("Loading implementation prompt template...")
     try:
@@ -269,28 +327,74 @@ def _run_task(  # pylint: disable=too-many-arguments  # noqa: C901  # complexity
         )
     except Exception as e:  # pylint: disable=broad-exception-caught  # TODO: narrow exception type
         logger.error(f"Error loading prompt template: {e}")
-        return TaskOutcome(False, "error")
+        return None
+    return prompt_template, bash_grants
 
-    # Step 5: Call LLM with prompt
-    logger.info("Calling LLM for implementation...")
-    llm_error: str | None = None
-    llm_detail = ""
-    try:
-        # Create the full prompt by combining template with task context
-        full_prompt = f"""{prompt_template}
+
+def _build_prompt(
+    prompt_template: str, next_task: str, attempt: int, previous_reason: str | None
+) -> str:
+    """Combine the template with the task line and, on a retry, a reminder.
+
+    Args:
+        prompt_template: The filled implementation prompt template
+        next_task: The task line taken from the tracker
+        attempt: 1-based attempt number; appends retry reminder when > 1
+        previous_reason: Reason the previous attempt returned
+
+    Returns:
+        The full prompt sent to the LLM.
+    """
+    full_prompt = f"""{prompt_template}
 
 Current task from TASK_TRACKER.md: {next_task}
 
 Please implement this task step by step."""
 
-        if attempt > 1:
-            full_prompt += RETRY_REMINDERS.get(
-                previous_reason or "no_changes", RETRY_REMINDER
-            )
+    if attempt > 1:
+        full_prompt += RETRY_REMINDERS.get(
+            previous_reason or "no_changes", RETRY_REMINDER
+        )
+    return full_prompt
 
+
+def _call_llm(  # pylint: disable=too-many-arguments
+    project_dir: Path,
+    provider: str,
+    *,
+    prompt: str,
+    env_vars: dict[str, str],
+    mcp_config: str | None,
+    settings_file: str | None,
+    bash_grants: list[str],
+    step_num: int,
+    next_task: str,
+) -> tuple[str | None, str, str | None]:
+    """Run the task's LLM turn and store its session.
+
+    Args:
+        project_dir: Path to the project directory
+        provider: LLM provider (e.g., 'claude')
+        prompt: The full prompt sent to the LLM
+        env_vars: Environment variables for the LLM subprocess
+        mcp_config: Optional path to MCP configuration file
+        settings_file: Optional path to .claude/settings.local.json
+        bash_grants: Bash permissions granted to the LLM
+        step_num: Tracker step number (1 when no step was found)
+        next_task: The task line taken from the tracker
+
+    Returns:
+        ``(llm_error, llm_detail, blocked)``: the failure reason or None, its
+        detail text, and the blocked marker text read after the turn, if any.
+    """
+    # Step 5: Call LLM with prompt
+    logger.info("Calling LLM for implementation...")
+    llm_error: str | None = None
+    llm_detail = ""
+    try:
         branch_name = get_branch_name_for_logging(str(project_dir))
         llm_response = prompt_llm(
-            full_prompt,
+            prompt,
             provider=provider,
             # Tool-using site (implement task): inactivity budget, not wall-clock.
             timeout=LLM_INACTIVITY_TIMEOUT_SECONDS,
@@ -314,7 +418,7 @@ Please implement this task step by step."""
             try:
                 store_session(
                     response_data=llm_response,
-                    prompt=full_prompt,
+                    prompt=prompt,
                     store_path=str(project_dir / ".mcp-coder" / "implement_sessions"),
                     step_name=f"step_{step_num}",
                     branch_name=branch_name,
@@ -340,10 +444,23 @@ Please implement this task step by step."""
         # stale marker breaks the next run at check_git_clean and
         # prepare_task_tracker.
         blocked = read_and_clear_blocked(project_dir)
+    return llm_error, llm_detail, blocked
 
-    # Branch once, BEFORE the files-changed check below. The marker is itself an
-    # untracked change, so checking it later would read as "files changed ->
-    # success" and commit the marker - the inverted path this exists to prevent.
+
+def _llm_outcome(
+    llm_error: str | None, llm_detail: str, blocked: str | None
+) -> TaskOutcome | None:
+    """Map the LLM turn's failure and blocked marker to an outcome.
+
+    Args:
+        llm_error: Failure reason of the LLM turn, or None
+        llm_detail: Detail text accompanying the failure
+        blocked: Blocked marker text read after the turn, if any
+
+    Returns:
+        The 'auth' / 'timeout' / 'mcp_unavailable' / 'blocked' / error
+        outcome, or None when the turn succeeded and left no marker.
+    """
     if llm_error == "auth":
         return TaskOutcome(False, "auth", append_detail(llm_detail, blocked or ""))
     if llm_error in ("timeout", "mcp_unavailable"):
@@ -354,7 +471,20 @@ Please implement this task step by step."""
         return TaskOutcome(False, "blocked", blocked)
     if llm_error:
         return TaskOutcome(False, llm_error, llm_detail)
+    return None
 
+
+def _changes_outcome(project_dir: Path, next_task: str) -> TaskOutcome | None:
+    """Stop the attempt when the LLM turn changed no files.
+
+    Args:
+        project_dir: Path to the project directory
+        next_task: The task line taken from the tracker
+
+    Returns:
+        A 'no_changes' outcome, an 'error' outcome when the status read
+        fails, or None when files changed.
+    """
     # Step 6: Check if any files were actually changed
     try:
         status = get_full_status(project_dir)
@@ -370,7 +500,32 @@ Please implement this task step by step."""
     except Exception as e:  # pylint: disable=broad-exception-caught  # TODO: narrow exception type
         logger.error(f"Error checking file changes: {e}")
         return TaskOutcome(False, "error")
+    return None
 
+
+def _check_outcome(  # pylint: disable=too-many-arguments
+    project_dir: Path,
+    provider: str,
+    *,
+    step_num: int,
+    env_vars: dict[str, str],
+    mcp_config: str | None,
+    settings_file: str | None,
+) -> TaskOutcome | None:
+    """Run the implement_task checks and their fix loop.
+
+    Args:
+        project_dir: Path to the project directory
+        provider: LLM provider (e.g., 'claude')
+        step_num: Tracker step number (1 when no step was found)
+        env_vars: Environment variables for the LLM subprocess
+        mcp_config: Optional path to MCP configuration file
+        settings_file: Optional path to .claude/settings.local.json
+
+    Returns:
+        A failure outcome with ``checks_failed=True``, or None when the
+        checks are clean or still report findings at the fix-turn cap.
+    """
     # Step 7: Run the implement_task checks and their fix loop
     try:
         checks = check_and_fix(
@@ -394,7 +549,33 @@ Please implement this task step by step."""
         )
     elif checks.status != "clean":
         return TaskOutcome(False, checks.status, checks.detail, checks_failed=True)
+    return None
 
+
+def _commit_and_gate(  # pylint: disable=too-many-arguments
+    project_dir: Path,
+    provider: str,
+    *,
+    mcp_config: str | None,
+    settings_file: str | None,
+    commit_label: str,
+    next_task: str,
+    tasks_before: int,
+) -> TaskOutcome:
+    """Format, commit and push the changes, then apply the progress gate.
+
+    Args:
+        project_dir: Path to the project directory
+        provider: LLM provider (e.g., 'claude')
+        mcp_config: Optional path to MCP configuration file
+        settings_file: Optional path to .claude/settings.local.json
+        commit_label: Stage label for the commit message
+        next_task: The task line taken from the tracker
+        tasks_before: Incomplete-task count before this attempt
+
+    Returns:
+        'completed', 'no_progress' (task name as detail) or 'error'.
+    """
     # Step 8: Run formatters
     if not run_formatters(project_dir):
         return TaskOutcome(False, "error")

@@ -251,3 +251,109 @@ class TestProcessSingleTaskFailures:
 
         assert outcome.success is False
         assert outcome.reason == "error"
+
+    @patch("mcp_coder.workflows.implement.task_processing.get_full_status")
+    @patch("mcp_coder.workflows.implement.task_processing.store_session")
+    @patch("mcp_coder.workflows.implement.task_processing.prompt_llm")
+    @patch("mcp_coder.workflows.implement.task_processing.get_prompt")
+    def test_store_session_failure_does_not_fail_task(
+        self,
+        mock_get_prompt: MagicMock,
+        mock_prompt_llm: MagicMock,
+        mock_store_session: MagicMock,
+        mock_get_status: MagicMock,
+        tmp_path: Path,
+    ) -> None:
+        """A store_session exception is logged and the attempt carries on."""
+        project_dir = _project(tmp_path)
+        mock_get_prompt.return_value = "Template"
+        mock_prompt_llm.return_value = _make_llm_response("Response")
+        mock_store_session.side_effect = OSError("disk full")
+        mock_get_status.return_value = {"staged": [], "modified": [], "untracked": []}
+
+        outcome = process_single_task(project_dir, "claude")
+
+        assert outcome.reason == "no_changes"
+        mock_get_status.assert_called_once()
+
+    @patch("mcp_coder.workflows.implement.task_processing.push_changes")
+    @patch("mcp_coder.workflows.implement.task_processing.commit_changes")
+    @patch("mcp_coder.workflows.implement.task_processing.run_formatters")
+    @patch("mcp_coder.workflows.implement.task_processing.check_and_fix")
+    @patch("mcp_coder.workflows.implement.task_processing.get_full_status")
+    @patch("mcp_coder.workflows.implement.task_processing.store_session")
+    @patch("mcp_coder.workflows.implement.task_processing.prompt_llm")
+    @patch("mcp_coder.workflows.implement.task_processing.get_prompt")
+    def test_commit_failure_is_error_without_push(
+        self,
+        mock_get_prompt: MagicMock,
+        mock_prompt_llm: MagicMock,
+        mock_store_session: MagicMock,
+        mock_get_status: MagicMock,
+        mock_check: MagicMock,
+        mock_run_formatters: MagicMock,
+        mock_commit: MagicMock,
+        mock_push: MagicMock,
+        tmp_path: Path,
+    ) -> None:
+        """A failed commit returns 'error' and nothing is pushed."""
+        project_dir = _project(tmp_path)
+        mock_get_prompt.return_value = "Template"
+        mock_prompt_llm.return_value = _make_llm_response("Response")
+        mock_get_status.return_value = {
+            "staged": ["file.py"],
+            "modified": [],
+            "untracked": [],
+        }
+        mock_check.return_value = CheckOutcome("clean")
+        mock_run_formatters.return_value = True
+        mock_commit.return_value = False
+
+        outcome = process_single_task(project_dir, "claude")
+
+        assert outcome.success is False
+        assert outcome.reason == "error"
+        assert outcome.checks_failed is False
+        mock_push.assert_not_called()
+
+    @patch("mcp_coder.workflows.implement.task_processing._count_incomplete_tasks")
+    @patch("mcp_coder.workflows.implement.task_processing.push_changes")
+    @patch("mcp_coder.workflows.implement.task_processing.commit_changes")
+    @patch("mcp_coder.workflows.implement.task_processing.run_formatters")
+    @patch("mcp_coder.workflows.implement.task_processing.check_and_fix")
+    @patch("mcp_coder.workflows.implement.task_processing.get_full_status")
+    @patch("mcp_coder.workflows.implement.task_processing.store_session")
+    @patch("mcp_coder.workflows.implement.task_processing.prompt_llm")
+    @patch("mcp_coder.workflows.implement.task_processing.get_prompt")
+    def test_push_failure_is_error_before_progress_gate(
+        self,
+        mock_get_prompt: MagicMock,
+        mock_prompt_llm: MagicMock,
+        mock_store_session: MagicMock,
+        mock_get_status: MagicMock,
+        mock_check: MagicMock,
+        mock_run_formatters: MagicMock,
+        mock_commit: MagicMock,
+        mock_push: MagicMock,
+        mock_count: MagicMock,
+        tmp_path: Path,
+    ) -> None:
+        """A failed push returns 'error' and the progress gate is not read."""
+        project_dir = _project(tmp_path)
+        mock_get_prompt.return_value = "Template"
+        mock_prompt_llm.return_value = _make_llm_response("Response")
+        mock_get_status.return_value = {
+            "staged": ["file.py"],
+            "modified": [],
+            "untracked": [],
+        }
+        mock_check.return_value = CheckOutcome("clean")
+        mock_run_formatters.return_value = True
+        mock_commit.return_value = True
+        mock_push.return_value = False
+
+        outcome = process_single_task(project_dir, "claude")
+
+        assert outcome.success is False
+        assert outcome.reason == "error"
+        mock_count.assert_not_called()

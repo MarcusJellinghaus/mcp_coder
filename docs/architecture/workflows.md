@@ -4,7 +4,7 @@ Paths are relative to `src/mcp_coder/`.
 
 ## Purpose
 
-A workflow script reads like the process it runs: the step order and the business decisions, nothing else. Failure reporting, labels, end lines and the safety net live one layer down, in the workflow runtime. `create_plan` is the first workflow built this way and `review` (`workflows/review/`) the second; the others still report their own failures (see [Known gaps](#known-gaps-for-the-other-workflows)).
+A workflow script reads like the process it runs: the step order and the business decisions, nothing else. Failure reporting, labels, end lines and the safety net live one layer down, in the workflow runtime. `create_plan`, `review` (`workflows/review/`) and `implement` are built this way; the other workflows still report their own failures (see [Known gaps](#known-gaps-for-the-other-workflows)).
 
 ## Layers
 
@@ -79,7 +79,7 @@ def create_plan(run: RunContext) -> None:
 
 ## Rule of two
 
-A step moves to `workflow_steps` only when two workflows need identical behaviour; stage text and reason may be parameters. Example: `workflow_steps.commit.require_formatter_config(run, *, reason, stage)`: `create_plan` uses it; `implement` and `fix_ci` run the same `check_formatter_config` gate and take it over when converted.
+A step moves to `workflow_steps` only when two workflows need identical behaviour; stage text and reason may be parameters. Example: `workflow_steps.commit.require_formatter_config(run, *, reason, stage)`: `create_plan` and `implement` use it; `fix_ci` runs the same `check_formatter_config` gate and takes it over when converted.
 
 Look-alikes that stay workflow-specific: the clean-tree check, commit and push, the "Uncommitted Changes" comment section.
 
@@ -98,10 +98,9 @@ What the runtime does not cover yet, found when comparing the unconverted workfl
 
 - `fix_conflict`: Verdict / Reason / Base / files / LLM rebase fields.
 - `create_pr`: PR field, cleanup note, caller-chosen category.
-- `implement`: Work saved, Category, Progress fields; extra "Crashed" parts.
 - No Elapsed line on `fix_ci` / `fix_conflict` deliberate failures.
 - Final label set in the script: `fix_ci`, `fix_conflict`.
-- Different end lines: `implement`, `fix_conflict`.
+- Different end lines: `fix_conflict`.
 
 ## Later extensions
 

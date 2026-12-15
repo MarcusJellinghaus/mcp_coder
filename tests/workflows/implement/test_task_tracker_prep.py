@@ -11,6 +11,7 @@ import pytest
 from mcp_coder.workflow_utils.task_tracker import TASK_TRACKER_TEMPLATE
 from mcp_coder.workflows.implement.task_tracker_prep import (
     TrackerPrepError,
+    count_tracker_tasks,
     log_progress_summary,
     prepare_task_tracker,
 )
@@ -313,3 +314,31 @@ class TestLogProgressSummary:
             if "Could not generate progress summary" in r.getMessage()
         ]
         assert levels == ["INFO"]
+
+
+class TestCountTrackerTasks:
+    """count_tracker_tasks sums the checkbox totals of every step."""
+
+    @patch(f"{PREP}.get_step_progress")
+    def test_sums_every_step_total(self, mock_get_progress: MagicMock) -> None:
+        mock_get_progress.return_value = {
+            "Step 1": {"total": 3, "completed": 3},
+            "Step 2": {"total": 4, "completed": 0},
+        }
+
+        assert count_tracker_tasks(Path("/test/project")) == 7
+        mock_get_progress.assert_called_once_with(
+            str(Path("/test/project") / "pr_info")
+        )
+
+    @patch(f"{PREP}.get_step_progress")
+    def test_empty_progress_is_zero(self, mock_get_progress: MagicMock) -> None:
+        mock_get_progress.return_value = {}
+
+        assert count_tracker_tasks(Path("/test/project")) == 0
+
+    @patch(f"{PREP}.get_step_progress")
+    def test_error_is_zero(self, mock_get_progress: MagicMock) -> None:
+        mock_get_progress.side_effect = Exception("Progress error")
+
+        assert count_tracker_tasks(Path("/test/project")) == 0

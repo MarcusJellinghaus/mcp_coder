@@ -79,10 +79,10 @@ class TestRebaseIntegration:
     @patch("mcp_coder.workflow_steps.rebase.push_changes")
     @patch("mcp_coder.workflow_steps.rebase.rebase_onto_branch")
     @patch("mcp_coder.workflow_steps.rebase._get_rebase_target_branch")
-    @patch("mcp_coder.workflows.implement.core.prepare_task_tracker")
-    @patch("mcp_coder.workflows.implement.core.check_prerequisites")
-    @patch("mcp_coder.workflows.implement.core.check_main_branch")
-    @patch("mcp_coder.workflows.implement.core.check_git_clean")
+    @patch("mcp_coder.workflows.implement.steps.prepare_task_tracker")
+    @patch("mcp_coder.workflows.implement.steps.check_prerequisites")
+    @patch("mcp_coder.workflows.implement.steps.check_main_branch")
+    @patch("mcp_coder.workflows.implement.steps.check_git_clean")
     def test_rebase_and_push_called_after_prerequisites(
         self,
         mock_clean: MagicMock,
@@ -110,10 +110,10 @@ class TestRebaseIntegration:
     @patch("mcp_coder.workflow_steps.rebase.push_changes")
     @patch("mcp_coder.workflow_steps.rebase.rebase_onto_branch")
     @patch("mcp_coder.workflow_steps.rebase._get_rebase_target_branch")
-    @patch("mcp_coder.workflows.implement.core.prepare_task_tracker")
-    @patch("mcp_coder.workflows.implement.core.check_prerequisites")
-    @patch("mcp_coder.workflows.implement.core.check_main_branch")
-    @patch("mcp_coder.workflows.implement.core.check_git_clean")
+    @patch("mcp_coder.workflows.implement.steps.prepare_task_tracker")
+    @patch("mcp_coder.workflows.implement.steps.check_prerequisites")
+    @patch("mcp_coder.workflows.implement.steps.check_main_branch")
+    @patch("mcp_coder.workflows.implement.steps.check_git_clean")
     def test_push_with_force_with_lease_after_successful_rebase(
         self,
         mock_clean: MagicMock,
@@ -141,10 +141,10 @@ class TestRebaseIntegration:
     @patch("mcp_coder.workflow_steps.rebase.push_changes")
     @patch("mcp_coder.workflow_steps.rebase.rebase_onto_branch")
     @patch("mcp_coder.workflow_steps.rebase._get_rebase_target_branch")
-    @patch("mcp_coder.workflows.implement.core.prepare_task_tracker")
-    @patch("mcp_coder.workflows.implement.core.check_prerequisites")
-    @patch("mcp_coder.workflows.implement.core.check_main_branch")
-    @patch("mcp_coder.workflows.implement.core.check_git_clean")
+    @patch("mcp_coder.workflows.implement.steps.prepare_task_tracker")
+    @patch("mcp_coder.workflows.implement.steps.check_prerequisites")
+    @patch("mcp_coder.workflows.implement.steps.check_main_branch")
+    @patch("mcp_coder.workflows.implement.steps.check_git_clean")
     def test_workflow_continues_when_rebase_fails(
         self,
         mock_clean: MagicMock,
@@ -175,9 +175,9 @@ class TestRebaseIntegration:
 
     @patch("mcp_coder.workflow_steps.rebase.rebase_onto_branch")
     @patch("mcp_coder.workflow_steps.rebase._get_rebase_target_branch")
-    @patch("mcp_coder.workflows.implement.core.check_prerequisites")
-    @patch("mcp_coder.workflows.implement.core.check_main_branch")
-    @patch("mcp_coder.workflows.implement.core.check_git_clean")
+    @patch("mcp_coder.workflows.implement.steps.check_prerequisites")
+    @patch("mcp_coder.workflows.implement.steps.check_main_branch")
+    @patch("mcp_coder.workflows.implement.steps.check_git_clean")
     def test_rebase_skipped_when_no_target_branch(
         self,
         mock_clean: MagicMock,
@@ -199,10 +199,10 @@ class TestRebaseIntegration:
     @patch("mcp_coder.workflow_steps.rebase.push_changes")
     @patch("mcp_coder.workflow_steps.rebase.rebase_onto_branch")
     @patch("mcp_coder.workflow_steps.rebase._get_rebase_target_branch")
-    @patch("mcp_coder.workflows.implement.core.prepare_task_tracker")
-    @patch("mcp_coder.workflows.implement.core.check_prerequisites")
-    @patch("mcp_coder.workflows.implement.core.check_main_branch")
-    @patch("mcp_coder.workflows.implement.core.check_git_clean")
+    @patch("mcp_coder.workflows.implement.steps.prepare_task_tracker")
+    @patch("mcp_coder.workflows.implement.steps.check_prerequisites")
+    @patch("mcp_coder.workflows.implement.steps.check_main_branch")
+    @patch("mcp_coder.workflows.implement.steps.check_git_clean")
     def test_workflow_continues_when_push_after_rebase_fails(
         self,
         mock_clean: MagicMock,

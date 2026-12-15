@@ -14,13 +14,9 @@ import pytest
 from mcp_coder.workflows.implement.core import run_implement_workflow
 from mcp_coder.workflows.implement.task_tracker_prep import TrackerPrepError
 
-# Patch targets for the two failure boundaries after the run_guarded migration:
-# - deliberate in-body failures go through implement's `_fail` -> this handler
-_DELIBERATE_HANDLER = (
-    "mcp_coder.workflows.implement.failure_reporting.handle_workflow_failure"
-)
-# - the SIGTERM / unexpected-exit safety net lives in run_guarded -> this handler
-_NET_HANDLER = "mcp_coder.workflow_utils.failure_handling.handle_workflow_failure"
+# Deliberate failures (reported by the runtime) and the SIGTERM / unexpected-exit
+# net in run_guarded share this handler.
+_HANDLER = "mcp_coder.workflow_utils.failure_handling.handle_workflow_failure"
 # run_guarded installs/restores the SIGTERM handler via the signal module here
 _NET_SIGNAL = "mcp_coder.workflow_utils.failure_handling.signal.signal"
 
@@ -29,15 +25,15 @@ class TestSigtermHandler:
     """Tests for SIGTERM handler registration and behavior (owned by run_guarded)."""
 
     @patch(_NET_SIGNAL)
-    @patch(_DELIBERATE_HANDLER)
+    @patch(_HANDLER)
     @patch(
-        "mcp_coder.workflows.implement.core.prepare_task_tracker",
+        "mcp_coder.workflows.implement.steps.prepare_task_tracker",
         side_effect=TrackerPrepError("task_tracker_prep_failed", "prep failed"),
     )
-    @patch("mcp_coder.workflows.implement.core._attempt_rebase_and_push")
-    @patch("mcp_coder.workflows.implement.core.check_prerequisites", return_value=True)
-    @patch("mcp_coder.workflows.implement.core.check_main_branch", return_value=True)
-    @patch("mcp_coder.workflows.implement.core.check_git_clean", return_value=True)
+    @patch("mcp_coder.workflows.implement.steps._attempt_rebase_and_push")
+    @patch("mcp_coder.workflows.implement.steps.check_prerequisites", return_value=True)
+    @patch("mcp_coder.workflows.implement.steps.check_main_branch", return_value=True)
+    @patch("mcp_coder.workflows.implement.steps.check_git_clean", return_value=True)
     def test_sigterm_handler_registered(
         self,
         mock_git_clean: MagicMock,
@@ -57,15 +53,15 @@ class TestSigtermHandler:
         assert len(sigterm_calls) >= 1
 
     @patch(_NET_SIGNAL)
-    @patch(_DELIBERATE_HANDLER)
+    @patch(_HANDLER)
     @patch(
-        "mcp_coder.workflows.implement.core.prepare_task_tracker",
+        "mcp_coder.workflows.implement.steps.prepare_task_tracker",
         side_effect=TrackerPrepError("task_tracker_prep_failed", "prep failed"),
     )
-    @patch("mcp_coder.workflows.implement.core._attempt_rebase_and_push")
-    @patch("mcp_coder.workflows.implement.core.check_prerequisites", return_value=True)
-    @patch("mcp_coder.workflows.implement.core.check_main_branch", return_value=True)
-    @patch("mcp_coder.workflows.implement.core.check_git_clean", return_value=True)
+    @patch("mcp_coder.workflows.implement.steps._attempt_rebase_and_push")
+    @patch("mcp_coder.workflows.implement.steps.check_prerequisites", return_value=True)
+    @patch("mcp_coder.workflows.implement.steps.check_main_branch", return_value=True)
+    @patch("mcp_coder.workflows.implement.steps.check_git_clean", return_value=True)
     def test_sigterm_handler_restored_in_finally(
         self,
         mock_git_clean: MagicMock,
@@ -87,12 +83,12 @@ class TestSigtermHandler:
         assert final_call[0][1] == original_handler
 
     @patch(_NET_SIGNAL)
-    @patch(_NET_HANDLER)
-    @patch("mcp_coder.workflows.implement.core.prepare_task_tracker")
-    @patch("mcp_coder.workflows.implement.core._attempt_rebase_and_push")
-    @patch("mcp_coder.workflows.implement.core.check_prerequisites", return_value=True)
-    @patch("mcp_coder.workflows.implement.core.check_main_branch", return_value=True)
-    @patch("mcp_coder.workflows.implement.core.check_git_clean", return_value=True)
+    @patch(_HANDLER)
+    @patch("mcp_coder.workflows.implement.steps.prepare_task_tracker")
+    @patch("mcp_coder.workflows.implement.steps._attempt_rebase_and_push")
+    @patch("mcp_coder.workflows.implement.steps.check_prerequisites", return_value=True)
+    @patch("mcp_coder.workflows.implement.steps.check_main_branch", return_value=True)
+    @patch("mcp_coder.workflows.implement.steps.check_git_clean", return_value=True)
     def test_sigterm_sets_flag_and_exits(
         self,
         mock_git_clean: MagicMock,

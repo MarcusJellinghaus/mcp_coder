@@ -284,8 +284,8 @@ _.run_env
 # tests/workflows/implement/conftest.py - Autouse fixture stubbing the per-task checks
 _._stub_task_checks
 
-# tests/workflows/implement/conftest.py - Autouse fixture stubbing core's
-# get_latest_commit_sha so step 5.6 never reads real git
+# tests/workflows/implement/conftest.py - Autouse fixture stubbing the steps'
+# get_latest_commit_sha so the CI check never reads real git
 _._stub_head_sha
 
 # tests/workflows/implement/test_core_workflow.py - Autouse fixture stubbing the final check
@@ -295,6 +295,10 @@ _._stub_final_check
 # test_core_final_check.py and test_task_processing_checks.py - Fixture
 # registered via @pytest.fixture(name="mocks"), never requested by function name
 _._mocks_fixture
+
+# implement/test_core_failure_categories.py - Fixture registered via
+# @pytest.fixture(name="wf"), never requested by function name
+_._wf_fixture
 
 # workflow_steps/test_merge.py, test_merge_alerts.py and test_pr_description.py -
 # Fixture registered via @pytest.fixture(name="mocks"), never requested by function name
@@ -533,8 +537,8 @@ _.session_folder_path
 _.args
 
 # workflow_utils/failure_handling.py - GuardOutcome.caught_exception is a public
-# dataclass field read by build_comment closures passed to run_guarded (e.g.
-# implement's Progress line); vulture can't see the cross-closure read.
+# dataclass field for the build_comment hooks passed to run_guarded; vulture
+# can't see reads through a caller-supplied hook.
 _.caught_exception
 
 # tests/icoder/test_icoder_permission_wiring_langchain.py - _FakeSession duck-types the MCP
