@@ -36,3 +36,26 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-15
+
+**Findings**:
+
+docs/hub/watch-contract.md:214 — medium — Issue decision 2 (repeated in WX-19 at line 121) says that under `--since`, a failure label shows up as `your-turn`, taken from the GitHub label (`StatusInfo.failure`) rather than from the log. No `--since` scenario in mode `all`, `issues` or `epic` shows this. WC-44 only says that a newest `success` resolves its issue "whatever label its log ends on". The mapping drops `test_success_ending_on_failure_label_reported` under WX-19 (watch-test-mapping.md:93) with nothing replacing it, so #1876 gets no test for the replacement. Add a scenario, e.g. `all --since 120` where issue 43's newest build #11 ended `success` on `status-06f:implementing-failed` and the GitHub read shows that label, with the expected `next:` and `RESULT: your-turn status-06f:implementing-failed …` lines. Map the dropped test to it.
+docs/hub/watch-contract.md:158 — low — WC-01 (issue output) prints no GitHub-read `label:` line before `RESULT: problem`, and neither does WC-68 at line 248 for entries 43 and 12. But WC-02, WC-52 and WC-53 print `label:` lines at start before the start-check result, and the not-in-cache exit 2 waits for the first issue-cache poll (WC-64). State whether a start-check `problem` waits for the first issue read. Then add the `label:` lines to WC-01 and WC-68, or say why they are absent, so the tests written from these rows agree with WC-64.
+docs/hub/watch-contract.md:28 — low — The `--idle` row says "Not in epic mode", but WC-75 and WC-76 (lines 262–263) trigger `EVENT: waiting` after "`--idle` minutes pass at the label", and the old `waiting_key` uses `idle_minutes`. Say in the row that in epic mode `--idle` sets the `EVENT: waiting` delay instead of an `idle` result.
+
+**Decisions**:
+
+tasks
+
+- docs/hub/watch-contract.md: add a `--since` scenario that shows issue decision 2 (WX-19, line 121): under `--since`, a failure label shows up as `your-turn`, read from the GitHub label (`StatusInfo.failure`) rather than the log. Example: `all --since 120`, where issue 43's newest build #11 ended `success` on `status-06f:implementing-failed` and the GitHub read shows that label. Give the expected `next:` and `RESULT: your-turn status-06f:implementing-failed …` lines. Then in docs/hub/watch-test-mapping.md:93, map `test_success_ending_on_failure_label_reported` to the new scenario instead of dropping it under WX-19.
+- docs/hub/watch-contract.md:158 and :248: state whether a start-check `problem` waits for the first issue read, matching WC-64 (the not-in-cache exit 2 waits for the first issue-cache poll). Then either add the GitHub-read `label:` lines to WC-01 (before `RESULT: problem`) and to WC-68 for entries 43 and 12, as WC-02, WC-52 and WC-53 have, or add a note to those rows saying why they have none.
+- docs/hub/watch-contract.md:28: the `--idle` row says 'Not in epic mode', which contradicts WC-75 and WC-76. Change it to say that in epic mode `--idle` sets the delay before `EVENT: waiting` (minutes at the label), instead of producing an `idle` result.
+
+**Changes**:
+
+applied
+applied
+applied
+applied
