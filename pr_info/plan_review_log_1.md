@@ -36,3 +36,24 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-15
+
+**Findings**:
+
+`pr_info/steps/step_3.md:44` — medium — The step tells the implementer to write "takes only a coordinator section name for `--repo` (`jenkins_tools/watch_cli.py`)" into `.claude/skills/jenkins_watch/SKILL.md`. That file is deployed, and `tests/cli/commands/test_init_deployed_neutral.py` rejects any `.py` suffix in a deployed skill body. The step's own constraint at lines 17-20 forbids the same thing. Keep that source reference in the plan only and leave it out of the skill text.
+
+`pr_info/steps/step_5.md:61` — low — The acceptance check `search_files(pattern="jenkins_watch_follow", glob="**/*.md")` will also hit `pr_info/steps/*.md` and `pr_info/plan_review_log_1.md`, which name `jenkins_watch_follow` many times. So "hits only internal.md, design-concept.md, tool-inventory.md and the fallback line" cannot hold as written. Exclude `pr_info/` from the check, or list those files as expected hits.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_3.md (around line 44), take the `jenkins_watch_tools/watch_cli.py` source reference out of the text the implementer writes into .claude/skills/jenkins_watch/SKILL.md. The skill text should only say that `--repo` takes a coordinator section name. Keep the `.py` reference in the plan's own notes, so the deployed skill body has no `.py` suffix (test_init_deployed_neutral.py and the step's lines 17-20 forbid it).
+- In pr_info/steps/step_5.md (around line 61), scope the `jenkins_watch_follow` acceptance search so it excludes `pr_info/`: use a glob that leaves out `pr_info/**`, or list the pr_info files as expected hits. The 'hits only internal.md, design-concept.md, tool-inventory.md and the fallback line' check must be able to pass.
+
+**Changes**:
+
+applied
+applied
+applied
