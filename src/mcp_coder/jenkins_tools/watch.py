@@ -68,8 +68,7 @@ Usage (--repo is a coordinator section name, not owner/repo; OPTS stands for
 [--report MINUTES] [--watch-only] [--output FILE] [--since MINUTES|HH:MM[:SS]]):
     python tools/jenkins_watch.py [--issue N [--repo NAME]] OPTS
     python tools/jenkins_watch.py --issues N|OWNER/REPO#N[,...] [--repo NAME] OPTS
-    python tools/jenkins_watch.py --epic N [--issues OWNER/REPO#N[,...]]
-        [--repo NAME] OPTS
+    python tools/jenkins_watch.py --epic N [--issues OWNER/REPO#N[,...]] [--repo NAME] OPTS
     python tools/jenkins_watch.py --list [--issue N [--repo NAME]] [--job PATH]
     python tools/jenkins_watch.py --inspect BUILD_NUMBER... [--job PATH]
 """
@@ -84,6 +83,7 @@ from mcp_coder.jenkins_operations.builds import (
     PROBLEM_STATUSES,
     build_end,
     changed_builds,
+    describe,
 )
 from mcp_coder.jenkins_operations.console_log import current_status
 from mcp_coder.jenkins_operations.log_cache import LogCache
@@ -126,7 +126,7 @@ from mcp_coder.jenkins_tools.watch_labels import (
     next_commands,
     timeout_result,
 )
-from mcp_coder.jenkins_tools.watch_output import Options, describe
+from mcp_coder.jenkins_tools.watch_output import Options
 from mcp_coder.jenkins_tools.watch_prs import pr_decision
 from mcp_coder.jenkins_tools.watch_since import LOOK_BACK_LIMIT, look_back
 from mcp_coder.jenkins_tools.watch_stuck import stuck_check

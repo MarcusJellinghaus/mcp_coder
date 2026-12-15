@@ -1,0 +1,393 @@
+"""Epic mode of the watch: entries derived from each snapshot, results as events.
+
+Each step computes the epic's candidates (``epic.candidates``) and asks for
+``{epic} | candidates | --issues entries`` as the watched keys when that set
+changed. Before the start, open candidates at a bot or follow-up label join;
+after it, the events of the current entries come first, then the joins of the
+same read. A result is an ``EVENT:`` line and the watch goes on; only
+``RESULT: done <epic>`` and ``RESULT: jenkins-error`` end it.
+
+What the epic remembers: the ``(entry, state)`` pairs of its ``your-turn`` /
+``done`` events (an entry leaves after one and joins again only at another
+state) and the keys of its other events, each printed once.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+
+from mcp_coder.jenkins_operations.builds import describe
+from mcp_coder.jenkins_operations.log_cache import LogCache
+from mcp_coder.jenkins_operations.models import BuildInfo
+
+from ..assess.jenkins_cell import JENKINS_CELL
+from ..assess.jenkins_mismatch import MISMATCH
+from ..labels import LabelCatalogue
+from ..model import HubSnapshot, IssueKey
+from ..repos import RepoRegistry
+from ..sources.jenkins import FINISHED_BUILDS
+from .builds import build_key, stalled_lines
+from .epic import (
+    EntryState,
+    candidates,
+    entry_name,
+    entry_state,
+    epic_done,
+    is_member,
+    no_candidates_note,
+)
+from .labels import waiting_text
+from .lines import entry_prefix, event_text, result_text
+from .options import Entry, WatchOptions
+from .state import Out, StepOutput, any_running
+from .step import Watch
+
+Builds = Mapping[IssueKey, Sequence[BuildInfo]]
+
+
+class EpicWatch(Watch):  # pylint: disable=too-many-instance-attributes
+    """``Watch`` of mode ``epic``: the entries follow the epic's sub-issues."""
+
+    def __init__(
+        self,
+        options: WatchOptions,
+        *,
+        log_cache: LogCache,
+        labels: LabelCatalogue,
+        registry: RepoRegistry,
+    ) -> None:
+        """Hold the epic and its ``--issues`` extras (always entries).
+
+        Raises:
+            ValueError: ``options.epic`` is not set.
+        """
+        super().__init__(options, log_cache=log_cache, labels=labels, registry=registry)
+        if options.epic is None:
+            raise ValueError("epic mode needs options.epic")
+        self._epic: IssueKey = options.epic
+        self._extras = options.entries
+        self._candidates: tuple[IssueKey, ...] = ()
+        self._scope = frozenset({self._epic, *(e.key for e in options.entries)})
+        self._scope_changed = False
+        self._reported: set[tuple[IssueKey, EntryState]] = set()
+        self._events: set[tuple[object, ...]] = set()
+        self._noted = False
+
+    # ------------------------------------------------------------------ lookups
+
+    def _entry(self, key: IssueKey) -> Entry:
+        """Return the key's entry; a candidate is named after the epic's repo."""
+        return self._by_key.get(key) or Entry(entry_name(key, self._epic), key)
+
+    def _read(self, snapshot: HubSnapshot, key: IssueKey) -> bool:
+        """Return whether the key's repo was read and has no error."""
+        section = self._section(key)
+        repo = snapshot.repos.get(section) if section is not None else None
+        return repo is not None and repo.last_fetched is not None and repo.error is None
+
+    @staticmethod
+    def _closed(snapshot: HubSnapshot, key: IssueKey) -> bool:
+        """Return whether the cache holds the issue as closed."""
+        issue = snapshot.issues.get(key)
+        return issue is not None and issue["state"] == "closed"
+
+    def _state_key(
+        self, snapshot: HubSnapshot, builds: Builds, key: IssueKey
+    ) -> tuple[IssueKey, EntryState]:
+        """Return ``(key, state)``: the pair a ``your-turn`` / ``done`` event records."""
+        return key, entry_state(snapshot, key, builds.get(key, ()))
+
+    def _joins(self, snapshot: HubSnapshot, builds: Builds, key: IssueKey) -> bool:
+        """Return whether a candidate joins: a member at an unreported state."""
+        return (
+            is_member(snapshot, key, self._labels)
+            and self._state_key(snapshot, builds, key) not in self._reported
+        )
+
+    def _assign(self, entries: Sequence[Entry]) -> None:
+        """Set the entries, candidates in link order, then the other extras.
+
+        Candidates come from the cache, so their not-in-cache check is skipped.
+        """
+        order = {key: n for n, key in enumerate(self._candidates)}
+        self._set_entries(sorted(entries, key=lambda e: order.get(e.key, len(order))))
+        for entry in entries:
+            if entry not in self._extras:
+                self._state.entries[entry.key].cache_checked = True
+
+    def _fresh(self, key: tuple[object, ...]) -> bool:
+        """Return whether an event key is new, and remember it."""
+        if key in self._events:
+            return False
+        self._events.add(key)
+        return True
+
+    def _event(self, out: Out, name: str, entry: Entry, detail: str) -> None:
+        """Print ``EVENT: <name> <entry>[ <detail>]; listed HH:MM:SS``."""
+        out.say(event_text(name, entry, detail) + self._suffix())
+
+    # ------------------------------------------------------------------ entries
+
+    def _prepare(self, out: Out, snapshot: HubSnapshot) -> None:
+        """Derive the candidates; leave non-candidates; before the start, join members."""
+        found = candidates(snapshot, self._epic, self._registry)
+        self._candidates = found
+        extras = [entry.key for entry in self._extras]
+        scope = frozenset({self._epic, *found, *extras})
+        self._scope_changed = scope != self._scope
+        if self._scope_changed:
+            self._scope = out.keys = scope
+        kept = [e for e in self._entries if e in self._extras or e.key in found]
+        open_found = [key for key in found if not self._closed(snapshot, key)]
+        watched = frozenset({*open_found, *extras, *(e.key for e in kept)})
+        self._baseline(snapshot, watched - self._keys)
+        self._keys = watched
+        if not self._state.started:
+            builds = self._builds(snapshot)
+            current = {entry.key for entry in kept}
+            kept.extend(
+                self._entry(key)
+                for key in found
+                if key not in current and self._joins(snapshot, builds, key)
+            )
+        self._assign(kept)
+        if not self._noted and not found and self._read(snapshot, self._epic):
+            self._noted = True
+            out.say(no_candidates_note(self._epic[1], snapshot.issues.get(self._epic)))
+
+    def _baseline(self, snapshot: HubSnapshot, new: frozenset[IssueKey]) -> None:
+        """Count the builds of newly watched keys as seen: no build line, no result.
+
+        Before the start only finished builds: the start prints running ones.
+        """
+        if not new:
+            return
+        started = self._state.started
+        fact = snapshot.global_facts.get(FINISHED_BUILDS)
+        if started and fact is not None and fact.value is not None:
+            self._state.seen.update(
+                build_key(item.build) for item in fact.value if item.key in new
+            )
+        statuses = self._state.statuses
+        if statuses is None:
+            return
+        for build in self._listed_builds(snapshot):
+            if self._build_key(build) in new and (started or build.status != "running"):
+                statuses[build_key(build)] = build.status
+
+    def _gate_ready(self, snapshot: HubSnapshot) -> bool:
+        """Wait also for a snapshot taken after the watched keys last changed.
+
+        Returns:
+            Whether the start gate may open on this snapshot.
+        """
+        return not self._scope_changed and super()._gate_ready(snapshot)
+
+    def _join(self, out: Out, snapshot: HubSnapshot, builds: Builds) -> list[Entry]:
+        """Join the open candidates now at a bot or follow-up label; print their label.
+
+        Returns:
+            The joined entries, in candidate order.
+        """
+        current = set(self._by_key)
+        joined = [
+            self._entry(key)
+            for key in self._candidates
+            if key not in current and self._joins(snapshot, builds, key)
+        ]
+        if joined:
+            self._assign([*self._entries, *joined])
+            for entry in joined:
+                self._label_line(out, snapshot, entry)
+        return joined
+
+    # ------------------------------------------------------------------ results
+
+    def _open(
+        self,
+        out: Out,
+        snapshot: HubSnapshot,
+        builds: Builds,
+        problems: Sequence[Entry],
+        turns: Sequence[tuple[str, BuildInfo]],
+    ) -> StepOutput:
+        """Open the start gate: ``--since`` findings and their events, ``watching``.
+
+        Returns:
+            The start's events; exit 2 for an ``--issues`` entry not in the cache.
+        """
+        state = self._state
+        state.started = True
+        state.started_at = state.idle_anchor = out.now
+        if (missing := self._not_in_cache(out, snapshot)) is not None:
+            return missing
+        for finding in state.findings:
+            out.say(self._finding_line(finding))
+        for finding in state.findings:
+            if self._fresh(("unresolved", finding.key, build_key(finding.build))):
+                self._event(out, "unresolved", self._entry(finding.key), "")
+        known = sum(len(own) for own in builds.values())
+        out.say(f"watching {self._watching_text()}; {known} builds known")
+        return self._results(
+            out, snapshot, builds, (list(problems), list(turns)), set()
+        )
+
+    def _results(
+        self,
+        out: Out,
+        snapshot: HubSnapshot,
+        builds: Builds,
+        reported: tuple[list[Entry], list[tuple[str, BuildInfo]]],
+        new_reads: object,
+    ) -> StepOutput:
+        """Print the events of the entries, then of the joins; end when the epic is done.
+
+        A failing build of a candidate that is no entry joins it.
+
+        Returns:
+            ``RESULT: done <epic>`` (exit 0), else the step's output.
+        """
+        del new_reads
+        for entry in self._ordered(reported[0]):
+            if entry.key not in self._by_key:
+                self._assign([*self._entries, entry])
+                self._state.entries[entry.key].decide = False
+            # the failed build is this state's stuck reason (M3) too
+            self._events.add(("stuck", *self._state_key(snapshot, builds, entry.key)))
+            self._event(out, "problem", entry, "")
+        self._entry_events(out, snapshot, builds, self._entries)
+        self._entry_events(out, snapshot, builds, self._join(out, snapshot, builds))
+        keys = [*self._candidates, *(entry.key for entry in self._extras)]
+        if epic_done(
+            snapshot, self._epic, keys, self._labels, lambda k: self._read(snapshot, k)
+        ):
+            out.say(result_text("done", (), str(self._epic[1])) + self._suffix())
+            return out.done(0)
+        self._assign(
+            [
+                e
+                for e in self._entries
+                if e in self._extras
+                or self._state_key(snapshot, builds, e.key) not in self._reported
+            ]
+        )
+        return out.done()
+
+    def _entry_events(
+        self, out: Out, snapshot: HubSnapshot, builds: Builds, entries: Sequence[Entry]
+    ) -> None:
+        """Print the entries' ``stalled``, ``heartbeat``, label and row events."""
+        for entry in entries:
+            self._stalled(out, snapshot, entry, builds.get(entry.key, ()))
+        for entry in entries:
+            self._heartbeat(out, entry, builds.get(entry.key, ()))
+        for entry in entries:
+            self._label_event(out, snapshot, entry, builds)
+        for entry in entries:
+            state_key = self._state_key(snapshot, builds, entry.key)
+            if state_key not in self._reported:
+                self._row_event(out, snapshot, entry, state_key)
+
+    def _stalled(
+        self, out: Out, snapshot: HubSnapshot, entry: Entry, own: Sequence[BuildInfo]
+    ) -> None:
+        """Once per quiet spell of the entry's running build: tail, ``EVENT: stalled``."""
+        row = self._row(snapshot, entry.key)
+        cell = row.cells.get(JENKINS_CELL) if row is not None else None
+        tail = cell.log_tail if cell is not None else None
+        if tail is None or tail.quiet_since is None:
+            return
+        build = next(
+            (b for b in own if b.number == tail.number and b.status == "running"),
+            None,
+        )
+        if build is None or not self._fresh(
+            ("stalled", entry.key, build_key(build), tail.quiet_since)
+        ):
+            return
+        minutes = int(self.options.stall.total_seconds() // 60)
+        head, saved = stalled_lines(
+            build, tail, self.options.log_dir, minutes, out.now.astimezone()
+        )
+        out.say(head)
+        out.lines.append(saved)
+        self._event(out, "stalled", entry, "")
+
+    def _heartbeat(self, out: Out, entry: Entry, own: Sequence[BuildInfo]) -> None:
+        """Once per ``--report`` interval from a running build's start: ``still``, event."""
+        for build in sorted(own, key=lambda b: (b.timestamp, b.number)):
+            if build.status != "running":
+                continue
+            intervals = (out.now - build.timestamp) // self.options.report
+            if intervals < 1 or not self._fresh(
+                ("heartbeat", entry.key, build_key(build), intervals)
+            ):
+                continue
+            out.say(f"still {describe(build)}")
+            self._event(out, "heartbeat", entry, "")
+
+    def _label_event(
+        self, out: Out, snapshot: HubSnapshot, entry: Entry, builds: Builds
+    ) -> None:
+        """Decide an armed read once the entry's build ended; once per state.
+
+        An open issue without its row yet keeps the read armed.
+        """
+        es = self._state.entries[entry.key]
+        issue = snapshot.issues.get(entry.key)
+        if (
+            not es.decide
+            or any_running(builds.get(entry.key, ()))
+            or (
+                issue is not None
+                and issue["state"] == "open"
+                and self._cell(snapshot, entry.key) is None
+            )
+        ):
+            return
+        es.decide = False
+        decided = self._decide(snapshot, entry)
+        if decided is None:
+            return
+        state_key = self._state_key(snapshot, builds, entry.key)
+        if state_key in self._reported:
+            return
+        self._reported.add(state_key)
+        name, detail, commands = decided
+        if commands is not None:
+            out.say(f"{entry_prefix(entry)}next: {commands}")
+        self._event(out, name, entry, detail)
+
+    def _row_event(
+        self,
+        out: Out,
+        snapshot: HubSnapshot,
+        entry: Entry,
+        state_key: tuple[IssueKey, EntryState],
+    ) -> None:
+        """Apply the ``MISMATCH`` cell: ``stuck`` once per state, ``waiting:`` lines.
+
+        A pickup label held for ``--idle`` gives one ``EVENT: waiting`` per wait.
+        """
+        row = self._row(snapshot, entry.key)
+        if row is None:
+            return
+        es = self._state.entries[entry.key]
+        mismatch = row.cells.get(MISMATCH)
+        label = row.status.name if row.status is not None else "none"
+        if mismatch is not None and mismatch.kind != "waiting":
+            if self._fresh(("stuck", *state_key)):
+                self._event(out, "stuck", entry, f"{label} ({mismatch.reason})")
+            return
+        text = None
+        if mismatch is not None:
+            bot_on = row.repo_name in snapshot.launch_repos.get("bot", ())
+            text = waiting_text(mismatch, bot_on)
+            if text != es.waiting:
+                out.say(f"{entry_prefix(entry)}{text}")
+        es.waiting = text
+        since = es.first_seen
+        if text is None or since is None or out.now - since < self.options.idle:
+            return
+        if self._fresh(("waiting", entry.key, es.printed, since)):
+            self._event(out, "waiting", entry, f"{label} ({text})")

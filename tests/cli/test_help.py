@@ -61,6 +61,7 @@ def test_help_categories_contains_all_commands() -> None:
         "fix-conflict",
         "fix-ci",
         "coordinator",
+        "watch",
         "icoder",
         "vscodeclaude launch",
         "vscodeclaude status",
@@ -79,7 +80,7 @@ def test_help_categories_contains_all_commands() -> None:
         "config get",
         "issue-timeline",
     ]
-    assert len(all_command_names) == 30
+    assert len(all_command_names) == 31
     for cmd in expected_commands:
         assert cmd in all_command_names, f"Missing command: {cmd}"
 

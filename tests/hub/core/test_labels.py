@@ -7,6 +7,7 @@ from typing import Any
 
 import pytest
 
+from mcp_coder.config.label_config import get_labels_config_path, load_labels_config
 from mcp_coder.hub.core import labels
 from mcp_coder.hub.core.labels import (
     catalogue_from_config,
@@ -337,6 +338,31 @@ def test_bundled_catalogue_flags() -> None:
     merge_failed = catalogue.status("status-99f:merge-failed")
     assert merge_failed is not None
     assert merge_failed.failure is True
+
+
+def test_bundled_catalogue_follow_up_and_commands() -> None:
+    catalogue = load_label_catalogue()
+    pr_created = catalogue.status("status-10:pr-created")
+    code_review = catalogue.status("status-07:code-review")
+    assert pr_created is not None and code_review is not None
+    assert pr_created.bots_follow_up is True
+    assert pr_created.commands == ()
+    assert code_review.bots_follow_up is False
+    entry = next(
+        label
+        for label in load_labels_config(get_labels_config_path())["workflow_labels"]
+        if label["name"] == "status-07:code-review"
+    )
+    assert code_review.commands == tuple(entry["vscodeclaude"]["commands"])
+    assert code_review.commands
+
+
+def test_commands_kept_in_order() -> None:
+    config = _flag_config(vscodeclaude={"commands": ["/first", "/second"]})
+    info = catalogue_from_config(config).status("status-06f:implementing-failed")
+    assert info is not None
+    assert info.commands == ("/first", "/second")
+    assert info.bots_follow_up is False
 
 
 def test_bundled_catalogue_attention() -> None:

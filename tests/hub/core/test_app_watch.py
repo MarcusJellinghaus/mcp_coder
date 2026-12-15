@@ -7,6 +7,7 @@ import logging
 from collections.abc import Collection, Mapping
 from datetime import timedelta
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -15,7 +16,7 @@ from mcp_coder.config.label_config import (
     get_labels_config_path,
     load_labels_config,
 )
-from mcp_coder.hub.core import sources
+from mcp_coder.hub.core import app, sources
 from mcp_coder.hub.core.app import (
     WatchScope,
     build_watch_engine,
@@ -27,12 +28,15 @@ from mcp_coder.hub.core.model import HubSnapshot, IssueKey
 from mcp_coder.hub.core.results import RefreshOutcome, SourceResult
 from mcp_coder.hub.core.settings import MemorySettingsStore
 from mcp_coder.hub.core.sources import issue_cache
+from mcp_coder.hub.core.sources.base import FactSource
 from mcp_coder.hub.core.sources.build_refresh import BuildRefreshSource
 from mcp_coder.hub.core.sources.issue_cache import IssueCacheSource
 from mcp_coder.hub.core.sources.jenkins import JenkinsSource
+from mcp_coder.hub.core.sources.log_growth import QUIET_AFTER
 from mcp_coder.hub.core.sources.pr_health import PrHealthSource
 from mcp_coder.hub.core.sources.rate_limit import RateLimitSource
 from mcp_coder.hub.core.sources.sessions import SessionsSource
+from mcp_coder.jenkins_operations.log_cache import LogCache, open_log_cache
 from mcp_coder.mcp_workspace_github import IssueData
 from tests.hub.builders import issue_facts, make_issue, make_registry
 from tests.hub.core.sources.test_issue_cache import G2
@@ -166,6 +170,64 @@ def test_watch_sources_are_fresh_and_without_cpu(tmp_path: Path) -> None:
     ]
     registered = {id(source) for source in sources.SOURCES}
     assert not any(id(source) in registered for source in built)
+
+
+def test_watch_sources_pass_quiet_after_and_log_cache_to_jenkins(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    built: list[dict[str, Any]] = []
+
+    def record(**kwargs: Any) -> JenkinsSource:
+        built.append(kwargs)
+        return JenkinsSource(**kwargs)
+
+    monkeypatch.setattr(app, "JenkinsSource", record)
+    scope = WatchScope(
+        MemorySettingsStore(tmp_path / "hub.json"),
+        lambda: (make_registry("repo"), None),
+    )
+    cache = LogCache(tmp_path / "cache")
+
+    watch_sources(
+        scope, clock=FakeClock(), quiet_after=timedelta(minutes=7), log_cache=cache
+    )
+    watch_sources(scope, clock=FakeClock())
+
+    assert len(built) == 2
+    shared, default = built[0], built[1]
+    assert shared["quiet_after"] == timedelta(minutes=7)
+    assert shared["log_cache_factory"]() is cache
+    assert default["quiet_after"] == QUIET_AFTER
+    assert default["log_cache_factory"] is open_log_cache
+
+
+def test_build_watch_engine_passes_quiet_after_and_log_cache(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    calls: list[dict[str, Any]] = []
+
+    def record(scope: WatchScope, **kwargs: Any) -> list[FactSource]:
+        del scope
+        calls.append(kwargs)
+        return []
+
+    monkeypatch.setattr(app, "watch_sources", record)
+    clock = FakeClock()
+    cache = LogCache(tmp_path / "cache")
+
+    engine, _scope = build_watch_engine(
+        lambda _s: None,
+        settings_path=tmp_path / "hub.json",
+        registry_provider=lambda: (make_registry("repo"), None),
+        clock=clock,
+        quiet_after=timedelta(minutes=7),
+        log_cache=cache,
+    )
+    engine.stop()
+
+    assert calls == [
+        {"clock": clock, "quiet_after": timedelta(minutes=7), "log_cache": cache}
+    ]
 
 
 def test_pr_created_filter() -> None:

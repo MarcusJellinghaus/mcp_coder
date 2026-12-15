@@ -32,6 +32,7 @@ Automated stages, normally dispatched by the coordinator. See the [Development P
 | [`fix-conflict`](#fix-conflict) | Rebase onto base branch to resolve a merge conflict |
 | [`fix-ci`](#fix-ci) | Run the CI auto-fix loop to resolve a failing PR |
 | [`coordinator`](#coordinator) | Monitor GitHub issues and dispatch automated workflows |
+| [`watch`](#watch) | Watch issues' builds and labels until something needs a look |
 
 ### Interactive development
 
@@ -334,6 +335,38 @@ mcp-coder coordinator --all
 mcp-coder coordinator --repo mcp_coder
 mcp-coder coordinator --dry-run --repo mcp_coder --branch-name main
 mcp-coder coordinator --all --force-refresh
+```
+
+---
+
+### watch
+
+Watch issues' Jenkins builds and GitHub labels, print one line per event, and end with one `RESULT:` line when something needs a look. Read-only: it never changes GitHub, Jenkins or sessions. Covers the executor jobs (`executor_job_path`) of the repos with a `[coordinator.repos.*]` section. Specification: [watch contract](hub/watch-contract.md).
+
+```bash
+mcp-coder watch [--issue N | --issues LIST] [--epic N] [--repo NAME] [OPTIONS]
+```
+
+| Mode | Option | Ends on |
+|---|---|---|
+| issue | `--issue N` | the issue's first result |
+| issues | `--issues 43,owner/repo#12` | the first entry's result; results name their entries |
+| epic | `--epic N` (`--issues` adds children) | the epic done, or Jenkins failing; other results are `EVENT:` lines |
+| all builds | none of the above | the first result of any executor build |
+
+- A bare `N` is in the repo of `--repo` (section name or `owner/repo`), else of the current folder's git remote. `--repo` needs `--issue`, `--issues` or `--epic`.
+- `--idle MINUTES` (20): nothing running and no label holding the watch → `idle`. `--stall MINUTES` (60): a running build without log output → `stalled`. `--report MINUTES` (120): a build still running → `heartbeat`.
+- `--since MINUTES|HH:MM[:SS]` (not with `--issue`) also reports failures since then. `--watch-only` reports only what happens after start.
+- Failed and stalled builds' logs are saved to `--log-dir` (default `.scratch`). `--output FILE` also writes stdout to FILE, which must not exist.
+- Needs a GitHub token and the Jenkins settings. Engine log records stay off stdout.
+
+Exit codes: 0 a result, 2 bad arguments / no GitHub token / config problem / `--output` exists / an entry not in the issue cache, 3 Jenkins not configured or failing for 5 minutes, 1 crash.
+
+```bash
+mcp-coder watch --issue 43
+mcp-coder watch --issues 43,owner/repo#12 --output .scratch/watch_43.out
+mcp-coder watch --epic 1879 --repo mcp_coder
+mcp-coder watch --since 60
 ```
 
 ---

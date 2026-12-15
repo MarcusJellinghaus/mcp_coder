@@ -142,9 +142,9 @@ class TestTargets:
         narrow = [e.name for e in COMMANDS if e.kind == "leaf" and not e.wide_help]
         assert narrow == ["help", "vscodeclaude status"]
 
-    def test_only_init_validates(self) -> None:
-        """The init entry is the only one with a validate hook."""
-        assert [e.name for e in COMMANDS if e.validate] == ["init"]
+    def test_only_init_and_watch_validate(self) -> None:
+        """The init and watch entries are the only ones with a validate hook."""
+        assert [e.name for e in COMMANDS if e.validate] == ["init", "watch"]
 
     def test_groups_have_no_handler_and_an_error(self) -> None:
         """Groups carry a required_error instead of a handler."""

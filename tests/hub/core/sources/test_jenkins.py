@@ -15,8 +15,10 @@ from mcp_coder.hub.core.repos import RepoRegistry
 from mcp_coder.hub.core.settings import Settings
 from mcp_coder.hub.core.sources.base import PollContext
 from mcp_coder.hub.core.sources.jenkins import (
+    BUILD_LIST,
     EXECUTORS,
     RECENT_LIMIT,
+    BuildList,
     JenkinsExecutors,
     JenkinsPart,
     JenkinsSource,
@@ -305,6 +307,20 @@ def test_unnamed_running_build_with_label_maps_and_oldest_waits() -> None:
     executors = result.global_facts[EXECUTORS].value
     assert isinstance(executors, JenkinsExecutors)
     assert executors.waiting == older
+
+
+def test_build_list_holds_paths_and_every_build_of_the_overview() -> None:
+    mapped = _build(12, status="running", label="repo - #5 - implement")
+    unnamed = _build(13, status="running", minutes_ago=1)
+    test_build = _build(14, display_name="repo - main - test", job_path="J/Two")
+    client = FakeClient([mapped, unnamed, test_build])
+    source, _ = _source(client)
+
+    result = source.poll(_ctx([_ref("repo", JOB, 0), _ref("b", "J/Two", 1)]))
+
+    assert result.global_facts[BUILD_LIST] == Fact(
+        BuildList((JOB, "J/Two"), (mapped, unnamed, test_build)), NOW
+    )
 
 
 def test_memory_function_sets_last_build() -> None:

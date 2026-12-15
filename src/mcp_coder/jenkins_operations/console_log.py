@@ -10,6 +10,7 @@ import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
+from pathlib import Path
 
 from .executor import BUILD_NAME, SECTION_END_MARKER, SECTION_START_MARKER
 
@@ -279,6 +280,57 @@ def log_excerpt(
             text = text[:MAX_WARNING_WIDTH]
         shown.append(match if text == match.text else replace(match, text=text))
     return LogExcerpt(tuple(shown), len(matches))
+
+
+@dataclass(frozen=True)
+class LogBlock:
+    """The scan block of a saved log, as the watchers print it."""
+
+    # "  log: <path> (<n> lines; <where>; error <n>, decision <n>, warning <n>)"
+    header: str
+    change: str | None  # label_change of the scan, e.g. "a → b"; None without one
+    # "  <line no. right-aligned in 6>: <text>" ..., then the "more" line when cut
+    lines: tuple[str, ...]
+
+
+def log_block(
+    text: str, path: Path | str, clean: Callable[[str], str] | None = None
+) -> LogBlock:
+    """Scan a saved console log and format the block the watchers print for it.
+
+    Scans the command section, or the whole log without one. Both watchers
+    print this block, so its format cannot drift between them.
+
+    Args:
+        text: Console log text
+        path: Where the log was saved, for the header
+        clean: Passed to log_excerpt; applied to the match lines only, the
+            header holds no log text
+
+    Returns:
+        The header line, the last label change and the numbered match lines
+    """
+    section = command_section(text)
+    if section is None:
+        where = "no command section, whole log scanned"
+        matches = scan_log(text)
+    else:
+        where = f"command section: lines {section[0]}-{section[1]}"
+        matches = scan_log(text, *section)
+    counts = ", ".join(
+        f"{kind} {sum(m.kind == kind for m in matches)}" for kind, _ in LOG_PATTERNS
+    )
+    excerpt = log_excerpt(matches, clean)
+    lines = [f"  {match.line_number:>6}: {match.text}" for match in excerpt.matches]
+    if excerpt.total > len(excerpt.matches):
+        lines.append(
+            f"  ... {excerpt.total - len(excerpt.matches)} more, see the log file"
+        )
+    return LogBlock(
+        f"  log: {path} ({len(text.splitlines())} lines; {where}; {counts})",
+        label_change(matches),
+        tuple(lines),
+    )
 
 
 def read_log(

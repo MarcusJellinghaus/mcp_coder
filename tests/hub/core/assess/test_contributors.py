@@ -23,6 +23,7 @@ from mcp_coder.hub.core.assess.priority import PriorityContributor
 from mcp_coder.hub.core.assess.status import StatusContributor
 from mcp_coder.hub.core.assess.tasks import TasksContributor
 from mcp_coder.hub.core.assess.unowned import UnownedContributor
+from mcp_coder.hub.core.assess.whose_turn import WhoseTurnContributor
 from mcp_coder.hub.core.assess.work_order import WorkOrderContributor
 
 
@@ -43,6 +44,7 @@ def test_contributor_spec() -> None:
         ("awaiting_blocker", 320),
         ("next_action", 330),
         ("kept_merged", 300),
+        ("whose_turn", 160),
     ]
     assert isinstance(CONTRIBUTORS[0], StatusContributor)
     assert isinstance(CONTRIBUTORS[1], PrCellContributor)
@@ -59,4 +61,5 @@ def test_contributor_spec() -> None:
     assert isinstance(CONTRIBUTORS[12], AwaitingBlockerContributor)
     assert isinstance(CONTRIBUTORS[13], NextActionContributor)
     assert isinstance(CONTRIBUTORS[14], KeptMergedContributor)
+    assert isinstance(CONTRIBUTORS[15], WhoseTurnContributor)
     assert max(c.order for c in CONTRIBUTORS) == NextActionContributor.order

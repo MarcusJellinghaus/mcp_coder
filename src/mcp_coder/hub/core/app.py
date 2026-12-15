@@ -9,10 +9,11 @@ from __future__ import annotations
 import threading
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from contextlib import ExitStack
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from mcp_coder.jenkins_operations.log_cache import LogCache, open_log_cache
 from mcp_coder.mcp_workspace_github import IssueData
 
 from . import (
@@ -42,6 +43,7 @@ from .sources.base import FactSource
 from .sources.build_refresh import BuildRefreshSource
 from .sources.issue_cache import IssueCacheSource
 from .sources.jenkins import JenkinsSource
+from .sources.log_growth import QUIET_AFTER
 from .sources.pr_health import PrHealthSource
 from .sources.rate_limit import RateLimitSource
 from .sources.sessions import SessionsSource
@@ -234,21 +236,41 @@ def pr_created_filter() -> Callable[[IssueKey, IssueData], bool]:
     return select
 
 
+def _shared_cache(cache: LogCache) -> Callable[[], LogCache]:
+    """Return a log cache factory that always returns ``cache``."""
+
+    def factory() -> LogCache:
+        return cache
+
+    return factory
+
+
 def watch_sources(
-    scope: WatchScope, *, clock: Callable[[], datetime] = utc_now
+    scope: WatchScope,
+    *,
+    clock: Callable[[], datetime] = utc_now,
+    quiet_after: timedelta = QUIET_AFTER,
+    log_cache: LogCache | None = None,
 ) -> list[FactSource]:
     """Return fresh source instances for a watch engine (no ``CpuSource``).
 
     Every source that takes ``keys`` reads ``scope.keys``; ``PrHealthSource``
     assesses only watched issues at the ``pr_created`` status. The one place a
-    ``JenkinsSource`` is built for a watch.
+    ``JenkinsSource`` is built for a watch: ``quiet_after`` is its stall
+    threshold, ``log_cache`` (default: the user's cache, opened on first use)
+    the cache it shares with the watch.
     """
+    cache_factory = (
+        _shared_cache(log_cache) if log_cache is not None else open_log_cache
+    )
     return [
         IssueCacheSource(keys=scope.keys, launch_preview=False),
         SessionsSource(),
         RateLimitSource(clock=clock),
         PrHealthSource(clock=clock, keys=scope.keys, select=pr_created_filter()),
-        JenkinsSource(clock=clock),
+        JenkinsSource(
+            clock=clock, quiet_after=quiet_after, log_cache_factory=cache_factory
+        ),
         BuildRefreshSource(clock=clock, keys=scope.keys),
     ]
 
@@ -260,6 +282,8 @@ def build_watch_engine(
     registry_provider: RegistryProvider | None = None,
     sources: Callable[[WatchScope], Sequence[FactSource]] | None = None,
     clock: Callable[[], datetime] = utc_now,
+    quiet_after: timedelta = QUIET_AFTER,
+    log_cache: LogCache | None = None,
 ) -> tuple[HubEngine, WatchScope]:
     """Build a headless, read-only engine (D-31); call ``scope.set_keys`` before ``start``.
 
@@ -267,8 +291,9 @@ def build_watch_engine(
     ``hub.json`` (``settings_path``, default: the user's) is read once into a
     ``MemorySettingsStore`` and never written. ``WATCH_OVERRIDES`` are applied
     before the engine is built, as the engine reads ``view_mode`` in its
-    constructor. ``sources`` (default: ``watch_sources``) is called with the
-    new scope and returns the engine's sources.
+    constructor. ``sources`` (default: ``watch_sources`` with ``clock``,
+    ``quiet_after`` and ``log_cache``) is called with the new scope and
+    returns the engine's sources.
 
     ``engine.start()`` still lowers the root logger level and installs the
     warn-once filter; console output goes to stderr. With no log handlers,
@@ -291,7 +316,9 @@ def build_watch_engine(
         sources=(
             list(sources(scope))
             if sources is not None
-            else watch_sources(scope, clock=clock)
+            else watch_sources(
+                scope, clock=clock, quiet_after=quiet_after, log_cache=log_cache
+            )
         ),
         cycles=[],
         selectors=list(rows.ROW_SELECTORS),

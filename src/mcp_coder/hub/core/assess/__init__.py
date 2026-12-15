@@ -17,6 +17,7 @@ from .priority import PriorityContributor
 from .status import StatusContributor
 from .tasks import TasksContributor
 from .unowned import UnownedContributor
+from .whose_turn import WhoseTurnContributor
 from .work_order import WorkOrderContributor
 
 CONTRIBUTORS: list[RowContributor] = [
@@ -35,4 +36,5 @@ CONTRIBUTORS: list[RowContributor] = [
     AwaitingBlockerContributor(),
     NextActionContributor(),
     KeptMergedContributor(),
+    WhoseTurnContributor(),
 ]

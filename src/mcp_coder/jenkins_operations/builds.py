@@ -324,6 +324,18 @@ def changed_builds(
     return [b for b in current if status_before.get((b.job_path, b.number)) != b.status]
 
 
+def describe(build: BuildInfo) -> str:
+    """Return a one-line summary of a build, as the watchers print it.
+
+    Args:
+        build: The build
+
+    Returns:
+        ``<status padded to 8> #<n>  <display name>``
+    """
+    return f"{build.status:<8} #{build.number}  {build.display_name}"
+
+
 def build_end(build: BuildInfo) -> datetime | None:
     """Return when a build finished.
 
