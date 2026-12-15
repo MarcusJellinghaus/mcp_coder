@@ -15,11 +15,13 @@ from mcp_coder.config.label_config import (
 )
 from mcp_coder.utils.log_utils import OUTPUT
 from mcp_coder.workflow_steps.rebase import RebaseOutcome
-from mcp_coder.workflows.create_pr.core import run_create_pr_workflow
-from mcp_coder.workflows.create_pr.post_creation import (
-    _check_mergeability_and_ci,
-    run_post_creation,
+from mcp_coder.workflow_utils.runtime import RunContext
+from mcp_coder.workflows.create_pr.core import (
+    post_creation_checks,
+    run_create_pr_workflow,
 )
+from mcp_coder.workflows.create_pr.definition import PHASE_B
+from mcp_coder.workflows.create_pr.post_creation import check_mergeability_and_ci
 from mcp_coder.workflows.create_pr.pr_ops import (
     _add_pr_assignee_best_effort,
     _cleanup_commit_push,
@@ -32,6 +34,7 @@ _STEPS = "mcp_coder.workflows.create_pr.steps"
 _PR_OPS = "mcp_coder.workflows.create_pr.pr_ops"
 _PRE = "mcp_coder.workflows.create_pr.pre_creation"
 _POST = "mcp_coder.workflows.create_pr.post_creation"
+_BRANCH_STEPS = "mcp_coder.workflow_steps.branch"
 _REBASE = "mcp_coder.workflow_steps.rebase.git_only"
 _LABELS = "mcp_coder.workflow_utils.label_transitions"
 _PR = {"number": 42, "url": "https://github.com/test/repo/pull/42"}
@@ -42,12 +45,28 @@ def _output(caplog: pytest.LogCaptureFixture) -> list[str]:
     return [r.getMessage() for r in caplog.records if r.levelno == OUTPUT]
 
 
+def _phase_b_run(*, issue_number: int | None, **flags: bool) -> RunContext:
+    """A phase B run context for ``/test``."""
+    return RunContext(
+        project_dir=Path("/test"),
+        issue_number=issue_number,
+        provider="claude",
+        mcp_config=None,
+        settings_file=None,
+        update_issue_labels=flags.get("update_issue_labels", False),
+        post_issue_comments=flags.get("post_issue_comments", False),
+        start_time=0.0,
+        definition=PHASE_B,
+        auto_merge=flags.get("auto_merge", False),
+    )
+
+
 @contextmanager
 def _phase_b_patches() -> Iterator[None]:
     """Phase B without GitHub: clean PR, CI not verified, HEAD unchanged."""
     with (
-        patch(f"{_POST}._check_mergeability_and_ci", return_value=("pr_created", None)),
-        patch(f"{_POST}.get_latest_commit_sha", return_value="abc123"),
+        patch(f"{_CORE}.check_mergeability_and_ci", return_value=("pr_created", None)),
+        patch(f"{_BRANCH_STEPS}.get_latest_commit_sha", return_value="abc123"),
     ):
         yield
 
@@ -75,7 +94,7 @@ def _phase_a_patches() -> Iterator[None]:
         patch(f"{_PR_OPS}.git_push", return_value={"success": True}),
         patch(f"{_STEPS}.create_pull_request", return_value=(_PR, None)),
         patch(f"{_STEPS}.get_current_branch_name", return_value="5-feat"),
-        patch(f"{_CORE}.get_current_branch_name", return_value="5-feat"),
+        patch(f"{_POST}.get_current_branch_name", return_value="5-feat"),
         patch(f"{_STEPS}.detect_base_branch", return_value="main"),
         patch(f"{_STEPS}._add_pr_assignee_best_effort"),
     ):
@@ -135,7 +154,7 @@ class TestStartLines:
         caplog.set_level(OUTPUT)
         with (
             patch(f"{_STEPS}._find_open_pr", return_value=_PR),
-            patch(f"{_CORE}.get_current_branch_name", return_value="5-feat"),
+            patch(f"{_POST}.get_current_branch_name", return_value="5-feat"),
         ):
             assert run_create_pr_workflow(Path("/test"), "claude") == 0
 
@@ -150,12 +169,12 @@ class TestStartLines:
         caplog.set_level(OUTPUT)
         with (
             patch(f"{_STEPS}._find_open_pr", return_value=_PR),
-            patch(f"{_CORE}.get_current_branch_name", return_value=None),
-            patch(f"{_CORE}.apply_post_creation_label", return_value=0) as label,
+            patch(f"{_POST}.get_current_branch_name", return_value=None),
+            patch(f"{_CORE}.check_mergeability_and_ci") as check,
         ):
             assert run_create_pr_workflow(Path("/test"), "claude") == 0
 
-        label.assert_called_once()
+        check.assert_not_called()
         assert "PR creation: post-creation checks" in _output(caplog)
 
     def test_behind_base_rebase_line(self, caplog: pytest.LogCaptureFixture) -> None:
@@ -234,20 +253,15 @@ class TestAutoMergeEndLine:
         finish = MagicMock(return_value=rc)
         with (
             patch(
-                f"{_POST}._check_mergeability_and_ci",
+                f"{_CORE}.check_mergeability_and_ci",
                 return_value=("pr_created", "abc123"),
             ),
-            patch(f"{_POST}.get_latest_commit_sha", return_value="abc123"),
+            patch(f"{_BRANCH_STEPS}.get_latest_commit_sha", return_value="abc123"),
             patch(f"{_POST}.run_auto_merge"),
             patch(f"{_POST}.finish_auto_merge", finish),
         ):
-            result = run_post_creation(
-                Path("/test"),
-                "5-feat",
-                "claude",
-                issue_number=5,
-                update_issue_labels=True,
-                auto_merge=True,
+            result = post_creation_checks(
+                _phase_b_run(issue_number=5, update_issue_labels=True, auto_merge=True)
             )
 
         assert result == rc
@@ -367,12 +381,7 @@ class TestPhaseBCiLines:
     """Phase B logs its CI result at OUTPUT; mergeable_state stays at INFO."""
 
     def _run(self) -> tuple[str, str | None]:
-        return _check_mergeability_and_ci(
-            Path("/test"),
-            "5-feat",
-            issue_number=_ISSUE,
-            post_issue_comments=False,
-        )
+        return check_mergeability_and_ci(_phase_b_run(issue_number=_ISSUE), "5-feat")
 
     def test_ci_passed_at_output(self, caplog: pytest.LogCaptureFixture) -> None:
         """CI passing → CI_PASSED line at OUTPUT; mergeable_state at INFO."""
@@ -438,7 +447,8 @@ def test_create_pr_output_line_set(caplog: pytest.LogCaptureFixture) -> None:
         patch(f"{_POST}.poll_mergeable_state", return_value="clean"),
         patch(f"{_POST}.CIResultsManager", _ci_manager("failure")),
         patch(f"{_POST}.get_latest_commit_sha", return_value=_SHA),
-        patch(f"{_POST}.refresh_pr_description") as refresh,
+        patch(f"{_BRANCH_STEPS}.get_latest_commit_sha", return_value=_SHA),
+        patch(f"{_BRANCH_STEPS}.refresh_pr_description") as refresh,
         patch(f"{_LABELS}.IssueManager", issue_manager_cls),
     ):
         rc = run_create_pr_workflow(

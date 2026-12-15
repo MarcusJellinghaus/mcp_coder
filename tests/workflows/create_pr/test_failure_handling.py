@@ -29,7 +29,7 @@ def _mock_branch_head() -> Iterator[MagicMock]:
 def _mock_post_creation() -> Iterator[MagicMock]:
     """Phase B never polls GitHub; these failures all end in phase A."""
     with patch(
-        "mcp_coder.workflows.create_pr.core.run_post_creation",
+        "mcp_coder.workflows.create_pr.core.post_creation_checks",
         return_value=0,
     ) as mock:
         yield mock

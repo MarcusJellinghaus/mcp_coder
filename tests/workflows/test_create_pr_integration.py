@@ -368,7 +368,7 @@ class TestWorkflowMainFunction:
     def _mock_post_creation(self) -> Iterator[MagicMock]:
         """Phase B never polls GitHub in these tests."""
         with patch(
-            "mcp_coder.workflows.create_pr.core.run_post_creation",
+            "mcp_coder.workflows.create_pr.core.post_creation_checks",
             return_value=0,
         ) as mock:
             yield mock

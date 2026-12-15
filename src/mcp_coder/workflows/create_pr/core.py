@@ -13,17 +13,22 @@ from dataclasses import replace
 from functools import partial
 from pathlib import Path
 
-from mcp_coder.mcp_workspace_git import get_current_branch_name
+from mcp_coder.workflow_steps.branch import head_sha, refresh_if_head_moved
 from mcp_coder.workflow_utils.runtime import (
     RunContext,
-    log_step,
     run_workflow,
     run_workflow_result,
 )
 from mcp_coder.workflows.create_pr.definition import PHASE_A, PHASE_B, PhaseAResult
 from mcp_coder.workflows.create_pr.post_creation import (
-    apply_post_creation_label,
-    run_post_creation,
+    apply_outcome_label,
+    auto_merge_verified,
+    check_mergeability_and_ci,
+    conflict_not_handed_over,
+    log_completed,
+    log_label_not_updated,
+    skip_auto_merge,
+    start_post_creation,
 )
 from mcp_coder.workflows.create_pr.steps import (
     assign_pr,
@@ -73,36 +78,52 @@ def create_pr(run: RunContext, *, existing_pr: int | None) -> PhaseAResult:
     return PhaseAResult(issue)
 
 
-def _post_creation_legacy(run: RunContext) -> int:
-    """Phase B: mergeability check, CI wait and the final label.
+def post_creation_checks(run: RunContext) -> int:
+    """Phase B: mergeability check, CI wait, then auto-merge or the final label.
+
+    No fixing. If this phase pushed new commits (a rebase), the PR description
+    is refreshed before any merge or label; the refresh never changes the
+    outcome. With ``run.auto_merge`` and CI really green on HEAD, the merge
+    outcome decides the final label.
 
     Args:
         run: The run context.
 
     Returns:
-        The exit code of the post-creation checks.
+        Exit code: 1 on the auto-merge outcomes "pr_merge_conflict" /
+        "merge_failed", on "merge_conflict" with no label written, or when the
+        label write fails, else 0.
     """
-    log_step(run.definition, "post_creation")
-    branch = get_current_branch_name(run.project_dir)
+    branch = start_post_creation(run)
     if branch is None:
-        logger.error("Could not determine current branch; skipping PR checks")
-        return apply_post_creation_label(
-            run.project_dir,
-            "pr_created",
-            issue_number=run.issue_number,
-            update_issue_labels=run.update_issue_labels,
-        )
-    return run_post_creation(
-        run.project_dir,
-        branch,
-        run.provider,
-        run.mcp_config,
-        run.settings_file,
-        issue_number=run.issue_number,
-        update_issue_labels=run.update_issue_labels,
-        post_issue_comments=run.post_issue_comments,
-        auto_merge=run.auto_merge,
-    )
+        return _finish(run, "pr_created")
+    head_before = head_sha(run)
+    label, verified_sha = check_mergeability_and_ci(run, branch)
+    refresh_if_head_moved(run, branch, head_before)
+    if run.auto_merge and label == "pr_created":
+        if verified_sha:
+            return auto_merge_verified(run, branch, verified_sha)
+        skip_auto_merge(run)
+    return _finish(run, label)
+
+
+def _finish(run: RunContext, label: str) -> int:
+    """Apply phase B's final label, or report why it is not written.
+
+    Args:
+        run: The run context.
+        label: Final label ID: "merge_conflict", "failing_ci" or "pr_created".
+
+    Returns:
+        Exit code: the label write's, else 1 on "merge_conflict" (nothing
+        hands the PR to fix-conflict), else 0.
+    """
+    if run.update_issue_labels and run.issue_number is not None:
+        return apply_outcome_label(run, label)
+    log_label_not_updated(run, label)
+    if label == "merge_conflict":
+        return conflict_not_handed_over(run)
+    return log_completed(run, with_warnings=run.update_issue_labels)
 
 
 def run_create_pr_workflow(
@@ -167,5 +188,5 @@ def run_create_pr_workflow(
         result.issue_number if isinstance(result, PhaseAResult) else run.issue_number
     )
     return run_workflow(
-        replace(run, definition=PHASE_B, issue_number=issue), _post_creation_legacy
+        replace(run, definition=PHASE_B, issue_number=issue), post_creation_checks
     )

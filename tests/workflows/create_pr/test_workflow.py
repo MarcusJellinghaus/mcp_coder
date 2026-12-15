@@ -18,7 +18,7 @@ _HANDLE_FAILURE = "mcp_coder.workflow_utils.failure_handling.handle_workflow_fai
 def mock_post_creation() -> Iterator[MagicMock]:
     """Phase B never polls GitHub in these tests."""
     with patch(
-        "mcp_coder.workflows.create_pr.core.run_post_creation",
+        "mcp_coder.workflows.create_pr.core.post_creation_checks",
         return_value=0,
     ) as mock:
         yield mock

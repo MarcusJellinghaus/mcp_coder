@@ -20,7 +20,7 @@ def _no_branch_issue_link() -> Iterator[MagicMock]:
 def _phase_b_branch() -> Iterator[MagicMock]:
     """Default: phase B finds the branch 'feature-branch'. Tests override it."""
     with patch(
-        "mcp_coder.workflows.create_pr.core.get_current_branch_name",
+        "mcp_coder.workflows.create_pr.post_creation.get_current_branch_name",
         return_value="feature-branch",
     ) as mock:
         yield mock

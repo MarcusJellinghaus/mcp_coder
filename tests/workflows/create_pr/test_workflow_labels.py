@@ -16,9 +16,13 @@ _POST = "mcp_coder.workflows.create_pr.post_creation"
 def mock_post_creation() -> Iterator[MagicMock]:
     """Phase B never polls GitHub: the checks return a label, the label write runs."""
     with (
-        patch(f"{_POST}.get_latest_commit_sha", return_value="abc123"),
         patch(
-            f"{_POST}._check_mergeability_and_ci", return_value=("pr_created", None)
+            "mcp_coder.workflow_steps.branch.get_latest_commit_sha",
+            return_value="abc123",
+        ),
+        patch(
+            "mcp_coder.workflows.create_pr.core.check_mergeability_and_ci",
+            return_value=("pr_created", None),
         ) as mock,
     ):
         yield mock
@@ -451,8 +455,8 @@ def phase_a_ok() -> Iterator[dict[str, MagicMock]]:
     }
     patchers["apply_label"] = patch(f"{_POST}.apply_final_label", return_value=0)
     mocks = {key: p.start() for key, p in patchers.items()}
-    # Phase B looks up the branch in core; it sees the same mock.
-    phase_b_branch = patch(f"{_CORE}.get_current_branch_name", mocks["branch"])
+    # Phase B looks up the branch in its step module; it sees the same mock.
+    phase_b_branch = patch(f"{_POST}.get_current_branch_name", mocks["branch"])
     phase_b_branch.start()
     try:
         yield mocks
@@ -480,12 +484,11 @@ class TestPhaseB:
         )
 
         assert result == 0
-        mock_post_creation.assert_called_once_with(
-            Path("/test"),
-            "feature-branch",
-            issue_number=123,
-            post_issue_comments=False,
-        )
+        mock_post_creation.assert_called_once()
+        run, branch = mock_post_creation.call_args.args
+        assert branch == "feature-branch"
+        assert (run.project_dir, run.issue_number) == (Path("/test"), 123)
+        assert run.post_issue_comments is False
         phase_a_ok["apply_label"].assert_called_once_with(
             Path("/test"), "pr_creating", label, 123
         )

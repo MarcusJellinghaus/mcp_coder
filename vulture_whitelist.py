@@ -265,6 +265,9 @@ _.mock_finalisation
 # linkage validation to "not linked" so tests opt in with their own @patch
 _._no_branch_issue_link
 
+# workflows/create_pr/conftest.py - Autouse fixture giving phase B a current branch
+_._phase_b_branch
+
 # tests/workflows/implement/conftest.py, tests/workflow_utils/test_run_guarded.py
 # and tests/workflow_utils/test_runtime.py - Autouse fixture stubbing
 # failure_handling._branch_head so the shared failure-comment builder never
@@ -325,6 +328,10 @@ _.identifier_fixture
 _._mock_post_creation
 _._mock_find_open_pr
 _.mock_find_open_pr
+
+# create_pr/test_failure_handling.py - Autouse fixture keeping the comment's
+# Branch line away from real git
+_._mock_branch_head
 
 # workflow_steps/rebase/test_git_only.py - Autouse fixture patching the branch-moved check's git calls
 _.mock_branch_check
