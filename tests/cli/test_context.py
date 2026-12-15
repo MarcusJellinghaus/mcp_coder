@@ -100,6 +100,28 @@ class TestResolveWorkflowContext:
 
         assert f"Project directory: {Path('/claude/cwd')}" in caplog.messages
 
+    def test_auto_merge_resolved_after_issue_flags(self, resolvers: MagicMock) -> None:
+        """auto_merge=True resolves auto-merge last, against the Claude cwd."""
+        args = _args()
+        with patch(f"{_CTX}.resolve_auto_merge", return_value=True) as auto_merge:
+            resolvers.attach_mock(auto_merge, "resolve_auto_merge")
+            ctx = resolve_workflow_context("create-pr", args, auto_merge=True)
+
+        assert resolvers.mock_calls[-2:] == [
+            call.resolve_issue_interaction_flags(args, Path("/claude/cwd")),
+            call.resolve_auto_merge(args, Path("/claude/cwd")),
+        ]
+        assert ctx.auto_merge is True
+
+    @pytest.mark.usefixtures("resolvers")
+    def test_auto_merge_not_resolved_by_default(self) -> None:
+        """Without auto_merge=True, resolve_auto_merge is not called."""
+        with patch(f"{_CTX}.resolve_auto_merge") as auto_merge:
+            ctx = resolve_workflow_context("implement", _args())
+
+        auto_merge.assert_not_called()
+        assert ctx.auto_merge is False
+
     def test_value_error_propagates(self, resolvers: MagicMock) -> None:
         """An invalid project dir raises before anything else runs."""
         resolvers.resolve_project_dir.side_effect = ValueError("bad dir")

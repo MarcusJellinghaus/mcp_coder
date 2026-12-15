@@ -79,11 +79,26 @@ class TestTargets:
         assert list(inspect.signature(handler).parameters) == expected
 
     def test_only_leaves_have_a_context(self) -> None:
-        """Context entries are leaves; create-plan uses the workflow context."""
+        """Context entries are leaves; the workflow commands use the workflow context."""
         for entry in COMMANDS:
             if entry.context:
                 assert entry.kind == "leaf", entry.name
-        assert ENTRIES["create-plan"].context == "workflow"
+        for name in (
+            "create-plan",
+            "implement",
+            "review-plan",
+            "review-implementation",
+            "create-pr",
+            "fix-ci",
+        ):
+            assert ENTRIES[name].context == "workflow", name
+
+    def test_auto_merge_only_on_create_pr_and_fix_ci(self) -> None:
+        """Only create-pr and fix-ci resolve --auto-merge, both with a context."""
+        auto_merge = {entry.name for entry in COMMANDS if entry.auto_merge}
+        assert auto_merge == {"create-pr", "fix-ci"}
+        for name in auto_merge:
+            assert ENTRIES[name].context == "workflow"
 
     @pytest.mark.parametrize(
         "entry", [e for e in COMMANDS if e.validate], ids=lambda e: e.name

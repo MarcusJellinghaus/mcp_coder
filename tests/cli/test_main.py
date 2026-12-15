@@ -391,8 +391,15 @@ class TestTrafficLogContext:
             seen.append(get_workflow())
             return 0
 
+        from pathlib import Path
+
+        from mcp_coder.cli.context import CommandContext
+
+        # Workflow commands resolve their context before the handler runs.
+        ctx = CommandContext(project_dir=Path("/p"), provider="claude")
         with (
             patch(handler, side_effect=_record),
+            patch("mcp_coder.cli.context.resolve_workflow_context", return_value=ctx),
             patch("mcp_coder.mcp_workspace_github.set_traffic_log_context"),
             patch("mcp_coder.utils.ssl_setup.ensure_truststore"),
             patch("sys.argv", argv),

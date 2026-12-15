@@ -5,12 +5,9 @@ which generates PR summaries and cleans up repository state.
 """
 
 import argparse
-import logging
+from typing import TYPE_CHECKING
 
-from ...utils.crash_logging import enable_crash_logging
-from ...utils.log_utils import OUTPUT
 from ...workflows.create_pr.core import run_create_pr_workflow
-from ...workflows.utils import resolve_project_dir
 from ..shared_args import (
     add_auto_merge_arg,
     add_llm_method_arg,
@@ -18,82 +15,34 @@ from ..shared_args import (
     add_project_dir_arg,
     add_settings_arg,
 )
-from ..utils import (
-    log_command_startup,
-    parse_llm_method_from_args,
-    resolve_auto_merge,
-    resolve_claude_cwd,
-    resolve_claude_settings_path,
-    resolve_issue_interaction_flags,
-    resolve_llm_method,
-    resolve_mcp_config_path,
-)
 
-logger = logging.getLogger(__name__)
+if TYPE_CHECKING:
+    from ..context import CommandContext
 
 
-def execute_create_pr(args: argparse.Namespace) -> int:
+def execute_create_pr(args: argparse.Namespace, ctx: "CommandContext") -> int:
     """Execute the create-pr workflow command.
 
+    The pipeline resolves ``ctx`` (including ``auto_merge``) and wraps this
+    call in the workflow error boundary.
+
     Args:
-        args: Parsed command line arguments with:
-            - project_dir: Optional project directory path
-            - llm_method: LLM method to use ('claude' or 'langchain')
+        args: Parsed command line arguments.
+        ctx: Resolved workflow context.
 
     Returns:
         int: Exit code (0 for success, 1 for error)
     """
-    try:
-        # Resolve project directory with validation
-        project_dir = resolve_project_dir(args.project_dir)
-        log_command_startup("create-pr", project_dir)
-        enable_crash_logging(project_dir, "create-pr")
-
-        # Resolve the working directory for the Claude subprocess
-        project_dir = resolve_claude_cwd(project_dir)
-
-        logger.debug(f"Project directory: {project_dir}")
-
-        # Parse LLM method using shared utility
-        llm_method, _ = resolve_llm_method(args.llm_method)
-        provider = parse_llm_method_from_args(llm_method)
-
-        # Extract and resolve mcp_config path to absolute path
-        mcp_config = resolve_mcp_config_path(
-            args.mcp_config, project_dir=args.project_dir
-        )
-        settings_file = resolve_claude_settings_path(
-            args.settings, project_dir=args.project_dir
-        )
-
-        # Resolve issue interaction flags (CLI > config > default)
-        update_issue_labels, post_issue_comments = resolve_issue_interaction_flags(
-            args, project_dir
-        )
-        auto_merge = resolve_auto_merge(args, project_dir)
-
-        # Run the create-pr workflow
-        return run_create_pr_workflow(
-            project_dir,
-            provider,
-            mcp_config,
-            settings_file,
-            update_issue_labels,
-            post_issue_comments,
-            auto_merge=auto_merge,
-        )
-
-    except ValueError as e:
-        logger.error(f"Invalid project directory: {e}")
-        return 1
-
-    except KeyboardInterrupt:
-        logger.log(OUTPUT, "Operation cancelled by user.")
-        return 1
-
-    except Exception as e:  # pylint: disable=broad-exception-caught  # top-level CLI error boundary
-        logger.error(f"Unexpected error in create-pr command: {e}", exc_info=True)
-        return 1
+    del args  # everything the workflow needs is in ctx
+    return run_create_pr_workflow(
+        ctx.project_dir,
+        ctx.provider,
+        ctx.mcp_config,
+        ctx.settings_file,
+        ctx.update_issue_labels,
+        ctx.post_issue_comments,
+        auto_merge=ctx.auto_merge,
+    )
 
 
 def configure_create_pr(parser: argparse.ArgumentParser) -> None:

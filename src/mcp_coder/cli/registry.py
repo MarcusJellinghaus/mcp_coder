@@ -50,6 +50,8 @@ class CommandEntry:  # pylint: disable=too-many-instance-attributes
         context: ``"workflow"``: the pipeline resolves a ``CommandContext``
             and runs resolution and handler inside the workflow error
             boundary; None: the handler gets ``(args)`` only.
+        auto_merge: Context entries only: True resolves ``--auto-merge`` into
+            ``ctx.auto_merge``.
     """
 
     name: str
@@ -66,6 +68,7 @@ class CommandEntry:  # pylint: disable=too-many-instance-attributes
     subcommands_help: str | None = None
     metavar: str = "SUBCOMMAND"
     context: Literal["workflow"] | None = None
+    auto_merge: bool = False
 
 
 # Order matches the order in which the parser adds the subparsers; a group comes
@@ -121,6 +124,7 @@ COMMANDS: tuple[CommandEntry, ...] = (
         "Execute implementation workflow",
         handler=f"{_CMD}.implement:execute_implement",
         configure=f"{_CMD}.implement:configure_implement",
+        context="workflow",
     ),
     CommandEntry(
         "icoder",
@@ -152,18 +156,22 @@ COMMANDS: tuple[CommandEntry, ...] = (
         "Run automated review of an implementation plan",
         handler=f"{_CMD}.review:execute_review_plan",
         configure=f"{_CMD}.review:configure_review_plan",
+        context="workflow",
     ),
     CommandEntry(
         "review-implementation",
         "Run automated review of an implementation",
         handler=f"{_CMD}.review:execute_review_implementation",
         configure=f"{_CMD}.review:configure_review_implementation",
+        context="workflow",
     ),
     CommandEntry(
         "create-pr",
         "Create pull request with AI-generated summary",
         handler=f"{_CMD}.create_pr:execute_create_pr",
         configure=f"{_CMD}.create_pr:configure_create_pr",
+        context="workflow",
+        auto_merge=True,
     ),
     CommandEntry(
         "fix-conflict",
@@ -176,6 +184,8 @@ COMMANDS: tuple[CommandEntry, ...] = (
         "Run the CI auto-fix loop to resolve a failing PR",
         handler=f"{_CMD}.fix_ci:execute_fix_ci",
         configure=f"{_CMD}.fix_ci:configure_fix_ci",
+        context="workflow",
+        auto_merge=True,
     ),
     CommandEntry(
         "coordinator",

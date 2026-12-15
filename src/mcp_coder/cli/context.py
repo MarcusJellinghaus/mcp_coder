@@ -14,6 +14,7 @@ from ..workflows.utils import resolve_project_dir
 from .utils import (
     log_command_startup,
     parse_llm_method_from_args,
+    resolve_auto_merge,
     resolve_claude_cwd,
     resolve_claude_settings_path,
     resolve_issue_interaction_flags,
@@ -47,7 +48,9 @@ class CommandContext:
     auto_merge: bool = False
 
 
-def resolve_workflow_context(name: str, args: argparse.Namespace) -> CommandContext:
+def resolve_workflow_context(
+    name: str, args: argparse.Namespace, *, auto_merge: bool = False
+) -> CommandContext:
     """Resolve the context of a workflow command, logging its startup.
 
     The MCP config and settings paths are resolved against the raw
@@ -59,6 +62,8 @@ def resolve_workflow_context(name: str, args: argparse.Namespace) -> CommandCont
         name: Hyphenated command name, e.g. ``"create-plan"``.
         args: Parsed arguments with ``project_dir``, ``llm_method``,
             ``mcp_config``, ``settings`` and the issue interaction flags.
+        auto_merge: Whether the command resolves ``--auto-merge`` (after the
+            issue interaction flags); otherwise ``ctx.auto_merge`` is False.
 
     Returns:
         The resolved context.
@@ -84,6 +89,7 @@ def resolve_workflow_context(name: str, args: argparse.Namespace) -> CommandCont
     update_issue_labels, post_issue_comments = resolve_issue_interaction_flags(
         args, project_dir
     )
+    merge = resolve_auto_merge(args, project_dir) if auto_merge else False
 
     return CommandContext(
         project_dir,
@@ -92,4 +98,5 @@ def resolve_workflow_context(name: str, args: argparse.Namespace) -> CommandCont
         settings_file,
         update_issue_labels,
         post_issue_comments,
+        merge,
     )

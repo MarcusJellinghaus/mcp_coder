@@ -163,9 +163,7 @@ def _mock_resolve_claude_settings_path() -> Generator[None, None, None]:
     """
     modules = [
         "mcp_coder.cli.commands.check_branch_status",
-        "mcp_coder.cli.commands.create_pr",
         "mcp_coder.cli.commands.icoder",
-        "mcp_coder.cli.commands.implement",
         "mcp_coder.cli.commands.prompt",
         "mcp_coder.cli.commands.verify",
         "mcp_coder.cli.context",
@@ -189,11 +187,7 @@ def _mock_enable_crash_logging() -> Generator[None, None, None]:
     the function explicitly.
     """
     modules = [
-        "mcp_coder.cli.commands.create_pr",
-        "mcp_coder.cli.commands.fix_ci",
         "mcp_coder.cli.commands.fix_conflict",
-        "mcp_coder.cli.commands.implement",
-        "mcp_coder.cli.commands.review",
         "mcp_coder.cli.context",
     ]
     from contextlib import ExitStack

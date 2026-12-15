@@ -112,7 +112,9 @@ def _run_workflow(entry: CommandEntry, args: argparse.Namespace) -> int:
 
     assert entry.handler is not None  # noqa: S101  # nosec B101  # only leaves have a context
     try:
-        ctx = context.resolve_workflow_context(entry.name, args)
+        ctx = context.resolve_workflow_context(
+            entry.name, args, auto_merge=entry.auto_merge
+        )
         exit_code: int = load(entry.handler)(args, ctx)
         return exit_code
 

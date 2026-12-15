@@ -287,8 +287,46 @@ class TestWorkflowBoundary:
             rc = run_command(ENTRIES["create-plan"], args)
 
         assert rc == 4
-        resolve.assert_called_once_with("create-plan", args)
+        resolve.assert_called_once_with("create-plan", args, auto_merge=False)
         handler.assert_called_once_with(args, ctx)
+
+    @pytest.mark.parametrize(
+        ("name", "handler", "auto_merge"),
+        [
+            ("implement", "implement.execute_implement", False),
+            ("review-plan", "review.execute_review_plan", False),
+            (
+                "review-implementation",
+                "review.execute_review_implementation",
+                False,
+            ),
+            ("create-pr", "create_pr.execute_create_pr", True),
+            ("fix-ci", "fix_ci.execute_fix_ci", True),
+        ],
+    )
+    def test_converted_commands_resolve_context_and_name_errors(
+        self,
+        name: str,
+        handler: str,
+        auto_merge: bool,
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        """Context resolution gets the entry's auto_merge; errors name the command."""
+        ctx = CommandContext(project_dir=Path("/p"), provider="claude")
+        args = _args(name)
+        with (
+            caplog.at_level(logging.DEBUG),
+            patch(_RESOLVE_CTX, return_value=ctx) as resolve,
+            patch(
+                f"mcp_coder.cli.commands.{handler}", side_effect=RuntimeError("boom")
+            ) as mock_handler,
+        ):
+            rc = run_command(ENTRIES[name], args)
+
+        assert rc == 1
+        resolve.assert_called_once_with(name, args, auto_merge=auto_merge)
+        mock_handler.assert_called_once_with(args, ctx)
+        assert f"Unexpected error in {name} command: boom" in caplog.text
 
     def test_value_error_is_invalid_project_dir(
         self, caplog: pytest.LogCaptureFixture

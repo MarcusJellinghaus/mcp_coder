@@ -19,6 +19,7 @@ import pytest
 # Import CLI components
 from mcp_coder.cli.commands.implement import execute_implement
 from mcp_coder.cli.commands.prompt import execute_prompt
+from mcp_coder.cli.context import CommandContext
 from mcp_coder.cli.main import create_parser
 from mcp_coder.utils.subprocess_runner import CommandResult
 
@@ -96,23 +97,11 @@ class TestMcpConfigIntegration:
         """
         # Mock workflow execution - we're only testing CLI argument passing
         # NOT the actual workflow logic
-        with (
-            patch(
-                "mcp_coder.cli.commands.implement.run_implement_workflow"
-            ) as mock_workflow,
-            patch(
-                "mcp_coder.cli.commands.implement.resolve_project_dir"
-            ) as mock_resolve,
-            patch(
-                "mcp_coder.cli.commands.implement.parse_llm_method_from_args"
-            ) as mock_parse_llm,
-        ):
-            # Setup mocks
+        with patch(
+            "mcp_coder.cli.commands.implement.run_implement_workflow"
+        ) as mock_workflow:
             mock_workflow.return_value = 0
-            mock_resolve.return_value = tmp_path
-            mock_parse_llm.return_value = ("claude", "code_cli")
 
-            # Create args with mcp_config parameter
             # Use tmp_path directly (we don't need a real git repo for this test)
             args = argparse.Namespace(
                 project_dir=str(tmp_path),
@@ -120,17 +109,16 @@ class TestMcpConfigIntegration:
                 mcp_config=temp_mcp_config,
                 settings=None,
             )
+            ctx = CommandContext(
+                project_dir=tmp_path, provider="claude", mcp_config=temp_mcp_config
+            )
 
-            # Execute command
-            result = execute_implement(args)
+            result = execute_implement(args, ctx)
 
-            # Verify command succeeded
             assert result == 0
-
-            # NOTE: This test will FAIL until Step 4 implements:
-            # 1. --mcp-config argument in CLI parser
-            # 2. mcp_config parameter threaded through commands
-            # 3. LLM provider receiving and using mcp_config
+            mock_workflow.assert_called_once_with(
+                tmp_path, "claude", temp_mcp_config, None, False, False
+            )
 
     def test_prompt_with_mcp_config_argument(
         self, temp_mcp_config: str, mock_subprocess_success: _StreamMock
