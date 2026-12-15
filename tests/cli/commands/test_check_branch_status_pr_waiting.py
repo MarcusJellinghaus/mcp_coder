@@ -89,7 +89,8 @@ class TestWaitForPrParserArgs:
 
     def _parse(self, *cli_args: str) -> argparse.Namespace:
         """Parse CLI args through the real parser and return the Namespace."""
-        from mcp_coder.cli.parsers import HelpHintArgumentParser, add_check_parsers
+        from mcp_coder.cli.help import HelpHintArgumentParser
+        from mcp_coder.cli.parsers import add_check_parsers
 
         parser = HelpHintArgumentParser(prog="mcp-coder")
         subparsers = parser.add_subparsers(dest="command")

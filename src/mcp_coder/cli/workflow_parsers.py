@@ -5,25 +5,15 @@ from __future__ import annotations
 import argparse
 from typing import Any
 
-from .parsers import WideHelpFormatter
+from .help import WideHelpFormatter
 from .registry import ENTRIES
 from .shared_args import (
+    add_auto_merge_arg,
     add_llm_method_arg,
     add_mcp_config_arg,
     add_project_dir_arg,
     add_settings_arg,
 )
-
-
-def add_auto_merge_arg(parser: argparse.ArgumentParser) -> None:
-    """Add the --auto-merge/--no-auto-merge flag."""
-    parser.add_argument(
-        "--auto-merge",
-        action=argparse.BooleanOptionalAction,
-        default=None,
-        help="Squash-merge the PR once CI is green on HEAD "
-        "(default: from config, else off)",
-    )
 
 
 def add_implement_parser(subparsers: Any) -> None:

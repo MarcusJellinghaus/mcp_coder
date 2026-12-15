@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from .parsers import WideHelpFormatter
+from .help import WideHelpFormatter
 from .registry import ENTRIES
 from .set_status_epilog import build_set_status_epilog
 from .shared_args import add_project_dir_arg

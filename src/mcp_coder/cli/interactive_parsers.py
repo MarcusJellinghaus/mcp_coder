@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from .parsers import WideHelpFormatter
+from .help import WideHelpFormatter
 from .registry import ENTRIES
 from .shared_args import (
     add_llm_method_arg,

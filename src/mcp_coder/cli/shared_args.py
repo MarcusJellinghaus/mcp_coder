@@ -86,3 +86,14 @@ def add_settings_arg(parser: argparse.ArgumentParser) -> None:
         default=None,
         help=_SETTINGS_HELP,
     )
+
+
+def add_auto_merge_arg(parser: argparse.ArgumentParser) -> None:
+    """Add the --auto-merge/--no-auto-merge flag."""
+    parser.add_argument(
+        "--auto-merge",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="Squash-merge the PR once CI is green on HEAD "
+        "(default: from config, else off)",
+    )

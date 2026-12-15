@@ -1,9 +1,43 @@
 """Categorized help overview of the MCP Coder CLI."""
 
 import argparse
+import sys
+from typing import NoReturn
 
 from .. import __version__
 from .registry import ENTRIES, HELP_CATEGORIES
+
+
+class HelpHintArgumentParser(argparse.ArgumentParser):
+    """ArgumentParser subclass that appends a help hint on errors.
+
+    On parse errors, prints a GNU-style hint:
+        Try '<prog> --help' for more information.
+
+    Subparsers automatically inherit this class via argparse internals.
+    """
+
+    def error(self, message: str) -> NoReturn:
+        """Print usage, error message, and help hint, then exit with code 2."""
+        self.print_usage(sys.stderr)
+        self._print_message(f"{self.prog}: error: {message}\n", sys.stderr)
+        self._print_message(
+            f"Try '{self.prog} --help' for more information.\n", sys.stderr
+        )
+        self.exit(2)
+
+
+class WideHelpFormatter(argparse.RawDescriptionHelpFormatter):
+    """Custom formatter with wider help position for longer command names."""
+
+    def __init__(
+        self,
+        prog: str,
+        indent_increment: int = 2,
+        max_help_position: int = 32,
+        width: int | None = None,
+    ) -> None:
+        super().__init__(prog, indent_increment, max_help_position, width)
 
 
 def get_help_text() -> str:

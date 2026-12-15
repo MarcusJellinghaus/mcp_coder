@@ -10,10 +10,11 @@ from __future__ import annotations
 import argparse
 import sys
 from pathlib import Path
-from typing import Any, NoReturn
+from typing import Any
 
 from ..utils.argparse_types import positive_int
 from ..workflow_steps.constants import CI_MAX_FIX_ATTEMPTS
+from .help import WideHelpFormatter
 from .registry import ENTRIES
 from .shared_args import (
     add_llm_method_arg,
@@ -21,38 +22,6 @@ from .shared_args import (
     add_project_dir_arg,
     add_settings_arg,
 )
-
-
-class HelpHintArgumentParser(argparse.ArgumentParser):
-    """ArgumentParser subclass that appends a help hint on errors.
-
-    On parse errors, prints a GNU-style hint:
-        Try '<prog> --help' for more information.
-
-    Subparsers automatically inherit this class via argparse internals.
-    """
-
-    def error(self, message: str) -> NoReturn:
-        """Print usage, error message, and help hint, then exit with code 2."""
-        self.print_usage(sys.stderr)
-        self._print_message(f"{self.prog}: error: {message}\n", sys.stderr)
-        self._print_message(
-            f"Try '{self.prog} --help' for more information.\n", sys.stderr
-        )
-        self.exit(2)
-
-
-class WideHelpFormatter(argparse.RawDescriptionHelpFormatter):
-    """Custom formatter with wider help position for longer command names."""
-
-    def __init__(
-        self,
-        prog: str,
-        indent_increment: int = 2,
-        max_help_position: int = 32,
-        width: int | None = None,
-    ) -> None:
-        super().__init__(prog, indent_increment, max_help_position, width)
 
 
 def add_prompt_parser(subparsers: Any) -> None:

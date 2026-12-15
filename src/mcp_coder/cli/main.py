@@ -13,14 +13,13 @@ faulthandler.enable(file=sys.stderr, all_threads=True)
 
 from .. import __version__
 from .gh_parsers import add_gh_tool_parsers, add_git_tool_parsers
+from .help import HelpHintArgumentParser, WideHelpFormatter
 from .interactive_parsers import (
     add_hub_parser,
     add_icoder_parser,
     add_vscodeclaude_parsers,
 )
 from .parsers import (
-    HelpHintArgumentParser,
-    WideHelpFormatter,
     add_check_parsers,
     add_commit_parsers,
     add_config_parsers,
