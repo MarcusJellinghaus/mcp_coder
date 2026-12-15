@@ -23,10 +23,7 @@ from ..utils.ssl_setup import ensure_truststore
 from .commands.check_file_sizes import execute_check_file_sizes
 from .commands.commit import execute_commit_auto
 from .commands.config import execute_config
-from .commands.coordinator.commands import (
-    execute_coordinator_run,
-    execute_coordinator_test,
-)
+from .commands.coordinator.commands import execute_coordinator
 from .commands.coordinator.commands_vscodeclaude import (
     execute_coordinator_vscodeclaude,
     execute_coordinator_vscodeclaude_status,
@@ -215,44 +212,6 @@ def create_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _handle_coordinator_command(args: argparse.Namespace) -> int:
-    """Handle coordinator command (flat, no subcommands).
-
-    Returns:
-        Exit code from the executed coordinator action.
-    """
-    if args.dry_run:
-        # Validate dry-run args
-        if not args.repo:
-            logger.error("--dry-run requires --repo NAME")
-            logger.log(
-                OUTPUT,
-                "Try 'mcp-coder coordinator --help' for more information.",
-            )
-            return 1
-        if not args.branch_name:
-            logger.error("--dry-run requires --branch-name BRANCH")
-            logger.log(
-                OUTPUT,
-                "Try 'mcp-coder coordinator --help' for more information.",
-            )
-            return 1
-        # Map args to what execute_coordinator_test expects
-        args.repo_name = args.repo
-        args.log_level = args.coordinator_log_level
-        return execute_coordinator_test(args)
-    else:
-        # Validate run args
-        if not args.all and not args.repo:
-            logger.error("Either --all or --repo must be specified")
-            logger.log(
-                OUTPUT,
-                "Try 'mcp-coder coordinator --help' for more information.",
-            )
-            return 1
-        return execute_coordinator_run(args)
-
-
 def _handle_check_command(args: argparse.Namespace) -> int:
     """Handle check subcommands.
 
@@ -439,7 +398,7 @@ def main() -> int:  # noqa: C901  # complexity baseline, #1766
         elif args.command == "fix-ci":
             return execute_fix_ci(args)
         elif args.command == "coordinator":
-            return _handle_coordinator_command(args)
+            return execute_coordinator(args)
         elif args.command == "check":
             return _handle_check_command(args)
         elif args.command == "gh-tool":

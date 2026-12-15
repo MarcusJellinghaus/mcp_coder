@@ -25,6 +25,7 @@ from ....workflows.coordinator.dry_run import start_test_job
 from ...utils import log_command_startup
 
 __all__ = [
+    "execute_coordinator",
     "execute_coordinator_test",
     "execute_coordinator_run",
     "format_job_output",
@@ -54,6 +55,44 @@ def format_job_output(job_path: str, queue_id: int, url: str | None) -> str:
         output += "\n(Job URL will be available once build starts)"
 
     return output
+
+
+def execute_coordinator(args: argparse.Namespace) -> int:
+    """Route `mcp-coder coordinator`: dry-run (Jenkins test) or dispatch run.
+
+    Returns:
+        Exit code from the executed coordinator action.
+    """
+    if args.dry_run:
+        # Validate dry-run args
+        if not args.repo:
+            logger.error("--dry-run requires --repo NAME")
+            logger.log(
+                OUTPUT,
+                "Try 'mcp-coder coordinator --help' for more information.",
+            )
+            return 1
+        if not args.branch_name:
+            logger.error("--dry-run requires --branch-name BRANCH")
+            logger.log(
+                OUTPUT,
+                "Try 'mcp-coder coordinator --help' for more information.",
+            )
+            return 1
+        # Map args to what execute_coordinator_test expects
+        args.repo_name = args.repo
+        args.log_level = args.coordinator_log_level
+        return execute_coordinator_test(args)
+    else:
+        # Validate run args
+        if not args.all and not args.repo:
+            logger.error("Either --all or --repo must be specified")
+            logger.log(
+                OUTPUT,
+                "Try 'mcp-coder coordinator --help' for more information.",
+            )
+            return 1
+        return execute_coordinator_run(args)
 
 
 def execute_coordinator_test(args: argparse.Namespace) -> int:

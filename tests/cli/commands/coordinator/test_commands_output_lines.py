@@ -112,7 +112,9 @@ class TestResolvedLogLevel:
 
     def test_main_passes_info_without_log_level_flag(self) -> None:
         with (
-            patch("mcp_coder.cli.main.execute_coordinator_run") as execute,
+            patch(
+                "mcp_coder.cli.commands.coordinator.commands.execute_coordinator_run"
+            ) as execute,
             patch("mcp_coder.cli.main.setup_logging"),
             patch("sys.argv", ["mcp-coder", "coordinator", "--repo", "x"]),
         ):
