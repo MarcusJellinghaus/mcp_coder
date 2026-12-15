@@ -52,6 +52,6 @@ In the **Runtime** contract bullet, add: "an `int` return is the exit code (see 
 - `test_int_is_exit_code`, parametrized with `[0, 1, 3]`:
   - `rc = run_workflow(_run(), lambda _r: value)`;
   - assert `rc == value`, `mock_label.assert_not_called()`, `not _output_messages(caplog)` and `mock_handle.assert_not_called()`.
-- `test_non_int_is_success`, parametrized with `[True, False, object()]` and ids `["true", "false", "result_object"]`:
+- `test_non_int_is_success` (regression guard: every case already takes the success path today, so it passes before the change too and "see them fail" does not apply to it), parametrized with `[True, False, object()]` and ids `["true", "false", "result_object"]`:
   - assert `rc == 0` and `mock_label.assert_called_once()`;
   - assert that `_output_messages(caplog)` has exactly one entry, which starts with `"END result="`.
