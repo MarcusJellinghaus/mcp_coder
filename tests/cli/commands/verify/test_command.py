@@ -16,20 +16,17 @@ from tests.cli.commands.verify.conftest import (
     fake_probes,
     run_verify,
 )
+from tests.cli.handler_stub import stub_handler
 
 
 class TestVerifyCommandIntegration:
     """Test the verify command CLI integration."""
 
-    @patch("mcp_coder.cli.commands.verify.execute_verify")
     @patch("sys.argv", ["mcp-coder", "verify"])
-    def test_verify_command_calls_verification_function(
-        self, mock_verify: MagicMock
-    ) -> None:
+    def test_verify_command_calls_verification_function(self) -> None:
         """Test that the verify CLI command calls the verification function."""
-        mock_verify.return_value = 0  # Success
-
-        result = main()
+        with stub_handler("verify", return_value=0) as mock_verify:
+            result = main()
 
         assert result == 0
         mock_verify.assert_called_once()
@@ -38,15 +35,11 @@ class TestVerifyCommandIntegration:
         call_args = mock_verify.call_args[0][0]  # First positional argument (args)
         assert isinstance(call_args, argparse.Namespace)
 
-    @patch("mcp_coder.cli.commands.verify.execute_verify")
     @patch("sys.argv", ["mcp-coder", "verify"])
-    def test_verify_command_propagates_return_code(
-        self, mock_verify: MagicMock
-    ) -> None:
+    def test_verify_command_propagates_return_code(self) -> None:
         """Test that the verify CLI command propagates the return code from verification."""
-        mock_verify.return_value = 1  # Error
-
-        result = main()
+        with stub_handler("verify", return_value=1) as mock_verify:
+            result = main()
 
         assert result == 1
         mock_verify.assert_called_once()

@@ -11,6 +11,7 @@ from mcp_coder.llm.providers.langchain._config_diagnostics import ResolvedTarget
 from mcp_coder.llm.providers.langchain.verification import (
     verify_langchain as real_verify_langchain,
 )
+from tests.cli.handler_stub import stub_handler
 
 from .conftest import fake_probes, run_verify
 
@@ -57,10 +58,7 @@ class TestMainExitCode:
 
     def test_main_returns_execute_verify_exit_code(self, tmp_path: Path) -> None:
         argv = ["mcp-coder", "verify", "--project-dir", str(tmp_path)]
-        with (
-            patch("sys.argv", argv),
-            patch("mcp_coder.cli.main.execute_verify", return_value=1) as verify,
-        ):
+        with patch("sys.argv", argv), stub_handler("verify", return_value=1) as verify:
             assert main() == 1
         verify.assert_called_once()
 

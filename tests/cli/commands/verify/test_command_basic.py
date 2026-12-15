@@ -8,7 +8,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from mcp_coder.cli.commands.verify.command import execute_verify
+from mcp_coder.cli.commands.verify.command import _execute_with_probes
 from mcp_coder.cli.commands.verify.formatting import _LABEL_MAP
 from mcp_coder.cli.commands.verify.probes import VerifyProbes
 from mcp_coder.utils.mcp_verification import ClaudeMCPStatus
@@ -88,10 +88,10 @@ def _connected() -> list[ClaudeMCPStatus]:
 def test_execute_verify_returns_exit_code_of_printed_rows(
     tmp_path: Path, overrides: dict[str, Any], expected: int
 ) -> None:
-    """execute_verify returns the recording builder's exit code."""
+    """The verify run returns the recording builder's exit code."""
     probes = fake_probes(**overrides)
 
-    result = execute_verify(_make_args(project_dir=str(tmp_path)), probes=probes)
+    result = _execute_with_probes(_make_args(project_dir=str(tmp_path)), probes)
 
     assert result == expected
 

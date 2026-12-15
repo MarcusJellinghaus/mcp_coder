@@ -16,6 +16,7 @@ from mcp_coder.cli.commands.verify.probes import VerifyProbes
 from mcp_coder.cli.main import main
 from mcp_coder.mcp_workspace_git import verify_git as real_verify_git
 from mcp_coder.utils.subprocess_runner import execute_command
+from tests.cli.handler_stub import stub_handler
 
 from .conftest import fake_probes, run_verify
 
@@ -151,9 +152,8 @@ def _main(probes: VerifyProbes, project_dir: Path, *flags: str) -> int:
     argv = ["mcp-coder", "verify", "--project-dir", str(project_dir), *flags]
     with (
         patch("sys.argv", argv),
-        patch(
-            "mcp_coder.cli.main.execute_verify",
-            side_effect=lambda args: run_verify(probes, **vars(args)),
+        stub_handler(
+            "verify", side_effect=lambda args: run_verify(probes, **vars(args))
         ),
     ):
         return main()

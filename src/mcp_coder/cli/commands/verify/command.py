@@ -56,14 +56,26 @@ def configure_verify(parser: argparse.ArgumentParser) -> None:
     )
 
 
-def execute_verify(
-    args: argparse.Namespace, *, probes: VerifyProbes | None = None
-) -> int:
+def execute_verify(args: argparse.Namespace) -> int:
     """Execute verify command: orchestrate domain checks and format output.
+
+    The registry handler; it takes only ``args``, like every handler.
 
     Args:
         args: Command line arguments (expects args.check_models: bool)
-        probes: The domain calls to make; None uses ``real_probes()``.
+
+    Returns:
+        Exit code: 1 when any ``[ERR]`` row was printed, else 0.
+    """
+    return _execute_with_probes(args, real_probes())
+
+
+def _execute_with_probes(args: argparse.Namespace, probes: VerifyProbes) -> int:
+    """Run verify on *probes* and return the exit code of the printed rows.
+
+    Args:
+        args: Command line arguments, as for ``execute_verify``.
+        probes: The domain calls to make.
 
     Returns:
         Exit code: 1 when any ``[ERR]`` row was printed, else 0.
@@ -72,7 +84,7 @@ def execute_verify(
     # is typed to return SectionBuilder, which has no ``exit_code``.
     out = RecordingSectionBuilder()
     with out:
-        _run_verify(args, out, probes or real_probes())
+        _run_verify(args, out, probes)
     logger.info("Verify command completed with exit code %d", out.exit_code)
     return out.exit_code
 
