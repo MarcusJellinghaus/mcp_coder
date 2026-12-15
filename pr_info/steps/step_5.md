@@ -41,7 +41,10 @@ class WatchScope:
   effect: lookups fall back to the built-in defaults).
 - Docstring: an empty set is all-builds mode; a non-empty set whose keys are all of
   unconfigured repos keeps the previous state (only the unknown keys are returned); one
-  caller at a time (the front end).
+  caller at a time (the front end). Known limit: `set_keys` writes `repos.<n>.show` only
+  for the repos in the registry at call time; a repo that `RegistryLoader` picks up from
+  `config.toml` during a watch keeps the built-in Show default and is not limited to the
+  watched set (no re-apply on registry change).
 
 ## ALGORITHM
 
