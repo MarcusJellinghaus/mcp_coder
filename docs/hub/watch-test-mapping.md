@@ -90,7 +90,8 @@ Transitional: #1878 deletes this file together with the old watcher and its test
 | `test_jenkins_error_keeps_the_last_successful_listing_time` | WC-48 |
 | `test_listing_dropped_by_a_failed_log_check_keeps_the_previous_listing_time` | dropped: internal — no per-poll log check |
 | `test_build_finishing_during_the_listing_is_found_after_a_restart` | WC-48 |
-| 3 helper tests (`look_back` log reads: `test_unreadable_log_stops_search`, `test_label_search_stops_at_first_label`, `test_success_ending_on_failure_label_reported`) | dropped: WX-19 — `--since` reads no log (issue decision 2) |
+| 2 helper tests (`look_back` log reads: `test_unreadable_log_stops_search`, `test_label_search_stops_at_first_label`) | dropped: WX-19 — `--since` reads no log (issue decision 2) |
+| 1 helper test (`look_back`: `test_success_ending_on_failure_label_reported`) | WC-95 — the failure label now comes from the GitHub label as `your-turn` (WX-19) |
 | 1 helper test (`look_back` status: `test_older_failure_status_ignored_after_success`) | WC-45 — a newest `success` resolves older `failure` / `aborted` builds |
 | 4 helper tests (`look_back` truncation: `test_truncation_warning_oldest_inside_window`, `test_truncation_warning_oldest_started_two_hours_before`, `test_no_truncation_warning_oldest_four_hours_before`, `test_no_truncation_warning_below_limit`) | covered by WC-47; the limit changes from 100 to 50 builds (WX-18) |
 | 1 helper test (`look_back`: `test_not_built_newest_ignored`) | WC-92 |
