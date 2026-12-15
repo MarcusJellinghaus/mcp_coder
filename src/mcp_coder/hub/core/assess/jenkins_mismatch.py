@@ -19,17 +19,21 @@ from mcp_coder.jenkins_operations.builds import build_end
 from mcp_coder.jenkins_operations.executor import is_unnamed, parse_build
 from mcp_coder.jenkins_operations.label_mismatch import (
     MismatchFacts,
+    MismatchResult,
     StepBuild,
     check_label_mismatch,
 )
 from mcp_coder.jenkins_operations.models import BuildInfo
 
 from ..cycles.base import cycle_repos
-from ..model import AssessContext, Attention, Fact, RowFacts
+from ..model import AssessContext, Attention, CellKey, Fact, RowFacts
 from ..sources.jenkins import EXECUTORS, JENKINS, JenkinsExecutors, JenkinsPart
 from .base import RowDraft
 
 LAUNCH_BOT_OFF = "Launch bot off: dispatch only by the scheduled job"
+
+MISMATCH: CellKey[MismatchResult] = CellKey("mismatch")
+"""The fired rule (M1, M2, M3 or waiting) and its reason; unset when no rule fires."""
 
 
 def _step_build(build: BuildInfo, step: str) -> StepBuild:
@@ -132,6 +136,7 @@ class JenkinsMismatchContributor:
         result = check_label_mismatch(inputs)
         if result is None:
             return
+        draft.set_cell(MISMATCH, result)
         if result.kind == "waiting":
             draft.why.append(result.reason)
             bot_repos = cycle_repos("bot", ctx.repos, ctx.settings, ctx.options)

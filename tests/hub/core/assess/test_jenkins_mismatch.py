@@ -11,13 +11,14 @@ from mcp_coder.hub.core.assess import CONTRIBUTORS
 from mcp_coder.hub.core.assess.base import RowDraft, assess_row
 from mcp_coder.hub.core.assess.jenkins_mismatch import (
     LAUNCH_BOT_OFF,
+    MISMATCH,
     JenkinsMismatchContributor,
     mismatch_facts,
 )
 from mcp_coder.hub.core.assess.status import StatusContributor
 from mcp_coder.hub.core.labels import load_label_catalogue
 from mcp_coder.hub.core.memory import RowMemory
-from mcp_coder.hub.core.model import Attention, Fact, PartKey, RowFacts
+from mcp_coder.hub.core.model import Attention, CellMap, Fact, PartKey, RowFacts
 from mcp_coder.hub.core.repos import RepoRegistry
 from mcp_coder.hub.core.settings import Settings
 from mcp_coder.hub.core.sources.jenkins import (
@@ -337,3 +338,26 @@ def test_unparsable_running_build_is_skipped() -> None:
     inputs = mismatch_facts(_facts(IMPLEMENTING, part=part), ctx, IMPLEMENTING, None)
     assert inputs is not None
     assert inputs.running is None
+
+
+def test_m1_sets_mismatch_cell_with_attention_reason() -> None:
+    draft = _draft(_facts(IMPLEMENTING), memory=_seen(IMPLEMENTING, 10))
+    cell = CellMap(draft.cells).get(MISMATCH)
+    assert cell is not None
+    assert cell.kind == "M1"
+    assert [cell.reason] == draft.attention_reasons
+
+
+def test_waiting_sets_mismatch_cell_with_first_why_line() -> None:
+    draft = _draft(_facts(PLAN_READY), memory=_seen(PLAN_READY, 10))
+    cell = CellMap(draft.cells).get(MISMATCH)
+    assert cell is not None
+    assert cell.kind == "waiting"
+    assert cell.reason == draft.why[0]
+
+
+def test_no_rule_fired_sets_no_mismatch_cell() -> None:
+    running = _build(412, status="running", started=20, duration_min=None)
+    part = JenkinsPart(running, {}, frozenset(), running)
+    draft = _draft(_facts(IMPLEMENTING, part=part), memory=_seen(IMPLEMENTING, 10))
+    assert CellMap(draft.cells).get(MISMATCH) is None
