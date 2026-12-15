@@ -9,7 +9,7 @@ Read [summary.md](./summary.md) first. Paths are relative to `src/mcp_coder/` un
 ## WHERE
 
 - `workflow_utils/failure_handling.py`: `WorkflowAbort.__init__`, the class docstring, the module docstring, the `GuardOutcome` docstring, and `run_guarded`'s `build_comment` arg doc.
-- `workflow_utils/runtime.py`: `_report_abort`.
+- `workflow_utils/runtime.py`: `_report_abort`, and the `failed_parts` attribute in the `WorkflowDefinition` docstring. Update that attribute in one line: its fields can also override or remove the `Stage`, `Error` and `Next step` fields by label.
 - `docs/architecture/workflows.md`: the Contracts section and "Later extensions".
 - Tests:
   - `tests/workflow_utils/test_workflow_abort.py`: class `TestWorkflowAbortType`;
@@ -73,6 +73,7 @@ comment = build_failure_comment(..., fields=list(merged.items()), ...)
   - a `None` value removes the label, e.g. `("Stage", None), ("Error", None)`;
   - fields are sorted by `FIELD_ORDER`;
   - `Branch`, `Elapsed` and `Build` are added by `build_failure_comment`, and fields cannot override or remove them;
+  - the label merge applies only to "Failed" comments: `crashed_parts` fields are still appended after `[Stage, Error]` with no dedup;
   - to re-raise with extra fields: `WorkflowAbort(a.reason, a.stage, a.message, a.next_step, fields=...)`.
 - **Contracts, new bullet "Banner":**
   - the banner shows Category, Stage and Error from the abort's own reason, stage and message;
@@ -101,4 +102,4 @@ comment = build_failure_comment(..., fields=list(merged.items()), ...)
   Assertions:
   - for each label: a `None` value means `f"**{label}:**"` is not in the comment; otherwise `comment.count(f"**{label}:**") == 1` and `f"**{label}:** {value}"` is in the comment;
   - in every case the banner is unchanged: `failure.stage == "S"`, `failure.message == "m"`, `failure.next_step is None`.
-- **`test_no_fields_gives_todays_field_list`**: patch `f"{FAILURE_HANDLING}.build_failure_comment"` with `wraps=failure_handling.build_failure_comment`, run with an abort that has no fields, then assert `spy.call_args.kwargs["fields"] == [("Stage", "S"), ("Error", "m"), ("Next step", None)]`.
+- **`test_no_fields_gives_todays_field_list`** (regression guard: it passes before the change too, so "see them fail" does not apply to it): patch `f"{FAILURE_HANDLING}.build_failure_comment"` with `wraps=failure_handling.build_failure_comment`, run with an abort that has no fields, then assert `spy.call_args.kwargs["fields"] == [("Stage", "S"), ("Error", "m"), ("Next step", None)]`.

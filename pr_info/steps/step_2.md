@@ -8,7 +8,7 @@ Read [summary.md](./summary.md) first. Paths are relative to `src/mcp_coder/` un
 
 ## WHERE
 
-- `workflow_utils/runtime.py`: `_finish` and the `run_workflow` docstring.
+- `workflow_utils/runtime.py`: `_finish`, the `run_workflow` docstring, and the module docstring (the "Workflow scripts and their steps own none of this" paragraph). Add one sentence there: a script that returns an `int` exits with that code and skips the success label and the end line.
 - `docs/architecture/workflows.md`: `## Script return value` and the Runtime contract bullet.
 - Tests: `tests/workflow_utils/test_runtime.py`, a new class `TestIntReturn`.
 
