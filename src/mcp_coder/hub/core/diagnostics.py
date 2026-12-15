@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import json
 import logging
-import re
 import time
 from collections.abc import Iterable, Mapping, Sequence, Sized
 from dataclasses import fields, is_dataclass
@@ -23,6 +22,8 @@ from typing import TYPE_CHECKING, Any, TypeGuard
 
 from mcp_coder.utils.log_utils import REDACTED_VALUE, SENSITIVE_KEY_PATTERNS
 
+from .actions.open_console import console_url
+from .assess.jenkins_cell import JENKINS_CELL
 from .assess.pr_cell import PR_CELL
 from .assess.work_order import WORK_ORDER
 from .filters import (
@@ -34,6 +35,7 @@ from .filters import (
 )
 from .log_buffer import LogLine
 from .model import Attention, HubSnapshot, IssueKey, PartKey, RowView
+from .redaction import scrub_text
 from .settings import Settings
 from .sources.issue_cache import LaunchPreview
 from .sources.open_prs import OpenPrs
@@ -48,6 +50,7 @@ __all__ = [
     "MAX_ITEMS",
     "MAX_ROWS",
     "MAX_TEXT",
+    "NO_LOG_MATCHES_TEXT",
     "NO_LOG_TEXT",
     "NO_SNAPSHOT_TEXT",
     "VALUE_FACTS",
@@ -55,7 +58,6 @@ __all__ = [
     "clean",
     "key_text",
     "row_details_text",
-    "scrub_text",
     "to_jsonable",
 ]
 
@@ -71,6 +73,8 @@ NO_SNAPSHOT_TEXT = "no snapshot yet"
 """Diagnostics text while the window has no snapshot."""
 NO_LOG_TEXT = "log buffer unavailable"
 """``log_tail`` section when there is no log buffer."""
+NO_LOG_MATCHES_TEXT = "no error, warning or decision lines"
+"""Jenkins log section of the row details when the excerpt has no matches."""
 VALUE_FACTS = frozenset(
     {
         "executors",
@@ -87,18 +91,6 @@ VALUE_FACTS = frozenset(
 Values such as ``launch_preview`` and ``status_rows`` carry issue bodies and
 local paths, so they stay out.
 """
-
-_KEYS = "|".join(re.escape(p) for p in sorted(SENSITIVE_KEY_PATTERNS))
-_TOKEN_RE = re.compile(
-    r"\b(?:gh[opsu]_[A-Za-z0-9]{16,}|github_pat_[A-Za-z0-9_]{16,})"
-    r"|\b(?i:bearer)\s+[A-Za-z0-9._~+/=-]+"
-)
-"""GitHub tokens and ``Bearer <credential>``."""
-_PAIR_RE = re.compile(
-    rf"\b([\w.-]*(?:{_KEYS})[\w.-]*)([\"']?\s*[=:]\s*)(\"[^\"]*\"|'[^']*'|[^\s,;&\"']+)",
-    re.IGNORECASE,
-)
-"""``key=value`` / ``key: value`` whose key contains a sensitive pattern."""
 
 _REPEATED_CELLS = frozenset(
     {
@@ -188,16 +180,6 @@ def to_jsonable(obj: object) -> Any:
     return str(obj)
 
 
-def scrub_text(text: str) -> str:
-    """Return ``text`` with tokens and sensitive ``key=value`` values redacted.
-
-    Tokens go first: a pair value stops at whitespace, so ``token=Bearer x``
-    needs the token rule. Bare hex is kept, so commit SHAs survive.
-    """
-    text = _TOKEN_RE.sub(REDACTED_VALUE, text)
-    return _PAIR_RE.sub(lambda m: m[1] + m[2] + REDACTED_VALUE, text)
-
-
 def clean(obj: Any) -> Any:
     """Return the ``to_jsonable`` output ``obj`` scrubbed and size-capped.
 
@@ -220,10 +202,34 @@ def clean(obj: Any) -> Any:
     return obj
 
 
+def _jenkins_log_lines(row: RowView) -> list[str]:
+    """Return the Jenkins log section; empty without an excerpt.
+
+    The excerpt text was scrubbed when the source stored it, so it is shown
+    as is, timestamps included.
+    """
+    cell = row.cells.get(JENKINS_CELL)
+    if cell is None or cell.excerpt is None:
+        return []
+    matches = cell.excerpt.matches
+    lines = [f"Jenkins log (#{cell.number}, {cell.status}):"]
+    lines += [f"{match.line_number:>6}: {match.text}" for match in matches] or [
+        f"  {NO_LOG_MATCHES_TEXT}"
+    ]
+    if cell.excerpt.total > len(matches):
+        lines.append(f"  … {cell.excerpt.total - len(matches)} more")
+    url = console_url(row)
+    if url is not None:
+        lines.append(f"  {url}")
+    return lines
+
+
 def row_details_text(row: RowView) -> str:
     """Return the row's details: attention, why-lines, selectors, PR flags, holds.
 
-    Sections without entries are left out, except attention and selectors.
+    The Jenkins log section (matched lines of a failed, unstable or aborted
+    build, then its console URL) comes last. Sections without entries are
+    left out, except attention and selectors.
     """
     lines = [f"Attention: {row.attention.name}"]
     lines += [f"  {reason}" for reason in row.attention_reasons]
@@ -238,6 +244,7 @@ def row_details_text(row: RowView) -> str:
     if row.hold_reasons:
         lines.append("Held:")
         lines += [f"  {reason.text}" for reason in row.hold_reasons]
+    lines += _jenkins_log_lines(row)
     return "\n".join(lines)
 
 

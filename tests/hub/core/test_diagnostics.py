@@ -8,18 +8,19 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from typing import Any, NamedTuple
 
+from mcp_coder.hub.core.assess.jenkins_cell import JENKINS_CELL, JenkinsCell
 from mcp_coder.hub.core.assess.pr_cell import PR_CELL, PrCell, PrFlag
 from mcp_coder.hub.core.assess.work_order import WORK_ORDER, WorkOrderCell
 from mcp_coder.hub.core.columns import COLUMNS
 from mcp_coder.hub.core.diagnostics import (
     MAX_ITEMS,
     MAX_TEXT,
+    NO_LOG_MATCHES_TEXT,
     NO_LOG_TEXT,
     build_diagnostics,
     clean,
     key_text,
     row_details_text,
-    scrub_text,
     to_jsonable,
 )
 from mcp_coder.hub.core.groups import leaf
@@ -35,6 +36,7 @@ from mcp_coder.hub.core.model import (
     LinkIndex,
     PartKey,
     RepoState,
+    RowView,
     SourceState,
     WorkOrder,
 )
@@ -44,6 +46,7 @@ from mcp_coder.hub.core.sources.cpu import CPU
 from mcp_coder.hub.core.sources.issue_cache import LAUNCH_PREVIEW, LaunchPreview
 from mcp_coder.hub.core.sources.open_prs import OPEN_PRS, OpenPrs, PrRowData
 from mcp_coder.hub.core.stall_text import STALL_LOGGER
+from mcp_coder.jenkins_operations.console_log import LogExcerpt, LogMatch
 from mcp_coder.workflows.vscodeclaude.types import StatusRow
 from tests.hub.builders import (
     NOW,
@@ -168,46 +171,6 @@ def test_every_result_dumps() -> None:
     assert _roundtrip(to_jsonable({"rows": [row]})) == {"rows": ["o/r#7"]}
 
 
-def test_scrub_github_tokens() -> None:
-    classic = "ghp_" + "a1B2" * 9
-    fine = "github_pat_" + "x1_Y" * 10
-    text = scrub_text(f"use {classic} or {fine} now")
-    assert classic not in text
-    assert fine not in text
-    assert "***" in text
-    assert text.startswith("use ")
-
-
-def test_scrub_bearer() -> None:
-    text = scrub_text("Authorization: Bearer abc.def")
-    assert "abc.def" not in text
-    assert "***" in text
-    assert "Authorization" in text
-
-
-def test_scrub_pairs_keep_key() -> None:
-    text = scrub_text("call api_token=abc123 done")
-    assert "abc123" not in text
-    assert "api_token=***" in text
-    text = scrub_text('{"password": "hunter2"}')
-    assert "hunter2" not in text
-    assert "password" in text
-    assert "***" in text
-
-
-def test_scrub_pair_with_bearer_value() -> None:
-    for raw in ("token: Bearer abc.def", "auth_token=Bearer abc.def"):
-        text = scrub_text(raw)
-        assert "abc" not in text
-        assert "def" not in text
-        assert "***" in text
-
-
-def test_scrub_keeps_sha() -> None:
-    assert scrub_text(SHA) == SHA
-    assert scrub_text(f"head_sha={SHA}") == f"head_sha={SHA}"
-
-
 @dataclass(frozen=True)
 class _Config:
     api_token: str
@@ -287,6 +250,72 @@ def test_row_details_text_plain() -> None:
     assert "Why:" not in text
     assert "PR flags:" not in text
     assert "Held:" not in text
+
+
+_ERROR = LogMatch("error", 123, "[10:00:00] ERROR: Unexpected exception in workflow")
+_TOML = LogMatch("error", 126, "[10:00:00] TOML parse error: Cannot overwrite a value")
+
+
+def _jenkins_row(
+    excerpt: LogExcerpt | None, url: str = "https://jenkins/job/x/412/"
+) -> RowView:
+    cell = JenkinsCell(
+        number=412,
+        status="failure",
+        url=url,
+        waiting=False,
+        running_minutes=None,
+        step="implement",
+        start=NOW,
+        duration_ms=300_000,
+        label="repo - #5 - implement",
+        excerpt=excerpt,
+    )
+    return make_row(attention=Attention.RED, cells=CellMap({JENKINS_CELL.name: cell}))
+
+
+def test_row_details_text_jenkins_log() -> None:
+    row = _jenkins_row(LogExcerpt((_ERROR, _TOML), 2))
+    assert row_details_text(row).split("\n") == [
+        "Attention: RED",
+        "Listed because: active",
+        "Jenkins log (#412, failure):",
+        "   123: [10:00:00] ERROR: Unexpected exception in workflow",
+        "   126: [10:00:00] TOML parse error: Cannot overwrite a value",
+        "  https://jenkins/job/x/412/console",
+    ]
+
+
+def test_row_details_text_jenkins_log_capped() -> None:
+    row = _jenkins_row(LogExcerpt((_ERROR,), 30))
+    assert row_details_text(row).split("\n")[-3:] == [
+        "   123: [10:00:00] ERROR: Unexpected exception in workflow",
+        "  … 29 more",
+        "  https://jenkins/job/x/412/console",
+    ]
+
+
+def test_row_details_text_jenkins_log_no_matches() -> None:
+    row = _jenkins_row(LogExcerpt((), 0))
+    assert row_details_text(row).split("\n")[-3:] == [
+        "Jenkins log (#412, failure):",
+        f"  {NO_LOG_MATCHES_TEXT}",
+        "  https://jenkins/job/x/412/console",
+    ]
+    assert NO_LOG_MATCHES_TEXT == "no error, warning or decision lines"
+
+
+def test_row_details_text_jenkins_log_without_url() -> None:
+    row = _jenkins_row(LogExcerpt((_ERROR,), 1), url="")
+    assert row_details_text(row).split("\n")[-2:] == [
+        "Jenkins log (#412, failure):",
+        "   123: [10:00:00] ERROR: Unexpected exception in workflow",
+    ]
+
+
+def test_row_details_text_jenkins_cell_without_excerpt() -> None:
+    text = row_details_text(_jenkins_row(None))
+    assert text.split("\n") == ["Attention: RED", "Listed because: active"]
 
 
 SECTIONS = [

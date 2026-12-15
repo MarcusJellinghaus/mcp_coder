@@ -10,17 +10,19 @@ from typing import cast
 
 import pytest
 
-from mcp_coder.hub.core.memory import PendingLabel, RowMemory
+from mcp_coder.hub.core.memory import BuildExcerpt, PendingLabel, RowMemory
 from mcp_coder.hub.core.results import SourceResult
 from mcp_coder.hub.core.sources.jenkins import (
     FINISHED_BUILDS,
     KEEP_FINISHED,
     FinishedBuild,
+    excerpt_update,
     pending_update,
 )
 from mcp_coder.jenkins_operations.builds import build_end
 from mcp_coder.jenkins_operations.client_base import JenkinsError
 from mcp_coder.jenkins_operations.models import BuildInfo
+from mcp_coder.utils.log_utils import REDACTED_VALUE
 from tests.hub.builders import NOW
 from tests.hub.core.sources.jenkins_fakes import (
     JOB,
@@ -34,6 +36,14 @@ from tests.hub.core.sources.jenkins_fakes import (
 )
 
 PLAIN_LOG = "Started by user\nFinished: SUCCESS\n"
+FAIL_LOG = "Started by user\nERROR: push failed token=abc123\nFinished: FAILURE\n"
+FAIL_LABEL_LOG = (
+    "Started by user\n"
+    "Successfully updated issue #5 label: status-06:implementing → "
+    f"{NEW_LABEL}\n"
+    "ERROR: push failed token=abc123\n"
+    "Finished: FAILURE\n"
+)
 
 
 def _end(build: BuildInfo) -> datetime:
@@ -58,6 +68,19 @@ def _finish_one(h: Harness) -> tuple[BuildInfo, SourceResult]:
     h.source.poll(make_ctx())
     done = make_build(7)
     h.client.builds = [done]
+    return done, h.source.poll(make_ctx())
+
+
+def _finish_with_log(
+    h: Harness, status: str, log: str = FAIL_LOG, number: int = 7
+) -> tuple[BuildInfo, SourceResult]:
+    """Poll build ``number`` running, then ended ``status`` with console ``log``."""
+    h.client.logs[(JOB, number)] = log
+    running = make_build(number, status="running")
+    h.client.builds = [running, *(b for b in h.client.builds if b.number != number)]
+    h.source.poll(make_ctx())
+    done = make_build(number, status=status)
+    h.client.builds = [done, *(b for b in h.client.builds if b.number != number)]
     return done, h.source.poll(make_ctx())
 
 
@@ -354,3 +377,117 @@ def test_log_cache_opened_once_across_polls(tmp_path: Path) -> None:
 
     assert h.client.downloads == [(JOB, 7), (JOB, 8)]
     assert h.cache.calls == 1
+
+
+@pytest.mark.parametrize("status", ["failure", "unstable", "aborted"])
+def test_problem_build_stores_excerpt(tmp_path: Path, status: str) -> None:
+    h = make_harness(tmp_path)
+
+    _, result = _finish_with_log(h, status)
+
+    (finished,) = _finished(result)
+    assert finished.excerpt is not None
+    assert finished.excerpt.total == len(finished.excerpt.matches) == 2
+    memory = result.memory[KEY](RowMemory())
+    assert memory.build_excerpt == BuildExcerpt((JOB, 7), finished.excerpt)
+
+
+def test_excerpt_lines_are_scrubbed(tmp_path: Path) -> None:
+    h = make_harness(tmp_path)
+
+    _, result = _finish_with_log(h, "failure")
+
+    excerpt = _finished(result)[0].excerpt
+    assert excerpt is not None
+    first = excerpt.matches[0]
+    assert first.kind == "error"
+    assert REDACTED_VALUE in first.text
+    assert "abc123" not in first.text
+
+
+@pytest.mark.parametrize("prefix", ["ghp_", "github_pat_"])
+def test_token_across_the_warning_cut_is_scrubbed(tmp_path: Path, prefix: str) -> None:
+    body = "Zq9" * 12
+    # The 200-character cut leaves the prefix and 9 body characters: too few
+    # for the token pattern, so only scrubbing the whole line redacts it.
+    warning = "WARNING: " + "x" * (181 - len(prefix)) + " " + prefix + body
+    assert len(warning[: warning.index(prefix)]) + len(prefix) + 9 == 200
+    h = make_harness(tmp_path)
+
+    _, result = _finish_with_log(
+        h, "unstable", f"Started by user\n{warning}\nFinished: UNSTABLE\n"
+    )
+
+    excerpt = _finished(result)[0].excerpt
+    assert excerpt is not None
+    (shown,) = [m for m in excerpt.matches if m.kind == "warning"]
+    assert prefix not in shown.text
+    assert "Zq9" not in shown.text
+    assert REDACTED_VALUE in shown.text
+
+
+def test_success_build_stores_no_excerpt(tmp_path: Path) -> None:
+    h = make_harness(tmp_path)
+
+    _, result = _finish_with_log(h, "success")
+
+    assert _finished(result)[0].excerpt is None
+    assert result.memory[KEY](RowMemory()).build_excerpt is None
+
+
+def test_failure_with_label_change_composes_all_updates(tmp_path: Path) -> None:
+    h = make_harness(tmp_path)
+
+    done, result = _finish_with_log(h, "failure", FAIL_LABEL_LOG)
+
+    memory = result.memory[KEY](RowMemory())
+    assert memory.pending_label == _pending(done)
+    assert memory.last_build == done
+    assert memory.build_excerpt is not None
+    assert memory.build_excerpt.build == (JOB, 7)
+
+
+def test_excerpt_survives_after_entry_aged_out(tmp_path: Path) -> None:
+    h = make_harness(tmp_path)
+    _, result = _finish_with_log(h, "failure")
+    remembered = result.memory[KEY](RowMemory())
+    assert remembered.build_excerpt is not None
+
+    h.clock.advance(KEEP_FINISHED + timedelta(hours=1))
+    aged = h.source.poll(make_ctx())
+
+    assert _finished(aged) == ()
+    assert aged.memory[KEY](remembered).build_excerpt == remembered.build_excerpt
+
+
+def test_newer_failure_build_replaces_excerpt(tmp_path: Path) -> None:
+    h = make_harness(tmp_path)
+    _, first = _finish_with_log(h, "failure")
+    remembered = first.memory[KEY](RowMemory())
+
+    _, second = _finish_with_log(h, "failure", number=8)
+
+    updated = second.memory[KEY](remembered)
+    assert updated.build_excerpt is not None
+    assert updated.build_excerpt.build == (JOB, 8)
+
+
+def test_download_error_stores_no_excerpt(tmp_path: Path) -> None:
+    h = make_harness(tmp_path)
+    h.client.logs[(JOB, 7)] = JenkinsError("404 Not Found")
+    h.client.builds = [make_build(7, status="running")]
+    h.source.poll(make_ctx())
+
+    h.client.builds = [make_build(7, status="failure")]
+    result = h.source.poll(make_ctx())
+
+    assert _finished(result)[0].excerpt is None
+    assert result.memory[KEY](RowMemory()).build_excerpt is None
+
+
+def test_excerpt_update_is_identity_without_excerpt() -> None:
+    memory = RowMemory(refreshed_at=NOW)
+    done = make_build(7)
+
+    assert excerpt_update(None)(memory) == memory
+    assert excerpt_update(FinishedBuild(KEY, done, None))(memory) == memory

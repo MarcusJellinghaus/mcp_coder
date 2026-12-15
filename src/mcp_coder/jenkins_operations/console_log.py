@@ -7,7 +7,8 @@ merges the label a log ended on with a GitHub read of the issue.
 """
 
 import re
-from dataclasses import dataclass
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, replace
 from datetime import datetime
 
 from .executor import BUILD_NAME, SECTION_END_MARKER, SECTION_START_MARKER
@@ -28,6 +29,21 @@ IGNORED = re.compile(rf"^{_TS}\[Text Finder\]")
 # echoed script source ("echo command execution ...") does not match.
 SECTION_START = re.compile(rf"^{_TS}{re.escape(SECTION_START_MARKER)}\s+=+\s*$")
 SECTION_END = re.compile(rf"^{_TS}{re.escape(SECTION_END_MARKER)}\s+=+\s*$")
+_TS_PREFIX = re.compile(rf"^{_TS}")
+
+# A whole line (after one Timestamper prefix) starts a traceback block. The first
+# non-indented line after it is the exception line when it has this shape, e.g.
+# "ValueError: no plan file found" or "KeyboardInterrupt".
+TRACEBACK_HEADER = "Traceback (most recent call last):"
+_EXCEPTION_LINE = re.compile(r"^[A-Za-z_][\w.]*(?::.*)?$")
+
+# An "ERROR:" / "CRITICAL:" line at OUTPUT level may carry its message on the
+# following lines; up to this many plain lines after it are "error" matches.
+MAX_CONTINUATION_LINES = 5
+ERROR_START = re.compile(rf"^{_TS}(ERROR|CRITICAL):")
+# Matched on the bare line: a cmd prompt echo ("C:\env>echo x") or a [Pipeline] line.
+_STOP = re.compile(r"^[A-Za-z]:\\[^>]*>|^\[Pipeline\]")
+_STEP_LINE = re.compile(r"\bstep \d+/\d+\b", re.IGNORECASE)
 
 # Checked in this order, first match wins: decisions before warnings, because the
 # review handoff logs its banner and its reason at WARNING level. Each level has
@@ -52,6 +68,10 @@ LOG_PATTERNS = (
     ("warning", re.compile(rf" - WARNING - |^{_TS}WARNING: ")),
 )
 
+MAX_PRINTED_MATCHES = 25
+# Warnings can be long and are rarely the cause; errors and decisions print in full.
+MAX_WARNING_WIDTH = 200
+
 
 @dataclass(frozen=True)
 class LogMatch:
@@ -60,6 +80,14 @@ class LogMatch:
     kind: str
     line_number: int
     text: str
+
+
+@dataclass(frozen=True)
+class LogExcerpt:
+    """The matched lines of a log, as the watcher prints them."""
+
+    matches: tuple[LogMatch, ...]  # at most MAX_PRINTED_MATCHES; warnings cut
+    total: int  # all matches, before the cap
 
 
 def watch_log_filename(number: int, display_name: str, saved_at: datetime) -> str:
@@ -109,6 +137,11 @@ def command_section(log: str) -> tuple[int, int] | None:
 def scan_log(log: str, first: int = 1, last: int | None = None) -> list[LogMatch]:
     """Find the errors, warnings and deciding lines in a console log.
 
+    After a whole-line traceback header, the first non-indented line is an
+    "error" match when it is exception-shaped, whatever LOG_PATTERNS says.
+    After an "ERROR:" / "CRITICAL:" line, up to MAX_CONTINUATION_LINES plain
+    lines are "error" matches too, until a line with its own kind or a stop line.
+
     Args:
         log: Console log text
         first: First line number to scan (1-based)
@@ -118,15 +151,81 @@ def scan_log(log: str, first: int = 1, last: int | None = None) -> list[LogMatch
         Matches in log order; each line counts once, under its first kind
     """
     matches = []
+    in_traceback = False
+    remaining = 0
     for line_number, text in enumerate(log.splitlines(), start=1):
         if line_number < first or (last is not None and line_number > last):
             continue
         if IGNORED.match(text):
             continue
-        kind = next((k for k, regex in LOG_PATTERNS if regex.search(text)), None)
+        bare = strip_timestamp(text)
+        kind: str | None = None
+        if in_traceback and not bare[:1].isspace():
+            in_traceback = False
+            if _EXCEPTION_LINE.match(bare):
+                kind = "error"
+        if kind is None:
+            kind = next((k for k, regex in LOG_PATTERNS if regex.search(text)), None)
+        kind, remaining = _continuation(kind, remaining, text, bare)
         if kind is not None:
             matches.append(LogMatch(kind, line_number, text))
+        if bare == TRACEBACK_HEADER:
+            in_traceback = True
     return matches
+
+
+def _continuation(
+    kind: str | None, remaining: int, text: str, bare: str
+) -> tuple[str | None, int]:
+    """Apply the multi-line error rule to one line.
+
+    Args:
+        kind: The line's own kind, None without one
+        remaining: Continuation lines still allowed before this line
+        text: Console log line
+        bare: The line without its Timestamper prefix
+
+    Returns:
+        The line's kind and the continuation lines allowed after it
+    """
+    if kind is not None:
+        armed = kind == "error" and ERROR_START.match(text) is not None
+        return kind, MAX_CONTINUATION_LINES if armed else 0
+    if not remaining or _ends_continuation(text, bare):
+        return None, 0
+    return "error", remaining - 1
+
+
+def _ends_continuation(text: str, bare: str) -> bool:
+    """Return whether a line ends a multi-line error without being part of it.
+
+    Args:
+        text: Console log line
+        bare: The line without its Timestamper prefix
+
+    Returns:
+        True for a blank line, a cmd prompt echo, a [Pipeline] line, a
+        section marker or a step line
+    """
+    return bool(
+        not bare.strip()
+        or _STOP.match(bare)
+        or SECTION_START.match(text)
+        or SECTION_END.match(text)
+        or _STEP_LINE.search(bare)
+    )
+
+
+def strip_timestamp(text: str) -> str:
+    """Return the line without one leading Timestamper prefix.
+
+    Args:
+        text: Console log line
+
+    Returns:
+        The line after its "[10:00:00] "-style prefix; the line itself without one
+    """
+    return _TS_PREFIX.sub("", text, count=1)
 
 
 def label_change(matches: list[LogMatch]) -> str | None:
@@ -158,6 +257,51 @@ def new_label(change: str) -> str:
     return change.split(" → ")[-1]
 
 
+def log_excerpt(
+    matches: Sequence[LogMatch], clean: Callable[[str], str] | None = None
+) -> LogExcerpt:
+    """Return the matches as the watcher prints them.
+
+    Args:
+        matches: Result of scan_log
+        clean: Applied to each kept line before a warning is cut, so a
+            redaction sees the whole line (a secret split by the cut would
+            no longer match its pattern)
+
+    Returns:
+        The first MAX_PRINTED_MATCHES matches, cleaned, warnings cut at
+        MAX_WARNING_WIDTH characters, and the number of all matches
+    """
+    shown = []
+    for match in matches[:MAX_PRINTED_MATCHES]:
+        text = clean(match.text) if clean is not None else match.text
+        if match.kind == "warning":
+            text = text[:MAX_WARNING_WIDTH]
+        shown.append(match if text == match.text else replace(match, text=text))
+    return LogExcerpt(tuple(shown), len(matches))
+
+
+def read_log(
+    text: str, clean: Callable[[str], str] | None = None
+) -> tuple[str | None, LogExcerpt]:
+    """Scan a console log once for its last label and its matched lines.
+
+    Scans the command section, or the whole log without one.
+
+    Args:
+        text: Console log text
+        clean: Passed to log_excerpt; the label is read from the raw lines
+
+    Returns:
+        (label, excerpt): the label the last label change ends on, None when
+        the log changed no label; the excerpt of the scan's matches
+    """
+    section = command_section(text)
+    matches = scan_log(text, *section) if section else scan_log(text)
+    change = label_change(matches)
+    return (new_label(change) if change else None), log_excerpt(matches, clean)
+
+
 def log_label(text: str) -> str | None:
     """Return the label a console log's last label change ends on.
 
@@ -167,13 +311,7 @@ def log_label(text: str) -> str | None:
     Returns:
         The new label; None when the log changed no label
     """
-    section: tuple[int, int] | None = command_section(text)
-    matches = scan_log(text, *section) if section else scan_log(text)
-    change: str | None = label_change(matches)
-    if not change:
-        return None
-    label: str = new_label(change)
-    return label
+    return read_log(text)[0]
 
 
 @dataclass(frozen=True)

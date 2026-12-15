@@ -232,6 +232,153 @@ def test_scan_log_ignores_text_finder_lines_with_a_timestamp(line: str) -> None:
 
 
 @pytest.mark.parametrize("prefix", TIMESTAMPS)
+def test_scan_log_reports_a_tracebacks_exception_line(prefix: str) -> None:
+    log = "\n".join(
+        prefix + line
+        for line in [
+            "Traceback (most recent call last):",
+            '  File "C:\\env\\mcp_coder\\workflows\\implement.py", line 12, in run',
+            "    raise ValueError(message)",
+            "ValueError: no plan file found",
+        ]
+    )
+    assert [(m.kind, m.line_number) for m in labels.scan_log(log)] == [
+        ("error", 1),
+        ("error", 4),
+    ]
+
+
+def test_scan_log_reports_both_exception_lines_of_a_chained_traceback() -> None:
+    log = "\n".join(
+        [
+            "Traceback (most recent call last):",  # 1
+            '  File "a.py", line 1, in f',  # 2
+            "KeyError: 'plan'",  # 3
+            "",  # 4
+            "During handling of the above exception, another exception occurred:",  # 5
+            "",  # 6
+            "Traceback (most recent call last):",  # 7
+            '  File "a.py", line 3, in f',  # 8
+            "ValueError: no plan file found",  # 9
+        ]
+    )
+    assert [(m.kind, m.line_number) for m in labels.scan_log(log)] == [
+        ("error", 1),
+        ("error", 3),
+        ("error", 7),
+        ("error", 9),
+    ]
+
+
+def test_scan_log_skips_a_non_exception_line_after_a_traceback() -> None:
+    log = "\n".join(
+        [
+            "Traceback (most recent call last):",
+            '  File "a.py", line 1, in f',
+            "some text here",
+        ]
+    )
+    assert [(m.kind, m.line_number) for m in labels.scan_log(log)] == [("error", 1)]
+
+
+def test_scan_log_reports_an_exception_line_as_error_before_other_kinds() -> None:
+    log = "\n".join(
+        [
+            "Traceback (most recent call last):",
+            '  File "a.py", line 1, in f',
+            "RuntimeError: Workflow failed",
+        ]
+    )
+    assert [(m.kind, m.line_number) for m in labels.scan_log(log)] == [
+        ("error", 1),
+        ("error", 3),
+    ]
+
+
+def test_scan_log_reports_only_the_header_of_an_exception_group() -> None:
+    log = "\n".join(
+        [
+            "  + Exception Group Traceback (most recent call last):",
+            "  | ValueError: x",
+        ]
+    )
+    assert [(m.kind, m.line_number) for m in labels.scan_log(log)] == [("error", 1)]
+
+
+def _kinds(log_lines: list[str]) -> list[tuple[str, int]]:
+    log = "\n".join(log_lines)
+    return [(m.kind, m.line_number) for m in labels.scan_log(log)]
+
+
+@pytest.mark.parametrize("prefix", TIMESTAMPS)
+def test_scan_log_reports_the_lines_of_a_multi_line_error(prefix: str) -> None:
+    lines = [
+        'ERROR: Unexpected exception in workflow:   File "C:\\x\\config.toml", line 26',
+        "  key = 1",
+        "  key = 2",
+        "TOML parse error: Cannot overwrite a value",
+    ]
+    assert _kinds([prefix + line for line in lines]) == [
+        ("error", 1),
+        ("error", 2),
+        ("error", 3),
+        ("error", 4),
+    ]
+
+
+@pytest.mark.parametrize("stop", ["C:\\env>echo x", "", "Implement step 2/15: title"])
+def test_scan_log_ends_a_multi_line_error_at_a_stop_line(stop: str) -> None:
+    assert _kinds(["ERROR: x", "reason", stop, "after the stop"]) == [
+        ("error", 1),
+        ("error", 2),
+    ]
+
+
+def test_scan_log_caps_the_continuation_lines_of_an_error() -> None:
+    lines = ["ERROR: x"] + [f"line {i}" for i in range(7)]
+    matches = _kinds(lines)
+    assert matches == [("error", n) for n in range(1, 7)]
+    assert len(matches) - 1 == labels.MAX_CONTINUATION_LINES
+
+
+def test_scan_log_ends_a_multi_line_error_at_a_line_with_its_own_kind() -> None:
+    assert _kinds(["ERROR: x", "reason", "WARNING: y", "plain"]) == [
+        ("error", 1),
+        ("error", 2),
+        ("warning", 3),
+    ]
+
+
+def test_scan_log_rearms_at_an_error_line_inside_a_multi_line_error() -> None:
+    lines = ["ERROR: a"] + [f"line {i}" for i in range(5)] + ["ERROR: b", "x", "y"]
+    assert _kinds(lines) == [("error", n) for n in range(1, 10)]
+
+
+def test_scan_log_continues_after_a_tracebacks_error_exception_line() -> None:
+    lines = [
+        "Traceback (most recent call last):",
+        '  File "a.py", line 1, in f',
+        "ERROR: boom",
+        "more about boom",
+    ]
+    assert _kinds(lines) == [("error", 1), ("error", 3), ("error", 4)]
+
+
+def test_scan_log_does_not_continue_a_text_finder_echo() -> None:
+    assert labels.scan_log("[10:00:00] [10:00:00] ERROR: x\nreason") == []
+
+
+def test_scan_log_does_not_continue_an_info_format_error_line() -> None:
+    lines = ["2026-11-26 18:04:00 - ERROR - LLM timed out", "plain"]
+    assert _kinds(lines) == [("error", 1)]
+
+
+@pytest.mark.parametrize("prefix", TIMESTAMPS)
+def test_strip_timestamp_returns_the_bare_line(prefix: str) -> None:
+    assert labels.strip_timestamp(prefix + "ValueError: x") == "ValueError: x"
+
+
+@pytest.mark.parametrize("prefix", TIMESTAMPS)
 def test_command_section_finds_timestamped_markers(prefix: str) -> None:
     log = "\n".join(
         [
@@ -243,6 +390,77 @@ def test_command_section_finds_timestamped_markers(prefix: str) -> None:
         ]
     )
     assert labels.command_section(log) == (2, 4)
+
+
+LABEL_LOG = "\n".join(
+    [
+        "command execution  =====",
+        "2026-11-26 18:04:00 - ERROR - LLM timed out",
+        "x - INFO - Successfully updated issue #43 label: "
+        "status-06:implementing → status-07:code-review",
+        "archive after execution =====",
+        "Finished: SUCCESS",
+    ]
+)
+
+
+def test_read_log_with_a_command_section_keeps_only_its_matches() -> None:
+    label, excerpt = labels.read_log(EXECUTOR_LOG)
+    assert label is None
+    assert [m.line_number for m in excerpt.matches] == [7]
+    assert excerpt.total == 1
+
+
+def test_read_log_without_a_command_section_scans_the_whole_log() -> None:
+    log = "2026-11-26 18:04:00 - ERROR - LLM timed out\nFinished: FAILURE"
+    _, excerpt = labels.read_log(log)
+    assert [(m.kind, m.line_number) for m in excerpt.matches] == [
+        ("error", 1),
+        ("decision", 2),
+    ]
+    assert excerpt.total == 2
+
+
+def test_read_log_without_matches_is_an_empty_excerpt() -> None:
+    assert labels.read_log("all good\nnothing here") == (
+        None,
+        labels.LogExcerpt((), 0),
+    )
+
+
+def test_read_log_cuts_a_long_warning_of_an_unstable_build() -> None:
+    warning = "WARNING: " + "w" * 250
+    log = "\n".join(
+        [
+            "command execution  =====",
+            warning,
+            "archive after execution =====",
+            "Finished: UNSTABLE",
+        ]
+    )
+    _, excerpt = labels.read_log(log)
+    assert excerpt.matches == (
+        labels.LogMatch("warning", 2, warning[: labels.MAX_WARNING_WIDTH]),
+    )
+    assert excerpt.total == 1
+
+
+def test_log_excerpt_keeps_error_lines_in_full() -> None:
+    error = labels.LogMatch("error", 1, "e" * 250)
+    assert labels.log_excerpt([error]) == labels.LogExcerpt((error,), 1)
+
+
+def test_log_excerpt_caps_the_matches_and_keeps_the_total() -> None:
+    matches = [labels.LogMatch("error", n, f"ERROR: {n}") for n in range(1, 31)]
+    excerpt = labels.log_excerpt(matches)
+    assert excerpt.matches == tuple(matches[: labels.MAX_PRINTED_MATCHES])
+    assert len(excerpt.matches) == 25
+    assert excerpt.total == 30
+
+
+def test_read_log_label_matches_log_label() -> None:
+    assert labels.read_log(LABEL_LOG)[0] == labels.log_label(LABEL_LOG)
+    assert labels.log_label(LABEL_LOG) == "status-07:code-review"
 
 
 def test_status_labels_keeps_only_status_labels() -> None:

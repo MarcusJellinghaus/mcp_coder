@@ -63,16 +63,13 @@ name no build; your-turn names one, idle names the newest.
 Exit codes: 0 for every result above except jenkins-error, which exits 3 like
 any other Jenkins or configuration failure; 2 for bad arguments.
 
-Usage (--repo is a coordinator section name, not owner/repo):
-    python tools/jenkins_watch.py [--issue N [--repo NAME]] [--job PATH]
-        [--interval SECONDS] [--idle MINUTES] [--stall MINUTES] [--report MINUTES]
-        [--watch-only] [--output FILE] [--since MINUTES|HH:MM[:SS]]
-    python tools/jenkins_watch.py --issues N|OWNER/REPO#N[,...] [--repo NAME]
-        [--job PATH] [--interval SECONDS] [--idle MINUTES] [--stall MINUTES]
-        [--report MINUTES] [--watch-only] [--output FILE] [--since MINUTES|HH:MM[:SS]]
-    python tools/jenkins_watch.py --epic N [--issues OWNER/REPO#N[,...]] [--repo NAME]
-        [--job PATH] [--interval SECONDS] [--idle MINUTES] [--stall MINUTES]
-        [--report MINUTES] [--watch-only] [--output FILE] [--since MINUTES|HH:MM[:SS]]
+Usage (--repo is a coordinator section name, not owner/repo; OPTS stands for
+[--job PATH] [--interval SECONDS] [--idle MINUTES] [--stall MINUTES]
+[--report MINUTES] [--watch-only] [--output FILE] [--since MINUTES|HH:MM[:SS]]):
+    python tools/jenkins_watch.py [--issue N [--repo NAME]] OPTS
+    python tools/jenkins_watch.py --issues N|OWNER/REPO#N[,...] [--repo NAME] OPTS
+    python tools/jenkins_watch.py --epic N [--issues OWNER/REPO#N[,...]]
+        [--repo NAME] OPTS
     python tools/jenkins_watch.py --list [--issue N [--repo NAME]] [--job PATH]
     python tools/jenkins_watch.py --inspect BUILD_NUMBER... [--job PATH]
 """
@@ -83,7 +80,11 @@ from collections.abc import Callable, Iterable
 from datetime import UTC, datetime
 
 from mcp_coder.jenkins_operations import BuildInfo, JenkinsClient, JenkinsError
-from mcp_coder.jenkins_operations.builds import build_end, changed_builds
+from mcp_coder.jenkins_operations.builds import (
+    PROBLEM_STATUSES,
+    build_end,
+    changed_builds,
+)
 from mcp_coder.jenkins_operations.console_log import current_status
 from mcp_coder.jenkins_operations.log_cache import LogCache
 from mcp_coder.jenkins_tools.watch_epic import (
@@ -130,7 +131,6 @@ from mcp_coder.jenkins_tools.watch_prs import pr_decision
 from mcp_coder.jenkins_tools.watch_since import LOOK_BACK_LIMIT, look_back
 from mcp_coder.jenkins_tools.watch_stuck import stuck_check
 
-PROBLEM_STATUSES = frozenset({"failure", "unstable", "aborted"})
 # Give up after Jenkins failed every poll for this long, whatever the interval.
 JENKINS_ERROR_MINUTES = 5
 # Only the stall check downloads a running build's log; the client has no cheaper

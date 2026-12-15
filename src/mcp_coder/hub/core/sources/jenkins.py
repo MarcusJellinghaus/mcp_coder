@@ -10,7 +10,9 @@ the distinct ``executor_job_path``s of the shown repos. A client error
 Finished builds: a build that finished after the baseline (the first poll of
 its job path) gets its console log read once; the label the log ended on
 overlays the cached labels (``pending_label``) until a GitHub read taken after
-the build's end holds it. Such builds are published as ``FINISHED_BUILDS``
+the build's end holds it. For a result in ``PROBLEM_STATUSES`` the log's
+matched lines, scrubbed, become the build's excerpt and the key's
+``build_excerpt`` memory. Such builds are published as ``FINISHED_BUILDS``
 for ``KEEP_FINISHED`` after their end.
 
 Started builds: an ``(issue, step)`` pair that is queued or running and was not
@@ -28,7 +30,11 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any, Literal
 
-from mcp_coder.jenkins_operations.builds import build_end, changed_builds
+from mcp_coder.jenkins_operations.builds import (
+    PROBLEM_STATUSES,
+    build_end,
+    changed_builds,
+)
 from mcp_coder.jenkins_operations.client import (
     JenkinsClient,
     create_jenkins_client,
@@ -36,8 +42,9 @@ from mcp_coder.jenkins_operations.client import (
 from mcp_coder.jenkins_operations.client_base import JenkinsError
 from mcp_coder.jenkins_operations.console_log import (
     IssueRead,
+    LogExcerpt,
     current_status,
-    log_label,
+    read_log,
 )
 from mcp_coder.jenkins_operations.executor import (
     BuildName,
@@ -49,9 +56,10 @@ from mcp_coder.jenkins_operations.log_cache import LogCache, open_log_cache
 from mcp_coder.jenkins_operations.models import BuildInfo, ExecutorSummary
 from mcp_coder.utils import user_config
 
-from ..memory import PendingLabel, RowMemory
+from ..memory import BuildExcerpt, PendingLabel, RowMemory
 from ..model import Fact, IssueKey, PartKey
 from ..rate_budget import utc_now
+from ..redaction import scrub_text
 from ..repos import RepoRegistry
 from ..results import MemoryUpdate, SourceResult
 from ..settings import Settings
@@ -106,6 +114,8 @@ class FinishedBuild:
     build: BuildInfo
     log_label: str | None
     """Label the build's console log ended on; ``None`` without one or unread."""
+    excerpt: LogExcerpt | None = None
+    """Scrubbed matched lines; only for a result in ``PROBLEM_STATUSES``."""
 
 
 FINISHED_BUILDS: PartKey[tuple[FinishedBuild, ...]] = PartKey("finished_builds")
@@ -156,6 +166,26 @@ def pending_update(
         if merged == [pending.label]:
             return memory
         return dataclasses.replace(memory, pending_label=None)
+
+    return update
+
+
+def excerpt_update(new: FinishedBuild | None) -> MemoryUpdate:
+    """Return the memory update setting ``build_excerpt``.
+
+    Args:
+        new: The key's newest build that finished in this poll, or ``None``.
+
+    Returns:
+        The identity unless ``new`` has an excerpt; then the update storing it
+        with the build's key. It never clears ``build_excerpt``.
+    """
+
+    def update(memory: RowMemory) -> RowMemory:
+        if new is None or new.excerpt is None:
+            return memory
+        key = (new.build.job_path, new.build.number)
+        return dataclasses.replace(memory, build_excerpt=BuildExcerpt(key, new.excerpt))
 
     return update
 
@@ -339,14 +369,18 @@ class JenkinsSource:
         self._loaded = True
         return self._cached
 
-    def _log_label(self, client: JenkinsClient, build: BuildInfo) -> str | None:
-        """Return the label a finished build's console log ended on.
+    def _read_log(
+        self, client: JenkinsClient, build: BuildInfo
+    ) -> tuple[str | None, LogExcerpt | None]:
+        """Return the label a finished build's console log ended on, and its excerpt.
 
         The log cache is opened on the first download. A failed download logs
         one warning and is not retried.
 
         Returns:
-            The label; ``None`` when the log changed no label or is unavailable.
+            ``(label, excerpt)``: the label is ``None`` when the log changed no
+            label; both are ``None`` when the log is unavailable. The
+            excerpt's lines are scrubbed before warnings are cut.
         """
         if self._logs is None:
             self._logs = self._log_cache_factory()
@@ -361,8 +395,8 @@ class JenkinsSource:
                 build.number,
                 exc,
             )
-            return None
-        return log_label(text)
+            return None, None
+        return read_log(text, scrub_text)
 
     def _new_finished(
         self,
@@ -388,9 +422,9 @@ class JenkinsSource:
                 continue
             mapped = build_issue(build, repos)
             if mapped is not None:
-                new.append(
-                    FinishedBuild(mapped[0], build, self._log_label(client, build))
-                )
+                label, excerpt = self._read_log(client, build)
+                stored = excerpt if build.status in PROBLEM_STATUSES else None
+                new.append(FinishedBuild(mapped[0], build, label, stored))
         return new
 
     def _overlay_memory(
@@ -401,6 +435,7 @@ class JenkinsSource:
     ) -> dict[IssueKey, MemoryUpdate]:
         """Return one memory update per key, overlays composed after ``last_build``.
 
+        Per key: ``last_build``, then ``pending_label``, then ``build_excerpt``.
         Keys leave ``_overlays`` once their repo was read after the build end.
         """
         newest: dict[IssueKey, FinishedBuild] = {}
@@ -413,8 +448,11 @@ class JenkinsSource:
         for key in keys:
             fetched = _last_fetched(key, ctx)
             memory[key] = _compose(
-                last_build.get(key),
-                pending_update(newest.get(key), last_fetched=fetched),
+                _compose(
+                    last_build.get(key),
+                    pending_update(newest.get(key), last_fetched=fetched),
+                ),
+                excerpt_update(newest.get(key)),
             )
             self._drop_overlay_if_read(key, fetched)
         return memory

@@ -33,7 +33,7 @@ classDiagram
     class IgnoreLabel { name, color, description, epic }
     class IssueRef { repo_full_name, number, state }
     class PullRequest { PrHealth }
-    class Build { BuildInfo; label; log_label }
+    class Build { BuildInfo; label; log_label; excerpt }
     class Session { VSCodeClaudeSession; SessionAssessment }
     class Group { GroupKey; header; kind; progress }
     class Row { RowView }
@@ -150,9 +150,9 @@ JENKINS: PartKey[JenkinsPart] = PartKey("jenkins")
 | `JENKINS` | `JenkinsPart` (§4.7) | `sources/jenkins.py` | F2 |
 | `PR` | `PrPart` (§4.6) | `sources/pr_health.py` | F3 |
 | footer: `EXECUTORS`, `CPU`, `RATE_LIMIT` | `JenkinsExecutors(summary: ExecutorSummary, waiting: BuildInfo \| None, capacity: int \| None)` (hub-side wrapper; `capacity` = configured `coordinator.executor_capacity`, `None` when unset or invalid; `Fact(None)` = Jenkins not configured), `float`, `Mapping[str, RateLimitStatus]` | `sources/jenkins.py`, `sources/cpu.py`, `rate_budget.py` | F2, F14 |
-| global `FINISHED_BUILDS` | `tuple[FinishedBuild, ...]` — builds finished after hub start, kept 2 h | `sources/jenkins.py` | F2 |
+| global `FINISHED_BUILDS` | `tuple[FinishedBuild, ...]` — builds finished after hub start, kept 2 h; each entry carries its `log_label` and, for `failure` / `unstable` / `aborted`, the scrubbed `excerpt` (`LogExcerpt`) | `sources/jenkins.py` | F2 |
 | global `STARTED_BUILDS` | `frozenset[tuple[IssueKey, str]]` — `(issue, step)` queued or running, appeared after hub start / first read of the job path; leaves when neither is seen | `sources/jenkins.py` | #1725 |
-| cells: `TASKS`, `PR_CELL`, `JENKINS_CELL` | `TaskCount \| None`, per column | the contributor's module | T1, F3, F2 |
+| cells: `TASKS`, `PR_CELL`, `JENKINS_CELL` | `TaskCount \| None`, per column; `JENKINS_CELL` carries `excerpt` (the shown build's `LogExcerpt` or `None`), shown in Details… and the tooltip `log:` line | the contributor's module | T1, F3, F2 |
 | cell `SESSION_CELL` | `SessionCell` — the row's session data plus `open_mode` (`workspace \| launch \| intervention \| None`) and `can_delete`, read by the Open session / Force-delete actions; `dirty_reason`, `launch_interactive` and `queued` feed the Next Action texts and the Assign to me confirm | `assess/interactive_session.py` | F1 |
 | cell `ASSIGNEES` | `tuple[str, ...]` — the assignees' logins, `me` for the current user (casefolded match); read by the Assigned to column | `assess/status.py` | — |
 | cell `LABELS` | `tuple[str, ...]` — the issue's labels without `status-*` ones, in issue order; read by the Labels column and the label-group lift (`lift_label_groups`); PR rows have none | `assess/status.py` | R-111 |
@@ -185,6 +185,7 @@ Pinned and starred (F11) need no cell: a row is pinned when `pinned` (label) and
 | `pending_label` | `PendingLabel(label, build: BuildKey, build_end) \| None` | set by the Jenkins source's memory-update function when a build of the issue finishes with a log label (F2); cleared by the same function once an issue **read** is newer than `build_end` — `issue_read_at = max(RowMemory.refreshed_at, the repo's last_fetched)` through `current_status(..., updated_at=None)` (`jenkins_operations`); the issue's `updated_at` is never used (the build writes the label before it ends) — or when a hub label write lands | `status` contributor (overlay) |
 | `refreshed_at` | `datetime \| None` | quick refresh completed (F2, F7) | F2 M1 / M3 (issue read after the build end) |
 | `last_build` | `BuildInfo \| None` | newest build seen for the issue; kept after it leaves the Jenkins window | `jenkins_cell` contributor (Jenkins column); the F2 M1 reason line and M3 read `JenkinsPart.finished_by_step` instead |
+| `build_excerpt` | `BuildExcerpt(build: BuildKey, excerpt: LogExcerpt) \| None` | set by the Jenkins source's `excerpt_update` when a problem build (`failure` / `unstable` / `aborted`) of the issue finishes; never cleared | `jenkins_cell` contributor, only for the build it shows (`JenkinsCell.excerpt`) |
 | `busy` | `str \| None` | pending row action (`refreshing…`, `merging…`); set on the caller's thread by `run_action`, cleared when the action's result is merged | `RowView.busy`; repeat clicks ignored (F7) |
 | `seen_active_open` | `bool`, default `False` | set by the engine after every full build for open scope rows the `active` selector picked; reset by Dismiss merged/closed issue and View → Clear merged rows; a closed issue never sets it again, a reopened one does | `kept_merged` selector |
 | `last_pr_number` | `int \| None` | set by the `pr_health` source (`SourceResult.memory`) to the last open PR number it reported; never cleared, not by a result without a PR nor by an errored one | `kept_merged` selector; `pr_cell` (`#<pr> · merged`) |
@@ -327,7 +328,8 @@ Source: one tree query per poll (5–10 s) for every running build plus the newe
 | `newest` | `BuildInfo \| None` | newest build of the issue in this poll; `None` while it only waits in the queue (no memory fallback — the `jenkins_cell` contributor falls back to `RowMemory.last_build`, finished builds only) | Jenkins cell; double-click → `open_console` | R-30 |
 | `running` | `BuildInfo \| None` | newest build of the issue with status `running` in this poll, also when a newer build already ended | mismatch contributor (running build of M2 / normal / M1); F3 `auto_merge_pending` | R-31, R-41 |
 | `finished_by_step` | `Mapping[str, BuildInfo]` | newest finished build per step; the mismatch contributor picks the step of the resolved status label | mismatch | R-31 |
-| `log_label` | `str \| None` | G5 `log_label(text)` on the cached console log of a finished build | tooltip; sets `RowMemory.pending_label` | R-33, R-71 |
+| `log_label` | `str \| None` | computed with the excerpt by `read_log(text)` (one scan) on the cached console log of a finished build | tooltip; sets `RowMemory.pending_label` | R-33, R-71 |
+| `excerpt` | `LogExcerpt \| None` | the matched log lines of a `failure` / `unstable` / `aborted` build, from the same `read_log` scan, scrubbed; stored in `RowMemory.build_excerpt` and carried by `JENKINS_CELL` | Details… "Jenkins log" section; tooltip `log:` line | — |
 | `mismatch` | dark red reason, or a wait line for `bot_pickup` | F2 rules M1–M3 (D-05) through the shared rule function in `jenkins_operations`; none while Jenkins is unreachable | why line | R-31, R-47 |
 
 Footer: `ExecutorSummary(busy, total, queued, queued_labels)` (G5), the configured `coordinator.executor_capacity` (`JenkinsExecutors.capacity`, re-read with the client when config.toml's mtime changes; unset or invalid → `None`, not shown), `cpu_percent` (psutil, F2), the Jenkins source's `SourceState.last_ok` ("Jenkins unreachable (last OK HH:MM)").

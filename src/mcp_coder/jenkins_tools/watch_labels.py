@@ -35,6 +35,7 @@ from mcp_coder.jenkins_operations.console_log import (
     IssueRead,
     command_section,
     label_change,
+    log_excerpt,
     new_label,
     scan_log,
     watch_log_filename,
@@ -52,10 +53,6 @@ from mcp_coder.mcp_workspace_github import (
 from mcp_coder.utils.repo_config import load_repo_config
 from mcp_coder.utils.user_config import get_cache_refresh_minutes
 from mcp_coder.workflow_utils.issue_helpers import ignore_reasons
-
-MAX_PRINTED_MATCHES = 25
-# Warnings can be long and are rarely the cause; errors and decisions print in full.
-MAX_WARNING_WIDTH = 200
 
 
 def inspect_log(
@@ -107,13 +104,11 @@ def inspect_log(
     change = label_change(matches)
     if change:
         print(f"  label: {change}")
-    for match in matches[:MAX_PRINTED_MATCHES]:
-        shown = (
-            match.text[:MAX_WARNING_WIDTH] if match.kind == "warning" else match.text
-        )
-        print(f"  {match.line_number:>6}: {shown}")
-    if len(matches) > MAX_PRINTED_MATCHES:
-        print(f"  ... {len(matches) - MAX_PRINTED_MATCHES} more, see the log file")
+    excerpt = log_excerpt(matches)
+    for match in excerpt.matches:
+        print(f"  {match.line_number:>6}: {match.text}")
+    if excerpt.total > len(excerpt.matches):
+        print(f"  ... {excerpt.total - len(excerpt.matches)} more, see the log file")
     sys.stdout.flush()
     return True, new_label(change) if change else None
 
