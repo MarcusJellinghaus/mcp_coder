@@ -43,6 +43,7 @@ Rebasing is a technical helper package: `workflow_steps/rebase/` (git-only rebas
 
 - **Step** — returns its result or raises `WorkflowAbort(reason, stage, message, next_step=None, *, fields=())`. Never returns an exit code, never touches labels or comments — except *terminal outcome steps* (review's `finish_dismissed`, `hand_off`), which return the run's exit code and may set the final label or post a hand-off comment; the script returns that rc (see [Script return value](#script-return-value)). Raises only after the helper's `log_phase` block has ended, so the phase end line comes before the failure report (`commit_and_push`, `require_formatter_config`).
 - **Terminal outcome steps** — end the run with an rc that the script returns; the runtime then adds no success label and no end line (#1888). Shared: `auto_merge_after_fix(run, branch)` (`workflow_steps/merge_finish.py`) resolves the issue, auto-merges and returns `finish_auto_merge`'s rc.
+- **Notice steps** — post a comment and let the run continue; they set no label and never raise `WorkflowAbort`. Besides terminal outcome steps, the only steps allowed to touch comments. Shared: `post_branch_moved_notice(run, *, issue_number, stage, llm_detail)` (`workflow_steps/notices.py`) posts the branch-moved "Failed" comment with the definition's `display_name` as title.
 - **Script** — every business decision is a visible line or `if`. No git, GitHub, LLM or subprocess imports: the `workflow_scripts` contract in [`.importlinter`](../../.importlinter) checks direct imports only (the steps below legitimately import them). Add each converted script to its `source_modules`. A script may open a phase (`log_phase`) around a loop body (review's `review_round`); an abort escaping that phase ends it with `error`, and the runtime's `failure_comment` phase follows the loop phase's end line.
 - **Definition** — one frozen `WorkflowDefinition`:
   - `display_name` (comment title), `busy_label_id`;
@@ -109,5 +110,4 @@ What the runtime does not cover yet, found when comparing the unconverted workfl
 
 Backward-compatible; each added by the named issue:
 
-- Notice steps (#1889) — besides terminal outcome steps, the only steps allowed to touch labels or comments.
 - Entry-point steps never raise `WorkflowAbort`.
