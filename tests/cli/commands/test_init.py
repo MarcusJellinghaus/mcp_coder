@@ -165,6 +165,21 @@ class TestInitParser:
         assert args.just_skills is True
         assert args.project_dir == "/tmp/foo"
 
+    def test_init_update_and_dry_run_default_false(self) -> None:
+        """init with no flags sets update=False, dry_run=False."""
+        args = create_parser().parse_args(["init"])
+        assert args.update is False
+        assert args.dry_run is False
+
+    def test_init_update_dry_run_flags(self) -> None:
+        """--just-skills --update --dry-run sets all three."""
+        args = create_parser().parse_args(
+            ["init", "--just-skills", "--update", "--dry-run"]
+        )
+        assert args.just_skills is True
+        assert args.update is True
+        assert args.dry_run is True
+
 
 class TestExecuteInitWithDeploy:
     """Tests for execute_init() with deploy integration."""
@@ -295,11 +310,13 @@ class TestExecuteInitWithDeploy:
         monkeypatch: pytest.MonkeyPatch,
         caplog: pytest.LogCaptureFixture,
     ) -> None:
-        """When source_dir.resolve() == target_base.resolve(), skip deploy."""
+        """A project holding the mcp-coder repo marker skips the deploy."""
         project = tmp_path / "project"
-        project.mkdir()
-        # source_dir IS the target .claude/ dir
-        source = project / ".claude"
+        marker = project / "src" / "mcp_coder" / "__init__.py"
+        marker.parent.mkdir(parents=True)
+        marker.touch()
+        # Source dir outside the project: the marker alone triggers the guard
+        source = tmp_path / "source"
         source.mkdir()
         monkeypatch.setattr(
             "mcp_coder.cli.commands.init._find_claude_source_dir",
@@ -315,3 +332,109 @@ class TestExecuteInitWithDeploy:
         assert result == 0
         mock_deploy.assert_not_called()  # type: ignore[attr-defined]
         assert "Skipping deploy: running inside mcp-coder source repo" in caplog.text
+
+
+class TestExecuteInitUpdate:
+    """Tests for execute_init() with --update and --dry-run."""
+
+    @staticmethod
+    def _setup(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, Path]:
+        """Create a source with one file and a project holding a differing copy.
+
+        Returns:
+            (project dir, path of the differing target file).
+        """
+        source = tmp_path / "source"
+        for name in DEPLOY_SUBDIRS:
+            (source / name).mkdir(parents=True)
+        (source / "skills" / "a.md").write_text("new\n", encoding="utf-8")
+        project = tmp_path / "project"
+        target_file = project / ".claude" / "skills" / "a.md"
+        target_file.parent.mkdir(parents=True)
+        target_file.write_text("old\n", encoding="utf-8")
+        monkeypatch.setattr(
+            "mcp_coder.cli.commands.init._find_claude_source_dir",
+            lambda: source,
+        )
+        return project, target_file
+
+    def test_update_overwrites_differing_file(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """--update overwrites a target file that differs from the source."""
+        project, target_file = self._setup(tmp_path, monkeypatch)
+        args = argparse.Namespace(
+            command="init",
+            just_skills=True,
+            update=True,
+            dry_run=False,
+            project_dir=str(project),
+        )
+
+        result = execute_init(args)
+
+        assert result == 0
+        assert target_file.read_text(encoding="utf-8") == "new\n"
+
+    @patch("mcp_coder.cli.commands.init.create_default_config")
+    def test_dry_run_writes_nothing(
+        self,
+        mock_create: object,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """--update --dry-run leaves files, gitignore, file access and config alone."""
+        project, target_file = self._setup(tmp_path, monkeypatch)
+        args = argparse.Namespace(
+            command="init",
+            just_skills=False,
+            update=True,
+            dry_run=True,
+            project_dir=str(project),
+        )
+
+        result = execute_init(args)
+
+        assert result == 0
+        assert target_file.read_text(encoding="utf-8") == "old\n"
+        assert not (project / ".gitignore").exists()
+        assert not (project / ".mcp-file-access").exists()
+        mock_create.assert_not_called()  # type: ignore[attr-defined]
+
+    @pytest.mark.parametrize("dry_run", [False, True])
+    def test_update_refused_in_mcp_coder_repo(
+        self,
+        dry_run: bool,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        """--update exits 1 in the mcp-coder repo before writing anything."""
+        project = tmp_path / "project"
+        marker = project / "src" / "mcp_coder" / "__init__.py"
+        marker.parent.mkdir(parents=True)
+        marker.touch()
+        source = tmp_path / "source"
+        for name in DEPLOY_SUBDIRS:
+            (source / name).mkdir(parents=True)
+            (source / name / f"{name}.md").write_text("x", encoding="utf-8")
+        monkeypatch.setattr(
+            "mcp_coder.cli.commands.init._find_claude_source_dir",
+            lambda: source,
+        )
+        args = argparse.Namespace(
+            command="init",
+            just_skills=True,
+            update=True,
+            dry_run=dry_run,
+            project_dir=str(project),
+        )
+
+        with caplog.at_level(logging.ERROR, logger="mcp_coder.cli.commands.init"):
+            result = execute_init(args)
+
+        assert result == 1
+        assert "--update refuses to run in the mcp-coder repository" in caplog.text
+        assert not (project / ".claude").exists()
+        assert not (project / ".gitignore").exists()
+        assert not (project / ".mcp-file-access").exists()

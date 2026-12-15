@@ -371,6 +371,8 @@ def main() -> int:  # noqa: C901  # complexity baseline, #1766
     # Parse arguments first to get log level
     parser = create_parser()
     args = parser.parse_args()
+    if args.command == "init" and args.dry_run and not args.update:
+        parser.error("--dry-run requires --update")
     workflow: str | None = None
     if args.command:
         command = _command_name(args)

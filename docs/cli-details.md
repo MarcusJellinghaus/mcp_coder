@@ -4,7 +4,18 @@ Details that don't fit the [CLI Reference](cli-reference.md).
 
 ## init
 
-`--just-skills` deploys only the bundled resources (all three sets, despite the name) and skips config creation. Use it to refresh them after upgrading mcp-coder. Existing files are never overwritten; delete a file first to refresh it.
+`--just-skills` deploys only the bundled resources (all three sets, despite the name) and skips config creation.
+
+**Existing files:** default `init` never overwrites them (`Skipped (exists)`). To refresh them after upgrading mcp-coder, use `--update`:
+
+- Overwrites files that differ from the bundled copy; line endings are ignored when comparing, and an overwritten file keeps its line endings. Never deletes.
+- Prints one line per file — `added`, `overwritten`, `unchanged`, `not in source` (in the target's `skills/`, `knowledge_base/` or `agents/` but not deployed) or `skipped (not UTF-8)` (target file left alone) — then a summary line with the counts, the source path and the mcp-coder version.
+- Review the result with `git diff` and restore deliberate local changes.
+- Update the mcp-coder tool env first: the refresh deploys the installed version's copy.
+
+`--dry-run` (requires `--update`) prints the same report and writes nothing: no `.claude/` files, `.gitignore`, `.mcp-file-access` or config.
+
+`agents/epic-run-operator.md` and `skills/epic_run/` are mcp-coder-only and never deployed; a copy in the target is reported as `not in source`. In the mcp-coder repository itself, `--update` refuses (exit 1) and default `init` skips the deploy: its `.claude/` is the bundled source.
 
 **Toolkit:** before deploying, init reads `[tool.mcp-coder.toolkit]`. With `mcp-tools-py` everything is deployed. With any other toolkit, `knowledge_base/python.md` is skipped and a reminder to adapt the generic files is printed ([Adapting Deployed Files](repository-setup/README.md#adapting-deployed-files-non-python-repos)). A missing or invalid table is logged as a warning with the config error, then handled as for another toolkit; the toolkit never makes init fail.
 
@@ -20,7 +31,9 @@ Commit `.gitignore` and `.mcp-file-access` afterwards.
 
 ```bash
 mcp-coder init                                   # config + bundled resources
-mcp-coder init --just-skills                     # refresh deployed resources only
+mcp-coder init --just-skills                     # deploy missing resources only
+mcp-coder init --just-skills --update --dry-run  # preview a refresh
+mcp-coder init --just-skills --update            # refresh deployed resources
 mcp-coder init --project-dir /path/to/project
 ```
 

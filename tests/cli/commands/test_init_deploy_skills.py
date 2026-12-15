@@ -5,11 +5,15 @@ from pathlib import Path
 
 import pytest
 
+from mcp_coder import __version__
 from mcp_coder.cli.commands.init import (
     DEPLOY_SUBDIRS,
     _deploy_skills,
     _find_claude_source_dir,
     _has_all_subdirs,
+    _is_mcp_coder_repo,
+    _source_files,
+    _update_skills,
 )
 
 
@@ -289,3 +293,287 @@ class TestDeploySkills:
 
         assert added == 2
         assert skipped == 0
+
+
+class TestMcpCoderOnlyExclusions:
+    """mcp-coder-only files are never deployed."""
+
+    @staticmethod
+    def _make_source(base: Path) -> Path:
+        """Create a source dir with mcp-coder-only files next to generic ones."""
+        files_to_write = (
+            "agents/epic-run-operator.md",
+            "agents/other.md",
+            "skills/epic_run/SKILL.md",
+            "skills/epic_run/watch_list_mode.md",
+            "skills/epic_runner/SKILL.md",
+            "knowledge_base/kb.md",
+        )
+        for rel in files_to_write:
+            path = base / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(f"content of {rel}")
+        return base
+
+    def test_excluded_files_not_deployed(self, tmp_path: Path) -> None:
+        """epic-run-operator and skills/epic_run/ stay out; neighbours deploy."""
+        source = self._make_source(tmp_path / "source")
+        project = tmp_path / "project"
+        project.mkdir()
+
+        _deploy_skills(source, project)
+
+        target = project / ".claude"
+        assert not (target / "agents" / "epic-run-operator.md").exists()
+        assert not (target / "skills" / "epic_run").exists()
+        assert (target / "agents" / "other.md").exists()
+        assert (target / "skills" / "epic_runner" / "SKILL.md").exists()
+        assert (target / "knowledge_base" / "kb.md").exists()
+
+    def test_excluded_files_not_counted(self, tmp_path: Path) -> None:
+        """Excluded files count as neither added nor skipped."""
+        source = self._make_source(tmp_path / "source")
+        project = tmp_path / "project"
+        existing = project / ".claude" / "agents" / "epic-run-operator.md"
+        existing.parent.mkdir(parents=True)
+        existing.write_text("old operator")
+
+        added, skipped = _deploy_skills(source, project)
+
+        assert (added, skipped) == (3, 0)
+        assert existing.read_text() == "old operator"
+
+    def test_source_files_sorted_and_filtered(self, tmp_path: Path) -> None:
+        """_source_files returns sorted relative paths without excluded files."""
+        source = self._make_source(tmp_path / "source")
+        (source / "knowledge_base" / "python.md").write_text("python")
+
+        result = _source_files(source, skip_python=True)
+
+        assert result == sorted(
+            [
+                Path("agents/other.md"),
+                Path("knowledge_base/kb.md"),
+                Path("skills/epic_runner/SKILL.md"),
+            ]
+        )
+
+    def test_source_files_keeps_python_without_skip(self, tmp_path: Path) -> None:
+        """knowledge_base/python.md is listed when skip_python is False."""
+        source = self._make_source(tmp_path / "source")
+        (source / "knowledge_base" / "python.md").write_text("python")
+
+        result = _source_files(source, skip_python=False)
+
+        assert Path("knowledge_base/python.md") in result
+
+
+class TestIsMcpCoderRepo:
+    """Tests for _is_mcp_coder_repo() marker check."""
+
+    def test_true_with_marker(self, tmp_path: Path) -> None:
+        marker = tmp_path / "src" / "mcp_coder" / "__init__.py"
+        marker.parent.mkdir(parents=True)
+        marker.touch()
+        assert _is_mcp_coder_repo(tmp_path) is True
+
+    def test_false_without_marker(self, tmp_path: Path) -> None:
+        (tmp_path / "src" / "mcp_coder").mkdir(parents=True)
+        assert _is_mcp_coder_repo(tmp_path) is False
+
+
+class TestUpdateSkills:
+    """Tests for _update_skills() refresh of deployed files."""
+
+    @staticmethod
+    def _make_source(base: Path) -> Path:
+        """Create a source dir with one LF file in each of DEPLOY_SUBDIRS."""
+        for name in DEPLOY_SUBDIRS:
+            d = base / name
+            d.mkdir(parents=True, exist_ok=True)
+            (d / f"{name}.md").write_bytes(f"content of {name}\n".encode())
+        return base
+
+    @staticmethod
+    def _write(path: Path, data: bytes) -> Path:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+        return path
+
+    def test_added_file_created(self, tmp_path: Path) -> None:
+        """A file missing in the target is created with the source content."""
+        source = self._make_source(tmp_path / "source")
+        project = tmp_path / "project"
+        project.mkdir()
+
+        result = _update_skills(source, project, skip_python=False, dry_run=False)
+
+        assert result == {
+            "agents/agents.md": "added",
+            "knowledge_base/knowledge_base.md": "added",
+            "skills/skills.md": "added",
+        }
+        dest = project / ".claude" / "skills" / "skills.md"
+        assert dest.read_bytes() == b"content of skills\n"
+
+    def test_differing_file_overwritten(self, tmp_path: Path) -> None:
+        """A target file with other text gets the source content."""
+        source = self._make_source(tmp_path / "source")
+        project = tmp_path / "project"
+        dest = self._write(project / ".claude" / "skills" / "skills.md", b"old\n")
+
+        result = _update_skills(source, project, skip_python=False, dry_run=False)
+
+        assert result["skills/skills.md"] == "overwritten"
+        assert dest.read_bytes() == b"content of skills\n"
+
+    def test_identical_file_unchanged(self, tmp_path: Path) -> None:
+        """An identical target file is reported unchanged and left alone."""
+        source = self._make_source(tmp_path / "source")
+        project = tmp_path / "project"
+        dest = self._write(
+            project / ".claude" / "skills" / "skills.md", b"content of skills\n"
+        )
+        mtime = dest.stat().st_mtime_ns
+
+        result = _update_skills(source, project, skip_python=False, dry_run=False)
+
+        assert result["skills/skills.md"] == "unchanged"
+        assert dest.read_bytes() == b"content of skills\n"
+        assert dest.stat().st_mtime_ns == mtime
+
+    def test_crlf_source_vs_lf_target_unchanged(self, tmp_path: Path) -> None:
+        """Same text with different line endings counts as unchanged."""
+        source = self._make_source(tmp_path / "source")
+        (source / "skills" / "skills.md").write_bytes(b"line one\r\nline two\r\n")
+        project = tmp_path / "project"
+        dest = self._write(
+            project / ".claude" / "skills" / "skills.md", b"line one\nline two\n"
+        )
+
+        result = _update_skills(source, project, skip_python=False, dry_run=False)
+
+        assert result["skills/skills.md"] == "unchanged"
+        assert dest.read_bytes() == b"line one\nline two\n"
+
+    def test_overwrite_keeps_target_line_ending(self, tmp_path: Path) -> None:
+        """An overwritten CRLF target keeps CRLF with the new LF source text."""
+        source = self._make_source(tmp_path / "source")
+        (source / "skills" / "skills.md").write_bytes(b"new one\nnew two\n")
+        project = tmp_path / "project"
+        dest = self._write(
+            project / ".claude" / "skills" / "skills.md", b"old one\r\nold two\r\n"
+        )
+
+        result = _update_skills(source, project, skip_python=False, dry_run=False)
+
+        assert result["skills/skills.md"] == "overwritten"
+        assert dest.read_bytes() == b"new one\r\nnew two\r\n"
+
+    def test_extra_target_file_not_in_source(self, tmp_path: Path) -> None:
+        """A target file without a source counterpart is reported, never deleted."""
+        source = self._make_source(tmp_path / "source")
+        project = tmp_path / "project"
+        extra = self._write(project / ".claude" / "skills" / "old" / "SKILL.md", b"x")
+
+        result = _update_skills(source, project, skip_python=False, dry_run=False)
+
+        assert result["skills/old/SKILL.md"] == "not in source"
+        assert extra.read_bytes() == b"x"
+
+    def test_excluded_file_not_in_source(self, tmp_path: Path) -> None:
+        """A target copy of an mcp-coder-only file is reported and left alone."""
+        source = self._make_source(tmp_path / "source")
+        self._write(source / "skills" / "epic_run" / "SKILL.md", b"new epic run\n")
+        project = tmp_path / "project"
+        dest = self._write(
+            project / ".claude" / "skills" / "epic_run" / "SKILL.md",
+            b"old epic run\n",
+        )
+
+        result = _update_skills(source, project, skip_python=False, dry_run=False)
+
+        assert result["skills/epic_run/SKILL.md"] == "not in source"
+        assert dest.read_bytes() == b"old epic run\n"
+
+    def test_skip_python_ignores_python_md(self, tmp_path: Path) -> None:
+        """With skip_python, python.md is neither updated nor reported."""
+        source = self._make_source(tmp_path / "source")
+        self._write(source / "knowledge_base" / "python.md", b"new python\n")
+        project = tmp_path / "project"
+        dest = self._write(
+            project / ".claude" / "knowledge_base" / "python.md", b"old python\n"
+        )
+
+        result = _update_skills(source, project, skip_python=True, dry_run=False)
+
+        assert "knowledge_base/python.md" not in result
+        assert dest.read_bytes() == b"old python\n"
+
+    def test_dry_run_writes_nothing(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """Dry run reports added / overwritten files without writing them."""
+        source = self._make_source(tmp_path / "source")
+        project = tmp_path / "project"
+        dest = self._write(project / ".claude" / "skills" / "skills.md", b"old\n")
+
+        with caplog.at_level(logging.DEBUG):
+            result = _update_skills(source, project, skip_python=False, dry_run=True)
+
+        assert result["skills/skills.md"] == "overwritten"
+        assert result["agents/agents.md"] == "added"
+        assert dest.read_bytes() == b"old\n"
+        assert not (project / ".claude" / "agents").exists()
+        assert not (project / ".claude" / "knowledge_base").exists()
+        assert "dry run" in caplog.text
+
+    @pytest.mark.parametrize("dry_run", [False, True])
+    def test_non_utf8_target_skipped(
+        self, dry_run: bool, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """A non-UTF-8 target file is reported and kept; the others still run."""
+        source = self._make_source(tmp_path / "source")
+        project = tmp_path / "project"
+        cp1252 = "café – old\n".encode("cp1252")
+        bad = self._write(project / ".claude" / "skills" / "skills.md", cp1252)
+        other = self._write(project / ".claude" / "agents" / "agents.md", b"old\n")
+
+        with caplog.at_level(logging.DEBUG):
+            result = _update_skills(source, project, skip_python=False, dry_run=dry_run)
+
+        assert result == {
+            "agents/agents.md": "overwritten",
+            "knowledge_base/knowledge_base.md": "added",
+            "skills/skills.md": "skipped (not UTF-8)",
+        }
+        assert bad.read_bytes() == cp1252
+        assert "skipped (not UTF-8): skills/skills.md" in caplog.text
+        assert "1 skipped (not UTF-8)" in caplog.text
+        expected_other = b"old\n" if dry_run else b"content of agents\n"
+        assert other.read_bytes() == expected_other
+        kb = project / ".claude" / "knowledge_base" / "knowledge_base.md"
+        assert kb.exists() is not dry_run
+
+    def test_logs_per_file_and_summary(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """One line per file plus a summary naming source path and version."""
+        source = self._make_source(tmp_path / "source")
+        project = tmp_path / "project"
+        self._write(project / ".claude" / "skills" / "skills.md", b"old\n")
+        self._write(project / ".claude" / "skills" / "old" / "SKILL.md", b"x")
+
+        with caplog.at_level(logging.DEBUG):
+            _update_skills(source, project, skip_python=False, dry_run=False)
+
+        assert "added: agents/agents.md" in caplog.text
+        assert "overwritten: skills/skills.md" in caplog.text
+        assert "not in source: skills/old/SKILL.md" in caplog.text
+        assert (
+            "Skills update: 2 added, 1 overwritten, 0 unchanged, 1 not in source"
+            in caplog.text
+        )
+        assert str(source) in caplog.text
+        assert f"mcp-coder {__version__}" in caplog.text
+        assert "dry run" not in caplog.text

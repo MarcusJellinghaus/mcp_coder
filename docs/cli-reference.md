@@ -95,7 +95,7 @@ Resolution order: the flag, then `update_issue_labels` / `post_issue_comments` i
 Create the user config file (if missing), deploy the bundled Claude Code resources (skills, knowledge base and agents) into `.claude/` of the project, add the VSCodeClaude entries to the project's `.gitignore`, gitignore its session logs (`/.mcp-coder/*`, `/logs/`), and set up the `.mcp-file-access` rules file with `.scratch/` gitignored.
 
 ```bash
-mcp-coder init [--project-dir PATH] [--just-skills]
+mcp-coder init [--project-dir PATH] [--just-skills] [--update [--dry-run]]
 ```
 
 Details: [CLI command details](cli-details.md#init).

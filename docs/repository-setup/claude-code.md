@@ -26,7 +26,7 @@ Example: mcp-coder's own [CLAUDE.md](https://github.com/MarcusJellinghaus/mcp_co
 
 > **Customize:** Repo-specific paths and commands inside individual `SKILL.md` files.
 
-Skills provide structured workflows for common tasks. Run `mcp-coder init` to deploy skills automatically. To deploy only skills (without config creation), use `mcp-coder init --just-skills`.
+Skills provide structured workflows for common tasks. Run `mcp-coder init` to deploy skills automatically. To deploy only skills (without config creation), use `mcp-coder init --just-skills`. To refresh deployed skills after upgrading mcp-coder, use `mcp-coder init --just-skills --update` (preview with `--dry-run`).
 
 **Available commands** (see [Claude Code Cheat Sheet](../processes-prompts/claude_cheat_sheet.md) for details):
 
@@ -81,7 +81,7 @@ Skills provide structured workflows for common tasks. Run `mcp-coder init` to de
 |---------|---------|
 | `/discuss` | Step-by-step discussion of open questions and suggestions |
 | `/jenkins_watch` | Follow an issue's (or all) Jenkins builds until something needs a look, then analyse it |
-| `/epic_run` | Work through an epic's sub-issues in work order, or a list of issues (`--issues <N,N,...>`), in one session: analysis, human steps, Jenkins watching; you review and merge, unless merging is on for the run ([`[epic_run] merge`](../configuration/config.md#epic_run), default: asks at start; through [`gh-tool merge-pr`](../cli-reference.md#gh-tool-merge-pr)) |
+| `/epic_run` | Work through an epic's sub-issues in work order, or a list of issues (`--issues <N,N,...>`), in one session: analysis, human steps, Jenkins watching; you review and merge, unless merging is on for the run ([`[epic_run] merge`](../configuration/config.md#epic_run), default: asks at start; through [`gh-tool merge-pr`](../cli-reference.md#gh-tool-merge-pr)). mcp-coder only; not deployed by `init` |
 
 ## Knowledge Base & Agents
 
@@ -97,7 +97,7 @@ Supporting files referenced by skills. Deployed automatically by `mcp-coder init
   - `plan-engineer.md` — reviews and updates the plan (`/plan_review_supervisor`)
   - `code-engineer.md` — reviews and fixes the code, reports branch status (`/implementation_review_supervisor`)
   - `commit-pusher.md` — commits and pushes (`/plan_review_supervisor`, `/implementation_review_supervisor`, `/epic_run`)
-  - `epic-run-operator.md` — runs `/epic_run`'s merge, branch switch / delete and status writes (mcp-coder repository only; its hook script is in `tools/hooks/`)
+  - `epic-run-operator.md` — runs `/epic_run`'s merge, branch switch / delete and status writes (mcp-coder repository only, not deployed by `init`; its hook script is in `tools/hooks/`)
 
 ## `.mcp.json` - MCP Server Configuration
 

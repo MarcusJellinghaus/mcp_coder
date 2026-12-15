@@ -6,7 +6,10 @@ import shutil
 from importlib.resources import files
 from pathlib import Path
 
+from ... import __version__
+from ...utils.fs import normalize_line_endings
 from ...utils.log_utils import OUTPUT
+from ...utils.text_io import write_repo_text
 from ...utils.toolkit_runner import PYTHON_TOOLKIT, load_toolkit_config
 from ...utils.user_config import get_config_file_path
 from ...utils.user_config_template import create_default_config
@@ -21,6 +24,11 @@ logger = logging.getLogger(__name__)
 
 DEPLOY_SUBDIRS = ("skills", "knowledge_base", "agents")
 
+# Never deployed; posix prefixes relative to the source dir. epic-run-operator's
+# hook script exists only in mcp_coder's tools/hooks/, and epic_run routes every
+# merge / branch / status write through that operator.
+MCP_CODER_ONLY = ("agents/epic-run-operator.md", "skills/epic_run/")
+
 # Deployed only with the mcp-tools-py toolkit; relative to the source dir
 PYTHON_ONLY_FILE = Path("knowledge_base") / "python.md"
 _ADAPT_URL = (
@@ -31,7 +39,8 @@ _GENERIC_REMINDER = (
     "The deployed skills, agents and knowledge base are generic: map the checks, tests "
     "and formatting to your tools in .claude/CLAUDE.md, and adapt the agents' tools: "
     "and the skills' allowed-tools.",
-    "Files that already existed were kept; delete them to get the new versions.",
+    "Default init keeps existing files; refresh them with "
+    "'mcp-coder init --just-skills --update' (preview with --dry-run).",
     f"See {_ADAPT_URL}",
 )
 
@@ -43,6 +52,45 @@ def _has_all_subdirs(base: Path) -> bool:
         True if all required subdirectories exist under *base*.
     """
     return all((base / name).is_dir() for name in DEPLOY_SUBDIRS)
+
+
+def _is_mcp_coder_repo(path: Path) -> bool:
+    """Check whether *path* is the mcp-coder repo root.
+
+    Returns:
+        True if path holds src/mcp_coder/__init__.py (the mcp-coder repo marker).
+    """
+    return (path / "src" / "mcp_coder" / "__init__.py").is_file()
+
+
+def _source_files(source_dir: Path, skip_python: bool) -> list[Path]:
+    """List the files to deploy from *source_dir*.
+
+    Leaves out the ``MCP_CODER_ONLY`` files and, with *skip_python*,
+    ``knowledge_base/python.md``.
+
+    Args:
+        source_dir: Path containing skills/, knowledge_base/, agents/ subdirs.
+        skip_python: Leave out knowledge_base/python.md.
+
+    Returns:
+        Relative paths of the files to deploy, sorted.
+    """
+    result: list[Path] = []
+    for subdir_name in DEPLOY_SUBDIRS:
+        src_sub = source_dir / subdir_name
+        if not src_sub.is_dir():
+            continue
+        for src_file in src_sub.rglob("*"):
+            if not src_file.is_file():
+                continue
+            rel = src_file.relative_to(source_dir)
+            if skip_python and rel == PYTHON_ONLY_FILE:
+                continue
+            if rel.as_posix().startswith(MCP_CODER_ONLY):
+                continue
+            result.append(rel)
+    return sorted(result)
 
 
 def _find_claude_source_dir() -> Path:
@@ -73,8 +121,11 @@ def _find_claude_source_dir() -> Path:
     for ancestor in Path(__file__).resolve().parents:
         candidate = ancestor / ".claude"
         tried.append(candidate)
-        marker = ancestor / "src" / "mcp_coder" / "__init__.py"
-        if candidate.is_dir() and _has_all_subdirs(candidate) and marker.is_file():
+        if (
+            candidate.is_dir()
+            and _has_all_subdirs(candidate)
+            and _is_mcp_coder_repo(ancestor)
+        ):
             return candidate
 
     # 3. Both failed
@@ -113,38 +164,124 @@ def _deploy_skills(
     """Deploy Claude skills, knowledge_base, and agents to a project.
 
     Copies files from source_dir into project_dir/.claude/. Never overwrites
-    existing files — skips them with a warning.
+    existing files — skips them with a warning. Files left out by
+    ``_source_files`` count as neither added nor skipped.
 
     Args:
         source_dir: Path containing skills/, knowledge_base/, agents/ subdirs.
         project_dir: Target project root.
-        skip_python: Leave out knowledge_base/python.md; it counts as
-            neither added nor skipped.
+        skip_python: Leave out knowledge_base/python.md.
 
     Returns:
         Tuple of (files_added, files_skipped).
     """
     added, skipped = 0, 0
     target_base = project_dir / ".claude"
-    for subdir_name in DEPLOY_SUBDIRS:
-        src_sub = source_dir / subdir_name
-        if not src_sub.is_dir():
-            continue
-        for src_file in src_sub.rglob("*"):
-            if not src_file.is_file():
-                continue
-            rel = src_file.relative_to(source_dir)
-            if skip_python and rel == PYTHON_ONLY_FILE:
-                continue
-            dest = target_base / rel
-            if dest.exists():
-                logger.warning("Skipped (exists): %s", rel)
-                skipped += 1
-            else:
-                dest.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(src_file, dest)
-                added += 1
+    for rel in _source_files(source_dir, skip_python):
+        dest = target_base / rel
+        if dest.exists():
+            logger.warning("Skipped (exists): %s", rel)
+            skipped += 1
+        else:
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source_dir / rel, dest)
+            added += 1
     return added, skipped
+
+
+_UPDATE_OUTCOMES = (
+    "added",
+    "overwritten",
+    "unchanged",
+    "not in source",
+    "skipped (not UTF-8)",
+)
+
+
+def _read_text(path: Path) -> str:
+    """Read *path* as UTF-8 with LF line endings.
+
+    Returns:
+        The decoded text, CRLF and CR converted to LF.
+    """
+    return normalize_line_endings(path.read_bytes().decode("utf-8"))
+
+
+def _update_skills(
+    source_dir: Path, project_dir: Path, skip_python: bool, dry_run: bool
+) -> dict[str, str]:
+    """Refresh the deployed files from source_dir, overwriting files that differ.
+
+    Never deletes. Logs one OUTPUT line per file and a summary line. Files
+    whose text matches after line-ending normalisation count as unchanged;
+    an overwrite keeps the target's dominant line ending. A target file that
+    is not valid UTF-8 is reported and left alone.
+
+    Args:
+        source_dir: Path containing skills/, knowledge_base/, agents/ subdirs.
+        project_dir: Target project root.
+        skip_python: Leave out knowledge_base/python.md, in source and target.
+        dry_run: Decide and report every outcome, but write nothing.
+
+    Returns:
+        Posix relative path -> outcome: "added", "overwritten", "unchanged",
+        "not in source", or "skipped (not UTF-8)".
+    """
+    target = project_dir / ".claude"
+    wanted = _source_files(source_dir, skip_python)
+    wanted_set = set(wanted)
+    out: dict[str, str] = {}
+
+    for rel in wanted:
+        src, dest = source_dir / rel, target / rel
+        if not dest.exists():
+            out[rel.as_posix()] = "added"
+            if not dry_run:
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(src, dest)
+            continue
+        source_text = _read_text(src)
+        try:
+            target_text = _read_text(dest)
+        except UnicodeDecodeError:
+            # Left as is: overwriting would discard text we could not compare
+            out[rel.as_posix()] = "skipped (not UTF-8)"
+            continue
+        if source_text == target_text:
+            out[rel.as_posix()] = "unchanged"
+        else:
+            out[rel.as_posix()] = "overwritten"
+            if not dry_run:
+                write_repo_text(dest, source_text)
+
+    for subdir_name in DEPLOY_SUBDIRS:
+        target_sub = target / subdir_name
+        if not target_sub.is_dir():
+            continue
+        for dest_file in target_sub.rglob("*"):
+            if not dest_file.is_file():
+                continue
+            rel = dest_file.relative_to(target)
+            if rel in wanted_set or (skip_python and rel == PYTHON_ONLY_FILE):
+                continue
+            out[rel.as_posix()] = "not in source"
+
+    for path in sorted(out):
+        logger.log(OUTPUT, "%s: %s", out[path], path)
+    counts = ", ".join(
+        f"{sum(1 for o in out.values() if o == outcome)} {outcome}"
+        for outcome in _UPDATE_OUTCOMES
+    )
+    suffix = " — dry run, nothing written" if dry_run else ""
+    logger.log(
+        OUTPUT,
+        "Skills update: %s (source: %s, mcp-coder %s)%s",
+        counts,
+        source_dir,
+        __version__,
+        suffix,
+    )
+    return out
 
 
 def _write_gitignore_entries(project_dir: Path) -> bool:
@@ -269,18 +406,36 @@ def execute_init(args: argparse.Namespace) -> int:
     else:
         project_dir = Path.cwd()
 
+    update = getattr(args, "update", False)
+    dry_run = getattr(args, "dry_run", False)
+
     # 2. Resolve source and detect self-deploy
     source_dir = _find_claude_source_dir()
-    target_base = project_dir / ".claude"
-    if source_dir.resolve() == target_base.resolve():
+    if _is_mcp_coder_repo(project_dir):
+        if update:
+            logger.error(
+                "--update refuses to run in the mcp-coder repository: "
+                "its .claude/ is the bundled source"
+            )
+            return 1
         logger.info("Skipping deploy: running inside mcp-coder source repo")
     else:
         python = _is_python_toolkit(project_dir)
-        added, skipped = _deploy_skills(source_dir, project_dir, skip_python=not python)
-        logger.log(OUTPUT, "Skills: %d added, %d skipped", added, skipped)
+        if update:
+            _update_skills(
+                source_dir, project_dir, skip_python=not python, dry_run=dry_run
+            )
+        else:
+            added, skipped = _deploy_skills(
+                source_dir, project_dir, skip_python=not python
+            )
+            logger.log(OUTPUT, "Skills: %d added, %d skipped", added, skipped)
         if not python:
             for line in _GENERIC_REMINDER:
                 logger.log(OUTPUT, line)
+        # A dry run writes nothing: skip gitignore, file access and config
+        if dry_run:
+            return 0
 
     # 3. Gitignore entries: VSCodeClaude session files, then the session-log
     # folders (both modes: project-scoped, like the .claude/ deploy)

@@ -227,14 +227,13 @@ user is consulted.
 ## Deployment
 
 `mcp-coder init` deploys `skills/`, `knowledge_base/` and `agents/` — not `docs/`. An
-adopting repo gets the agents and the skills they use, but not this file. `init` never
-overwrites: to pick up new agent versions, delete the old agent **and** skill files together
-before re-running it — the supervisors name agents that must exist.
+adopting repo gets the agents and the skills they use, but not this file. Default `init`
+keeps existing files; `mcp-coder init --just-skills --update` refreshes agents and skills
+together — the supervisors name agents that must exist.
 
 `init` doesn't deploy `.claude/settings.local.json`. The engineer agents need no hook only
 because their `tools:` are allow-listed there: copy those `allow` entries into the adopting
 repo's file, or every `issue-analyst` / `plan-engineer` / `code-engineer` call prompts and
 the supervisor loops stop being autonomous. The allow hooks of the privileged agents run
-only once the folder is trusted. `init` also deploys `epic-run-operator`, but its hook script
-lives in `tools/hooks/` of mcp-coder only: elsewhere its tools prompt. The agent is
-mcp-coder-only, as `/epic_run` is.
+only once the folder is trusted. `init` does not deploy `epic-run-operator` or `/epic_run`:
+both are mcp-coder-only, and the agent's hook script lives in `tools/hooks/` of mcp-coder.

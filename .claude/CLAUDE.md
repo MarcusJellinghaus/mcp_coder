@@ -172,7 +172,7 @@ This repo uses `mcp-coder-utils` for subprocess execution, logging, redaction, t
 | `mcp_coder.utils.toolkit` | `mcp_coder_utils.toolkit` | `Toolkit`, `ToolkitInfo`, `ActionRequest`, `ActionResult`, `Finding`, `VerifyItem`, `validate_params` |
 | `mcp_coder.utils.user_app_data` | `mcp_coder_utils.user_app_data` | `get_user_app_data_dir` |
 | `mcp_coder.utils.verify_render` | `mcp_coder_utils.verify_render` | `STATUS_SYMBOLS`, `Row`, `Line`, `SectionBuilder`, `hint_row`, `render_rows` |
-| `mcp_coder.utils.fs` | `mcp_coder_utils.fs` | `write_text`, `dominant_newline`, `check_path_within` |
+| `mcp_coder.utils.fs` | `mcp_coder_utils.fs` | `write_text`, `dominant_newline`, `normalize_line_endings`, `check_path_within` |
 
 **Rules:**
 - Always import through the local shims (`from mcp_coder.utils.<module> import ...`), never from `mcp_coder_utils` directly. Enforced by import-linter (`mcp_coder_utils_isolation` contract).

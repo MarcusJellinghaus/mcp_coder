@@ -523,6 +523,17 @@ class TestHelpHintIntegration:
         assert "unrecognized arguments: --nonexistent" in captured.err
         assert "--help' for more information." in captured.err
 
+    def test_init_dry_run_without_update_is_rejected(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """init --dry-run without --update is an argparse error (exit 2)."""
+        with patch("sys.argv", ["mcp-coder", "init", "--dry-run"]):
+            with pytest.raises(SystemExit) as exc_info:
+                main()
+
+        assert exc_info.value.code == 2
+        assert "--dry-run requires --update" in capsys.readouterr().err
+
     def test_gh_tool_no_subcommand_shows_help_hint(
         self, caplog: pytest.LogCaptureFixture
     ) -> None:

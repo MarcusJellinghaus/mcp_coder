@@ -384,7 +384,20 @@ def add_init_parser(subparsers: Any) -> None:
     init_parser.add_argument(
         "--just-skills",
         action="store_true",
-        help="Deploy skills only, skip config creation",
+        help="Deploy skills, agents and knowledge base only; skip config creation",
+    )
+    init_parser.add_argument(
+        "--update",
+        action="store_true",
+        help=(
+            "Overwrite deployed .claude/ files that differ from the bundled copy; "
+            "never deletes; prints one line per file"
+        ),
+    )
+    init_parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="With --update: print the per-file plan and write nothing",
     )
     add_project_dir_arg(
         init_parser, help="Target project directory (default: current directory)"
