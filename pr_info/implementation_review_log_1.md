@@ -31,3 +31,23 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-15
+
+**Findings**:
+
+`src/mcp_coder/hub/core/watch/builds.py:118` — medium — `failed_log_lines` does not catch the `OSError` that `log_dir.mkdir`, `shutil.copyfile` or the file read can raise (for example an unwritable `--log-dir` or a locked file). The error reaches `execute_watch`'s catch-all, so the watch exits 1 with `crashed:` and prints no `RESULT: problem` line, which the skills parse. The old `inspect_log` caught `OSError`, printed `  log download failed: <e>` and still reported the problem. `stalled_lines` (line 143) has the same gap. Catch `OSError`, print a `log download failed` line and keep the result.
+`docs/hub/watch-contract.md:84` — low — The `log:` scan block row still says the block comes from `inspect_log` in `jenkins_tools/watch_labels.py`. The formatting now lives in `log_block` in `jenkins_operations/console_log.py`. Round 1 fixed the same kind of stale reference for `describe` on line 76.
+
+**Decisions**:
+
+tasks
+
+- In src/mcp_coder/hub/core/watch/builds.py, catch `OSError` in `failed_log_lines` (line 118) around `log_dir.mkdir`, `shutil.copyfile` and the log file read, and do the same in `stalled_lines` (line 143). On error, print a `  log download failed: <e>` line and keep the problem result, so the watch still prints its `RESULT: problem` line and does not exit 1 with `crashed:`. This matches the old `inspect_log` behaviour. Add unit tests that raise `OSError` in each function and assert the fallback line and the kept result.
+- Update docs/hub/watch-contract.md:84 so the `log:` scan block row says the block is formatted by `log_block` in `jenkins_operations/console_log.py`, not `inspect_log` in `jenkins_tools/watch_labels.py`.
+
+**Changes**:
+
+applied
+applied
+applied
