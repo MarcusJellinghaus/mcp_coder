@@ -7,13 +7,7 @@ from unittest.mock import MagicMock, patch
 
 from mcp_coder.workflow_steps.rebase import RebaseOutcome
 from mcp_coder.workflows.implement.core import run_implement_workflow
-from mcp_coder.workflows.implement.failure_reporting import (
-    CATEGORY_DISPLAY,
-    FAILURE_LABELS,
-    _comment_parts,
-    _fail,
-    append_detail,
-)
+from mcp_coder.workflows.implement.failure_reporting import _fail
 from mcp_coder.workflows.implement.task_processing import TaskOutcome
 from mcp_coder.workflows.implement.task_tracker_prep import TrackerPrepError
 
@@ -45,7 +39,7 @@ def _fail_comment(
     """Run _fail with handle_workflow_failure mocked and return the comment."""
     with (
         patch(
-            "mcp_coder.workflows.implement.failure_reporting.get_diff_stat",
+            "mcp_coder.workflows.implement.definition.get_diff_stat",
             return_value=diff_stat,
         ),
         patch(
@@ -63,138 +57,6 @@ def _fail_comment(
         )
     comment: str = mock_handle.call_args[1]["comment_body"]
     return comment
-
-
-class TestFailureLabels:
-    """Tests for the FAILURE_LABELS reason -> label mapping."""
-
-    def test_labels_match_label_ids(self) -> None:
-        """Reason strings map to the expected labels.json internal IDs."""
-        assert FAILURE_LABELS["general"] == "implementing_failed"
-        assert FAILURE_LABELS["timeout"] == "llm_timeout"
-        assert FAILURE_LABELS["mcp_unavailable"] == "mcp_unavailable"
-        assert FAILURE_LABELS["task_tracker_prep_failed"] == "task_tracker_prep_failed"
-        assert FAILURE_LABELS["no_changes_after_retries"] == "no_changes_after_retries"
-        assert FAILURE_LABELS["ci_fix_exhausted"] == "ci_fix_needed"
-
-    def test_blocked_maps_to_implementation_blocked(self) -> None:
-        """The agent-reported blocked reason gets its own terminal label."""
-        assert FAILURE_LABELS["blocked"] == "implementation_blocked"
-        assert CATEGORY_DISPLAY["blocked"] == "Blocked"
-
-    def test_no_progress_shares_the_no_changes_label(self) -> None:
-        """Both no-movement reasons share one label - same operator action."""
-        assert FAILURE_LABELS["no_progress_after_retries"] == "no_changes_after_retries"
-        assert CATEGORY_DISPLAY["no_progress_after_retries"] == (
-            "No Progress After Retries"
-        )
-
-    def test_branch_moved_maps_to_ci_fix_needed(self) -> None:
-        """A rejected push is handed off under the CI fix label."""
-        assert FAILURE_LABELS["branch_moved"] == "ci_fix_needed"
-        assert CATEGORY_DISPLAY["branch_moved"] == "Branch Moved"
-
-    def test_checks_exhausted_maps_to_implementing_failed(self) -> None:
-        """The capped check fix loop reuses the general failure label."""
-        assert FAILURE_LABELS["checks_exhausted"] == "implementing_failed"
-
-    def test_auth_maps_to_implementing_failed(self) -> None:
-        """An auth failure reuses the general label with its own Category."""
-        assert FAILURE_LABELS["auth"] == "implementing_failed"
-        assert CATEGORY_DISPLAY["auth"] == "Auth"
-
-    def test_check_error_maps_to_implementing_failed(self) -> None:
-        """A check-stage error reuses the general label with its own Category."""
-        assert FAILURE_LABELS["check_error"] == "implementing_failed"
-        assert CATEGORY_DISPLAY["check_error"] == "Check Error"
-
-    def test_labels_and_display_share_keys(self) -> None:
-        """Every reason has both a label and a Category display."""
-        assert FAILURE_LABELS.keys() == CATEGORY_DISPLAY.keys()
-
-
-class TestAppendDetail:
-    """Tests for append_detail."""
-
-    def test_empty_detail_returns_message_unchanged(self) -> None:
-        """No marker text -> the base message is returned as-is."""
-        assert append_detail("base", "") == "base"
-
-    def test_detail_is_appended(self) -> None:
-        """Marker text is appended to the base message, keeping both."""
-        result = append_detail("base", "why")
-
-        assert "base" in result
-        assert "why" in result
-
-
-class TestCommentParts:
-    """Tests for _comment_parts (Category / Progress fields + diff section)."""
-
-    @patch(
-        "mcp_coder.workflows.implement.failure_reporting.get_diff_stat",
-        return_value="",
-    )
-    def test_general_no_tracker_no_diff(self, _mock_diff: MagicMock) -> None:
-        """Category General, Progress None without a tracker, diff placeholder."""
-        fields, section = _comment_parts("general", PROJECT)
-
-        assert fields == [("Category", "General"), ("Progress", None)]
-        assert section == "### Uncommitted Changes\n```\nNo uncommitted changes\n```"
-
-    @patch(
-        "mcp_coder.workflows.implement.failure_reporting.get_diff_stat",
-        return_value="file.py | 3 +++",
-    )
-    def test_progress_from_tracker_and_diff(
-        self, _mock_diff: MagicMock, tmp_path: Path
-    ) -> None:
-        """Progress is done/total read from the tracker; diff stat in the section."""
-        _write_tracker(tmp_path, total=21, done=5)
-
-        fields, section = _comment_parts("timeout", tmp_path)
-
-        assert ("Category", "Llm Timeout") in fields
-        assert ("Progress", "5/21 tasks completed") in fields
-        assert "file.py | 3 +++" in section
-
-    @patch(
-        "mcp_coder.workflows.implement.failure_reporting.get_diff_stat",
-        return_value="",
-    )
-    def test_tracker_without_tasks_section_omits_progress(
-        self, _mock_diff: MagicMock, tmp_path: Path
-    ) -> None:
-        """A tracker without ``## Tasks`` yields Progress None."""
-        tracker = tmp_path / "pr_info" / "TASK_TRACKER.md"
-        tracker.parent.mkdir(parents=True)
-        tracker.write_text("# Task Status Tracker\n\nNo tasks here.\n")
-
-        fields, _section = _comment_parts("general", tmp_path)
-
-        assert ("Progress", None) in fields
-
-    @patch(
-        "mcp_coder.workflows.implement.failure_reporting.get_diff_stat",
-        return_value="",
-    )
-    def test_checks_exhausted_category(
-        self, _mock_diff: MagicMock, tmp_path: Path
-    ) -> None:
-        """Reason 'checks_exhausted' renders 'Checks Exhausted'."""
-        fields, _section = _comment_parts("checks_exhausted", tmp_path)
-
-        assert ("Category", "Checks Exhausted") in fields
-
-    @patch(
-        "mcp_coder.workflows.implement.failure_reporting.get_diff_stat",
-        return_value="",
-    )
-    def test_unknown_reason_falls_back_to_general(self, _mock_diff: MagicMock) -> None:
-        """An unmapped reason renders the 'general' display."""
-        fields, _section = _comment_parts("nope", PROJECT)
-
-        assert fields[0] == ("Category", "General")
 
 
 class TestFailComment:
@@ -294,7 +156,7 @@ class TestFail:
     """Tests for the _fail deliberate-failure helper."""
 
     @patch("mcp_coder.workflows.implement.failure_reporting.handle_workflow_failure")
-    @patch("mcp_coder.workflows.implement.failure_reporting.get_diff_stat")
+    @patch("mcp_coder.workflows.implement.definition.get_diff_stat")
     def test_returns_one(
         self,
         mock_diff: MagicMock,
@@ -314,7 +176,7 @@ class TestFail:
         assert result == 1
 
     @patch("mcp_coder.workflows.implement.failure_reporting.handle_workflow_failure")
-    @patch("mcp_coder.workflows.implement.failure_reporting.get_diff_stat")
+    @patch("mcp_coder.workflows.implement.definition.get_diff_stat")
     def test_sets_general_label(
         self,
         mock_diff: MagicMock,
@@ -339,7 +201,7 @@ class TestFail:
         assert call_kwargs["update_issue_labels"] is True
 
     @patch("mcp_coder.workflows.implement.failure_reporting.handle_workflow_failure")
-    @patch("mcp_coder.workflows.implement.failure_reporting.get_diff_stat")
+    @patch("mcp_coder.workflows.implement.definition.get_diff_stat")
     def test_timeout_sets_llm_timeout_label(
         self,
         mock_diff: MagicMock,
@@ -361,7 +223,7 @@ class TestFail:
         assert call_kwargs["failure"].category == "llm_timeout"
 
     @patch("mcp_coder.workflows.implement.failure_reporting.handle_workflow_failure")
-    @patch("mcp_coder.workflows.implement.failure_reporting.get_diff_stat")
+    @patch("mcp_coder.workflows.implement.definition.get_diff_stat")
     def test_ci_exhaustion_sets_ci_fix_needed_label(
         self,
         mock_diff: MagicMock,
@@ -383,7 +245,7 @@ class TestFail:
         assert call_kwargs["failure"].category == "ci_fix_needed"
 
     @patch("mcp_coder.workflows.implement.failure_reporting.handle_workflow_failure")
-    @patch("mcp_coder.workflows.implement.failure_reporting.get_diff_stat")
+    @patch("mcp_coder.workflows.implement.definition.get_diff_stat")
     def test_passes_formatted_comment(
         self,
         mock_diff: MagicMock,
@@ -410,7 +272,7 @@ class TestFail:
         assert "file.py" in comment
 
     @patch("mcp_coder.workflows.implement.failure_reporting.handle_workflow_failure")
-    @patch("mcp_coder.workflows.implement.failure_reporting.get_diff_stat")
+    @patch("mcp_coder.workflows.implement.definition.get_diff_stat")
     def test_skips_label_when_update_issue_labels_disabled(
         self,
         mock_diff: MagicMock,
@@ -435,7 +297,7 @@ class TestFail:
 class TestDeliberateFailurePathsThroughWorkflow:
     """End-to-end checks that deliberate failure paths label + comment correctly."""
 
-    @patch("mcp_coder.workflows.implement.failure_reporting.get_diff_stat")
+    @patch("mcp_coder.workflows.implement.definition.get_diff_stat")
     @patch("mcp_coder.workflows.implement.failure_reporting.handle_workflow_failure")
     @patch("mcp_coder.workflows.implement.core.check_and_fix_ci")
     @patch("mcp_coder.workflows.implement.core.get_current_branch_name")
@@ -488,7 +350,7 @@ class TestDeliberateFailurePathsThroughWorkflow:
             "https://jenkins.example.com/job/2/console" in call_kwargs["comment_body"]
         )
 
-    @patch("mcp_coder.workflows.implement.failure_reporting.get_diff_stat")
+    @patch("mcp_coder.workflows.implement.definition.get_diff_stat")
     @patch("mcp_coder.workflows.implement.failure_reporting.handle_workflow_failure")
     @patch("mcp_coder.workflows.implement.core.check_and_fix_ci")
     @patch("mcp_coder.workflows.implement.core.get_current_branch_name")
@@ -532,7 +394,7 @@ class TestDeliberateFailurePathsThroughWorkflow:
         mock_handle.assert_called_once()
         assert "**Build:**" not in mock_handle.call_args[1]["comment_body"]
 
-    @patch("mcp_coder.workflows.implement.failure_reporting.get_diff_stat")
+    @patch("mcp_coder.workflows.implement.definition.get_diff_stat")
     @patch("mcp_coder.workflows.implement.failure_reporting.handle_workflow_failure")
     @patch("mcp_coder.workflows.implement.core.check_and_fix_ci")
     @patch("mcp_coder.workflows.implement.core.get_current_branch_name")

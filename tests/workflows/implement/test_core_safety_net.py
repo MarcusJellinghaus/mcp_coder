@@ -188,7 +188,7 @@ class TestWorkflowSafetyNet:
     ) -> None:
         """Unexpected exception allows safety net to fire for GitHub reporting."""
         with patch(
-            "mcp_coder.workflows.implement.failure_reporting.get_diff_stat",
+            "mcp_coder.workflows.implement.definition.get_diff_stat",
             return_value="",
         ):
             result = run_implement_workflow(Path("/fake"), "claude")
@@ -229,7 +229,7 @@ class TestWorkflowSafetyNet:
             encoding="utf-8",
         )
         with patch(
-            "mcp_coder.workflows.implement.failure_reporting.get_diff_stat",
+            "mcp_coder.workflows.implement.definition.get_diff_stat",
             return_value="",
         ):
             result = run_implement_workflow(tmp_path, "claude")

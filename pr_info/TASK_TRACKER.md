@@ -31,9 +31,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 2: Add `definition.py`; move the tables, comment parts and `append_detail` — [step_2.md](./steps/step_2.md)
 
-- [ ] Implementation: `test_definition.py` (+ moved tests), `definition.py` with `IMPLEMENT`, `append_detail` moved to `blocked.py`, imports and patch targets updated
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: `test_definition.py` (+ moved tests), `definition.py` with `IMPLEMENT`, `append_detail` moved to `blocked.py`, imports and patch targets updated
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 3: Add `steps.py` with every step wrapper; move the tracker-overview helpers — [step_3.md](./steps/step_3.md)
 

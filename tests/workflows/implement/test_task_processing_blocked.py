@@ -11,6 +11,7 @@ from mcp_coder.workflow_steps.constants import BLOCKED_FILE
 from mcp_coder.workflows.implement.blocked import (
     BLOCKED_REASON_FALLBACK,
     BLOCKED_REASON_MAX_CHARS,
+    append_detail,
     read_and_clear_blocked,
 )
 from mcp_coder.workflows.implement.constants import (
@@ -425,3 +426,18 @@ class TestBlockedExitInPrompts:
         assert BLOCKED_FILE in prompt_template
         # The prompt quotes the phrase once, as the thing never to write.
         assert "stop and report" not in prompt_template.replace('"stop and report"', "")
+
+
+class TestAppendDetail:
+    """Tests for append_detail."""
+
+    def test_empty_detail_returns_message_unchanged(self) -> None:
+        """No marker text -> the base message is returned as-is."""
+        assert append_detail("base", "") == "base"
+
+    def test_detail_is_appended(self) -> None:
+        """Marker text is appended to the base message, keeping both."""
+        result = append_detail("base", "why")
+
+        assert "base" in result
+        assert "why" in result

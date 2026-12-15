@@ -1,7 +1,8 @@
 """Blocked-marker handling for the implement workflow.
 
 The agent writes pr_info/.blocked.txt when something stops it from completing
-a task. This module reads that marker and removes it.
+a task. This module reads that marker, removes it, and appends its text to
+failure messages.
 """
 
 import logging
@@ -13,6 +14,22 @@ logger = logging.getLogger(__name__)
 
 BLOCKED_REASON_MAX_CHARS = 500
 BLOCKED_REASON_FALLBACK = "Agent reported being blocked but gave no reason"
+
+
+def append_detail(message: str, detail: str) -> str:
+    """Append an agent-reported blocked reason to a failure message.
+
+    Used where a typed LLM failure keeps its own label but a blocked marker was
+    also present: the label stays actionable while the agent's text survives.
+
+    Args:
+        message: Base failure message.
+        detail: Agent-reported reason; empty when no marker was found.
+
+    Returns:
+        ``message`` unchanged when ``detail`` is empty, else both combined.
+    """
+    return f"{message} (agent reported: {detail})" if detail else message
 
 
 def read_and_clear_blocked(project_dir: Path) -> str | None:

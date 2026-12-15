@@ -39,9 +39,8 @@ from mcp_coder.workflow_utils.failure_handling import (
 )
 from mcp_coder.workflow_utils.phase_log import log_phase
 
-from .blocked import read_and_clear_blocked
+from .blocked import append_detail, read_and_clear_blocked
 from .constants import COMMIT_MESSAGE_FILE, LLM_INACTIVITY_TIMEOUT_SECONDS
-from .failure_reporting import append_detail
 
 logger = logging.getLogger(__name__)
 

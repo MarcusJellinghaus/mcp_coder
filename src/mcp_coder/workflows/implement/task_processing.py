@@ -35,7 +35,7 @@ from mcp_coder.workflow_utils.task_tracker import (
     get_incomplete_tasks_and_step,
 )
 
-from .blocked import read_and_clear_blocked
+from .blocked import append_detail, read_and_clear_blocked
 from .check_loop import CheckOutcome, check_and_fix
 from .constants import (
     COMMIT_MESSAGE_FILE,
@@ -44,7 +44,6 @@ from .constants import (
     PR_INFO_DIR,
     implement_label,
 )
-from .failure_reporting import append_detail
 
 # Setup logger
 logger = logging.getLogger(__name__)

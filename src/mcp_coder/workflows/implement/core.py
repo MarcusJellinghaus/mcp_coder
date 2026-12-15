@@ -45,19 +45,15 @@ from mcp_coder.workflow_utils.label_transitions import apply_final_label
 from mcp_coder.workflow_utils.phase_log import log_phase
 from mcp_coder.workflow_utils.task_tracker import get_step_progress, get_step_states
 
-from .blocked import read_and_clear_blocked
+from .blocked import append_detail, read_and_clear_blocked
 from .check_loop import CheckOutcome, check_and_fix, rescue_commit
 from .constants import (
     MAX_NO_CHANGE_RETRIES,
     PR_INFO_DIR,
     implement_label,
 )
-from .failure_reporting import (
-    Progress,
-    _comment_parts,
-    _fail,
-    append_detail,
-)
+from .definition import comment_parts
+from .failure_reporting import Progress, _fail
 from .finalisation import run_finalisation
 from .prerequisites import check_git_clean, check_main_branch, check_prerequisites
 from .task_processing import process_task_with_retry
@@ -496,7 +492,7 @@ def run_implement_workflow(  # noqa: C901  # complexity baseline, #1887
     ) -> tuple[list[CommentField], str | None]:
         # Net (SIGTERM / unexpected exit) comment: same Category / tracker
         # Progress / Uncommitted Changes parts as the deliberate path.
-        return _comment_parts("general", project_dir)
+        return comment_parts("general", project_dir)
 
     return run_guarded(
         body,

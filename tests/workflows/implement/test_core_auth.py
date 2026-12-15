@@ -17,6 +17,7 @@ from tests.logged_out_capture import AUTH_HINT, AUTH_MESSAGE
 
 _CORE = "mcp_coder.workflows.implement.core"
 _REPORTING = "mcp_coder.workflows.implement.failure_reporting"
+_DEFINITION = "mcp_coder.workflows.implement.definition"
 _DETAIL = f"LLMAuthError: {AUTH_MESSAGE}"
 
 
@@ -64,7 +65,7 @@ def _mocks_fixture() -> Iterator[_Mocks]:
         patch(f"{_CORE}.get_current_branch_name", return_value="feat"),
         patch(f"{_CORE}.check_and_fix_ci", return_value=True) as ci,
         patch(f"{_CORE}._fail", wraps=_fail) as fail,
-        patch(f"{_REPORTING}.get_diff_stat", return_value=""),
+        patch(f"{_DEFINITION}.get_diff_stat", return_value=""),
         patch(f"{_REPORTING}.handle_workflow_failure") as handle,
     ):
         yield _Mocks(task, check, rescue, finalise, ci, fail, handle)
