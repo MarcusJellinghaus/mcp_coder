@@ -68,9 +68,9 @@ See [step_6.md](./steps/step_6.md)
 ### Step 7: Docs and final wrap-up
 See [step_7.md](./steps/step_7.md)
 
-- [ ] Implementation (docs updates + final checks from the step)
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (docs updates + final checks from the step)
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ## Pull Request
 

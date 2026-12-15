@@ -4,7 +4,7 @@ Paths are relative to `src/mcp_coder/`.
 
 ## Purpose
 
-A workflow script reads like the process it runs: the step order and the business decisions, nothing else. Failure reporting, labels, end lines and the safety net live one layer down, in the workflow runtime. `create_plan`, `review` (`workflows/review/`) and `implement` are built this way; the other workflows still report their own failures (see [Known gaps](#known-gaps-for-the-other-workflows)).
+A workflow script reads like the process it runs: the step order and the business decisions, nothing else. Failure reporting, labels, end lines and the safety net live one layer down, in the workflow runtime. `create_plan`, `review` (`workflows/review/`), `implement`, `fix_ci`, `fix_conflict` and `create_pr` are built this way.
 
 ## Layers
 
@@ -55,7 +55,7 @@ Rebasing is a technical helper package: `workflow_steps/rebase/` (git-only rebas
   - `end_line(result, elapsed)`.
 - **Run context** — one frozen `RunContext` (project dir, issue number, provider, MCP config, settings file, label/comment flags, start time, definition, `auto_merge` — default `False`), passed to every step wrapper. No closures.
 - **Step lines** — the step that opens a section logs its line via `log_step(definition, key, **values)`; the script logs nothing. User text (an issue title) is a format value, never part of the template. Step lines must keep matching `SECTION_PATTERN` in `tests/section_pattern.py`.
-- **Runtime** (`run_workflow(run, script)`) — owns the step line format, the success label, the end line, the "Failed" comment and label on `WorkflowAbort`, and the `run_guarded` crash net ("Crashed", crash label, `SystemExit` re-raised) on any other escape. A failed success label returns its rc and logs no end line; an `int` return is the exit code (see [Script return value](#script-return-value)). `run_workflow_result(run, script)` does the same and returns `(exit code, script result)`, the result `None` when the script did not return (abort or crash); it hands a result over between two runtime calls (`create_pr`'s phases).
+- **Runtime** (`run_workflow(run, script)`) — owns the step line format, the success label, the end line, the "Failed" comment and label on `WorkflowAbort`, and the `run_guarded` crash net ("Crashed", crash label, `SystemExit` re-raised) on any other escape. A failed success label returns its rc and logs no end line; an `int` return is the exit code (see [Script return value](#script-return-value)). `run_workflow_result(run, script)` does the same and returns `(exit code, script result)`, the result `None` when the script did not return (abort or crash); it hands a result over between two runtime calls. `create_pr` makes two: phase A (`create_pr`, definition `PHASE_A`) returns a `PhaseAResult` with the issue number; phase B (`post_creation_checks`) runs under `PHASE_B = dataclasses.replace(PHASE_A, crash_label_id="pr_created")`, so a crash after the PR exists sets `pr_created`. Phase B runs only when phase A's exit code is 0.
 - **Failed comment fields** — three layers merged by label, later layers winning:
   1. `Stage` / `Error` / `Next step` from the abort;
   2. `failed_parts(run, reason)`;
@@ -95,19 +95,3 @@ Look-alikes that stay workflow-specific: the clean-tree check, commit and push, 
 4. **Entry point** (`core.py`) — builds the `RunContext` and returns `run_workflow(run, script)`.
 5. **Import contract** — add the script module to `workflow_scripts` in `.importlinter`.
 6. **Tests** — steps tested with their helpers patched where `steps.py` imports them (`tests/workflows/create_plan/test_steps.py`); runtime behaviour is already covered in `tests/workflow_utils/test_runtime.py`.
-
-## Known gaps for the other workflows
-
-What the runtime does not cover yet, found when comparing the unconverted workflows:
-
-- `fix_conflict`: Verdict / Reason / Base / files / LLM rebase fields.
-- `create_pr`: PR field, cleanup note, caller-chosen category.
-- No Elapsed line on `fix_ci` / `fix_conflict` deliberate failures.
-- Final label set in the script: `fix_ci`, `fix_conflict`.
-- Different end lines: `fix_conflict`.
-
-## Later extensions
-
-Backward-compatible; each added by the named issue:
-
-- Entry-point steps never raise `WorkflowAbort`.
