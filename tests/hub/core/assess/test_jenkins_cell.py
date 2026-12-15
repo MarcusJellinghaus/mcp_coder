@@ -12,9 +12,10 @@ from mcp_coder.hub.core.assess.jenkins_cell import (
     JenkinsCell,
     JenkinsCellContributor,
 )
-from mcp_coder.hub.core.memory import RowMemory
+from mcp_coder.hub.core.memory import BuildExcerpt, RowMemory
 from mcp_coder.hub.core.model import CellMap, Fact, PartKey, RowFacts
 from mcp_coder.hub.core.sources.jenkins import EXECUTORS, JENKINS, JenkinsPart
+from mcp_coder.jenkins_operations.console_log import LogExcerpt, LogMatch
 from mcp_coder.jenkins_operations.models import BuildInfo
 from tests.hub.builders import (
     DEFAULT_REPO,
@@ -26,6 +27,7 @@ from tests.hub.builders import (
 
 KEY = (DEFAULT_REPO, 1)
 JOB = "Windows-Agents/Executor"
+EXCERPT = LogExcerpt((LogMatch("error", 7, "ValueError: boom"),), 1)
 
 
 def _build(
@@ -162,3 +164,41 @@ def test_unparsable_label_has_no_step() -> None:
     assert cell is not None
     assert cell.step is None
     assert cell.label == "#412"
+
+
+def test_excerpt_of_shown_build_is_set() -> None:
+    memory = RowMemory(build_excerpt=BuildExcerpt((JOB, 412), EXCERPT))
+    cell = _cell(_facts(_build(412, status="failure")), memory)
+    assert cell is not None
+    assert cell.excerpt == EXCERPT
+
+
+def test_excerpt_shown_for_last_build_from_memory() -> None:
+    memory = RowMemory(
+        last_build=_build(412, status="failure"),
+        build_excerpt=BuildExcerpt((JOB, 412), EXCERPT),
+    )
+    cell = _cell(_facts(part=False), memory)
+    assert cell is not None
+    assert cell.number == 412
+    assert cell.excerpt == EXCERPT
+
+
+def test_excerpt_of_older_build_is_not_shown() -> None:
+    memory = RowMemory(build_excerpt=BuildExcerpt((JOB, 412), EXCERPT))
+    cell = _cell(_facts(_build(413, status="failure")), memory)
+    assert cell is not None
+    assert cell.excerpt is None
+
+
+def test_excerpt_of_same_number_on_other_job_is_not_shown() -> None:
+    memory = RowMemory(build_excerpt=BuildExcerpt(("Other/Job", 412), EXCERPT))
+    cell = _cell(_facts(_build(412, status="failure")), memory)
+    assert cell is not None
+    assert cell.excerpt is None
+
+
+def test_memory_without_excerpt_sets_none() -> None:
+    cell = _cell(_facts(_build(412, status="failure")), RowMemory())
+    assert cell is not None
+    assert cell.excerpt is None

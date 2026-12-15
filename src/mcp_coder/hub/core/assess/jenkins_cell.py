@@ -2,7 +2,9 @@
 
 The newest build of the ``JENKINS`` part wins; without one the row falls back
 to ``RowMemory.last_build``, so a finished build stays visible after it left
-the poll. A running build from memory is not shown.
+the poll. A running build from memory is not shown. The cell carries the
+log excerpt of ``RowMemory.build_excerpt`` only when it belongs to the shown
+build.
 """
 
 from __future__ import annotations
@@ -10,6 +12,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 
+from mcp_coder.jenkins_operations.console_log import LogExcerpt
 from mcp_coder.jenkins_operations.executor import is_unnamed, parse_build
 
 from ..model import AssessContext, CellKey, RowFacts
@@ -34,6 +37,9 @@ class JenkinsCell:  # pylint: disable=too-many-instance-attributes
     duration_ms: int | None
     label: str
     """The ``LABEL`` parameter, else the display name."""
+    excerpt: LogExcerpt | None = None
+    """Matched log lines of this build; only a build that ended failure,
+    unstable or aborted while the hub ran."""
 
 
 JENKINS_CELL: CellKey[JenkinsCell] = CellKey("jenkins")
@@ -48,9 +54,9 @@ class JenkinsCellContributor:
     def contribute(self, facts: RowFacts, ctx: AssessContext, draft: RowDraft) -> None:
         """Set the cell; no build in the part nor in memory leaves it unset."""
         fact = facts.get(JENKINS)
+        memory = ctx.memory.get(facts.key)
         build = fact.value.newest if fact is not None and fact.value else None
         if build is None:
-            memory = ctx.memory.get(facts.key)
             build = memory.last_build if memory is not None else None
             # Each poll lists every running build, so a running build held only
             # in memory is one Jenkins no longer reports (e.g. not configured);
@@ -65,6 +71,15 @@ class JenkinsCellContributor:
         )
         label = build.label or build.display_name
         parsed = parse_build(build)
+        # The source stores only problem builds and a finished build's result
+        # never changes, so a matching key is enough; ``JenkinsCell`` has no
+        # job path, hence the comparison against the chosen build.
+        stored = memory.build_excerpt if memory is not None else None
+        excerpt = (
+            stored.excerpt
+            if stored is not None and stored.build == (build.job_path, build.number)
+            else None
+        )
         draft.set_cell(
             JENKINS_CELL,
             JenkinsCell(
@@ -77,5 +92,6 @@ class JenkinsCellContributor:
                 start=build.timestamp,
                 duration_ms=build.duration_ms,
                 label=label,
+                excerpt=excerpt,
             ),
         )
