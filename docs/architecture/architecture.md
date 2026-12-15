@@ -102,7 +102,8 @@ Inside the orchestration band the order is also fixed: `workflows` on top, then 
 
 - **Lazy loading:** command modules are imported only by dispatch (`registry.load`), never at the top of `main.py`, `pipeline.py` or another command module.
 - **Adding a command:** one `CommandEntry` in `cli/registry.py` (in parser order, and in a `HELP_CATEGORIES` list if visible) plus one module under `cli/commands/`.
-- **Pipeline:** `cli/pipeline.py` owns logging setup, traffic-log context, crash logging and the error boundaries. Workflow commands receive a `CommandContext` (`cli/context.py`).
+- **Pipeline:** `cli/pipeline.py` owns the log level, logging setup (incl. the Jenkins JSONL log), traffic-log context, truststore, the "subcommand required" message of groups and the error boundaries (CLI and workflow).
+- **Context:** `cli/context.py` resolves the workflow commands' `CommandContext`: project dir, startup log line, crash logging (`enable_crash_logging`), Claude cwd, LLM provider, MCP config, settings, issue flags and `--auto-merge`. The pipeline calls it only for entries with a `context`.
 - **Guard:** `tests/cli/test_startup_imports.py` checks that `--version`, `--help` and a light command load no other command module and no `mcp_coder.workflows` module.
 
 Before / after startup numbers: [cli_startup.md](cli_startup.md)
