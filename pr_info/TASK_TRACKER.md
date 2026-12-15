@@ -25,9 +25,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 1: `utils/watch_follow.py` — the follower as a stdlib-only module ([step_1.md](./steps/step_1.md))
 
-- [ ] Implementation: ported follower tests, `watched_ancestor` walk tests and regex-vs-formatter test, then `src/mcp_coder/utils/watch_follow.py`
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: ported follower tests, `watched_ancestor` walk tests and regex-vs-formatter test, then `src/mcp_coder/utils/watch_follow.py`
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 2: `mcp-coder watch --follow FILE` ([step_2.md](./steps/step_2.md))
 

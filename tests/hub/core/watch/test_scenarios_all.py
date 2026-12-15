@@ -13,6 +13,7 @@ import pytest
 from mcp_coder.hub.core.repos import RepoName
 from mcp_coder.hub.core.watch.options import WatchOptions
 from mcp_coder.jenkins_operations.models import BuildInfo
+from mcp_coder.utils import watch_follow
 from tests.hub.core.watch.harness import (
     JOB,
     MINUTE,
@@ -182,6 +183,21 @@ def test_wc41_log_label_without_failure_goes_on(make_harness: MakeHarness) -> No
         ts(f"RESULT: idle; newest {line('success')}{LISTED}"),
     ]
     assert not harness.options.log_dir.exists()
+
+
+def test_follower_regexes_match_the_watch_lines(make_harness: MakeHarness) -> None:
+    # The regexes in utils/watch_follow.py must keep matching what ``stamped``,
+    # ``result_text`` and ``Watch._finished`` print, or the Monitor misses events.
+    harness = start_running(make_harness)
+    harness.jenkins.finish(7, "success", harness.clock(), label_log(IMPL, REVIEW))
+
+    assert harness.run(LONG) == 0
+    raw = harness.out
+    assert all(watch_follow.EVENT.match(text) for text in raw), raw
+    assert any(text.startswith("  label: ") for text in raw), raw
+    assert [bool(watch_follow.RESULT.match(text)) for text in raw] == [False] * (
+        len(raw) - 1
+    ) + [True]
 
 
 def test_wc42_failure_log_label_is_your_turn(make_harness: MakeHarness) -> None:
