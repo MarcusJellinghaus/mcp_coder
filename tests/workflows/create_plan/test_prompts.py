@@ -9,6 +9,7 @@ import pytest
 from mcp_coder.llm.interface import LLMTimeoutError
 from mcp_coder.llm.providers.claude.claude_code_cli import McpServersUnavailableError
 from mcp_coder.mcp_workspace_github import IssueData
+from mcp_coder.workflow_utils.failure_handling import WorkflowAbort
 from mcp_coder.workflows.create_plan import (
     _load_prompt_or_exit,
     format_initial_prompt,
@@ -173,9 +174,8 @@ class TestRunPlanningPrompts:
                         mock_response_3,
                     ]
 
-                    result = run_planning_prompts(tmp_path, issue_data, "claude")
+                    run_planning_prompts(tmp_path, issue_data, "claude")
 
-        assert result == (True, None)
         assert mock_prompt_llm.call_count == 3
 
         # Verify first call includes formatted prompt
@@ -221,9 +221,8 @@ class TestRunPlanningPrompts:
             patch(f"{_PROMPTS_MODULE}.store_session", return_value="/fake/path.json"),
             caplog.at_level(logging.INFO),
         ):
-            result = run_planning_prompts(tmp_path, issue_data, "claude")
+            run_planning_prompts(tmp_path, issue_data, "claude")
 
-        assert result == (True, None)
         msgs = [r.getMessage() for r in caplog.records]
 
         def first_index(prefix: str) -> int:
@@ -246,12 +245,11 @@ class TestRunPlanningPrompts:
                 f"{_PROMPTS_MODULE}.prompt_llm",
                 side_effect=Exception("LLM error"),
             ):
-                result = run_planning_prompts(tmp_path, issue_data, "claude")
+                with pytest.raises(WorkflowAbort) as exc:
+                    run_planning_prompts(tmp_path, issue_data, "claude")
 
-        assert result[0] is False
-        assert result[1] is not None
-        assert result[1].category == "planning_failed"
-        assert result[1].stage == "Prompt 1 (general)"
+        assert exc.value.reason == "general"
+        assert exc.value.stage == "Prompt 1 (general)"
 
     def test_run_planning_prompts_first_timeout(self, tmp_path: Path) -> None:
         """Test run_planning_prompts when first prompt times out."""
@@ -262,12 +260,12 @@ class TestRunPlanningPrompts:
                 f"{_PROMPTS_MODULE}.prompt_llm",
                 side_effect=LLMTimeoutError("LLM request timed out after 600s"),
             ):
-                result = run_planning_prompts(tmp_path, issue_data, "claude")
+                with pytest.raises(WorkflowAbort) as exc:
+                    run_planning_prompts(tmp_path, issue_data, "claude")
 
-        assert result[0] is False
-        assert result[1] is not None
-        assert result[1].category == "planning_llm_timeout"
-        assert result[1].stage == "Prompt 1 (timeout)"
+        assert exc.value.reason == "timeout"
+        assert exc.value.stage == "Prompt 1 (timeout)"
+        assert exc.value.message == "LLM request timed out after 600s"
 
     def test_run_planning_prompts_first_mcp_unavailable(self, tmp_path: Path) -> None:
         """Test run_planning_prompts routes MCP failures to planning_mcp."""
@@ -280,13 +278,12 @@ class TestRunPlanningPrompts:
                     "boom", unavailable_servers={"mcp-tools-py": "failed"}
                 ),
             ):
-                result = run_planning_prompts(tmp_path, issue_data, "claude")
+                with pytest.raises(WorkflowAbort) as exc:
+                    run_planning_prompts(tmp_path, issue_data, "claude")
 
-        assert result[0] is False
-        assert result[1] is not None
-        assert result[1].category == "planning_mcp"
-        assert result[1].stage == "Prompt 1 (mcp_unavailable)"
-        assert "mcp-tools-py" in result[1].message
+        assert exc.value.reason == "mcp_unavailable"
+        assert exc.value.stage == "Prompt 1 (mcp_unavailable)"
+        assert "mcp-tools-py" in exc.value.message
 
     def test_run_planning_prompts_first_generic_error(self, tmp_path: Path) -> None:
         """Test run_planning_prompts routes generic errors to planning_failed."""
@@ -297,13 +294,12 @@ class TestRunPlanningPrompts:
                 f"{_PROMPTS_MODULE}.prompt_llm",
                 side_effect=RuntimeError("boom"),
             ):
-                result = run_planning_prompts(tmp_path, issue_data, "claude")
+                with pytest.raises(WorkflowAbort) as exc:
+                    run_planning_prompts(tmp_path, issue_data, "claude")
 
-        assert result[0] is False
-        assert result[1] is not None
-        assert result[1].category == "planning_failed"
-        assert result[1].stage == "Prompt 1 (general)"
-        assert result[1].message == "boom"
+        assert exc.value.reason == "general"
+        assert exc.value.stage == "Prompt 1 (general)"
+        assert exc.value.message == "boom"
 
     def test_run_planning_prompts_session_continuation(self, tmp_path: Path) -> None:
         """Test run_planning_prompts properly continues session across prompts."""
@@ -326,9 +322,7 @@ class TestRunPlanningPrompts:
                         mock_response_3,
                     ]
 
-                    result = run_planning_prompts(tmp_path, issue_data, "claude")
-
-        assert result == (True, None)
+                    run_planning_prompts(tmp_path, issue_data, "claude")
 
         # Verify session_id is passed correctly
         call_args = mock_prompt_llm.call_args_list
@@ -347,12 +341,12 @@ class TestRunPlanningPrompts:
                 f"{_PROMPTS_MODULE}.prompt_llm",
                 return_value=mock_response,
             ):
-                result = run_planning_prompts(tmp_path, issue_data, "claude")
+                with pytest.raises(WorkflowAbort) as exc:
+                    run_planning_prompts(tmp_path, issue_data, "claude")
 
-        assert result[0] is False
-        assert result[1] is not None
-        assert result[1].category == "planning_failed"
-        assert result[1].stage == "Prompt 1 (empty response)"
+        assert exc.value.reason == "general"
+        assert exc.value.stage == "Prompt 1 (empty response)"
+        assert exc.value.message == "Prompt returned empty response"
 
     def test_run_planning_prompts_no_session_id(self, tmp_path: Path) -> None:
         """A response with no session_id fails at the turn that must resume it.
@@ -369,12 +363,12 @@ class TestRunPlanningPrompts:
                 f"{_PROMPTS_MODULE}.prompt_llm",
                 return_value=mock_response,
             ) as mock_prompt_llm:
-                result = run_planning_prompts(tmp_path, issue_data, "claude")
+                with pytest.raises(WorkflowAbort) as exc:
+                    run_planning_prompts(tmp_path, issue_data, "claude")
 
-        assert result[0] is False
-        assert result[1] is not None
-        assert result[1].stage == "Prompt 2 (no session to resume)"
-        assert "session_id" in result[1].message
+        assert exc.value.reason == "general"
+        assert exc.value.stage == "Prompt 2 (no session to resume)"
+        assert "session_id" in exc.value.message
         # Prompt 1 itself succeeded - only the resuming turn is blocked.
         assert mock_prompt_llm.call_count == 1
 
@@ -397,12 +391,12 @@ class TestRunPlanningPrompts:
                 f"{_PROMPTS_MODULE}.prompt_llm",
                 return_value=mock_response,
             ) as mock_prompt_llm:
-                result = run_planning_prompts(tmp_path, issue_data, "langchain")
+                with pytest.raises(WorkflowAbort) as exc:
+                    run_planning_prompts(tmp_path, issue_data, "langchain")
 
-        assert result[0] is False
-        assert result[1] is not None
-        assert result[1].stage == "Prompt 2 (no session to resume)"
-        assert "not recorded" in result[1].message
+        assert exc.value.reason == "general"
+        assert exc.value.stage == "Prompt 2 (no session to resume)"
+        assert "not recorded" in exc.value.message
         assert mock_prompt_llm.call_count == 1
 
     def test_run_planning_prompts_invalid_llm_method(self, tmp_path: Path) -> None:
@@ -414,11 +408,10 @@ class TestRunPlanningPrompts:
                 f"{_PROMPTS_MODULE}.prompt_llm",
                 side_effect=ValueError("Unsupported provider: invalid_method"),
             ):
-                result = run_planning_prompts(tmp_path, issue_data, "invalid_method")
+                with pytest.raises(WorkflowAbort) as exc:
+                    run_planning_prompts(tmp_path, issue_data, "invalid_method")
 
-        assert result[0] is False
-        assert result[1] is not None
-        assert result[1].category == "planning_failed"
+        assert exc.value.reason == "general"
 
     def test_run_planning_prompts_second_prompt_fails(self, tmp_path: Path) -> None:
         """Test run_planning_prompts when second prompt fails."""
@@ -437,12 +430,11 @@ class TestRunPlanningPrompts:
                         Exception("Second prompt failed"),
                     ]
 
-                    result = run_planning_prompts(tmp_path, issue_data, "claude")
+                    with pytest.raises(WorkflowAbort) as exc:
+                        run_planning_prompts(tmp_path, issue_data, "claude")
 
-        assert result[0] is False
-        assert result[1] is not None
-        assert result[1].category == "planning_failed"
-        assert result[1].stage == "Prompt 2 (general)"
+        assert exc.value.reason == "general"
+        assert exc.value.stage == "Prompt 2 (general)"
 
     def test_run_planning_prompts_second_prompt_timeout(self, tmp_path: Path) -> None:
         """Test run_planning_prompts when second prompt times out."""
@@ -461,12 +453,11 @@ class TestRunPlanningPrompts:
                         LLMTimeoutError("Timed out"),
                     ]
 
-                    result = run_planning_prompts(tmp_path, issue_data, "claude")
+                    with pytest.raises(WorkflowAbort) as exc:
+                        run_planning_prompts(tmp_path, issue_data, "claude")
 
-        assert result[0] is False
-        assert result[1] is not None
-        assert result[1].category == "planning_llm_timeout"
-        assert result[1].stage == "Prompt 2 (timeout)"
+        assert exc.value.reason == "timeout"
+        assert exc.value.stage == "Prompt 2 (timeout)"
 
     def test_run_planning_prompts_third_prompt_fails(self, tmp_path: Path) -> None:
         """Test run_planning_prompts when third prompt fails."""
@@ -487,12 +478,11 @@ class TestRunPlanningPrompts:
                         Exception("Third prompt failed"),
                     ]
 
-                    result = run_planning_prompts(tmp_path, issue_data, "claude")
+                    with pytest.raises(WorkflowAbort) as exc:
+                        run_planning_prompts(tmp_path, issue_data, "claude")
 
-        assert result[0] is False
-        assert result[1] is not None
-        assert result[1].category == "planning_failed"
-        assert result[1].stage == "Prompt 3 (general)"
+        assert exc.value.reason == "general"
+        assert exc.value.stage == "Prompt 3 (general)"
 
     def test_run_planning_prompts_third_prompt_timeout(self, tmp_path: Path) -> None:
         """Test run_planning_prompts when third prompt times out."""
@@ -513,9 +503,8 @@ class TestRunPlanningPrompts:
                         LLMTimeoutError("Timed out"),
                     ]
 
-                    result = run_planning_prompts(tmp_path, issue_data, "claude")
+                    with pytest.raises(WorkflowAbort) as exc:
+                        run_planning_prompts(tmp_path, issue_data, "claude")
 
-        assert result[0] is False
-        assert result[1] is not None
-        assert result[1].category == "planning_llm_timeout"
-        assert result[1].stage == "Prompt 3 (timeout)"
+        assert exc.value.reason == "timeout"
+        assert exc.value.stage == "Prompt 3 (timeout)"

@@ -1,4 +1,4 @@
-"""LLM prompt chain of the create_plan workflow and classification of its failures."""
+"""LLM prompt chain of the create_plan workflow."""
 
 import logging
 import sys
@@ -7,20 +7,15 @@ from pathlib import Path
 from mcp_coder.constants import PROMPTS_FILE_PATH
 from mcp_coder.llm.env import prepare_llm_environment
 from mcp_coder.llm.interface import prompt_llm
-from mcp_coder.llm.providers.claude.claude_code_cli import McpServersUnavailableError
 from mcp_coder.llm.storage.session_storage import store_session
 from mcp_coder.mcp_workspace_github import IssueData
 from mcp_coder.prompt_manager import get_prompt
 from mcp_coder.utils.git_utils import get_branch_name_for_logging
-from mcp_coder.utils.log_utils import OUTPUT
 from mcp_coder.utils.prompt_slots import fill_prompt, resolve_prompt_slots
-from mcp_coder.workflow_utils.failure_handling import (
-    WorkflowFailure,
-    format_mcp_unavailable_message,
-    llm_failure_reason,
-)
+from mcp_coder.workflow_utils.failure_handling import WorkflowAbort
+from mcp_coder.workflow_utils.runtime import log_step
 
-from .constants import FAILURE_LABELS, PLAN_CREATION_LABEL
+from .definition import CREATE_PLAN
 
 logger = logging.getLogger(__name__)
 
@@ -72,44 +67,16 @@ def format_initial_prompt(prompt_template: str, issue_data: IssueData) -> str:
     return prompt_template + "\n\n" + issue_section
 
 
-def _prompt_failure(prompt_number: int, exc: Exception) -> WorkflowFailure:
-    """Classify a prompt-execution exception into a shared WorkflowFailure.
-
-    Routes via the shared :func:`llm_failure_reason` classifier: an
-    :class:`LLMTimeoutError` -> ``planning_llm_timeout``, an
-    :class:`McpServersUnavailableError` -> ``planning_mcp`` (with a
-    server-naming message), and any other exception -> ``planning_failed``.
-    Other reasons (e.g. ``auth``) keep their reason in the stage and fall back
-    to ``planning_failed``.
-
-    Args:
-        prompt_number: 1-based prompt index for the stage label.
-        exc: The exception raised while executing the prompt.
-
-    Returns:
-        A shared :class:`WorkflowFailure` with the resolved label category.
-    """
-    reason = llm_failure_reason(exc) or "general"
-    message = (
-        format_mcp_unavailable_message(exc)
-        if isinstance(exc, McpServersUnavailableError)
-        else str(exc)
-    )
-    return WorkflowFailure(
-        category=FAILURE_LABELS.get(reason, FAILURE_LABELS["general"]),
-        stage=f"Prompt {prompt_number} ({reason})",
-        message=message,
-    )
-
-
 def run_planning_prompts(
     project_dir: Path,
     issue_data: IssueData,
     provider: str,
     mcp_config: str | None = None,
     settings_file: str | None = None,
-) -> tuple[bool, WorkflowFailure | None]:
+) -> None:
     """Execute three planning prompts with session continuation.
+
+    Logs the step line of each prompt (steps 4-6) as it starts.
 
     Args:
         project_dir: Path to the project directory
@@ -118,11 +85,11 @@ def run_planning_prompts(
         mcp_config: Optional path to MCP configuration file
         settings_file: Optional path to .claude/settings.local.json; forwarded to prompt_llm.
 
-    Returns:
-        Tuple of (success, failure). On success: (True, None).
-        On failure: (False, WorkflowFailure with the resolved label category
-        and stage info).
-    """
+    Raises:
+        WorkflowAbort: When a prompt fails (reason classified from the LLM
+            exception, e.g. ``timeout`` or ``mcp_unavailable``), returns an
+            empty response, or prompt 1 leaves no session to resume.
+    """  # noqa: DOC501 - from_llm_error builds a WorkflowAbort
     logger.info("Starting planning prompt execution...")
 
     # Prepare environment variables for LLM subprocess
@@ -160,12 +127,8 @@ def run_planning_prompts(
     logger.debug(f"LLM provider: {provider}")
 
     # Execute first prompt
-    logger.log(
-        OUTPUT,
-        "%s step 4/7: Running initial analysis for issue #%s '%s'...",
-        PLAN_CREATION_LABEL,
-        issue_data["number"],
-        issue_data["title"],
+    log_step(
+        CREATE_PLAN, "analysis", number=issue_data["number"], title=issue_data["title"]
     )
     logger.debug(f"Sending {len(formatted_prompt_1)} chars to LLM with timeout=600s")
     try:
@@ -185,13 +148,10 @@ def run_planning_prompts(
 
         if not response_1 or not response_1.get("text"):
             logger.error("Prompt 1 returned empty response")
-            return (
-                False,
-                WorkflowFailure(
-                    category=FAILURE_LABELS["general"],
-                    stage="Prompt 1 (empty response)",
-                    message="Prompt returned empty response",
-                ),
+            # WorkflowAbort is a BaseException: the `except Exception` below
+            # lets it pass instead of reclassifying it as an LLM error.
+            raise WorkflowAbort(
+                "general", "Prompt 1 (empty response)", "Prompt returned empty response"
             )
 
         # A missing id is not a prompt 1 failure: prompt 1 answered, and its
@@ -213,7 +173,7 @@ def run_planning_prompts(
 
     except Exception as e:  # pylint: disable=broad-exception-caught  # TODO: narrow exception type
         logger.error(f"Error executing prompt 1: {e}")
-        return (False, _prompt_failure(1, e))
+        raise WorkflowAbort.from_llm_error(e, "Prompt 1 ({reason})") from e
 
     # Prompt 2 reviews prompt 1's answer, so it must resume that conversation.
     # A provider reports no session id when the turn was not recorded (langchain
@@ -225,23 +185,16 @@ def run_planning_prompts(
             "by provider '%s', so prompts 2 and 3 cannot continue it",
             provider,
         )
-        return (
-            False,
-            WorkflowFailure(
-                category=FAILURE_LABELS["general"],
-                stage="Prompt 2 (no session to resume)",
-                message=(
-                    "Prompt 1 returned no resumable session_id: the turn was "
-                    "not recorded, so the Simplification Review cannot "
-                    "continue that conversation"
-                ),
-            ),
+        raise WorkflowAbort(
+            "general",
+            "Prompt 2 (no session to resume)",
+            "Prompt 1 returned no resumable session_id: the turn was "
+            "not recorded, so the Simplification Review cannot "
+            "continue that conversation",
         )
 
     # Execute second prompt with session continuation
-    logger.log(
-        OUTPUT, "%s step 5/7: Running simplification review...", PLAN_CREATION_LABEL
-    )
+    log_step(CREATE_PLAN, "simplification")
     logger.debug(
         f"Sending {len(prompt_2)} chars to LLM with session_id={session_id[:16]}... timeout=600s"
     )
@@ -262,13 +215,8 @@ def run_planning_prompts(
 
         if not response_2 or not response_2.get("text"):
             logger.error("Prompt 2 returned empty response")
-            return (
-                False,
-                WorkflowFailure(
-                    category=FAILURE_LABELS["general"],
-                    stage="Prompt 2 (empty response)",
-                    message="Prompt returned empty response",
-                ),
+            raise WorkflowAbort(
+                "general", "Prompt 2 (empty response)", "Prompt returned empty response"
             )
 
         logger.info("Prompt 2 completed")
@@ -285,12 +233,10 @@ def run_planning_prompts(
 
     except Exception as e:  # pylint: disable=broad-exception-caught  # TODO: narrow exception type
         logger.error(f"Error executing prompt 2: {e}")
-        return (False, _prompt_failure(2, e))
+        raise WorkflowAbort.from_llm_error(e, "Prompt 2 ({reason})") from e
 
     # Execute third prompt with session continuation
-    logger.log(
-        OUTPUT, "%s step 6/7: Generating implementation plan...", PLAN_CREATION_LABEL
-    )
+    log_step(CREATE_PLAN, "plan")
     logger.debug(
         f"Sending {len(prompt_3)} chars to LLM with session_id={session_id[:16]}... timeout={PROMPT_3_TIMEOUT}s"
     )
@@ -310,13 +256,8 @@ def run_planning_prompts(
 
         if not response_3 or not response_3.get("text"):
             logger.error("Prompt 3 returned empty response")
-            return (
-                False,
-                WorkflowFailure(
-                    category=FAILURE_LABELS["general"],
-                    stage="Prompt 3 (empty response)",
-                    message="Prompt returned empty response",
-                ),
+            raise WorkflowAbort(
+                "general", "Prompt 3 (empty response)", "Prompt returned empty response"
             )
 
         logger.info("Prompt 3 completed")
@@ -335,9 +276,8 @@ def run_planning_prompts(
 
     except Exception as e:  # pylint: disable=broad-exception-caught  # TODO: narrow exception type
         logger.error(f"Error executing prompt 3: {e}")
-        return (False, _prompt_failure(3, e))
+        raise WorkflowAbort.from_llm_error(e, "Prompt 3 ({reason})") from e
 
     logger.info("All planning prompts executed successfully")
     logger.info(f"Full conversation session ID: {session_id}")
     logger.info(f"Conversation logs stored in: {session_storage_path}/")
-    return (True, None)

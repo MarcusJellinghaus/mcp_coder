@@ -34,10 +34,7 @@ def _run(tmp_path: Path, slot_value: str) -> tuple[str, MagicMock]:
         ) as mock_prompt_llm,
         patch(f"{_PROMPTS_MODULE}.store_session", return_value="/fake/path.json"),
     ):
-        assert run_planning_prompts(tmp_path, _make_issue_data(), "claude") == (
-            True,
-            None,
-        )
+        run_planning_prompts(tmp_path, _make_issue_data(), "claude")
     prompt: str = mock_prompt_llm.call_args_list[2].args[0]
     return prompt, mock_slots
 

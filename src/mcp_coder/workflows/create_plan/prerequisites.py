@@ -17,11 +17,9 @@ from mcp_coder.mcp_workspace_github import (
     IssueManager,
     create_empty_issue_data,
 )
-from mcp_coder.utils.repo_config import get_repo_flag
 from mcp_coder.utils.text_io import write_repo_text
 from mcp_coder.workflow_utils.base_branch import check_base_branch_on_origin
 from mcp_coder.workflow_utils.issue_trust import evaluate_body_trust
-from mcp_coder.workflow_utils.label_transitions import apply_final_label
 from mcp_coder.workflow_utils.phase_log import log_phase
 from mcp_coder.workflow_utils.task_tracker import TASK_TRACKER_TEMPLATE
 
@@ -39,8 +37,8 @@ def check_prerequisites(project_dir: Path, issue_number: int) -> tuple[bool, Iss
 
     Validates that the specified GitHub issue exists and is accessible.
 
-    Note: Git working directory cleanliness is checked by the orchestrator
-    in ``run_create_plan_workflow`` before this function runs, so this
+    Note: Git working directory cleanliness is checked by
+    ``steps.require_clean_tree`` before this function runs, so this
     function does not re-check it.
 
     Args:
@@ -291,25 +289,3 @@ def resolve_project_dir(project_dir_arg: str | None) -> Path:
         sys.exit(1)
 
     return project_path
-
-
-def update_success_label(project_dir: Path, issue_number: int) -> int:
-    """Transition the issue label after a successful plan run.
-
-    Selects the review label based on the ``auto_review_plan`` repo flag
-    (``plan_review_bot`` when enabled, otherwise ``plan_review``) and applies
-    it via ``apply_final_label`` (one retry).
-
-    Args:
-        project_dir: Path to the project directory
-        issue_number: GitHub issue number whose label should be updated
-
-    Returns:
-        0 if the label was applied, 1 if it could not be applied.
-    """
-    to_label_id = (
-        "plan_review_bot"
-        if get_repo_flag(project_dir, "auto_review_plan")
-        else "plan_review"
-    )
-    return apply_final_label(project_dir, "planning", to_label_id, issue_number)

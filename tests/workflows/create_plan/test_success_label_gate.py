@@ -10,8 +10,9 @@ from mcp_coder.workflows.create_plan import run_create_plan_workflow
 from tests.github_factories import make_issue_data
 
 # Common patch prefixes
-_CORE = "mcp_coder.workflows.create_plan.core"
-_PREREQ = "mcp_coder.workflows.create_plan.prerequisites"
+_STEPS = "mcp_coder.workflows.create_plan.steps"
+_DEF = "mcp_coder.workflows.create_plan.definition"
+_RT = "mcp_coder.workflow_utils.runtime"
 _GUARD = "mcp_coder.workflow_utils.failure_handling"
 
 
@@ -49,23 +50,23 @@ class TestSuccessLabelGate:
         (tmp_path / ".git").mkdir()
 
         with (
-            patch(f"{_CORE}.is_working_directory_clean", return_value=True),
+            patch(f"{_STEPS}.is_working_directory_clean", return_value=True),
             patch(
-                f"{_CORE}.check_prerequisites",
+                f"{_STEPS}.check_prerequisites",
                 return_value=(True, mock_issue_data),
             ),
-            patch(f"{_CORE}.manage_branch", return_value="feature-branch"),
-            patch(f"{_CORE}.check_pr_info_not_exists", return_value=True),
-            patch(f"{_CORE}.create_pr_info_structure", return_value=True),
-            patch(f"{_CORE}.run_planning_prompts", return_value=(True, None)),
-            patch(f"{_CORE}.validate_output_files", return_value=True),
+            patch(f"{_STEPS}.manage_branch", return_value="feature-branch"),
+            patch(f"{_STEPS}.check_pr_info_not_exists", return_value=True),
+            patch(f"{_STEPS}.create_pr_info_structure", return_value=True),
+            patch(f"{_STEPS}.run_planning_prompts", return_value=None),
+            patch(f"{_STEPS}.validate_output_files", return_value=True),
             patch(
-                f"{_CORE}.commit_all_changes",
+                f"{_STEPS}.commit_all_changes",
                 return_value={"success": True, "commit_hash": "abc123"},
             ),
-            patch(f"{_CORE}.git_push", return_value={"success": True}),
-            patch(f"{_PREREQ}.get_repo_flag", return_value=flag),
-            patch(f"{_PREREQ}.apply_final_label", return_value=label_rc) as mock_apply,
+            patch(f"{_STEPS}.git_push", return_value={"success": True}),
+            patch(f"{_DEF}.get_repo_flag", return_value=flag),
+            patch(f"{_RT}.apply_final_label", return_value=label_rc) as mock_apply,
             patch(f"{_GUARD}.handle_workflow_failure") as mock_net,
         ):
             result = run_create_plan_workflow(

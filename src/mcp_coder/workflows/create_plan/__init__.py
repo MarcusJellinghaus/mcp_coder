@@ -5,7 +5,7 @@ prerequisite validation, branch management, prompt execution,
 and output validation.
 """
 
-from .core import _handle_workflow_failure, run_create_plan_workflow
+from .core import run_create_plan_workflow
 from .prerequisites import (
     check_pr_info_not_exists,
     check_prerequisites,
@@ -31,5 +31,4 @@ __all__ = [
     "check_pr_info_not_exists",
     "create_pr_info_structure",
     "_load_prompt_or_exit",
-    "_handle_workflow_failure",
 ]

@@ -11,10 +11,12 @@ import pytest
 from mcp_coder.mcp_workspace_github import IssueData
 from mcp_coder.workflow_steps import commit
 from mcp_coder.workflow_steps.commit import FormatterConfigError
-from mcp_coder.workflows.create_plan import core, run_create_plan_workflow
+from mcp_coder.workflows.create_plan import run_create_plan_workflow, steps
 from tests.github_factories import make_issue_data
 
-_CORE = "mcp_coder.workflows.create_plan.core"
+_STEPS = "mcp_coder.workflows.create_plan.steps"
+_SHARED = "mcp_coder.workflow_steps.commit"
+_FH = "mcp_coder.workflow_utils.failure_handling"
 
 
 @pytest.fixture
@@ -33,21 +35,21 @@ def _patch_externals(
     """
     parent = MagicMock()
     return_values: dict[str, object] = {
-        "is_working_directory_clean": True,
-        "check_prerequisites": (True, issue_data),
-        "manage_branch": "feature-branch",
-        "check_formatter_config": formatter_err,
-        "check_pr_info_not_exists": True,
-        "create_pr_info_structure": True,
-        "run_planning_prompts": (True, None),
-        "validate_output_files": True,
-        "commit_all_changes": {"success": True, "commit_hash": "abc123"},
-        "git_push": {"success": True},
-        "_handle_workflow_failure": None,
+        f"{_STEPS}.is_working_directory_clean": True,
+        f"{_STEPS}.check_prerequisites": (True, issue_data),
+        f"{_STEPS}.manage_branch": "feature-branch",
+        f"{_SHARED}.check_formatter_config": formatter_err,
+        f"{_STEPS}.check_pr_info_not_exists": True,
+        f"{_STEPS}.create_pr_info_structure": True,
+        f"{_STEPS}.run_planning_prompts": None,
+        f"{_STEPS}.validate_output_files": True,
+        f"{_STEPS}.commit_all_changes": {"success": True, "commit_hash": "abc123"},
+        f"{_STEPS}.git_push": {"success": True},
+        f"{_FH}.handle_workflow_failure": None,
     }
-    for name, value in return_values.items():
-        mock = stack.enter_context(patch(f"{_CORE}.{name}", return_value=value))
-        parent.attach_mock(mock, name)
+    for target, value in return_values.items():
+        mock = stack.enter_context(patch(target, return_value=value))
+        parent.attach_mock(mock, target.rsplit(".", 1)[1])
     return parent
 
 
@@ -86,8 +88,8 @@ class TestFormatterPreflight:
             result = run_create_plan_workflow(123, tmp_path, "claude")
 
         assert result == 1
-        parent._handle_workflow_failure.assert_called_once()
-        failure = parent._handle_workflow_failure.call_args.args[0]
+        parent.handle_workflow_failure.assert_called_once()
+        failure = parent.handle_workflow_failure.call_args.args[0]
         assert failure.category == "planning_prereq_failed"
         assert failure.stage == "Prerequisites (formatter config)"
         assert failure.message == "No formatter declared"
@@ -134,7 +136,7 @@ class TestPlanCommitFormatting:
     ) -> None:
         """A raising or failing formatter logs a WARNING; the commit still happens."""
         run_formatters = MagicMock(**formatter_kwargs)
-        monkeypatch.setattr(core, "format_best_effort", commit.format_best_effort)
+        monkeypatch.setattr(steps, "format_best_effort", commit.format_best_effort)
         monkeypatch.setattr(commit, "run_formatters", run_formatters)
 
         with ExitStack() as stack, caplog.at_level(logging.WARNING):
