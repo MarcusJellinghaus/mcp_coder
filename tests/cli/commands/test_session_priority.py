@@ -7,7 +7,7 @@ from unittest.mock import Mock, mock_open, patch
 
 import pytest
 
-from mcp_coder.cli.commands.prompt import execute_prompt
+from mcp_coder.cli.commands.prompt import _resolve_resume_session_id, execute_prompt
 
 # Common patches needed for all tests
 _STREAM = "mcp_coder.cli.commands.prompt.prompt_llm_stream"
@@ -258,3 +258,117 @@ class TestSessionPriority:
 
         assert result == 0
         assert "Save conversations with --store-response" in caplog.text
+
+
+_FIND = "mcp_coder.cli.commands.prompt.find_latest_session"
+_EXTRACT = "mcp_coder.cli.commands.prompt.extract_session_id"
+_EXTRACT_LC = "mcp_coder.cli.commands.prompt.extract_langchain_session_id"
+
+
+def _ns(
+    session_id: str | None = None,
+    continue_session_from: str | None = None,
+    continue_session: bool = False,
+) -> argparse.Namespace:
+    """Namespace with only the session-continuation attributes."""
+    return argparse.Namespace(
+        session_id=session_id,
+        continue_session_from=continue_session_from,
+        continue_session=continue_session,
+    )
+
+
+class TestResolveResumeSessionId:
+    """Direct tests of the session-continuation resolution helper."""
+
+    @patch(_EXTRACT)
+    @patch(_FIND)
+    def test_explicit_session_id_wins(
+        self, mock_find: Mock, mock_extract: Mock, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """--session-id beats both file-based options and says so."""
+        with caplog.at_level(logging.DEBUG):
+            result = _resolve_resume_session_id(
+                _ns("explicit-1", "file.json", True), "claude"
+            )
+        assert result == "explicit-1"
+        assert "Using explicit session ID" in caplog.text
+        mock_find.assert_not_called()
+        mock_extract.assert_not_called()
+
+    @patch(_EXTRACT)
+    def test_explicit_session_id_alone_is_silent(
+        self, mock_extract: Mock, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """Without file-based options the explicit-ID line is not logged."""
+        with caplog.at_level(logging.DEBUG):
+            result = _resolve_resume_session_id(_ns("explicit-1"), "claude")
+        assert result == "explicit-1"
+        assert "Using explicit session ID" not in caplog.text
+
+    @patch(_EXTRACT, return_value="from-file-123456789")
+    @patch(_FIND)
+    def test_continue_session_from_beats_continue_session(
+        self, mock_find: Mock, mock_extract: Mock, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """--continue-session-from is used ahead of --continue-session."""
+        with caplog.at_level(logging.DEBUG):
+            result = _resolve_resume_session_id(_ns(None, "file.json", True), "claude")
+        assert result == "from-file-123456789"
+        mock_find.assert_not_called()
+        mock_extract.assert_called_once_with("file.json")
+        assert "Resuming session: from-file-123456..." in caplog.text
+
+    @patch(_EXTRACT, return_value="latest-id")
+    @patch(_FIND, return_value="latest.json")
+    def test_continue_session_uses_latest_file(
+        self, mock_find: Mock, mock_extract: Mock
+    ) -> None:
+        """--continue-session looks up the provider's latest session file."""
+        result = _resolve_resume_session_id(_ns(None, None, True), "claude")
+        assert result == "latest-id"
+        mock_find.assert_called_once_with(provider="claude")
+        mock_extract.assert_called_once_with("latest.json")
+
+    @patch(_EXTRACT_LC, return_value="lc-session")
+    @patch(_EXTRACT)
+    def test_langchain_uses_langchain_extraction(
+        self, mock_extract: Mock, mock_extract_lc: Mock
+    ) -> None:
+        """The langchain provider reads the session ID with its own extractor."""
+        result = _resolve_resume_session_id(_ns(None, "file.json"), "langchain")
+        assert result == "lc-session"
+        mock_extract_lc.assert_called_once_with("file.json")
+        mock_extract.assert_not_called()
+
+    @patch(_EXTRACT_LC)
+    @patch(_EXTRACT, return_value=None)
+    def test_claude_missing_session_id_warns(
+        self,
+        mock_extract: Mock,
+        mock_extract_lc: Mock,
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        """A file without a session ID starts a new conversation with a warning."""
+        with caplog.at_level(logging.DEBUG):
+            result = _resolve_resume_session_id(_ns(None, "file.json"), "claude")
+        assert result is None
+        mock_extract_lc.assert_not_called()
+        assert "No session_id found in stored response" in caplog.text
+
+    @patch(_EXTRACT)
+    @patch(_FIND, return_value=None)
+    def test_no_files_line(
+        self, mock_find: Mock, mock_extract: Mock, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """--continue-session without stored files logs the no-files line."""
+        with caplog.at_level(logging.DEBUG):
+            result = _resolve_resume_session_id(_ns(None, None, True), "claude")
+        assert result is None
+        mock_extract.assert_not_called()
+        assert "No previous response files found" in caplog.text
+        assert "Save conversations with --store-response" in caplog.text
+
+    def test_no_options_returns_none(self) -> None:
+        """No continuation option means a new conversation."""
+        assert _resolve_resume_session_id(argparse.Namespace(), "claude") is None

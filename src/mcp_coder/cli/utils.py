@@ -36,6 +36,7 @@ __all__ = [
     "parse_llm_method_from_args",
     "report_context_root",
     "resolve_auto_merge",
+    "resolve_existing_project_dir",
     "resolve_issue_interaction_flags",
     "resolve_llm_method",
     "resolve_mcp_config_path",
@@ -66,6 +67,30 @@ def log_command_startup(command_name: str, project_dir: Path | None = None) -> N
         )
     else:
         logger.info("mcp-coder v%s — %s", __version__, command_name)
+
+
+def resolve_existing_project_dir(project_dir_arg: str | None) -> Path | None:
+    """Resolve --project-dir to any existing directory, CWD when omitted.
+
+    No git repository is required. Logs the error and returns None when the
+    path is missing or not a directory.
+
+    Args:
+        project_dir_arg: The --project-dir value, or None when omitted.
+
+    Returns:
+        The resolved directory, ``Path.cwd()`` when omitted, or None on error.
+    """
+    if not project_dir_arg:
+        return Path.cwd()
+    project_dir = Path(project_dir_arg).resolve()
+    if not project_dir.exists():
+        logger.error("Project directory does not exist: %s", project_dir)
+        return None
+    if not project_dir.is_dir():
+        logger.error("Project path is not a directory: %s", project_dir)
+        return None
+    return project_dir
 
 
 def resolve_issue_interaction_flags(

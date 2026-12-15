@@ -10,6 +10,7 @@ from mcp_coder.cli.utils import (
     log_command_startup,
     parse_llm_method_from_args,
     resolve_auto_merge,
+    resolve_existing_project_dir,
     resolve_issue_interaction_flags,
     resolve_llm_method,
 )
@@ -522,3 +523,42 @@ class TestResolveLlmMethodCopilot:
         error_msg = str(exc_info.value)
         assert "copilot" in error_msg
         assert "langchain" in error_msg
+
+
+class TestResolveExistingProjectDir:
+    """Test cases for resolve_existing_project_dir function."""
+
+    def test_none_returns_cwd(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """An omitted --project-dir means the current working directory."""
+        monkeypatch.chdir(tmp_path)
+        assert resolve_existing_project_dir(None) == Path.cwd()
+
+    def test_missing_path_returns_none_and_logs(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """A missing path is rejected with an error log."""
+        missing = tmp_path / "does_not_exist"
+        with caplog.at_level(logging.ERROR, logger="mcp_coder.cli.utils"):
+            assert resolve_existing_project_dir(str(missing)) is None
+        assert "Project directory does not exist" in caplog.text
+        assert str(missing.resolve()) in caplog.text
+
+    def test_file_returns_none_and_logs(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """A path to a file is rejected with an error log."""
+        a_file = tmp_path / "file.txt"
+        a_file.write_text("x", encoding="utf-8")
+        with caplog.at_level(logging.ERROR, logger="mcp_coder.cli.utils"):
+            assert resolve_existing_project_dir(str(a_file)) is None
+        assert "Project path is not a directory" in caplog.text
+
+    def test_existing_non_git_dir_returns_resolved_path(self, tmp_path: Path) -> None:
+        """Any existing directory is accepted; no git repository is required."""
+        (tmp_path / "sub").mkdir()
+        relative_style = str(tmp_path / "sub" / ".." / "sub")
+        assert (
+            resolve_existing_project_dir(relative_style) == (tmp_path / "sub").resolve()
+        )
