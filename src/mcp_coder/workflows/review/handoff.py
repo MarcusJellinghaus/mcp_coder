@@ -120,7 +120,8 @@ def _set_label(
 ) -> int:
     """Apply the final label transition from the busy label, if gating allows.
 
-    Mirrors ``implement/core.py``: gated on ``update_issue_labels`` and applied
+    Mirrors the workflow runtime's success label (``workflow_utils/runtime.py``,
+    rule from ``implement/definition.py``): gated on ``update_issue_labels`` and applied
     via ``apply_final_label`` (one retry, never raises).
 
     Args:

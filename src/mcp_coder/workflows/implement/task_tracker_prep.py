@@ -60,7 +60,7 @@ class TrackerPrepError(Exception):
     """Task tracker preparation failed.
 
     Attributes:
-        reason: Failure reason passed to the workflow's ``fail``
+        reason: Failure reason of the workflow abort
         stage: Stage label matching ``reason``
     """
 
