@@ -48,11 +48,14 @@ workflow_steps/rebase/
   `BRANCH_MOVED_REASON`, `BRANCH_MOVED_NEXT_STEP`, `plain_reason`,
   `rebase_outcome_line`, `comment_reason`, `attempt_rebase_and_push`,
   `rebase_and_push_or_reset`, `poll_mergeable_state`, `rebase_with_llm_fallback`,
-  `run_llm_rebase` (from step 3; `run_rebase_workflow` before), `rebase_settings_file`.
+  `run_llm_rebase` (from step 4; `run_rebase_workflow` before), `rebase_settings_file`.
+  Step 2 exports the `git_only` names; step 3 adds the engine, fallback and
+  `rebase_settings_file`.
   Because the package exports nothing else, a stale patch of a private name through
   the package fails with `AttributeError`. Tests always patch the **defining module**
-  (e.g. `mcp_coder.workflow_steps.rebase.git_only.get_full_status`) or the caller's
-  module, never a public name through the package.
+  (e.g. `mcp_coder.workflow_steps.rebase.git_only.get_full_status`,
+  `…rebase.git_only.attempt_rebase_and_push`) or the caller's module, never a name
+  through the package: a public name patched there resolves but replaces nothing.
 - **Private names stay private inside the package** (decision 10): `engine.py` keeps
   importing `_check_branch_not_moved` / `_reset_hard` from `git_only.py`.
 - **New helper** `rebase_and_push_or_reset(project_dir, branch, prefix, *, suffix="", warn=True)`
@@ -95,9 +98,13 @@ workflow_steps/rebase/
 
 1. Public interface in place: rename to `attempt_rebase_and_push` / `poll_mergeable_state`,
    add `rebase_and_push_or_reset`, switch callers.
-2. Move into the package `workflow_steps/rebase/` (pure move) and move the tests.
-3. One result type and the thin CLI.
-4. Engine as named steps (C901 ≤ 15).
+2. Move, part 2a (pure move): `workflow_steps/rebase.py` → `workflow_steps/rebase/git_only.py`
+   + package `__init__.py`; its tests → `tests/workflow_steps/rebase/test_git_only*.py`.
+3. Move, part 2b (pure move): the eight `workflows/rebase*.py` modules into the package;
+   `tests/workflows/rebase/` → `tests/workflow_steps/rebase/` (renamed to mirror the
+   modules); shared scaffolding → `tests/rebase_fixtures.py`.
+4. One result type and the thin CLI.
+5. Engine as named steps (C901 ≤ 15).
 
 ## Files and folders
 
@@ -105,10 +112,15 @@ workflow_steps/rebase/
 
 - `src/mcp_coder/workflow_steps/rebase/__init__.py`
 - `src/mcp_coder/workflow_steps/rebase/{git_only,engine,fallback,checks,conflicts,guards,permissions,prompt,session}.py` (moved files)
-- `tests/workflow_steps/rebase/__init__.py`, `tests/workflow_steps/rebase/conftest.py` (moved)
-- `tests/workflow_steps/rebase/test_*.py` (moved from `tests/workflow_steps/test_rebase*.py` and `tests/workflows/rebase/`)
-- `tests/workflow_steps/test_rebase_or_reset.py` (step 1; moved to `tests/workflow_steps/rebase/` in step 2)
-- `tests/rebase_fixtures.py` (orchestrator scaffolding shared with `fix_conflict` tests)
+- `tests/workflow_steps/rebase/__init__.py` (new, step 2), `tests/workflow_steps/rebase/conftest.py` (moved, step 3)
+- `tests/workflow_steps/rebase/test_git_only*.py` (step 2; from `tests/workflow_steps/test_rebase*.py`,
+  e.g. `test_rebase.py` → `test_git_only.py`, `test_rebase_guards.py` → `test_git_only_guards.py`)
+- `tests/workflow_steps/rebase/test_*.py` (step 3; from `tests/workflows/rebase/`:
+  `test_rebase_automated.py` → `test_fallback.py`, `test_rebase_permissions.py` →
+  `test_permissions.py`, `test_workflow*.py` → `test_engine*.py`, the rest keep their names)
+- `tests/workflow_steps/test_rebase_or_reset.py` (step 1; becomes
+  `tests/workflow_steps/rebase/test_git_only_or_reset.py` in step 2)
+- `tests/rebase_fixtures.py` (step 3; orchestrator scaffolding shared with `fix_conflict` tests)
 
 ### Deleted (by move)
 
@@ -124,5 +136,19 @@ workflow_steps/rebase/
 - `src/mcp_coder/workflow_steps/merge.py`
 - `.importlinter` (`workflow_scripts` contract)
 - `vulture_whitelist.py` (comments naming moved test paths)
-- Tests that import or patch rebase names: `tests/cli/commands/test_rebase.py`, `test_gh_tool_merge_pr.py`; `tests/workflows/{implement,create_pr,fix_conflict,review}/…`; `tests/workflow_steps/test_merge*.py`, `test_phase_lines_rebase_merge.py`; `tests/workflow_utils/test_phase_lines_shared.py`; `tests/utils/test_toolkit_config.py`, `tests/cli/commands/test_verify_toolkit_rows.py` (if they name moved modules)
-- Docs: `docs/architecture/workflows.md`, `docs/architecture/toolkit-interface.md`, `docs/architecture/logging.md`, `docs/architecture/architecture.md`, `docs/hub/data-inventory/pr.md`, `docs/cli-reference.md`, `docs/configuration/toolkits.md`, `docs/repository-setup/github.md` (only where they name moved modules / functions or the exit codes)
+- Tests that import or patch rebase names: `tests/cli/commands/test_rebase.py`, `test_gh_tool_merge_pr.py`; `tests/workflows/{implement,create_pr,fix_conflict,review}/…`; `tests/workflow_steps/test_merge*.py`, `test_phase_lines_rebase_merge.py`; `tests/workflow_utils/test_phase_lines_shared.py`
+- Docs: `docs/hub/data-inventory/pr.md` (step 1), `docs/architecture/toolkit-interface.md` (step 3), `docs/cli-reference.md` and `docs/architecture/logging.md` (step 4, only if they name `RebaseRunResult` / `run_rebase_workflow`), `docs/architecture/workflows.md` and `docs/architecture/architecture.md` (step 5)
+
+### Checked, no change needed
+
+The issue lists these under "Docs and help to update"; none names a moved module,
+a renamed function or the exit codes, so they stay as they are:
+
+- `docs/configuration/toolkits.md` — describes the `rebase` / `rebase_automated`
+  bindings and which commands use them; bindings and users are unchanged.
+- `docs/repository-setup/github.md` — describes `mcp-coder rebase` behaviour (base
+  detection, base-on-origin guard); unchanged.
+- `src/mcp_coder/cli/command_catalog.py` — the `rebase` / `fix-conflict` help
+  descriptions stay correct; the exit-code text is the parser epilog (step 4).
+- `tests/utils/test_toolkit_config.py`, `tests/cli/commands/test_verify_toolkit_rows.py`
+  — name binding entries (`rebase`, `rebase_automated`), not modules.

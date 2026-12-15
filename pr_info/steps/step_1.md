@@ -116,5 +116,7 @@ unchanged. No new types.
 
 No production module outside `workflow_steps/rebase.py` imports `_attempt_rebase_and_push`,
 `_poll_mergeable_state` or `_reset_hard` (`workflows/rebase.py` still imports
-`_reset_hard` / `_check_branch_not_moved`; it moves into the package in step 2).
+`_reset_hard` / `_check_branch_not_moved`; it moves into the package in step 3).
+The new test file is moved and renamed to
+`tests/workflow_steps/rebase/test_git_only_or_reset.py` in step 2.
 All checks pass.

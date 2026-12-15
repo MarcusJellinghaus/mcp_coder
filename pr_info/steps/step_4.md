@@ -1,129 +1,176 @@
-# Step 4 — LLM rebase engine as named steps (C901 ≤ 15)
+# Step 4 — One result type and the thin `mcp-coder rebase` script
 
 > **LLM prompt:** Read `pr_info/steps/summary.md`, then implement this step
-> (`pr_info/steps/step_4.md`) only. Behaviour-preserving restructure of
-> `workflow_steps/rebase/engine.py`: same calls in the same order, same log lines,
-> same outcomes. Existing tests are the safety net and should pass unchanged. One
-> commit.
+> (`pr_info/steps/step_4.md`) only. Tests first, then the code. Behaviour (exit
+> codes, console lines, `reason` texts) stays identical. One commit.
 
 ## Goal
 
-`run_llm_rebase` and every new function at C901 ≤ 15; remove the
-`# noqa: C901  # complexity baseline, #1890` comment.
+`RebaseRunResult` goes; the engine returns `RebaseOutcome`. The exit-code mapping
+lives only in `cli/commands/rebase.py`, which joins the `workflow_scripts` contract.
 
 ## WHERE
 
-- `src/mcp_coder/workflow_steps/rebase/engine.py`
-- `docs/architecture/workflows.md`
-- `docs/architecture/architecture.md`, `docs/architecture/logging.md` (only if they
-  name the engine's functions)
+- `src/mcp_coder/workflow_steps/rebase/git_only.py` — `RebaseOutcome.needs_human`, docstrings
+- `src/mcp_coder/workflow_steps/rebase/engine.py` — `_end`, rename
+  `run_rebase_workflow` → `run_llm_rebase`, delete `RebaseRunResult`
+- `src/mcp_coder/workflow_steps/rebase/fallback.py` — merge on `RebaseOutcome`
+- `src/mcp_coder/workflow_steps/rebase/__init__.py` — export `run_llm_rebase`
+- `src/mcp_coder/cli/commands/rebase.py` — `exit_code`, thin `execute_rebase`
+- `src/mcp_coder/cli/workflow_parsers.py` — epilog
+- `.importlinter` — `workflow_scripts`
+- Tests: `tests/cli/commands/test_rebase.py`,
+  `tests/workflow_steps/rebase/{test_engine*.py,test_marker_retry.py,test_fallback.py}`,
+  `tests/rebase_fixtures.py`, `tests/workflows/fix_conflict/test_output_lines.py`,
+  `tests/workflow_utils/test_phase_lines_shared.py`
+- Docs: `docs/cli-reference.md`, `docs/architecture/logging.md` (only if they name
+  `RebaseRunResult` / `run_rebase_workflow`)
 
 ## WHAT
 
-Private state object (replaces the `run_checks` closure and `partial(_end)`):
+`git_only.py`:
 
 ```python
-@dataclass
-class _Run:
-    project_dir: Path
-    provider: str
-    mcp_config: str | None
-    settings_file: str | None
-    automated: bool
-    stage_level: int                       # INFO when automated, else OUTPUT
-    base: str = ""
-    pre_sha: str = ""
-    checks_seconds: float = 0.0
-    session_id: str | None = None
-    env_vars: dict[str, str] = field(default_factory=dict)
-    conflict_counts: Counter[str] = field(default_factory=Counter)
-    stops: int = 0                         # LLM conflict stops (today's `stop`)
-    resolved: set[str] = field(default_factory=set)
+@dataclass(frozen=True)
+class RebaseOutcome:
+    ...                        # existing fields unchanged
+    needs_human: bool = False  # the LLM rebase stopped where a person must look
 ```
 
-Named steps (module-level functions, so the `patched` fixture's monkeypatches on
-engine-module names keep working):
+Docstring updates in `RebaseOutcome`:
+
+- `llm_stats`: set by the LLM rebase on its push success; on the fallback's `ok`
+  outcome, None means git-only.
+- `llm_detail`: the LLM rebase engine always sets it (its end text); the git-only
+  rebase leaves it None; the fallback adds the engine's text or why the LLM rebase
+  was skipped. Replaces "None when it did not run".
+- `ok`: also covers the engine's no-op `ok` (already current with the base), where
+  nothing is pushed and `origin/<branch>` is not checked; the "origin/<branch> holds
+  HEAD" guarantee applies to the git-only rebase and to the engine's push success.
+
+`engine.py`:
 
 ```python
-def _end(run: _Run, reason, text, *, needs_human=False, push_rejected=False, stats=None) -> RebaseOutcome
-def _run_checks(run: _Run) -> tuple[set[FailureKey], FixTexts]      # adds wall time to run.checks_seconds
-def _prompt(run: _Run, prompt: str, step_name: str, bash_grants: Sequence[str] | None = None) -> None
-def _guards(run: _Run, base_branch: str | None) -> RebaseOutcome | None   # preflight, base, fetch, on-origin, pr_info; sets run.base
-def _check_needed(run: _Run) -> RebaseOutcome | None                      # needs_rebase: no-op (ok) or error
-def _check_start(run: _Run) -> RebaseOutcome | None                       # pre_sha + first branch check; sets run.pre_sha
-def _baseline(run: _Run) -> set[FailureKey] | RebaseOutcome
-def _rebase(run: _Run) -> RebaseOutcome | None                            # rebase_start, loop, "Conflicts resolved" line
-def _resolve_stop(run: _Run, result: RebaseResult) -> RebaseResult | RebaseOutcome  # one conflict stop
-def _resolve_with_llm(run: _Run, files: list[str]) -> RebaseOutcome | None          # prompt + one marker retry
-def _fix_regressions(run: _Run, baseline: set[FailureKey]) -> tuple[int, RebaseOutcome | None]
-def _fix_turn(run: _Run, regressions: set[FailureKey], fix_texts: FixTexts, attempt: int, perms: list[str], text: str) -> None
-def _finish(run: _Run, regressions_found: int) -> RebaseOutcome          # corroborate, 2nd branch check, push
-def run_llm_rebase(...) -> RebaseOutcome                                  # signature unchanged
+def _end(
+    reason: RebaseReason,
+    text: str,
+    *,
+    automated: bool = False,
+    needs_human: bool = False,
+    push_rejected: bool = False,   # logging only: "Aborted:" instead of ERROR
+    stats: LlmRebaseStats | None = None,
+) -> RebaseOutcome: ...
+
+def run_llm_rebase(
+    project_dir: Path,
+    provider: str,
+    base_branch: str | None = None,
+    mcp_config: str | None = None,
+    settings_file: str | None = None,
+    automated: bool = False,
+) -> RebaseOutcome: ...
 ```
 
-Keep the existing helpers and their signatures (`_is_clean`,
-`_rebase_in_progress_or_none`, `_abort_rebase`, `_restore_note`,
-`_rebase_success_shape`, `_stage_all_and_continue`, `_MARKER_RETRY_PROMPT`,
-`_MAX_SAME_FILE_CONFLICTS`, `_MAX_FIX_ATTEMPTS` with their "/rebase abort rule"
-comments) — tests call or patch them.
+`cli/commands/rebase.py`:
+
+```python
+def exit_code(outcome: RebaseOutcome) -> int:
+    """Exit-code contract of ``mcp-coder rebase``: 0 ok, 1 needs human, 2 error."""
+```
 
 ## ALGORITHM
 
-Orchestrator:
+`_end` (same log lines as today):
 ```
-run = _Run(...); logger.log(run.stage_level, "Starting automated rebase...")
-stopped = _guards(run, base_branch) or _check_needed(run) or _check_start(run)
-if stopped: return stopped
-baseline = _baseline(run); if isinstance(baseline, RebaseOutcome): return baseline
-try: run.env_vars = prepare_llm_environment(project_dir)
-     stopped = _rebase(run); if stopped: return stopped
-     found, stopped = _fix_regressions(run, baseline); return stopped or _finish(run, found)
-except CheckRunError / Exception: unchanged bodies, via _end(run, …)
-finally: if _rebase_in_progress_or_none(project_dir): _abort_rebase(project_dir)
+if reason != "ok" and automated: log OUTPUT "LLM rebase failed: %s"
+elif needs_human or push_rejected: log OUTPUT "Aborted: %s"
+elif reason != "ok": logger.error("%s", text)
+else: log OUTPUT "%s"
+return RebaseOutcome(reason, llm_detail=text, needs_human=needs_human, llm_stats=stats)
 ```
 
-`_rebase` / `_resolve_stop` (one stop = today's loop body, same order):
+Engine call sites (mechanical):
+- `end(0, t)` → `end("ok", t)`; push success keeps `stats=…`;
+- `end(1, t)` → `end("rebase_failed", t, needs_human=True)`;
+- `end(2, t)` (guards, needs_rebase error, HEAD unresolved, baseline failed to run)
+  → `end("rebase_failed", t)`;
+- `end(2, t, branch_check=bc)` → `end("branch_moved" if bc == "moved" else "push_failed", t)`;
+- `end(2, t, push_rejected=True)` → `end("push_failed", t, push_rejected=True)`.
+Keep `functools.partial(_end, automated=automated)` for now (step 5 replaces it).
+`BranchCheck` import may become unused — drop it.
+
+Fallback (after `result = run_llm_rebase(..., automated=True)`):
 ```
-error status -> end; blob info fails -> end; no files -> skip if nothing staged else end
-binary -> end; update counts; repeated -> end
-pr_info files -> resolve_take_theirs_or_remove (fail -> end)
-others -> log, run.stops += 1, _resolve_with_llm(run, others) (markers left -> end); run.resolved.update(others)
-return _stage_all_and_continue(project_dir)
+if result.reason in ("push_failed", "branch_moved"):
+    return replace(outcome, reason=result.reason, files=(), llm_detail=result.llm_detail, branch_unchanged=False)
+if not result.ok: return replace(outcome, llm_detail=result.llm_detail)
+plain push unchanged (push_failed + fixed detail on rejection)
+return replace(outcome, reason="ok", files=(), llm_detail=result.llm_detail,
+               branch_unchanged=False, llm_stats=result.llm_stats or LlmRebaseStats(0, 0, 0.0))
 ```
 
-`_fix_regressions`: verify line, `_run_checks`, `regressions = keys - baseline`,
-`found = len(regressions)`, loop with stall guard and attempt cap, lazily loading
-`perms` on the first turn (`"rebase_automated" if run.automated else "rebase"`),
-`_fix_turn` = log line + prompt + `run_formatters` + `commit_all_changes`; then
-re-check; leftover regressions → restore + `_end(run, "rebase_failed", …, needs_human=True)`.
-
-`_finish`: `_rebase_success_shape` fails → restore + needs-human end; second
-`_check_branch_not_moved` → restore + `branch_moved` / `push_failed` end;
-force-push with lease → ok with `LlmRebaseStats(len(run.resolved), found, run.checks_seconds)`;
-rejection → ERROR line, restore, `push_failed` with `push_rejected=True`.
+CLI:
+```
+exit_code: 0 if outcome.ok else (1 if outcome.needs_human else 2)
+execute_rebase: unchanged arg resolution; inside rebase_settings_file(project_dir, "rebase", explicit):
+    return exit_code(run_llm_rebase(project_dir, provider, args.base_branch, mcp_config, settings_file))
+```
+Imports: `from ...workflow_steps.rebase import RebaseOutcome, rebase_settings_file, run_llm_rebase`.
+Module docstring: the exit-code contract lives here (0 = success or no-op,
+1 = aborted / needs human, 2 = error / push rejected / branch moved); drop the
+`summary.md` reference. Also drop the `summary.md` references in `engine.py`
+(point to `cli/commands/rebase.py`) and `permissions.py` (keep the rule, drop the
+citation).
 
 ## HOW
 
-- `_end`'s log behaviour from step 3 is unchanged; `automated` now comes from `run`.
-- Today's early guards run before the `try`; keep them there (the `except` /
-  `finally` net must not cover them, as today).
-- `pre_sha` is set before the `try`, as today.
+- `.importlinter` `[importlinter:contract:workflow_scripts]` `source_modules`: add
+  `mcp_coder.cli.commands.rebase`.
+- `cli/workflow_parsers.py` rebase epilog: `2 = error (bad repo/args, push rejected, branch moved)`;
+  update any test asserting the epilog text.
+- `__init__.py`: export `run_llm_rebase` instead of `run_rebase_workflow`.
 
-## Tests
+## Tests (write first)
 
-No new behaviour, so no new test is required. If a split leaves a branch of a new
-named step that no existing test reaches, add a focused test in
-`tests/workflow_steps/rebase/test_workflow*.py` using `patched`.
+- `tests/cli/commands/test_rebase.py`: rewrite on `RebaseOutcome`. It owns the
+  exit-code mapping: an `exit_code` table (ok → 0; `rebase_failed`+`needs_human` → 1;
+  `rebase_failed`, `push_failed`, `branch_moved` → 2); `execute_rebase` patches
+  `mcp_coder.cli.commands.rebase.run_llm_rebase` and
+  `mcp_coder.workflow_steps.rebase.permissions.llm_permissions`; keep the temp
+  settings-file, explicit-settings, ValueError → 2 and boundary → 2 tests.
+- Engine tests (`tests/workflow_steps/rebase/test_engine*.py`, `test_marker_retry.py`):
+  `tests/rebase_fixtures.py` `_run` calls `run_llm_rebase` and returns `RebaseOutcome`.
+  These tests do not import from `mcp_coder.cli`; they assert the outcome fields
+  directly. Mechanical assertion changes:
+  - `result.exit_code == 0` → `result.reason == "ok"`;
+  - `result.exit_code == 1` → `result.reason == "rebase_failed" and result.needs_human`;
+  - `result.exit_code == 2` → the specific reason with `needs_human` False:
+    `"rebase_failed"` (guards, needs_rebase error, HEAD unresolved, baseline failed
+    to run), `"push_failed"` (push rejected, branch-check error), `"branch_moved"`;
+  - `result.reason` → `result.llm_detail`;
+  - `result.push_rejected` → `result.reason == "push_failed"` (plus the logged
+    "Aborted:" line where asserted);
+  - `result.branch_check == "moved"` → `result.reason == "branch_moved"`,
+    `"error"` → `"push_failed"`;
+  - `result.stats` → `result.llm_stats`.
+- Fallback tests (`test_fallback.py`): mocks return `RebaseOutcome` instead of
+  `RebaseRunResult`; patch `…rebase.fallback.run_llm_rebase`; all expected outcomes
+  unchanged.
+- `tests/workflow_utils/test_phase_lines_shared.py` (`test_llm_crash_logs_one_ok_pair`):
+  the patch of `mcp_coder.workflow_steps.rebase.fallback.run_rebase_workflow` (retargeted
+  there in step 3) becomes `…fallback.run_llm_rebase`; side effect and assertions
+  unchanged.
+- Add one test: an engine `needs_human` failure through the fallback keeps the
+  git-only reason / files / `branch_unchanged` and only adds `llm_detail`.
 
-## Docs
+## DATA
 
-`docs/architecture/workflows.md`: drop "#1890 needs nothing from the runtime" under
-"Later extensions"; in the Layers table / "Two step tiers", name
-`workflow_steps/rebase/` as a technical helper package (the engine returns
-`RebaseOutcome`, never raises `WorkflowAbort`), and `cli/commands/rebase.py` as a
-script without the runtime that maps the outcome to exit codes.
+`RebaseOutcome(reason, base_branch=None, base_sha=None, files=(), llm_detail=<text>,
+branch_unchanged=False, llm_stats=<stats on push success>, needs_human=<exit-1 site>)`
+from the engine; `int` 0 / 1 / 2 from `exit_code`.
 
 ## Done
 
-No `noqa: C901` in `workflow_steps/rebase/`; every function there is at
-C901 ≤ 15; all checks pass with the existing tests unchanged (or only extended).
+`RebaseRunResult` and `run_rebase_workflow` are gone (grep `src/`, `tests/`, `docs/`);
+the CLI imports no git / LLM module and the `workflow_scripts` contract holds for it;
+no test under `tests/workflow_steps/` imports `mcp_coder.cli`; all checks pass.
