@@ -4,7 +4,7 @@ This module provides utilities for resolving session parameters and
 parsing LLM method strings into provider names.
 """
 
-from ..types import SUPPORTED_PROVIDERS
+from ...constants import SUPPORTED_PROVIDERS
 
 __all__ = [
     "parse_llm_method",

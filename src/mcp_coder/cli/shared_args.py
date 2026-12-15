@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import argparse
 
-from ..llm.types import SUPPORTED_PROVIDERS
+from ..constants import SUPPORTED_PROVIDERS
 
 _PROJECT_DIR_HELP = (
     "Project directory: where source code lives (git operations, file "

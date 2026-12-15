@@ -14,11 +14,12 @@ from mcp_coder.prompts.prompt_loader import (
 from mcp_coder.utils.prompt_slots import fill_prompt, resolve_prompt_slots
 from mcp_coder.utils.subprocess_runner import TimeoutExpired
 
+from ..constants import SUPPORTED_PROVIDERS
 from .mlflow_conversation_logger import mlflow_conversation
 from .providers.claude.claude_code_cli import ask_claude_code_cli
 
 # Serialization functions are now in .serialization module
-from .types import SUPPORTED_PROVIDERS, LLMAuthError, LLMResponseDict, StreamEvent
+from .types import LLMAuthError, LLMResponseDict, StreamEvent
 
 if TYPE_CHECKING:
     # String-annotated below: the langchain provider package must stay lazily

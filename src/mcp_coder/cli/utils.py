@@ -15,8 +15,8 @@ from mcp_coder.mcp_workspace_git import (
 )
 
 from .. import __version__
+from ..constants import SUPPORTED_PROVIDERS
 from ..llm.session import parse_llm_method
-from ..llm.types import SUPPORTED_PROVIDERS
 from ..prompts.prompt_loader import claude_md_paths
 from ..utils.fs import check_path_within
 from ..utils.log_utils import OUTPUT

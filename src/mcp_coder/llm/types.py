@@ -13,13 +13,10 @@ __all__ = [
     "LLM_RESPONSE_VERSION",
     "ResponseAssembler",
     "StreamEvent",
-    "SUPPORTED_PROVIDERS",
     "TRANSIENT_EVENT_TYPES",
     "UsageInfo",
 ]
 
-
-SUPPORTED_PROVIDERS: frozenset[str] = frozenset({"claude", "langchain", "copilot"})
 
 TRANSIENT_EVENT_TYPES: frozenset[str] = frozenset({"raw_line", "approval_request"})
 """Event types that are neither persisted nor replayed (R5).
