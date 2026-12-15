@@ -37,9 +37,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 3: `/jenkins_watch` skill calls `mcp-coder watch` ([step_3.md](./steps/step_3.md))
 
-- [ ] Implementation: rewrite `.claude/skills/jenkins_watch/SKILL.md` per the watch contract; acceptance searches clean
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: rewrite `.claude/skills/jenkins_watch/SKILL.md` per the watch contract; acceptance searches clean
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 4: `/epic_run` skill and list-mode rules call `mcp-coder watch` ([step_4.md](./steps/step_4.md))
 
