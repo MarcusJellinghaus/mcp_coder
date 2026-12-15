@@ -31,9 +31,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 2: Review definition (`definition.py`) — [step_2.md](./steps/step_2.md)
 
-- [ ] Implementation: `test_definition.py` first, then `ReviewDefinition`, `review_definition`, `review_config`
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: `test_definition.py` first, then `ReviewDefinition`, `review_definition`, `review_config`
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 3: Abort builder `handoff.review_abort` — [step_3.md](./steps/step_3.md)
 
