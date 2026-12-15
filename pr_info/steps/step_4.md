@@ -7,7 +7,9 @@
 > `workflow_steps.commit.require_formatter_config`) are done. Update the tests first
 > (they describe the new structure), then convert the code. Keep every stage, message,
 > log and step text byte-identical to today's `core.py` / `prompts.py` unless the
-> summary lists the deviation. Finish with all checks passing; one commit.
+> summary lists the deviation. Finish with all checks passing (mypy, ruff, pytest and
+> `mcp__mcp-tools-py__run_lint_imports_check`; the new `workflow_scripts` contract
+> must pass); one commit.
 
 ## WHERE
 
@@ -223,6 +225,14 @@ Constants used below: `_STEPS = "mcp_coder.workflows.create_plan.steps"`,
     with `f"{_DEF}.get_diff_stat"` patched (section present with a stat; `None`
     without). `test_no_elapsed_time_when_none` has no equivalent and goes (the
     generic comment cases are covered by `tests/workflow_utils/test_runtime.py`);
+  - keep one end-to-end deliberate-failure test (replaces `test_general_failure_comment`
+    and `test_calls_shared_handler_with_correct_args`): drive `run_create_plan_workflow`
+    to the output-validation failure (`f"{_STEPS}.validate_output_files"` → `False`),
+    patch `f"{_FH}.handle_workflow_failure"` and assert on the recorded call: the
+    comment (`call_args.args[1]`) starts with `"## ❌ Planning Failed\n"` and contains
+    no `Category` line, and `call_args.kwargs["from_label_id"] == "planning"`. This
+    pins the `CREATE_PLAN` wiring of the failure comment, which the runtime tests
+    (fake definition) do not;
   - `TestFailureHandling`: assertions on `call_args[0][0]` (category, stage, message,
     `elapsed_time is not None`) and `call_args.kwargs["issue_number"]` stay;
     `test_handler_called_when_flags_false` reads the flags from
@@ -255,5 +265,6 @@ Constants used below: `_STEPS = "mcp_coder.workflows.create_plan.steps"`,
 - `core.py` holds only `create_plan` and `run_create_plan_workflow`; both at C901 ≤ 15
   with no `noqa: C901`; no `_handle_workflow_failure`, `update_success_label` or
   `constants.py` left.
-- The `workflow_scripts` contract passes; all `create_plan` tests pass with the output
-  lines, phase lines, labels and comments of today.
+- `mcp__mcp-tools-py__run_lint_imports_check` passes, including the new
+  `workflow_scripts` contract; all `create_plan` tests pass with the output lines,
+  phase lines, labels and comments of today.
