@@ -26,9 +26,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 ### Step 1: Runtime additions — `crash_label_id`, `auto_merge`, `run_workflow_result`
 See [step_1.md](./steps/step_1.md)
 
-- [ ] Implementation (tests + production code)
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code)
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 2: fix_ci as a layered workflow script (+ `workflow_steps/branch.py`, `auto_merge_after_fix`)
 See [step_2.md](./steps/step_2.md)

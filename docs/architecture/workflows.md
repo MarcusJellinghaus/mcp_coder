@@ -15,7 +15,7 @@ A workflow script reads like the process it runs: the step order and the busines
 | Workflow-specific steps | `workflows/create_plan/steps.py` | Step wrappers: take the run context, call a technical helper, return a result or raise `WorkflowAbort` |
 | Technical helpers | `workflows/create_plan/prerequisites.py`, `prompts.py`, `workflow_steps`, `workflow_utils` | The actual work; never receive the run context |
 | Shared steps | `workflow_steps/commit.py` | Steps two workflows need identically, e.g. `require_formatter_config` |
-| Workflow runtime | `workflow_utils/runtime.py` | `RunContext`, `WorkflowDefinition`, `log_step`, `run_workflow` |
+| Workflow runtime | `workflow_utils/runtime.py` | `RunContext`, `WorkflowDefinition`, `log_step`, `run_workflow`, `run_workflow_result` |
 | Abort type | `workflow_utils/failure_handling.py` | `WorkflowAbort` (+ `from_llm_error`), the `WorkflowAbort` branch of `run_guarded` |
 
 The script after the change:
@@ -46,14 +46,15 @@ Rebasing is a technical helper package: `workflow_steps/rebase/` (git-only rebas
 - **Script** — every business decision is a visible line or `if`. No git, GitHub, LLM or subprocess imports: the `workflow_scripts` contract in [`.importlinter`](../../.importlinter) checks direct imports only (the steps below legitimately import them). Add each converted script to its `source_modules`. A script may open a phase (`log_phase`) around a loop body (review's `review_round`); an abort escaping that phase ends it with `error`, and the runtime's `failure_comment` phase follows the loop phase's end line.
 - **Definition** — one frozen `WorkflowDefinition`:
   - `display_name` (comment title), `busy_label_id`;
-  - `failure_labels`: reason → label ID; must contain `general`, which unknown reasons and crashes map to;
+  - `failure_labels`: reason → label ID; must contain `general`, which unknown reasons map to;
+  - `crash_label_id`: label for a crash; defaults to `failure_labels["general"]`, never used for an abort;
   - `success_label_id`: rule from the project dir to the success label; may be `None`, then the script sets the final label;
   - `step_texts`: key → `str.format` template;
   - `failed_parts(run, reason)` / `crashed_parts(run)`: extra comment fields and an optional extra section;
   - `end_line(result, elapsed)`.
-- **Run context** — one frozen `RunContext` (project dir, issue number, provider, MCP config, settings file, label/comment flags, start time, definition), passed to every step wrapper. No closures.
+- **Run context** — one frozen `RunContext` (project dir, issue number, provider, MCP config, settings file, label/comment flags, start time, definition, `auto_merge` — default `False`), passed to every step wrapper. No closures.
 - **Step lines** — the step that opens a section logs its line via `log_step(definition, key, **values)`; the script logs nothing. User text (an issue title) is a format value, never part of the template. Step lines must keep matching `SECTION_PATTERN` in `tests/section_pattern.py`.
-- **Runtime** (`run_workflow(run, script)`) — owns the step line format, the success label, the end line, the "Failed" comment and label on `WorkflowAbort`, and the `run_guarded` crash net ("Crashed", general label, `SystemExit` re-raised) on any other escape. A failed success label returns its rc and logs no end line; an `int` return is the exit code (see [Script return value](#script-return-value)).
+- **Runtime** (`run_workflow(run, script)`) — owns the step line format, the success label, the end line, the "Failed" comment and label on `WorkflowAbort`, and the `run_guarded` crash net ("Crashed", crash label, `SystemExit` re-raised) on any other escape. A failed success label returns its rc and logs no end line; an `int` return is the exit code (see [Script return value](#script-return-value)). `run_workflow_result(run, script)` does the same and returns `(exit code, script result)`, the result `None` when the script did not return (abort or crash); it hands a result over between two runtime calls (`create_pr`'s phases).
 - **Failed comment fields** — three layers merged by label, later layers winning:
   1. `Stage` / `Error` / `Next step` from the abort;
   2. `failed_parts(run, reason)`;
@@ -108,7 +109,5 @@ What the runtime does not cover yet, found when comparing the unconverted workfl
 
 Backward-compatible; each added by the named issue:
 
-- `crash_label_id` on the definition, defaulting to `failure_labels["general"]` — #1889.
-- `auto_merge` in the run context; `dataclasses.replace` for `create_pr`'s two runtime calls — #1889.
 - Notice steps (#1889) — besides terminal outcome steps, the only steps allowed to touch labels or comments.
 - Entry-point steps never raise `WorkflowAbort`.

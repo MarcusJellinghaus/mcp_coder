@@ -1,4 +1,4 @@
-"""Tests for the workflow runtime (``RunContext``, ``log_step``, ``run_workflow``)."""
+"""Tests for the workflow runtime (``RunContext``, ``log_step``, ``run_workflow*``)."""
 
 import logging
 from collections.abc import Callable, Iterator
@@ -18,6 +18,7 @@ from mcp_coder.workflow_utils.runtime import (
     WorkflowDefinition,
     log_step,
     run_workflow,
+    run_workflow_result,
 )
 
 PROJECT_DIR = Path("/fake/project")
@@ -455,6 +456,69 @@ class TestCrash:
 
         mock_handle.assert_called_once()
 
+    def test_crash_label_id_used_for_crash(self, mock_handle: MagicMock) -> None:
+        run = _run(_definition(crash_label_id="c_crash"))
+
+        rc = run_workflow(run, _raising(RuntimeError("boom")))
+
+        assert rc == 1
+        assert mock_handle.call_args.args[0].category == "c_crash"
+
+    def test_crash_label_id_defaults_to_general(self, mock_handle: MagicMock) -> None:
+        assert _definition().crash_label_id is None
+
+        run_workflow(_run(), _raising(RuntimeError("boom")))
+
+        assert mock_handle.call_args.args[0].category == "g_failed"
+
+    @pytest.mark.parametrize(
+        ("reason", "category"),
+        [("prereq", "g_prereq"), ("auth", "g_failed")],
+        ids=["mapped_reason", "unknown_reason"],
+    )
+    def test_abort_ignores_crash_label_id(
+        self, reason: str, category: str, mock_handle: MagicMock
+    ) -> None:
+        run = _run(_definition(crash_label_id="c_crash"))
+
+        run_workflow(run, _raising(WorkflowAbort(reason, "S", "m")))
+
+        assert mock_handle.call_args.args[0].category == category
+
+
+class TestRunWorkflowResult:
+    """``run_workflow_result`` returns the exit code and the script's result."""
+
+    def test_result_object(self, mock_label: MagicMock) -> None:
+        result = object()
+
+        assert run_workflow_result(_run(), lambda _r: result) == (0, result)
+
+    def test_int_return(self, mock_label: MagicMock) -> None:
+        assert run_workflow_result(_run(), lambda _r: 3) == (3, 3)
+        mock_label.assert_not_called()
+
+    def test_failed_label_keeps_result(self, mock_label: MagicMock) -> None:
+        mock_label.return_value = 1
+
+        assert run_workflow_result(_run(), lambda _r: "R") == (1, "R")
+
+    @pytest.mark.parametrize(
+        "exc",
+        [WorkflowAbort("prereq", "S", "m"), RuntimeError("boom")],
+        ids=["abort", "crash"],
+    )
+    def test_no_result_when_script_did_not_return(
+        self, exc: BaseException, mock_handle: MagicMock
+    ) -> None:
+        assert run_workflow_result(_run(), _raising(exc)) == (1, None)
+
+    def test_run_workflow_returns_only_int(self, mock_label: MagicMock) -> None:
+        rc = run_workflow(_run(), lambda _r: "R")
+
+        assert rc == 0
+        assert isinstance(rc, int)
+
 
 def test_run_context_is_frozen() -> None:
     run = _run()
@@ -463,3 +527,8 @@ def test_run_context_is_frozen() -> None:
         run.start_time = 0.0  # type: ignore[misc]
 
     assert replace(run, issue_number=3).issue_number == 3
+
+
+def test_run_context_auto_merge_defaults_false() -> None:
+    assert _run().auto_merge is False
+    assert _run(auto_merge=True).auto_merge is True
