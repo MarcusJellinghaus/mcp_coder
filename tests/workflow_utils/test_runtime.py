@@ -32,7 +32,7 @@ def _definition(**overrides: Any) -> WorkflowDefinition:
         "display_name": "Test",
         "busy_label_id": "busy",
         "failure_labels": {"general": "g_failed", "prereq": "g_prereq"},
-        "step_texts": {"k": "Step 1: {key}", "plain": "Step 2: done"},
+        "step_texts": {"k": "Step 1: {name}", "plain": "Step 2: done"},
         "success_label_id": lambda _project_dir: "g_done",
         "end_line": _end_line,
     }
@@ -101,7 +101,7 @@ class TestLogStep:
 
     def test_logs_formatted_text(self, caplog: pytest.LogCaptureFixture) -> None:
         with caplog.at_level(OUTPUT, logger=RUNTIME):
-            log_step(_definition(), "k", key="value")
+            log_step(_definition(), "k", name="value")
 
         assert _output_messages(caplog) == ["Step 1: value"]
 
@@ -111,12 +111,12 @@ class TestLogStep:
 
         assert _output_messages(caplog) == ["Step 2: done"]
 
-    @pytest.mark.parametrize("value", ["{x}", "%s", "100% {key}"])
+    @pytest.mark.parametrize("value", ["{x}", "%s", "100% {name}"])
     def test_value_logged_literally(
         self, value: str, caplog: pytest.LogCaptureFixture
     ) -> None:
         with caplog.at_level(OUTPUT, logger=RUNTIME):
-            log_step(_definition(), "k", key=value)
+            log_step(_definition(), "k", name=value)
 
         assert _output_messages(caplog) == [f"Step 1: {value}"]
 
