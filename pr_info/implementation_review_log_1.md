@@ -20,3 +20,20 @@ tasks
 applied
 applied
 applied
+
+## Round 2 — 2026-12-15
+
+**Findings**:
+
+tests/jenkins_operations/test_console_log.py:433 — low — The issue's Done-when list asks for a test of an `unstable` build whose only match is a warning. Both tests that come close (`test_read_log_cuts_a_long_warning_of_an_unstable_build` here, and `tests/hub/core/sources/test_jenkins_finished.py:418`) also put a `Finished: UNSTABLE` line in the log. That line is scanned and counted as a `decision` match, so the warning is never the only match. Fix: put the warning inside a command section (the `Finished:` line then falls outside the scan), or drop the `Finished:` line, and assert `matches == (warning,)` and `total == 1`.
+
+**Decisions**:
+
+tasks
+
+- Add or adjust a test in tests/jenkins_operations/test_console_log.py (around line 433, test_read_log_cuts_a_long_warning_of_an_unstable_build) for the issue's Done-when case: an unstable build whose only match is a warning. Either drop the 'Finished: UNSTABLE' line from the log or put the warning inside a command section so the Finished line is outside the scan. Then assert matches == (warning,) and total == 1.
+
+**Changes**:
+
+applied
+applied
