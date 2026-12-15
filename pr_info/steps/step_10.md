@@ -36,7 +36,9 @@ Use `move_symbol` for each function; afterwards update the registry `configure` 
 | `configure_issue_timeline` | `cli/commands/issue_timeline.py` |
 | `configure_vscodeclaude_launch`, `configure_vscodeclaude_status` | `cli/commands/coordinator/commands_vscodeclaude.py` |
 
-Then delete `cli/parsers.py`, `cli/workflow_parsers.py`, `cli/interactive_parsers.py`, `cli/gh_parsers.py`.
+Then delete `cli/parsers.py`, `cli/workflow_parsers.py`, `cli/interactive_parsers.py`, `cli/gh_parsers.py`,
+and their test files `tests/cli/test_parsers.py`, `test_workflow_parsers.py`, `test_interactive_parsers.py`,
+`test_gh_parsers.py` once their tests have moved (see Tests).
 
 ## WHAT
 Function bodies unchanged. Imports they need come along: `shared_args` helpers, `argparse`,
@@ -51,9 +53,16 @@ Function bodies unchanged. Imports they need come along: `shared_args` helpers, 
   of a pure move).
 
 ## Tests (first)
-- `tests/cli/test_parsers.py` keeps testing through `create_parser()`; its remaining imports from the
-  deleted modules (if any) are repointed. Search `tests/` for `cli.parsers`, `cli.workflow_parsers`,
-  `cli.interactive_parsers`, `cli.gh_parsers` (imports and patch strings) and repoint each.
+- Move the argument tests out of `tests/cli/test_parsers.py`, `tests/cli/test_workflow_parsers.py`,
+  `tests/cli/test_interactive_parsers.py` and `tests/cli/test_gh_parsers.py`. Each test goes to the test file
+  of the command module that now owns its `configure_*` function, following the table above (e.g. create-plan
+  arguments → `tests/cli/commands/test_create_plan.py`, `gh-tool set-status` → `tests/cli/commands/test_set_status.py`,
+  coordinator → `tests/cli/commands/coordinator/test_commands.py`). Tests of `create_parser` / the parser
+  tree as a whole go to `tests/cli/test_main.py`. Tests keep parsing through `create_parser()` (the
+  full parser), so the moved test bodies don't change; move fixtures and helpers they need with them. Then delete the four
+  old test files. Check the test count before and after: none lost.
+- Search `tests/` for `cli.parsers`, `cli.workflow_parsers`, `cli.interactive_parsers`, `cli.gh_parsers`
+  (imports and patch strings) and repoint each.
 - Guard test (`tests/cli/test_startup_imports.py`) now sees `mcp_coder.cli.commands.check_file_sizes` for
   `check file-size --help`, which it allows; `--version` and `--help` load no command module.
 - `tests/cli/test_registry.py` target test covers the new targets.
@@ -62,7 +71,10 @@ Function bodies unchanged. Imports they need come along: `shared_args` helpers, 
 > Read `pr_info/steps/summary.md` and `pr_info/steps/step_10.md`. Implement step 10 only: move every
 > `configure_*` function (and the three check-branch-status validators) into the command module listed in the
 > table with the `move_symbol` tool, update the registry `configure` targets and the vulture whitelist, delete
-> the four parser files, and repoint any test reference. Pure move per
+> the four parser files, move the tests of `tests/cli/test_parsers.py`, `test_workflow_parsers.py`,
+> `test_interactive_parsers.py` and `test_gh_parsers.py` to the owning command modules' test files
+> (`create_parser` tests to `tests/cli/test_main.py`) and delete those four test files, and repoint any
+> test reference. Pure move per
 > `.claude/knowledge_base/refactoring_principles.md`; all `--help` output unchanged. If the guard test fails
 > because a light command's own module imports `mcp_coder.workflows`, write one line to
 > `pr_info/.blocked.txt` naming the module and stop.

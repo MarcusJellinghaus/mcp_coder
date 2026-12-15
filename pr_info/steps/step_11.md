@@ -10,7 +10,8 @@ workflow boundary. Output, log texts, resolution order and exit codes stay ident
 - Modified: `cli/registry.py` (fields `context`, `auto_merge`), `cli/pipeline.py`,
   `cli/commands/create_plan.py`, `create_pr.py`, `fix_ci.py`, `implement.py`, `review.py`
 - Tests: new `tests/cli/test_context.py`; `tests/cli/test_pipeline.py`, `tests/cli/test_registry.py`,
-  `tests/cli/commands/conftest.py`, the tests of the five command modules
+  `tests/cli/commands/conftest.py`, the tests of the five command modules, `tests/cli/test_main.py`
+  (`test_main_sets_workflow_before_dispatch`), `tests/integration/test_mcp_config_integration.py`
 
 ## WHAT
 ```python
@@ -89,6 +90,23 @@ the `run_review_workflow(...)` call. `ReviewConfig.name` equals the registry nam
 - `tests/cli/test_registry.py`: context entries' handlers take `["args", "ctx"]`; others `["args"]`.
 - Command-module tests: the resolution / boundary tests move into the two files above; what stays tests that
   each handler passes `ctx` fields and `args` to its workflow function, called as `execute_x(args, ctx)`.
+- `tests/integration/test_mcp_config_integration.py` (no integration marker, so it runs in the unit suite):
+  `test_implement_with_mcp_config_argument` calls `execute_implement(args)` and patches
+  `mcp_coder.cli.commands.implement.resolve_project_dir` / `parse_llm_method_from_args`, which this step
+  removes. Build a `CommandContext` (`project_dir=tmp_path`, `provider="claude"`,
+  `mcp_config=temp_mcp_config`) and call `execute_implement(args, ctx)`; keep the
+  `run_implement_workflow` patch and assert it receives the `mcp_config`.
+- Tests that run `main()` or `pipeline.run_command` for a workflow command and patch only the handler now
+  go through context resolution first. That happens outside the autouse mocks in
+  `tests/cli/commands/conftest.py`. Without a patch, `resolve_project_dir`, `enable_crash_logging`
+  (which writes crash logs and repoints the worker's faulthandler) and the config lookups run for real. Such tests patch
+  `mcp_coder.cli.context.resolve_workflow_context` (returning a `CommandContext`) or the individual
+  resolvers on `mcp_coder.cli.context`. Affected: `tests/cli/test_main.py::test_main_sets_workflow_before_dispatch[implement]`
+  and every context-entry test in `tests/cli/test_pipeline.py` (the `ValueError` / `KeyboardInterrupt` /
+  handler-error cases patch `resolve_workflow_context`; the `FileNotFoundError` case patches the resolvers
+  before `resolve_mcp_config_path`, including `enable_crash_logging`). Search `tests/` for other `main()`
+  calls with `create-plan`, `create-pr`, `fix-ci`, `implement`, `review-plan`, `review-implementation` and
+  apply the same patch.
 
 ## LLM prompt
 > Read `pr_info/steps/summary.md` and `pr_info/steps/step_11.md`. Implement step 11 only: write
@@ -96,4 +114,7 @@ the `run_review_workflow(...)` call. `ReviewConfig.name` equals the registry nam
 > (`CommandContext`, `resolve_workflow_context`), the `context` / `auto_merge` registry fields and
 > `_run_workflow` in the pipeline, and convert `create_plan`, `create_pr`, `fix_ci`, `implement` and both
 > review commands to `execute_x(args, ctx)`. Leave `fix_conflict` for step 12. Repoint the autouse mocks in
-> `tests/cli/commands/conftest.py`. Resolution order, log texts and exit codes stay identical.
+> `tests/cli/commands/conftest.py`, update `tests/integration/test_mcp_config_integration.py` to pass a
+> `CommandContext`, and patch `mcp_coder.cli.context.resolve_workflow_context` in tests that run `main()` /
+> the pipeline for a workflow command with only the handler patched. Resolution order, log texts and exit
+> codes stay identical.

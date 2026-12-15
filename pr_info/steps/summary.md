@@ -103,12 +103,16 @@ cli/commands/<cmd>.py      configure_<name>(parser) + execute_*(args) or execute
 - `tests/cli/test_registry.py`, `tests/cli/test_pipeline.py`, `tests/cli/test_context.py`,
   `tests/cli/test_startup_imports.py`, `tests/cli/test_help.py` (from `tests/cli/commands/test_help.py`),
   `tests/cli/test_set_status_epilog.py`, `tests/test_constants.py` (if not present)
-- `pr_info/startup_measurements.md` (before / after numbers for the PR description)
+- `pr_info/startup_measurements.md` (step 1, before numbers) → moved in step 15 to
+  `docs/architecture/cli_startup.md` with the after numbers. It has to live outside `pr_info/` because the
+  PR summary is generated from the branch diff, which excludes `pr_info/`.
 
 ### Deleted
 - `src/mcp_coder/cli/command_catalog.py`, `src/mcp_coder/cli/commands/help.py`
 - `src/mcp_coder/cli/parsers.py`, `workflow_parsers.py`, `interactive_parsers.py`, `gh_parsers.py`
 - `tests/cli/commands/test_help.py` (moved)
+- `tests/cli/test_parsers.py`, `test_workflow_parsers.py`, `test_interactive_parsers.py`, `test_gh_parsers.py`
+  (step 10: tests moved to the command modules' test files, `create_parser` tests to `tests/cli/test_main.py`)
 
 ### Modified (source)
 - `src/mcp_coder/cli/main.py`, `cli/shared_args.py`, `cli/utils.py`
@@ -124,7 +128,8 @@ cli/commands/<cmd>.py      configure_<name>(parser) + execute_*(args) or execute
 - workflow handlers taking `(args, ctx)`: `create_plan`, `create_pr`, `fix_ci`, `fix_conflict`, `implement`, `review`
 - `src/mcp_coder/cli/commands/prompt.py`, `commands/icoder.py` (C901 ≤ 15)
 - `src/mcp_coder/constants.py`, `llm/types.py`, `llm/interface.py`, `llm/session/resolver.py`
-- `vulture_whitelist.py`, `docs/architecture/architecture.md`, `src/mcp_coder/cli/__init__.py` (docstring)
+- `vulture_whitelist.py`, `docs/architecture/architecture.md` (links `cli_startup.md`),
+  `src/mcp_coder/cli/__init__.py` (docstring)
 
 ### Modified (tests, main ones)
 - `tests/cli/test_main.py`, `test_main_coordinator.py`, `test_help_anti_drift.py`, `test_parsers.py`
@@ -133,6 +138,9 @@ cli/commands/<cmd>.py      configure_<name>(parser) + execute_*(args) or execute
   `test_setup_command.py`, `test_verify.py`, `test_set_status.py`, `test_gh_tool_merge_pr.py`,
   `test_check_branch_status_exit_code.py`, `test_check_branch_status_pr_waiting.py`, workflow-command tests
 - `tests/cli/commands/coordinator/` (8 files importing from the package), `tests/icoder/test_cli_icoder_parser.py`
+- `tests/integration/test_mcp_config_integration.py` (step 11: `execute_implement(args, ctx)`)
+- Command-module test files that receive the argument tests from `tests/cli/test_parsers.py`,
+  `test_workflow_parsers.py`, `test_interactive_parsers.py`, `test_gh_parsers.py` (step 10)
 
 ## Steps
 
@@ -152,4 +160,4 @@ cli/commands/<cmd>.py      configure_<name>(parser) + execute_*(args) or execute
 | 12 | fix-conflict on the shared context | shared context |
 | 13 | Shared project-dir helper; `execute_prompt` C901 ≤ 15 | extract function |
 | 14 | `execute_icoder` C901 ≤ 15 | extract function |
-| 15 | Architecture docs + after measurement | docs |
+| 15 | Architecture docs + after measurement (to `docs/architecture/cli_startup.md`) | docs |
