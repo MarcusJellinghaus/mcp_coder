@@ -58,7 +58,7 @@ def test_headless_engine_is_read_only(tmp_path: Path) -> None:
         recorder,
         settings_path=path,
         registry_provider=lambda: (make_registry("repo"), None),
-        sources=[FakeSource(result=SourceResult(issues=issue_facts(1)))],
+        sources=lambda _scope: [FakeSource(result=SourceResult(issues=issue_facts(1)))],
         clock=clock,
     )
     assert scope.set_keys([KEY]) == frozenset()
@@ -84,7 +84,7 @@ def test_runtime_set_keys_shows_new_repo(tmp_path: Path) -> None:
         lambda _s: None,
         settings_path=tmp_path / "hub.json",
         registry_provider=lambda: (make_registry("a", "b"), None),
-        sources=[cache],
+        sources=lambda _scope: [cache],
         clock=FakeClock(),
     )
     scope.set_keys([("owner/a", 1)])
@@ -124,19 +124,17 @@ def test_closed_watched_issue_survives_full_refresh(
         return ({"owner/repo": {1: closed}} if listed else {}), set()
 
     monkeypatch.setattr(issue_cache, "build_cached_issues_by_repo", build_cached)
-    scopes: list[WatchScope] = []
 
-    def watched() -> frozenset[IssueKey]:
-        return scopes[0].keys()
+    def cache_source(scope: WatchScope) -> list[IssueCacheSource]:
+        return [IssueCacheSource(keys=scope.keys, launch_preview=False)]
 
     engine, scope = build_watch_engine(
         lambda _s: None,
         settings_path=tmp_path / "hub.json",
         registry_provider=lambda: (make_registry("repo"), None),
-        sources=[IssueCacheSource(keys=watched, launch_preview=False)],
+        sources=cache_source,
         clock=FakeClock(),
     )
-    scopes.append(scope)
     scope.set_keys([KEY])
     try:
         engine.start()

@@ -13,11 +13,6 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from mcp_coder.config.label_config import (
-    build_label_lookups,
-    get_labels_config_path,
-    load_labels_config,
-)
 from mcp_coder.mcp_workspace_github import IssueData
 
 from . import (
@@ -34,6 +29,7 @@ from . import (
     sources,
 )
 from . import view_modes as view_modes_module
+from .actions.labels import workflow_label_names
 from .engine import HubEngine, RegistryProvider
 from .favourite_entries import LOCAL_FAVOURITES_KEY
 from .model import HubSnapshot, IssueKey
@@ -229,9 +225,7 @@ def pr_created_filter() -> Callable[[IssueKey, IssueData], bool]:
 
     The label name is read from the labels config once, here.
     """
-    name = build_label_lookups(load_labels_config(get_labels_config_path()))[
-        "id_to_name"
-    ]["pr_created"]
+    name = workflow_label_names()["pr_created"]
 
     def select(key: IssueKey, issue: IssueData) -> bool:
         del key
@@ -264,7 +258,7 @@ def build_watch_engine(
     *,
     settings_path: Path | None = None,
     registry_provider: RegistryProvider | None = None,
-    sources: Sequence[FactSource] | None = None,
+    sources: Callable[[WatchScope], Sequence[FactSource]] | None = None,
     clock: Callable[[], datetime] = utc_now,
 ) -> tuple[HubEngine, WatchScope]:
     """Build a headless, read-only engine (D-31); call ``scope.set_keys`` before ``start``.
@@ -273,7 +267,8 @@ def build_watch_engine(
     ``hub.json`` (``settings_path``, default: the user's) is read once into a
     ``MemorySettingsStore`` and never written. ``WATCH_OVERRIDES`` are applied
     before the engine is built, as the engine reads ``view_mode`` in its
-    constructor. ``sources`` (default: ``watch_sources``) replaces the sources.
+    constructor. ``sources`` (default: ``watch_sources``) is called with the
+    new scope and returns the engine's sources.
 
     ``engine.start()`` still lowers the root logger level and installs the
     warn-once filter; console output goes to stderr. With no log handlers,
@@ -294,7 +289,9 @@ def build_watch_engine(
     engine = HubEngine(
         options=HubOptions(),
         sources=(
-            list(sources) if sources is not None else watch_sources(scope, clock=clock)
+            list(sources(scope))
+            if sources is not None
+            else watch_sources(scope, clock=clock)
         ),
         cycles=[],
         selectors=list(rows.ROW_SELECTORS),
