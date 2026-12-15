@@ -265,10 +265,21 @@ _.mock_finalisation
 # linkage validation to "not linked" so tests opt in with their own @patch
 _._no_branch_issue_link
 
-# tests/workflows/implement/conftest.py and tests/workflow_utils/test_run_guarded.py
-# - Autouse fixture stubbing failure_handling._branch_head so the shared
-# failure-comment builder never calls real git
+# tests/workflows/implement/conftest.py, tests/workflow_utils/test_run_guarded.py
+# and tests/workflow_utils/test_runtime.py - Autouse fixture stubbing
+# failure_handling._branch_head so the shared failure-comment builder never
+# calls real git
 _._stub_branch_head
+
+# tests/workflow_utils/test_runtime.py - Autouse fixture fixing the runtime clock
+_._stub_time
+
+# tests/workflows/create_plan/conftest.py - Autouse fixture keeping failure
+# comments away from real git (_branch_head / get_diff_stat stubs)
+_._no_git_in_failure_comments
+
+# workflows/create_plan/test_output_lines.py - Only activated via @pytest.mark.usefixtures string
+_.run_env
 
 # tests/workflows/implement/conftest.py - Autouse fixture stubbing the per-task checks
 _._stub_task_checks
