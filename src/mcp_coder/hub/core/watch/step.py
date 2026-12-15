@@ -2,7 +2,8 @@
 
 ``Watch.step`` holds all snapshot → line logic; its timers run on the given
 ``now``, so tests drive them with a fake clock. Output order within a step:
-build lines and the start check's ``newest`` lines, the ``  label:`` lines and
+build lines and the start check's ``newest`` lines (or the ``--since``
+look-back's info lines), the ``  label:`` lines and
 ``log:`` blocks of newly finished builds, source-level GitHub check lines,
 GitHub-read ``label:`` lines, repo-error lines, ``Jenkins error:`` lines, then
 (when the start gate opens) the not-in-cache check and the start result or the
@@ -14,129 +15,54 @@ label timer, ``idle``.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from datetime import datetime
+from datetime import datetime, time
 
 from mcp_coder.jenkins_operations.builds import PROBLEM_STATUSES, describe
-from mcp_coder.jenkins_operations.log_cache import LogCache
 from mcp_coder.jenkins_operations.models import BuildInfo
 
 from ..assess.jenkins_cell import JENKINS_CELL
 from ..assess.jenkins_mismatch import MISMATCH
-from ..assess.whose_turn import WHOSE_TURN, WhoseTurn
-from ..labels import LabelCatalogue
-from ..model import HubSnapshot, IssueKey, RowView
-from ..repos import RepoName, RepoRegistry
-from ..sources.issue_cache import SOURCE_NAME as ISSUE_CACHE
-from ..sources.jenkins import BUILD_LIST, BuildList, build_issue
-from ..sources.pr_health import SOURCE_NAME as PR_HEALTH
+from ..model import HubSnapshot, IssueKey
+from ..repos import RepoName
+from ..sources.jenkins import BUILD_LIST
+from .base import WatchBase
 from .builds import (
     build_key,
     build_lines,
+    build_ref,
     failed_log_lines,
     new_finished,
     stalled_lines,
     waits_for_agent,
 )
 from .labels import (
+    failure_label,
     follow_up,
+    is_failure,
     issue_status,
+    label_commands,
     label_result,
     label_text,
     next_commands,
     waiting_text,
 )
-from .lines import entry_prefix, listed, result_text
-from .options import IDLE_MINUTES, JENKINS_ERROR_WINDOW, Entry, WatchOptions
+from .lines import entry_prefix
+from .options import IDLE_MINUTES, Entry
+from .since import Finding, look_back, window_builds, window_start
 from .state import (
-    EntryState,
-    JenkinsState,
     Out,
     StepOutput,
-    WatchState,
+    any_running,
     display_name,
     jenkins_state,
     newest,
 )
 
-_GITHUB_SOURCES = (ISSUE_CACHE, PR_HEALTH)
-_FAILED = "GitHub check failed: {error}; watching the builds only"
-_WORKS_AGAIN = "GitHub check works again"
-
 __all__ = ["StepOutput", "Watch"]
 
 
-class Watch:
+class Watch(WatchBase):
     """Turns hub snapshots into the watch contract's lines."""
-
-    def __init__(
-        self,
-        options: WatchOptions,
-        *,
-        log_cache: LogCache,
-        labels: LabelCatalogue,
-        registry: RepoRegistry,
-    ) -> None:
-        """Hold the options, the shared log cache, the labels and the registry.
-
-        ``registry`` is the one the engine uses: it maps builds to issues and
-        an entry's full name to its config section.
-        """
-        self.options = options
-        self.log_cache = log_cache
-        self._labels = labels
-        self._registry = registry
-        self._state = WatchState()
-        self._keys = frozenset(entry.key for entry in options.entries)
-        for entry in options.entries:
-            self._state.entries[entry.key] = EntryState()
-
-    # ------------------------------------------------------------------ lookups
-
-    def _section(self, key: IssueKey) -> RepoName | None:
-        """Return the config section of the key's repo; ``None`` if unknown."""
-        ref = self._registry.by_full_name(key[0])
-        return ref.name if ref is not None else None
-
-    def _watched_repos(self) -> list[RepoName]:
-        """Return the sections of the watched entries, the epic and mode ``all``."""
-        keys = [entry.key for entry in self.options.entries]
-        if self.options.epic is not None:
-            keys.append(self.options.epic)
-        names = [name for name in map(self._section, keys) if name is not None]
-        names.extend(sorted(self.options.repos))
-        return list(dict.fromkeys(names))
-
-    def _builds(self, snapshot: HubSnapshot) -> dict[IssueKey, list[BuildInfo]]:
-        """Return the listed builds of the watched keys, by key."""
-        fact = snapshot.global_facts.get(BUILD_LIST)
-        build_list: BuildList | None = fact.value if fact is not None else None
-        found: dict[IssueKey, list[BuildInfo]] = {}
-        for build in build_list.builds if build_list is not None else ():
-            mapped = build_issue(build, self._registry)
-            if mapped is not None and mapped[0] in self._keys:
-                found.setdefault(mapped[0], []).append(build)
-        return found
-
-    @staticmethod
-    def _row(snapshot: HubSnapshot, key: IssueKey) -> RowView | None:
-        """Return the row of the key; context rows included."""
-        return next((row for row in snapshot.rows if row.key == key), None)
-
-    def _cell(self, snapshot: HubSnapshot, key: IssueKey) -> WhoseTurn | None:
-        """Return the row's ``WHOSE_TURN`` cell; ``None`` without row or cell."""
-        row = self._row(snapshot, key)
-        return row.cells.get(WHOSE_TURN) if row is not None else None
-
-    def _suffix(self) -> str:
-        """Return ``; listed HH:MM:SS``; mode ``issue`` names no listing."""
-        if self.options.mode == "issue":
-            return ""
-        return listed(self._state.listed_at)
-
-    def _issue_cache_failed(self, snapshot: HubSnapshot) -> bool:
-        """Return whether the issue-cache source's last run failed."""
-        state = snapshot.sources.get(ISSUE_CACHE)
-        return state is not None and state.last_error is not None
 
     # ------------------------------------------------------------------ step
 
@@ -160,65 +86,93 @@ class Watch:
         opening = not state.started and jenkins == "good" and self._gate_ready(snapshot)
         if jenkins == "good":
             self._build_lines(out, builds)
-        problems: list[Entry] = []
-        if opening and not self.options.watch_only:
-            problems = self._start_check(out, builds)
-        if state.started or opening:
-            problems.extend(self._finished(out, snapshot))
+        problems, turns = self._report_builds(out, snapshot, builds, opening)
         self._github_lines(out, snapshot)
         self._label_lines(out, snapshot, new_reads)
         self._repo_error_lines(out, snapshot)
         if (ended := self._jenkins_lines(out, jenkins, error)) is not None:
             return ended
         if opening:
-            return self._open(out, snapshot, builds, problems)
+            return self._open(out, snapshot, builds, problems, turns)
         if not state.started:
             return out.done()
         if (missing := self._not_in_cache(out, snapshot)) is not None:
             return missing
-        if problems:
-            return self._end(out, "problem", list(dict.fromkeys(problems)), "")
-        if any(b.status == "running" for own in builds.values() for b in own):
-            state.idle_anchor = now
-        for check in (self._running_checks, self._label_results, self._row_checks):
-            if (ended := check(out, snapshot, builds)) is not None:
-                return ended
-        return self._idle(out, snapshot)
+        return self._results(out, snapshot, builds, (problems, turns), new_reads)
 
     # ------------------------------------------------------------------ parts
 
-    def _new_reads(self, snapshot: HubSnapshot) -> set[RepoName]:
-        """Return the watched repos whose ``last_fetched`` changed since the last step."""
-        new: set[RepoName] = set()
-        for name in self._watched_repos():
-            repo = snapshot.repos.get(name)
-            fetched = repo.last_fetched if repo is not None else None
-            if fetched is not None and fetched != self._state.fetched.get(name):
-                new.add(name)
-            self._state.fetched[name] = fetched
-        return new
+    def _report_builds(
+        self,
+        out: Out,
+        snapshot: HubSnapshot,
+        builds: Mapping[IssueKey, Sequence[BuildInfo]],
+        opening: bool,
+    ) -> tuple[list[Entry], list[tuple[str, BuildInfo]]]:
+        """Run the start check or the look-back; report newly finished builds.
 
-    def _gate_ready(self, snapshot: HubSnapshot) -> bool:
-        """Return whether every watched repo was read (or failed), or the source failed."""
-        if self._issue_cache_failed(snapshot):
-            return True
-        for name in self._watched_repos():
-            repo = snapshot.repos.get(name)
-            if repo is None or (repo.last_fetched is None and repo.error is None):
-                return False
-        return True
+        Returns:
+            The entries with a bad end, and mode ``all``'s failure log labels.
+        """
+        problems: list[Entry] = []
+        if opening and self.options.since is not None:
+            self._look_back(out, snapshot, self.options.since)
+        elif opening and not self.options.watch_only:
+            problems = self._start_check(out, builds)
+        turns: list[tuple[str, BuildInfo]] = []
+        if self._state.started or opening:
+            problems.extend(self._finished(out, snapshot, turns))
+        return problems, turns
+
+    def _results(
+        self,
+        out: Out,
+        snapshot: HubSnapshot,
+        builds: Mapping[IssueKey, Sequence[BuildInfo]],
+        reported: tuple[list[Entry], list[tuple[str, BuildInfo]]],
+        new_reads: set[RepoName],
+    ) -> StepOutput:
+        """Return the first result after the start, else the step's output.
+
+        Returns:
+            ``problem`` (wins over labels), a failure log label, then the
+            running, label and row checks, a GitHub failure label, ``idle``.
+        """
+        problems, turns = reported
+        if problems:
+            return self._end(out, "problem", list(dict.fromkeys(problems)), "")
+        if turns:
+            return self._label_turn(out, *turns[0])
+        if any(any_running(own) for own in builds.values()):
+            self._state.idle_anchor = out.now
+        for check in (self._running_checks, self._label_results, self._row_checks):
+            if (ended := check(out, snapshot, builds)) is not None:
+                return ended
+        if (
+            ended := self._failure_labels(out, snapshot, builds, new_reads)
+        ) is not None:
+            return ended
+        return self._idle(out, snapshot, builds)
 
     def _start_check(
         self, out: Out, builds: Mapping[IssueKey, Sequence[BuildInfo]]
     ) -> list[Entry]:
         """Print each entry's newest finished build (rows with a running build: none).
 
+        Mode ``all`` checks the newest of all watched builds, once, and only
+        while none of them runs.
+
         Returns:
             The entries whose newest build ended failure, unstable or aborted.
         """
+        groups = [(entry, builds.get(entry.key, ())) for entry in self.options.entries]
+        if self.options.mode == "all":
+            every = [b for own in builds.values() for b in own]
+            top_all = newest(every)
+            if top_all is not None and (key := self._build_key(top_all)) is not None:
+                groups = [(Entry("", key), every)]
         problems: list[Entry] = []
-        for entry in self.options.entries:
-            own = builds.get(entry.key, ())
+        for entry, own in groups:
             if any(build.status == "running" for build in own):
                 continue
             top = newest(own)
@@ -228,6 +182,30 @@ class Watch:
             if top.status in PROBLEM_STATUSES:
                 problems.append(entry)
         return problems
+
+    def _look_back(self, out: Out, snapshot: HubSnapshot, since: float | time) -> None:
+        """``--since``: print the look-back's info lines; keep its findings.
+
+        The finding lines print right before the start result (``_open``).
+        Mode ``all`` checks the GitHub labels of the issues it checked.
+        """
+        every = self._listed_builds(snapshot)
+        lines, findings = look_back(
+            every, since, out.now, self._build_key, self._watched
+        )
+        for line in lines:
+            out.say(line)
+        self._state.findings = findings
+        if self.options.mode == "all":
+            start = window_start(since, out.now)
+            checked = window_builds(every, start, self._build_key, self._watched)
+            self._state.label_keys.update(checked)
+
+    def _finding_line(self, finding: Finding) -> str:
+        """Return ``unresolved <entry, else <section> #<issue>>: <job> #<n> <status>``."""
+        key, build = finding.key, finding.build
+        name = self._entry(key).name or f"{self._section(key)} #{key[1]}"
+        return f"unresolved {name}: {build.job_path} #{build.number} {build.status}"
 
     def _build_lines(
         self, out: Out, builds: Mapping[IssueKey, Sequence[BuildInfo]]
@@ -244,21 +222,36 @@ class Watch:
             out.say(line)
         self._state.statuses = {build_key(b): b.status for b in own}
 
-    def _finished(self, out: Out, snapshot: HubSnapshot) -> list[Entry]:
+    def _label_before(
+        self, snapshot: HubSnapshot, key: IssueKey
+    ) -> tuple[str, ...] | None:
+        """Return the row's previous status: the last ``label:`` line, else the cache."""
+        es = self._state.entries.get(key)
+        if es is not None:
+            return es.printed
+        issue = snapshot.issues.get(key)
+        return issue_status(issue) if issue is not None else None
+
+    def _finished(
+        self, out: Out, snapshot: HubSnapshot, turns: list[tuple[str, BuildInfo]]
+    ) -> list[Entry]:
         """Print the ``  label:`` line and the failed builds' ``log:`` blocks.
+
+        Mode ``all``: a log label without ``failure: true`` prints the
+        all-builds label line; one with it is added to ``turns``.
 
         Returns:
             The entries of the new builds that ended failure, unstable or aborted.
         """
         problems: list[Entry] = []
-        by_key = {entry.key: entry for entry in self.options.entries}
-        for finished in new_finished(
-            snapshot, self._state.seen, self._keys.__contains__
-        ):
-            entry = by_key[finished.key]
+        all_mode = self.options.mode == "all"
+        for finished in new_finished(snapshot, self._state.seen, self._watched):
+            entry = self._entry(finished.key)
+            if all_mode:
+                self._state.label_keys.add(finished.key)
             label_line = None
             if finished.log_label is not None:
-                before = self._state.entries[finished.key].printed
+                before = self._label_before(snapshot, finished.key)
                 label_line = f"  label: {','.join(before or ()) or 'none'} → {finished.log_label}"
             if finished.build.status in PROBLEM_STATUSES:
                 out.lines.extend(
@@ -271,9 +264,61 @@ class Watch:
                     )
                 )
                 problems.append(entry)
-            elif label_line is not None:
+                continue
+            if label_line is not None:
                 out.lines.append(label_line)
+            label = finished.log_label
+            if all_mode and label is not None:
+                if is_failure(label, self._labels):
+                    turns.append((label, finished.build))
+                else:
+                    out.say(f"label {label}: {build_ref(finished.build)}")
         return problems
+
+    def _label_turn(self, out: Out, label: str, build: BuildInfo) -> StepOutput:
+        """Print ``next:`` (when the label has commands), then ``your-turn``.
+
+        Returns:
+            ``your-turn <label>; #<n> <display name>``.
+        """
+        commands = label_commands(label, self._labels)
+        if commands is not None:
+            out.say(f"next: {commands}")
+        return self._end(out, "your-turn", (), f"{label}; {build_ref(build)}")
+
+    def _failure_labels(
+        self,
+        out: Out,
+        snapshot: HubSnapshot,
+        builds: Mapping[IssueKey, Sequence[BuildInfo]],
+        reads: set[RepoName] | None,
+    ) -> StepOutput | None:
+        """Mode ``all``: end on a checked issue's GitHub failure label (no log read).
+
+        Checked: the issues of the look-back and those with a running or newly
+        finished build, once none of their builds runs; ``reads`` limits the
+        check to those repos (the new reads), ``None`` checks every repo.
+
+        Returns:
+            ``your-turn <label>; #<n> <display name>`` naming the issue's
+            newest build; ``None`` while no checked issue has a failure label.
+        """
+        if self.options.mode != "all":
+            return None
+        keys = self._state.label_keys
+        keys.update(k for k, own in builds.items() if any_running(own))
+        for key in sorted(keys):
+            own = builds.get(key, ())
+            if any_running(own) or (
+                reads is not None and self._section(key) not in reads
+            ):
+                continue
+            issue = snapshot.issues.get(key)
+            label = failure_label(issue, self._labels) if issue is not None else None
+            top = newest(own)
+            if label is not None and top is not None:
+                return self._label_turn(out, label, top)
+        return None
 
     def _running_checks(
         self,
@@ -286,9 +331,9 @@ class Watch:
         Returns:
             The result; ``None`` when neither applies.
         """
-        for entry in self.options.entries:
-            row = self._row(snapshot, entry.key)
-            cell = row.cells.get(JENKINS_CELL) if row is not None else None
+        for row in self._rows(snapshot):
+            entry = self._entry(row.key)
+            cell = row.cells.get(JENKINS_CELL)
             tail = cell.log_tail if cell is not None else None
             if tail is None or tail.quiet_since is None:
                 continue
@@ -389,30 +434,6 @@ class Watch:
             return None
         return self._end(out, "your-turn", [entry], ",".join(cell.labels))
 
-    def _github_lines(self, out: Out, snapshot: HubSnapshot) -> None:
-        """Print a source turning to an error or recovering, once per change."""
-        for name in _GITHUB_SOURCES:
-            source = snapshot.sources.get(name)
-            error = source.last_error if source is not None else None
-            before = self._state.github_errors.get(name)
-            if error is not None and before is None:
-                out.say(_FAILED.format(error=error))
-            elif error is None and before is not None:
-                out.say(_WORKS_AGAIN)
-            self._state.github_errors[name] = error
-
-    def _repo_error_lines(self, out: Out, snapshot: HubSnapshot) -> None:
-        """Print a watched repo entering or leaving its error, once per change."""
-        for name in self._watched_repos():
-            repo = snapshot.repos.get(name)
-            error = repo.error if repo is not None else None
-            before = self._state.repo_errors.get(name)
-            if error is not None and before is None:
-                out.say(_FAILED.format(error=f"{name}: {error}"))
-            elif error is None and before is not None:
-                out.say(_WORKS_AGAIN)
-            self._state.repo_errors[name] = error
-
     def _label_lines(
         self, out: Out, snapshot: HubSnapshot, new_reads: set[RepoName]
     ) -> None:
@@ -456,30 +477,6 @@ class Watch:
             if follow_up(status, self._labels):
                 out.say(f"{prefix}PR created")
 
-    def _jenkins_lines(
-        self, out: Out, jenkins: JenkinsState | None, error: str | None
-    ) -> StepOutput | None:
-        """Print ``Jenkins error:`` at the outage start and after the window.
-
-        Returns:
-            The ``jenkins-error`` result (exit 3) once Jenkins failed for
-            ``JENKINS_ERROR_WINDOW``; else ``None``.
-        """
-        state = self._state
-        if jenkins != "failed":
-            if jenkins == "good":
-                state.jenkins_error_since = None
-            return None
-        if state.jenkins_error_since is None:
-            state.jenkins_error_since = out.now
-            out.say(f"Jenkins error: {error}")
-            return None
-        if out.now - state.jenkins_error_since < JENKINS_ERROR_WINDOW:
-            return None
-        out.say(f"Jenkins error: {error}")
-        out.say(result_text("jenkins-error", (), "") + self._suffix())
-        return out.done(3)
-
     def _watching_text(self) -> str:
         """Return the ``watching`` line's target: the entries, or ``all builds``."""
         if self.options.mode == "all":
@@ -494,23 +491,37 @@ class Watch:
         snapshot: HubSnapshot,
         builds: Mapping[IssueKey, Sequence[BuildInfo]],
         problems: Sequence[Entry],
+        turns: Sequence[tuple[str, BuildInfo]],
     ) -> StepOutput:
         """Open the start gate: not-in-cache check, start result or ``watching``.
+
+        Start results in order: ``problem``, a failure log label, the
+        ``--since`` findings (``unresolved``), then the label results.
 
         Returns:
             The step's output; ends the watch on a missing entry or a result.
         """
-        self._state.started = True
-        self._state.started_at = self._state.idle_anchor = out.now
+        state = self._state
+        state.started = True
+        state.started_at = state.idle_anchor = out.now
         if (missing := self._not_in_cache(out, snapshot)) is not None:
             return missing
         if problems:
             return self._end(out, "problem", list(dict.fromkeys(problems)), "")
-        if (
-            not self.options.watch_only
-            and (ended := self._label_results(out, snapshot, builds)) is not None
-        ):
-            return ended
+        if turns:
+            return self._label_turn(out, *turns[0])
+        if state.findings:
+            for finding in state.findings:
+                out.say(self._finding_line(finding))
+            hit = [self._entry(finding.key) for finding in state.findings]
+            count = str(len(hit)) if self.options.mode == "all" else ""
+            return self._end(out, "unresolved", hit, count)
+        if not self.options.watch_only:
+            ended = self._label_results(out, snapshot, builds)
+            if ended is None:
+                ended = self._failure_labels(out, snapshot, builds, None)
+            if ended is not None:
+                return ended
         known = sum(len(own) for own in builds.values())
         out.say(f"watching {self._watching_text()}; {known} builds known")
         return out.done()
@@ -594,11 +605,17 @@ class Watch:
                 return True
         return False
 
-    def _idle(self, out: Out, snapshot: HubSnapshot) -> StepOutput:
+    def _idle(
+        self,
+        out: Out,
+        snapshot: HubSnapshot,
+        builds: Mapping[IssueKey, Sequence[BuildInfo]],
+    ) -> StepOutput:
         """End with ``idle`` once nothing ran and no label held for ``--idle``.
 
         Returns:
-            The ``idle`` result, else the step's output so far.
+            The ``idle`` result (mode ``all``: ``idle; newest <build line>``),
+            else the step's output so far.
         """
         anchor = self._state.idle_anchor
         if (
@@ -607,15 +624,8 @@ class Watch:
             or out.now - anchor < self.options.idle
         ):
             return out.done()
-        return self._end(out, "idle", (), "")
-
-    def _end(
-        self, out: Out, name: str, entries: Sequence[Entry], detail: str
-    ) -> StepOutput:
-        """Print the ``RESULT:`` line and end the watch.
-
-        Returns:
-            The step's output with exit code 0.
-        """
-        out.say(result_text(name, entries, detail) + self._suffix())
-        return out.done(0)
+        top = newest(b for own in builds.values() for b in own)
+        detail = ""
+        if self.options.mode == "all" and top is not None:
+            detail = f"; newest {describe(top)}"
+        return self._end(out, "idle", (), detail)

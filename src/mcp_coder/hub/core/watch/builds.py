@@ -38,6 +38,11 @@ def build_key(build: BuildInfo) -> BuildKey:
     return build.job_path, build.number
 
 
+def build_ref(build: BuildInfo) -> str:
+    """Return ``#<n> <display name>``: how mode ``all`` names a build in its lines."""
+    return f"#{build.number} {build.display_name}"
+
+
 def new_finished(
     snapshot: HubSnapshot,
     seen: set[BuildKey],

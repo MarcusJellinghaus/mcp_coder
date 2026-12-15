@@ -16,6 +16,7 @@ from ..sources.jenkins import SOURCE_NAME as JENKINS_SOURCE
 from .builds import BuildKey
 from .lines import stamped
 from .options import Entry
+from .since import Finding
 
 JenkinsState = Literal["good", "failed"]
 
@@ -69,6 +70,10 @@ class WatchState:  # pylint: disable=too-many-instance-attributes
     listed_at: datetime | None = None
     idle_anchor: datetime | None = None
     entries: dict[IssueKey, EntryState] = field(default_factory=dict)
+    label_keys: set[IssueKey] = field(default_factory=set)
+    """Mode ``all``: issues whose cached GitHub label is checked for a failure label."""
+    findings: list[Finding] = field(default_factory=list)
+    """``--since`` findings, printed right before the start result."""
 
 
 class Out:
@@ -110,6 +115,11 @@ def jenkins_state(snapshot: HubSnapshot) -> tuple[JenkinsState | None, str | Non
     if fact is None and error is not None:
         return "failed", error
     return None, None
+
+
+def any_running(builds: Iterable[BuildInfo]) -> bool:
+    """Return whether one of the builds runs."""
+    return any(build.status == "running" for build in builds)
 
 
 def newest(builds: Iterable[BuildInfo]) -> BuildInfo | None:

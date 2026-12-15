@@ -64,6 +64,28 @@ def waiting_text(mismatch: MismatchResult, launch_bot_on: bool) -> str:
     return f"{mismatch.reason}; {LAUNCH_BOT_OFF}"
 
 
+def is_failure(label: str, catalogue: LabelCatalogue) -> bool:
+    """Return whether ``labels.json`` marks the status label ``failure: true``."""
+    info = catalogue.status(label)
+    return info is not None and info.failure
+
+
+def failure_label(issue: IssueData, catalogue: LabelCatalogue) -> str | None:
+    """Return the open issue's single status label when it is a failure label."""
+    status = issue_status(issue)
+    if issue["state"] != "open" or len(status) != 1:
+        return None
+    return status[0] if is_failure(status[0], catalogue) else None
+
+
+def label_commands(label: str, catalogue: LabelCatalogue) -> str | None:
+    """Return the ``next:`` commands of one status label; ``None`` without."""
+    info = catalogue.status(label)
+    if info is None or not info.commands:
+        return None
+    return ", ".join(info.commands)
+
+
 def next_commands(cell: WhoseTurn, catalogue: LabelCatalogue) -> str | None:
     """Return the ``next:`` commands of a ``your_turn`` cell; ``None`` without.
 
@@ -77,7 +99,4 @@ def next_commands(cell: WhoseTurn, catalogue: LabelCatalogue) -> str | None:
         or cell.pr_reason is not None
     ):
         return None
-    info = catalogue.status(cell.labels[0])
-    if info is None or not info.commands:
-        return None
-    return ", ".join(info.commands)
+    return label_commands(cell.labels[0], catalogue)
