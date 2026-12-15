@@ -337,7 +337,7 @@ class TestWorkflowErrorHandling:
 
     def test_parse_pr_summary_edge_cases(self) -> None:
         """Test PR summary parsing with various edge cases."""
-        from mcp_coder.workflows.create_pr.core import parse_pr_summary
+        from mcp_coder.workflow_steps.pr_description import parse_pr_summary
 
         # Test empty response
         title, body = parse_pr_summary("")
@@ -412,9 +412,9 @@ class TestWorkflowMainFunction:
     )
     @patch("mcp_coder.workflows.create_pr.core.check_prerequisites")
     @patch("mcp_coder.workflows.create_pr.core.generate_pr_summary")
-    @patch("mcp_coder.workflows.create_pr.core.cleanup_repository")
-    @patch("mcp_coder.workflows.create_pr.core.is_working_directory_clean")
-    @patch("mcp_coder.workflows.create_pr.core.git_push")
+    @patch("mcp_coder.workflows.create_pr.pr_ops.cleanup_repository")
+    @patch("mcp_coder.workflows.create_pr.pr_ops.is_working_directory_clean")
+    @patch("mcp_coder.workflows.create_pr.pr_ops.git_push")
     @patch("mcp_coder.workflows.create_pr.core.create_pull_request")
     @patch("mcp_coder.workflows.create_pr.core._rebase_if_needed")
     def test_main_workflow_pr_creation_failure(

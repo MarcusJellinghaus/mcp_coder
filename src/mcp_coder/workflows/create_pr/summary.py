@@ -13,9 +13,8 @@ from mcp_coder.mcp_workspace_git import get_current_branch_name
 from mcp_coder.mcp_workspace_github import detect_base_branch
 from mcp_coder.prompt_manager import get_prompt
 from mcp_coder.utils.git_utils import get_branch_name_for_logging
-from mcp_coder.workflow_steps.pr_description import get_pr_diff
+from mcp_coder.workflow_steps.pr_description import get_pr_diff, parse_pr_summary
 from mcp_coder.workflow_utils.phase_log import log_phase
-from mcp_coder.workflows.create_pr.helpers import parse_pr_summary
 
 logger = logging.getLogger(__name__)
 

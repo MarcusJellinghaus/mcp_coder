@@ -1,19 +1,12 @@
 """Helper functions for the create-pr workflow.
 
-Contains failure handling utilities extracted from core.py to keep module
-size manageable, and re-exports the PR text helpers from
-``mcp_coder.workflow_steps.pr_description``.
+Contains the stage label and the failure handling utility extracted from
+core.py to keep module size manageable.
 """
 
 import logging
 from pathlib import Path
 
-from mcp_coder.workflow_steps.pr_description import (
-    ensure_closing_reference as ensure_closing_reference,
-)
-from mcp_coder.workflow_steps.pr_description import (
-    parse_pr_summary as parse_pr_summary,
-)
 from mcp_coder.workflow_utils.failure_handling import (
     WorkflowFailure,
     build_failure_comment,

@@ -47,9 +47,9 @@ See [step_3.md](./steps/step_3.md)
 ### Step 4: create_pr — move the five technical helpers to `pr_ops.py` (no behaviour change)
 See [step_4.md](./steps/step_4.md)
 
-- [ ] Implementation (tests + production code)
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code)
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 5: create_pr phase A as a layered workflow script (two runtime calls; phase B temporarily legacy)
 See [step_5.md](./steps/step_5.md)

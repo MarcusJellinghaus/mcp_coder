@@ -225,9 +225,9 @@ class TestCreatePrFailureHandling:
     @patch("mcp_coder.workflows.create_pr.core._handle_create_pr_failure")
     @patch("mcp_coder.workflows.create_pr.core.check_prerequisites")
     @patch("mcp_coder.workflows.create_pr.core.generate_pr_summary")
-    @patch("mcp_coder.workflows.create_pr.core.cleanup_repository")
-    @patch("mcp_coder.workflows.create_pr.core.is_working_directory_clean")
-    @patch("mcp_coder.workflows.create_pr.core.git_push")
+    @patch("mcp_coder.workflows.create_pr.pr_ops.cleanup_repository")
+    @patch("mcp_coder.workflows.create_pr.pr_ops.is_working_directory_clean")
+    @patch("mcp_coder.workflows.create_pr.pr_ops.git_push")
     @patch("mcp_coder.workflows.create_pr.core._rebase_if_needed")
     def test_push_failure_is_fatal(
         self,
@@ -257,9 +257,9 @@ class TestCreatePrFailureHandling:
     @patch("mcp_coder.workflows.create_pr.core._handle_create_pr_failure")
     @patch("mcp_coder.workflows.create_pr.core.check_prerequisites")
     @patch("mcp_coder.workflows.create_pr.core.generate_pr_summary")
-    @patch("mcp_coder.workflows.create_pr.core.cleanup_repository")
-    @patch("mcp_coder.workflows.create_pr.core.is_working_directory_clean")
-    @patch("mcp_coder.workflows.create_pr.core.git_push")
+    @patch("mcp_coder.workflows.create_pr.pr_ops.cleanup_repository")
+    @patch("mcp_coder.workflows.create_pr.pr_ops.is_working_directory_clean")
+    @patch("mcp_coder.workflows.create_pr.pr_ops.git_push")
     @patch("mcp_coder.workflows.create_pr.core.create_pull_request")
     @patch("mcp_coder.workflows.create_pr.core._rebase_if_needed")
     def test_pr_creation_failure(
@@ -295,7 +295,7 @@ class TestCreatePrFailureHandling:
     @patch("mcp_coder.workflows.create_pr.core._handle_create_pr_failure")
     @patch("mcp_coder.workflows.create_pr.core.check_prerequisites")
     @patch("mcp_coder.workflows.create_pr.core.generate_pr_summary")
-    @patch("mcp_coder.workflows.create_pr.core.cleanup_repository")
+    @patch("mcp_coder.workflows.create_pr.pr_ops.cleanup_repository")
     @patch("mcp_coder.workflows.create_pr.core._rebase_if_needed")
     def test_cleanup_failure_is_fatal(
         self,
@@ -323,9 +323,9 @@ class TestCreatePrFailureHandling:
     @patch("mcp_coder.workflows.create_pr.core._handle_create_pr_failure")
     @patch("mcp_coder.workflows.create_pr.core.check_prerequisites")
     @patch("mcp_coder.workflows.create_pr.core.generate_pr_summary")
-    @patch("mcp_coder.workflows.create_pr.core.cleanup_repository")
-    @patch("mcp_coder.workflows.create_pr.core.is_working_directory_clean")
-    @patch("mcp_coder.workflows.create_pr.core.commit_all_changes")
+    @patch("mcp_coder.workflows.create_pr.pr_ops.cleanup_repository")
+    @patch("mcp_coder.workflows.create_pr.pr_ops.is_working_directory_clean")
+    @patch("mcp_coder.workflows.create_pr.pr_ops.commit_all_changes")
     @patch("mcp_coder.workflows.create_pr.core._rebase_if_needed")
     def test_cleanup_commit_failure(
         self,

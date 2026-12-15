@@ -15,19 +15,20 @@ from mcp_coder.config.label_config import (
 )
 from mcp_coder.utils.log_utils import OUTPUT
 from mcp_coder.workflow_steps.rebase import RebaseOutcome
-from mcp_coder.workflows.create_pr.core import (
-    _add_pr_assignee_best_effort,
-    _cleanup_commit_push,
-    run_create_pr_workflow,
-)
+from mcp_coder.workflows.create_pr.core import run_create_pr_workflow
 from mcp_coder.workflows.create_pr.post_creation import (
     _check_mergeability_and_ci,
     run_post_creation,
+)
+from mcp_coder.workflows.create_pr.pr_ops import (
+    _add_pr_assignee_best_effort,
+    _cleanup_commit_push,
 )
 from mcp_coder.workflows.create_pr.pre_creation import _rebase_if_needed
 from tests.section_pattern import SECTION_PATTERN
 
 _CORE = "mcp_coder.workflows.create_pr.core"
+_PR_OPS = "mcp_coder.workflows.create_pr.pr_ops"
 _PRE = "mcp_coder.workflows.create_pr.pre_creation"
 _POST = "mcp_coder.workflows.create_pr.post_creation"
 _REBASE = "mcp_coder.workflow_steps.rebase.git_only"
@@ -64,13 +65,13 @@ def _phase_a_patches() -> Iterator[None]:
         patch(f"{_CORE}._find_open_pr", return_value=None),
         patch(f"{_CORE}.check_prerequisites", return_value=True),
         patch(f"{_CORE}.generate_pr_summary", return_value=("Title", "Body")),
-        patch(f"{_CORE}.cleanup_repository", return_value=True),
-        patch(f"{_CORE}.is_working_directory_clean", return_value=False),
+        patch(f"{_PR_OPS}.cleanup_repository", return_value=True),
+        patch(f"{_PR_OPS}.is_working_directory_clean", return_value=False),
         patch(
-            f"{_CORE}.commit_all_changes",
+            f"{_PR_OPS}.commit_all_changes",
             return_value={"success": True, "commit_hash": "abc123"},
         ),
-        patch(f"{_CORE}.git_push", return_value={"success": True}),
+        patch(f"{_PR_OPS}.git_push", return_value={"success": True}),
         patch(f"{_CORE}.create_pull_request", return_value=(_PR, None)),
         patch(f"{_CORE}.get_current_branch_name", return_value="5-feat"),
         patch(f"{_CORE}.detect_base_branch", return_value="main"),
@@ -117,7 +118,7 @@ class TestStartLines:
     def test_cleanup_commit_uses_label(self) -> None:
         """The cleanup commit message carries the stage label."""
         with patch(
-            f"{_CORE}.commit_all_changes",
+            f"{_PR_OPS}.commit_all_changes",
             return_value={"success": True, "commit_hash": "abc123"},
         ) as mock_commit:
             assert run_create_pr_workflow(Path("/test"), "claude") == 0
@@ -327,13 +328,15 @@ class TestLineLevels:
         """Both 'No cleanup changes' variants log at INFO."""
         caplog.set_level(logging.INFO)
         with (
-            patch(f"{_CORE}.cleanup_repository", return_value=True),
-            patch(f"{_CORE}.is_working_directory_clean", return_value=state == "clean"),
+            patch(f"{_PR_OPS}.cleanup_repository", return_value=True),
             patch(
-                f"{_CORE}.commit_all_changes",
+                f"{_PR_OPS}.is_working_directory_clean", return_value=state == "clean"
+            ),
+            patch(
+                f"{_PR_OPS}.commit_all_changes",
                 return_value={"success": False, "error": "No staged files"},
             ),
-            patch(f"{_CORE}.git_push", return_value={"success": True}),
+            patch(f"{_PR_OPS}.git_push", return_value={"success": True}),
         ):
             assert _cleanup_commit_push(Path("/test")) is None
 
@@ -346,9 +349,9 @@ class TestLineLevels:
         """The PR assignee line logs at INFO."""
         caplog.set_level(logging.INFO)
         with (
-            patch(f"{_CORE}.get_repo_flag", return_value=True),
-            patch(f"{_CORE}.get_authenticated_username", return_value="bot"),
-            patch(f"{_CORE}.PullRequestManager"),
+            patch(f"{_PR_OPS}.get_repo_flag", return_value=True),
+            patch(f"{_PR_OPS}.get_authenticated_username", return_value="bot"),
+            patch(f"{_PR_OPS}.PullRequestManager"),
         ):
             _add_pr_assignee_best_effort(Path("/test"), 42)
 

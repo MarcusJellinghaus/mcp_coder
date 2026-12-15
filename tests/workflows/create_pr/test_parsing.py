@@ -4,7 +4,7 @@ import logging
 
 import pytest
 
-from mcp_coder.workflows.create_pr.core import (
+from mcp_coder.workflow_steps.pr_description import (
     ensure_closing_reference,
     parse_pr_summary,
 )
