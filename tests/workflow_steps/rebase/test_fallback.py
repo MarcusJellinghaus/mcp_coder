@@ -15,15 +15,15 @@ from mcp_coder.workflow_steps.rebase import (
     RebaseOutcome,
     RebaseReason,
 )
+from mcp_coder.workflow_steps.rebase import engine as rebase_module
+from mcp_coder.workflow_steps.rebase import fallback as module
 from mcp_coder.workflow_steps.rebase import git_only as rebase_step_module
-from mcp_coder.workflow_steps.rebase.git_only import BranchCheck
-from mcp_coder.workflows import rebase as rebase_module
-from mcp_coder.workflows import rebase_automated as module
-from mcp_coder.workflows.rebase import RebaseRunResult
-from mcp_coder.workflows.rebase_automated import (
+from mcp_coder.workflow_steps.rebase.engine import RebaseRunResult
+from mcp_coder.workflow_steps.rebase.fallback import (
     _mcp_coder_dir_problem,
     rebase_with_llm_fallback,
 )
+from mcp_coder.workflow_steps.rebase.git_only import BranchCheck
 from tests.conftest import BareRemote
 
 from .conftest import setup_git_config

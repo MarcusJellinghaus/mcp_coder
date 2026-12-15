@@ -15,7 +15,7 @@ import pytest
 from mcp_coder.checks.branch_status import BranchStatusPollResult
 from mcp_coder.cli.commands.check_branch_status import _poll_ci
 from mcp_coder.utils.toolkit import ActionResult
-from mcp_coder.workflow_steps.rebase import RebaseOutcome
+from mcp_coder.workflow_steps.rebase import RebaseOutcome, rebase_with_llm_fallback
 from mcp_coder.workflow_utils.failure_handling import (
     WorkflowFailure,
     handle_workflow_failure,
@@ -23,14 +23,13 @@ from mcp_coder.workflow_utils.failure_handling import (
 )
 from mcp_coder.workflow_utils.label_transitions import apply_final_label
 from mcp_coder.workflows.implement.check_loop import _CheckAbort, _run_group
-from mcp_coder.workflows.rebase_automated import rebase_with_llm_fallback
 
 PhaseLines = Callable[[], list[dict[str, str]]]
 
 _LABELS = "mcp_coder.workflow_utils.label_transitions"
 _FAILURE = "mcp_coder.workflow_utils.failure_handling"
 _CHECK_LOOP = "mcp_coder.workflows.implement.check_loop"
-_REBASE_AUTO = "mcp_coder.workflows.rebase_automated"
+_REBASE_AUTO = "mcp_coder.workflow_steps.rebase.fallback"
 _BRANCH_STATUS = "mcp_coder.cli.commands.check_branch_status"
 
 

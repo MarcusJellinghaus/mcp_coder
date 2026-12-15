@@ -1,8 +1,6 @@
 """Git-only rebase with the LLM rebase as fallback, for automated workflows.
 
-Lives in ``workflows`` rather than in ``workflow_steps/rebase/``: it composes
-``run_rebase_workflow``, and ``workflow_steps`` sits below ``workflows`` in the
-import-linter layers.
+Composes ``run_rebase_workflow`` from ``engine.py``.
 """
 
 import logging
@@ -12,16 +10,17 @@ from pathlib import Path
 from mcp_coder.mcp_workspace_git import git_check_ignore
 from mcp_coder.utils.log_utils import OUTPUT
 from mcp_coder.workflow_steps.commit import push_changes
-from mcp_coder.workflow_steps.rebase import (
+from mcp_coder.workflow_utils.failure_handling import exception_summary
+from mcp_coder.workflow_utils.phase_log import log_phase
+
+from .engine import run_rebase_workflow
+from .git_only import (
     LlmRebaseStats,
     RebaseOutcome,
     attempt_rebase_and_push,
     rebase_outcome_line,
 )
-from mcp_coder.workflow_utils.failure_handling import exception_summary
-from mcp_coder.workflow_utils.phase_log import log_phase
-from mcp_coder.workflows.rebase import run_rebase_workflow
-from mcp_coder.workflows.rebase_permissions import rebase_settings_file
+from .permissions import rebase_settings_file
 
 logger = logging.getLogger(__name__)
 

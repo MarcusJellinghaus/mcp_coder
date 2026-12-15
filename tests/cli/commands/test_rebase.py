@@ -6,8 +6,8 @@ from unittest.mock import MagicMock, patch
 
 from mcp_coder.cli.commands.rebase import _resolve_rebase_settings, execute_rebase
 from mcp_coder.cli.main import create_parser
-from mcp_coder.workflows.rebase import RebaseRunResult
-from mcp_coder.workflows.rebase_permissions import rebase_settings
+from mcp_coder.workflow_steps.rebase.engine import RebaseRunResult
+from mcp_coder.workflow_steps.rebase.permissions import rebase_settings
 
 
 class TestRebaseParser:
@@ -58,7 +58,7 @@ class TestExecuteRebase:
         return args
 
     @patch(
-        "mcp_coder.workflows.rebase_permissions.llm_permissions",
+        "mcp_coder.workflow_steps.rebase.permissions.llm_permissions",
         return_value=[
             "mcp__mcp-tools-py__run_mypy_check",
             "mcp__mcp-tools-py__run_ruff_check",

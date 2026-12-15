@@ -354,10 +354,10 @@ _._perm_project
 # cli/commands/test_verify_required_servers.py - Fixture registered under alias name="claude_mcp_list"
 _._claude_mcp_list
 
-# workflows/rebase/test_command_toolkit_binding.py - Autouse fixture, never requested by name
+# workflow_steps/rebase/test_command_toolkit_binding.py - Autouse fixture, never requested by name
 _.command_toolkit_only
 
-# workflows/rebase/test_prompt.py - Only activated via @pytest.mark.usefixtures string
+# workflow_steps/rebase/test_prompt.py - Only activated via @pytest.mark.usefixtures string
 _.command_toolkit
 
 # icoder/test_snapshots.py - Autouse fixture writing __snapshots__/versions.txt
@@ -696,7 +696,7 @@ _.fixture_read_sha
 _.fixture_read_status
 _.fixture_prompt_llm
 
-# tests/workflows/rebase/test_rebase_permissions.py - fixtures registered via
+# tests/workflow_steps/rebase/test_permissions.py - fixtures registered via
 # @pytest.fixture(name="python_perms") and name="command_perms", pulled in via
 # usefixtures and injected by pytest.
 _.fixture_python_perms

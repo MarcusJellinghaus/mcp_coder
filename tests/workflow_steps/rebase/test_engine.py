@@ -3,14 +3,14 @@
 Python drives every git operation and every check; the LLM is consulted only
 for conflict resolution and regression fixes. Every exit-code path is
 exercised without touching a real repository, network, or LLM: each test
-patches the orchestrator's collaborators on ``mcp_coder.workflows.rebase``
+patches the orchestrator's collaborators on ``mcp_coder.workflow_steps.rebase.engine``
 (git helpers, check runner, LLM session helper, push) and asserts the exit
 code plus the safety-net side effects (force-push, reset, abort-in-finally)
 and OUTPUT-level progress logging.
 
 The shared ``patched`` fixture and shim-result constants live in
-``conftest.py``; the regression-fix loop and the safety net are covered in
-``test_workflow_regression.py`` and ``test_workflow_safety_net.py``.
+``tests/rebase_fixtures.py``; the regression-fix loop and the safety net are covered in
+``test_engine_regression.py`` and ``test_engine_safety_net.py``.
 """
 
 import logging
@@ -22,11 +22,11 @@ from unittest.mock import MagicMock
 import pytest
 
 from mcp_coder.utils.log_utils import OUTPUT
-from mcp_coder.workflows import rebase as rebase_module
-from mcp_coder.workflows import rebase_guards as guards_module
-from mcp_coder.workflows.rebase import RebaseRunResult, run_rebase_workflow
-from mcp_coder.workflows.rebase_checks import CheckRunError
-from tests.workflows.rebase.conftest import (
+from mcp_coder.workflow_steps.rebase import engine as rebase_module
+from mcp_coder.workflow_steps.rebase import guards as guards_module
+from mcp_coder.workflow_steps.rebase.checks import CheckRunError
+from mcp_coder.workflow_steps.rebase.engine import RebaseRunResult, run_rebase_workflow
+from tests.rebase_fixtures import (
     _COMPLETED,
     _GIT_FAIL,
     _REAL_PR_INFO_GUARD,
@@ -400,7 +400,7 @@ def test_output_logging_start_and_result(
     patched: SimpleNamespace, tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
     """Interactive success: stage lines and the force-push reason at OUTPUT."""
-    with caplog.at_level(logging.INFO, logger="mcp_coder.workflows.rebase"):
+    with caplog.at_level(logging.INFO, logger="mcp_coder.workflow_steps.rebase.engine"):
         assert _run(tmp_path).exit_code == 0
 
     messages = _messages_at(caplog, OUTPUT)
@@ -418,7 +418,7 @@ def test_automated_success_logs_stage_lines_at_info(
     patched: SimpleNamespace, tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
     """Automated success: the stage lines are INFO, not OUTPUT."""
-    with caplog.at_level(logging.INFO, logger="mcp_coder.workflows.rebase"):
+    with caplog.at_level(logging.INFO, logger="mcp_coder.workflow_steps.rebase.engine"):
         result = _run_automated(tmp_path)
 
     assert result.exit_code == 0
@@ -435,7 +435,7 @@ def test_automated_exit_1_logs_llm_rebase_failed(
 ) -> None:
     """Automated exit 1 logs ``LLM rebase failed: <reason>``, never ``Aborted:``."""
     patched.success_shape.return_value = False
-    with caplog.at_level(OUTPUT, logger="mcp_coder.workflows.rebase"):
+    with caplog.at_level(OUTPUT, logger="mcp_coder.workflow_steps.rebase.engine"):
         assert _run_automated(tmp_path).exit_code == 1
 
     output = _messages_at(caplog, OUTPUT)
@@ -451,7 +451,7 @@ def test_automated_exit_2_guard_failure_logs_output_not_error(
 ) -> None:
     """Automated exit 2 logs ``LLM rebase failed:`` at OUTPUT and no ERROR."""
     patched.needs.return_value = (False, "error: boom")
-    with caplog.at_level(OUTPUT, logger="mcp_coder.workflows.rebase"):
+    with caplog.at_level(OUTPUT, logger="mcp_coder.workflow_steps.rebase.engine"):
         assert _run_automated(tmp_path).exit_code == 2
 
     output = _messages_at(caplog, OUTPUT)
@@ -466,7 +466,7 @@ def test_interactive_exit_2_guard_failure_logs_error(
 ) -> None:
     """Interactive exit 2 keeps logging the reason at ERROR."""
     patched.needs.return_value = (False, "error: boom")
-    with caplog.at_level(OUTPUT, logger="mcp_coder.workflows.rebase"):
+    with caplog.at_level(OUTPUT, logger="mcp_coder.workflow_steps.rebase.engine"):
         assert _run(tmp_path).exit_code == 2
 
     errors = _messages_at(caplog, logging.ERROR)
@@ -482,7 +482,7 @@ def test_conflict_loop_logs_resolving_line_with_file_names(
     """The ``Resolving`` line names the conflicted files sent to the LLM."""
     _start_conflict_loop(patched)
     patched.blob_info.return_value = _blob_info("a.py", "b.py")
-    with caplog.at_level(OUTPUT, logger="mcp_coder.workflows.rebase"):
+    with caplog.at_level(OUTPUT, logger="mcp_coder.workflow_steps.rebase.engine"):
         assert _run(tmp_path).exit_code == 0
 
     assert "Resolving 2 conflicted file(s) via LLM: a.py, b.py" in _messages_at(
@@ -495,7 +495,7 @@ def test_no_op_logs_nothing_to_do_at_output(
 ) -> None:
     """The up-to-date no-op logs its result at OUTPUT level (user-visible)."""
     patched.needs.return_value = (False, "up-to-date")
-    with caplog.at_level(OUTPUT, logger="mcp_coder.workflows.rebase"):
+    with caplog.at_level(OUTPUT, logger="mcp_coder.workflow_steps.rebase.engine"):
         assert _run(tmp_path).exit_code == 0
 
     messages = [r.getMessage() for r in caplog.records if r.levelno == OUTPUT]
@@ -552,7 +552,7 @@ def test_conflicts_resolved_line_after_llm_stop(
     """An LLM conflict stop logs ``Conflicts resolved (<duration>)`` at OUTPUT."""
     _start_conflict_loop(patched)
     patched.blob_info.return_value = _blob_info("a.py")
-    with caplog.at_level(OUTPUT, logger="mcp_coder.workflows.rebase"):
+    with caplog.at_level(OUTPUT, logger="mcp_coder.workflow_steps.rebase.engine"):
         assert _run_automated(tmp_path).exit_code == 0
 
     output = _messages_at(caplog, OUTPUT)
@@ -570,7 +570,7 @@ def test_no_conflicts_resolved_line_without_llm_stop(
     if pr_info_only:
         _start_conflict_loop(patched)
         patched.blob_info.return_value = _blob_info("pr_info/TASK_TRACKER.md")
-    with caplog.at_level(OUTPUT, logger="mcp_coder.workflows.rebase"):
+    with caplog.at_level(OUTPUT, logger="mcp_coder.workflow_steps.rebase.engine"):
         assert _run(tmp_path).exit_code == 0
 
     output = _messages_at(caplog, OUTPUT)

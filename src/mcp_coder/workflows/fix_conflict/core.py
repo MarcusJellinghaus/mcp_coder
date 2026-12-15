@@ -25,6 +25,7 @@ from mcp_coder.workflow_steps.rebase import (
     comment_reason,
     plain_reason,
     poll_mergeable_state,
+    rebase_with_llm_fallback,
 )
 from mcp_coder.workflow_utils.failure_handling import (
     WorkflowFailure,
@@ -36,7 +37,6 @@ from mcp_coder.workflow_utils.failure_handling import (
 )
 from mcp_coder.workflow_utils.label_transitions import apply_final_label
 from mcp_coder.workflow_utils.phase_log import log_phase
-from mcp_coder.workflows.rebase_automated import rebase_with_llm_fallback
 
 logger = logging.getLogger(__name__)
 

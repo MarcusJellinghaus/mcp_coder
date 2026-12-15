@@ -7,8 +7,8 @@ resumes the same session once with a marker-retry prompt before aborting.
 from pathlib import Path
 from types import SimpleNamespace
 
-from mcp_coder.workflows import rebase as rebase_module
-from tests.workflows.rebase.conftest import (
+from mcp_coder.workflow_steps.rebase import engine as rebase_module
+from tests.rebase_fixtures import (
     _COMPLETED,
     _STOPPED,
     _blob_info,

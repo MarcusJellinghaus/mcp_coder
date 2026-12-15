@@ -5,7 +5,7 @@ workflow, which rebases the current feature branch onto its base branch,
 resolves conflicts + verifies via a single LLM session, and force-pushes with
 ``--force-with-lease``.
 
-Exit-code contract (see ``workflows/rebase.py`` / ``pr_info`` summary):
+Exit-code contract (see ``workflow_steps/rebase/engine.py`` / ``pr_info`` summary):
     0 = success or no-op, 1 = aborted (needs human),
     2 = error / push rejected / branch moved.
 """
@@ -14,8 +14,7 @@ import argparse
 import logging
 
 from ...utils.log_utils import OUTPUT
-from ...workflows.rebase import run_rebase_workflow
-from ...workflows.rebase_permissions import rebase_settings_file
+from ...workflow_steps.rebase import rebase_settings_file, run_rebase_workflow
 from ...workflows.utils import resolve_project_dir
 from ..shared_args import (
     add_llm_method_arg,

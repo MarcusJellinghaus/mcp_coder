@@ -12,16 +12,16 @@ import pytest
 
 from mcp_coder.utils.toolkit import ActionResult, Finding
 from mcp_coder.utils.toolkit_runner import LoadedToolkit, load_toolkit_config
-from mcp_coder.workflows import rebase_checks
-from mcp_coder.workflows.rebase_checks import (
+from mcp_coder.workflow_steps.rebase import checks as rebase_checks
+from mcp_coder.workflow_steps.rebase.checks import (
     CheckRunError,
     FailureKey,
     _format_failure_keys,
     _run_all_checks,
 )
 
-_LOAD = "mcp_coder.workflows.rebase_checks.load_toolkit"
-_RUN = "mcp_coder.workflows.rebase_checks.run_request"
+_LOAD = "mcp_coder.workflow_steps.rebase.checks.load_toolkit"
+_RUN = "mcp_coder.workflow_steps.rebase.checks.run_request"
 
 
 def _findings(*keys: str, fix_text: str = "") -> ActionResult:

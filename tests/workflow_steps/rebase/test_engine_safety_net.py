@@ -12,8 +12,8 @@ import pytest
 
 from mcp_coder.llm.interface import LLMTimeoutError
 from mcp_coder.utils.log_utils import OUTPUT
-from mcp_coder.workflows import rebase as rebase_module
-from tests.workflows.rebase.conftest import (
+from mcp_coder.workflow_steps.rebase import engine as rebase_module
+from tests.rebase_fixtures import (
     _CLEAN_STATUS,
     _FAILED_STATUS,
     _GIT_FAIL,
@@ -35,7 +35,7 @@ def test_reset_failure_reported_as_failed(
     patched.success_shape.return_value = False
     patched.reset.return_value = _GIT_FAIL
 
-    with caplog.at_level(OUTPUT, logger="mcp_coder.workflows.rebase"):
+    with caplog.at_level(OUTPUT, logger="mcp_coder.workflow_steps.rebase.engine"):
         assert _run(tmp_path).exit_code == 1
 
     output = [r.getMessage() for r in caplog.records if r.levelno == OUTPUT]
@@ -53,7 +53,7 @@ def test_reset_success_reported_as_restored(
     """A successful reset keeps the ``pre-rebase state restored`` phrase."""
     patched.push.return_value = {"success": False, "error": "stale info"}
 
-    with caplog.at_level(OUTPUT, logger="mcp_coder.workflows.rebase"):
+    with caplog.at_level(OUTPUT, logger="mcp_coder.workflow_steps.rebase.engine"):
         assert _run(tmp_path).exit_code == 2
 
     output = [r.getMessage() for r in caplog.records if r.levelno == OUTPUT]
@@ -106,7 +106,9 @@ def test_abort_failure_is_logged(
     )
     patched.abort.return_value = {**_GIT_FAIL, "stderr": "abort exploded"}
 
-    with caplog.at_level(logging.ERROR, logger="mcp_coder.workflows.rebase"):
+    with caplog.at_level(
+        logging.ERROR, logger="mcp_coder.workflow_steps.rebase.engine"
+    ):
         assert _run(tmp_path).exit_code == 1
 
     errors = [r.getMessage() for r in caplog.records if r.levelno == logging.ERROR]
@@ -156,7 +158,9 @@ def test_success_shape_false_when_state_probe_raises(
     )
     monkeypatch.setattr(rebase_module, "get_latest_commit_sha", lambda _pd: "newsha")
 
-    with caplog.at_level(logging.ERROR, logger="mcp_coder.workflows.rebase"):
+    with caplog.at_level(
+        logging.ERROR, logger="mcp_coder.workflow_steps.rebase.engine"
+    ):
         assert _REAL_SUCCESS_SHAPE(tmp_path, "presha") is False
     assert any(
         "Could not determine rebase state" in r.getMessage() for r in caplog.records

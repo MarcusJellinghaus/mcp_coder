@@ -23,22 +23,22 @@ from mcp_coder.config.label_config import (
 )
 from mcp_coder.utils.log_utils import OUTPUT
 from mcp_coder.workflow_steps.rebase import LlmRebaseStats, RebaseOutcome
-from mcp_coder.workflows import rebase as rebase_module
+from mcp_coder.workflow_steps.rebase import engine as rebase_module
 from mcp_coder.workflows.fix_conflict.core import run_fix_conflict_workflow
-from tests.section_pattern import SECTION_PATTERN
-from tests.workflows.rebase.conftest import (  # noqa: F401
+from tests.rebase_fixtures import (  # noqa: F401
     _REGRESSION,
     _STOPPED,
     _blob_info,
     _checked,
     patched,
 )
+from tests.section_pattern import SECTION_PATTERN
 
 _MODULE = "mcp_coder.workflows.fix_conflict.core"
 _LABELS = "mcp_coder.workflow_utils.label_transitions"
 _FAILURE = "mcp_coder.workflow_utils.failure_handling"
 _STEP = "mcp_coder.workflow_steps.rebase.git_only"
-_AUTOMATED = "mcp_coder.workflows.rebase_automated"
+_AUTOMATED = "mcp_coder.workflow_steps.rebase.fallback"
 _PROJECT_DIR = Path("/fake/project")
 _ISSUE = 123
 _BRANCH = f"{_ISSUE}-fix-something"

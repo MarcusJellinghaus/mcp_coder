@@ -6,10 +6,10 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from mcp_coder.workflows import rebase as rebase_module
-from mcp_coder.workflows.rebase import run_rebase_workflow
+from mcp_coder.workflow_steps.rebase import engine as rebase_module
+from mcp_coder.workflow_steps.rebase.engine import run_rebase_workflow
 from tests.conftest import BareRemote
-from tests.workflows.rebase.conftest import _run
+from tests.rebase_fixtures import _run
 
 
 class TestFirstCheck:

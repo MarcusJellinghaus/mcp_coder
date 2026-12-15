@@ -37,9 +37,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 3: Move the LLM rebase modules into `workflow_steps/rebase/` (pure move, part 2b) — [step_3.md](./steps/step_3.md)
 
-- [ ] Implementation (tests + production code): move the eight `workflows/rebase*.py` modules and their tests, add `tests/rebase_fixtures.py`, retarget imports / patch targets / caplog logger names, verify test counts unchanged
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code): move the eight `workflows/rebase*.py` modules and their tests, add `tests/rebase_fixtures.py`, retarget imports / patch targets / caplog logger names, verify test counts unchanged
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 4: One result type and the thin `mcp-coder rebase` script — [step_4.md](./steps/step_4.md)
 

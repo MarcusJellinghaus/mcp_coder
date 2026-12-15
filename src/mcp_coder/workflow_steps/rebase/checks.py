@@ -2,7 +2,7 @@
 
 Runs the requests bound to the ``rebase`` / ``rebase_automated`` toolkit entry
 and reduces their findings to line-insensitive failure keys so the
-orchestrator in ``rebase.py`` can compare a pre-rebase baseline against a
+orchestrator in ``engine.py`` can compare a pre-rebase baseline against a
 post-rebase verification run as a pure set difference.
 """
 

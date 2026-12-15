@@ -5,6 +5,8 @@ Re-exports only. Callers import from here; tests patch the defining module
 through this package.
 """
 
+from .engine import run_rebase_workflow
+from .fallback import rebase_with_llm_fallback
 from .git_only import (
     BRANCH_MOVED_NEXT_STEP,
     BRANCH_MOVED_REASON,
@@ -20,6 +22,7 @@ from .git_only import (
     rebase_and_push_or_reset,
     rebase_outcome_line,
 )
+from .permissions import rebase_settings_file
 
 __all__ = [
     "BRANCH_MOVED_NEXT_STEP",
@@ -35,4 +38,7 @@ __all__ = [
     "poll_mergeable_state",
     "rebase_and_push_or_reset",
     "rebase_outcome_line",
+    "rebase_settings_file",
+    "rebase_with_llm_fallback",
+    "run_rebase_workflow",
 ]

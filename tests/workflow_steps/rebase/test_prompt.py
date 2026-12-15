@@ -16,7 +16,7 @@ from mcp_coder.constants import PROMPTS_FILE_PATH
 from mcp_coder.prompt_manager import get_prompt
 from mcp_coder.toolkits.command import CommandToolkit
 from mcp_coder.utils.toolkit_runner import llm_permissions
-from mcp_coder.workflows.rebase_prompt import (
+from mcp_coder.workflow_steps.rebase.prompt import (
     _build_regression_fix_prompt,
     _check_tool_texts,
     _marker_filter_text,
@@ -269,7 +269,7 @@ class TestMarkerFilterText:
 
     def test_not_automated_is_empty(self, tmp_path: Path) -> None:
         """Interactive runs add no filter text and never load the toolkit."""
-        with patch("mcp_coder.workflows.rebase_prompt.load_toolkit") as mock_load:
+        with patch("mcp_coder.workflow_steps.rebase.prompt.load_toolkit") as mock_load:
             assert _marker_filter_text(tmp_path, False, []) == ""
         mock_load.assert_not_called()
 
@@ -278,14 +278,15 @@ class TestMarkerFilterText:
         loaded = MagicMock()
         with (
             patch(
-                "mcp_coder.workflows.rebase_prompt.llm_permissions",
+                "mcp_coder.workflow_steps.rebase.prompt.llm_permissions",
                 return_value=["mcp"],
             ),
             patch(
-                "mcp_coder.workflows.rebase_prompt.load_toolkit", return_value=loaded
+                "mcp_coder.workflow_steps.rebase.prompt.load_toolkit",
+                return_value=loaded,
             ) as mock_load,
             patch(
-                "mcp_coder.workflows.rebase_prompt.get_fragment",
+                "mcp_coder.workflow_steps.rebase.prompt.get_fragment",
                 return_value="FRAGMENT",
             ) as mock_fragment,
         ):
@@ -298,11 +299,12 @@ class TestMarkerFilterText:
         grants = ["Bash(npm test)"]
         with (
             patch(
-                "mcp_coder.workflows.rebase_prompt.llm_permissions", return_value=grants
+                "mcp_coder.workflow_steps.rebase.prompt.llm_permissions",
+                return_value=grants,
             ),
-            patch("mcp_coder.workflows.rebase_prompt.load_toolkit"),
+            patch("mcp_coder.workflow_steps.rebase.prompt.load_toolkit"),
             patch(
-                "mcp_coder.workflows.rebase_prompt.get_fragment",
+                "mcp_coder.workflow_steps.rebase.prompt.get_fragment",
                 return_value="FRAGMENT",
             ),
         ):
@@ -312,10 +314,12 @@ class TestMarkerFilterText:
         """Copilot: the toolkit declares Bash grants but the session has none."""
         with (
             patch(
-                "mcp_coder.workflows.rebase_prompt.llm_permissions",
+                "mcp_coder.workflow_steps.rebase.prompt.llm_permissions",
                 return_value=["Bash(npm test)"],
             ) as mock_perms,
-            patch("mcp_coder.workflows.rebase_prompt.get_fragment") as mock_fragment,
+            patch(
+                "mcp_coder.workflow_steps.rebase.prompt.get_fragment"
+            ) as mock_fragment,
         ):
             assert _marker_filter_text(tmp_path, True, []) == ""
         mock_perms.assert_called_once_with(tmp_path, "claude", "rebase_automated")

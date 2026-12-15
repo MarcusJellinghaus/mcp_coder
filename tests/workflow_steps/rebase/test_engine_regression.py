@@ -13,9 +13,9 @@ import pytest
 
 from mcp_coder.llm.interface import LLMTimeoutError
 from mcp_coder.workflow_steps import commit as commit_module
-from mcp_coder.workflows import rebase as rebase_module
-from mcp_coder.workflows.rebase_checks import CheckRunError, FailureKey
-from tests.workflows.rebase.conftest import (
+from mcp_coder.workflow_steps.rebase import engine as rebase_module
+from mcp_coder.workflow_steps.rebase.checks import CheckRunError, FailureKey
+from tests.rebase_fixtures import (
     _REGRESSION,
     _blob_info,
     _checked,

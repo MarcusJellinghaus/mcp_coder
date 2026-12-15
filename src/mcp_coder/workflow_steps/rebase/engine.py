@@ -40,36 +40,37 @@ from mcp_coder.utils.git_utils import get_branch_name_for_logging
 from mcp_coder.utils.log_utils import OUTPUT
 from mcp_coder.utils.toolkit_runner import bash_grants_of, llm_permissions
 from mcp_coder.workflow_steps.commit import run_formatters
-from mcp_coder.workflow_steps.rebase import LlmRebaseStats
-from mcp_coder.workflow_steps.rebase.git_only import (
-    BranchCheck,
-    _check_branch_not_moved,
-    _reset_hard,
-)
 from mcp_coder.workflow_utils.base_branch import check_base_branch_on_origin
 from mcp_coder.workflow_utils.failure_handling import format_elapsed_time
-from mcp_coder.workflows.rebase_checks import (
+
+from .checks import (
     CheckRunError,
     FailureKey,
     FixTexts,
     _format_failure_keys,
     _run_all_checks,
 )
-from mcp_coder.workflows.rebase_conflicts import (
+from .conflicts import (
     _build_conflict_prompt,
     _has_conflict_markers,
 )
-from mcp_coder.workflows.rebase_guards import (
+from .git_only import (
+    BranchCheck,
+    LlmRebaseStats,
+    _check_branch_not_moved,
+    _reset_hard,
+)
+from .guards import (
     _check_pr_info_absent_on_base,
     _preflight,
     _resolve_base_branch,
 )
-from mcp_coder.workflows.rebase_prompt import (
+from .prompt import (
     _build_regression_fix_prompt,
     _check_tool_texts,
     _marker_filter_text,
 )
-from mcp_coder.workflows.rebase_session import _prompt_in_session
+from .session import _prompt_in_session
 
 logger = logging.getLogger(__name__)
 
@@ -153,7 +154,7 @@ def _stage_all_and_continue(project_dir: Path) -> RebaseResult:
     return rebase_continue(project_dir)
 
 
-# --- Check baseline / comparison: extracted to rebase_checks.py ---
+# --- Check baseline / comparison: extracted to checks.py ---
 
 
 # --- LLM steps ---
