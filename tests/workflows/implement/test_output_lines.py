@@ -21,10 +21,7 @@ from mcp_coder.workflow_steps.rebase import RebaseOutcome, RebaseReason
 from mcp_coder.workflow_utils.task_tracker import TASK_TRACKER_TEMPLATE
 from mcp_coder.workflows.implement.check_loop import CheckOutcome
 from mcp_coder.workflows.implement.constants import implement_label
-from mcp_coder.workflows.implement.core import (
-    _log_tracker_overview,
-    run_implement_workflow,
-)
+from mcp_coder.workflows.implement.core import run_implement_workflow
 from mcp_coder.workflows.implement.finalisation import run_finalisation
 from mcp_coder.workflows.implement.task_processing import (
     TaskOutcome,
@@ -33,6 +30,7 @@ from mcp_coder.workflows.implement.task_processing import (
 )
 from mcp_coder.workflows.implement.task_tracker_prep import (
     log_progress_summary,
+    log_tracker_overview,
     prepare_task_tracker,
 )
 from tests.section_pattern import SECTION_PATTERN
@@ -278,7 +276,7 @@ def _write_tracker(project_dir: Path, content: str) -> None:
 
 
 class TestTrackerOverview:
-    """_log_tracker_overview logs the counts and the steps already done."""
+    """log_tracker_overview logs the counts and the steps already done."""
 
     def test_counts_and_earlier_steps(
         self, tmp_path: Path, caplog: pytest.LogCaptureFixture
@@ -286,7 +284,7 @@ class TestTrackerOverview:
         caplog.set_level(OUTPUT)
         _write_tracker(tmp_path, ONE_OF_THREE_DONE)
 
-        _log_tracker_overview(tmp_path)
+        log_tracker_overview(tmp_path)
 
         lines = _output_lines(caplog)
         assert lines == [
@@ -301,7 +299,7 @@ class TestTrackerOverview:
     ) -> None:
         caplog.set_level(OUTPUT)
 
-        _log_tracker_overview(tmp_path)
+        log_tracker_overview(tmp_path)
 
         assert not _output_lines(caplog)
 

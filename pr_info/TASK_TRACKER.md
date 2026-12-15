@@ -37,9 +37,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 3: Add `steps.py` with every step wrapper; move the tracker-overview helpers — [step_3.md](./steps/step_3.md)
 
-- [ ] Implementation: `test_steps.py` and `count_tracker_tasks` tests, `steps.py`, `log_tracker_overview` / `count_tracker_tasks` in `task_tracker_prep.py`, conftest stub
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: `test_steps.py` and `count_tracker_tasks` tests, `steps.py`, `log_tracker_overview` / `count_tracker_tasks` in `task_tracker_prep.py`, conftest stub
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 4: Switch `core.py` to the script and `run_workflow`; migrate tests — [step_4.md](./steps/step_4.md)
 

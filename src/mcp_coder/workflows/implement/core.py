@@ -43,7 +43,7 @@ from mcp_coder.workflow_utils.failure_handling import (
 )
 from mcp_coder.workflow_utils.label_transitions import apply_final_label
 from mcp_coder.workflow_utils.phase_log import log_phase
-from mcp_coder.workflow_utils.task_tracker import get_step_progress, get_step_states
+from mcp_coder.workflow_utils.task_tracker import get_step_progress
 
 from .blocked import append_detail, read_and_clear_blocked
 from .check_loop import CheckOutcome, check_and_fix, rescue_commit
@@ -60,41 +60,12 @@ from .task_processing import process_task_with_retry
 from .task_tracker_prep import (
     TrackerPrepError,
     log_progress_summary,
+    log_tracker_overview,
     prepare_task_tracker,
 )
 
 # Setup logger
 logger = logging.getLogger(__name__)
-
-
-def _log_tracker_overview(project_dir: Path) -> None:
-    """Log the Tracker: counts and one line per step done before this run.
-
-    Best-effort: an unreadable tracker logs at DEBUG and never fails the run.
-
-    Args:
-        project_dir: Path to the project directory
-    """
-    try:
-        states = get_step_states(str(project_dir / PR_INFO_DIR))
-    except Exception as exc:  # pylint: disable=broad-exception-caught
-        logger.debug("Could not read the tracker step states: %s", exc)
-        return
-    if not states:
-        return
-    done = [number for number, _, is_done in states if is_done]
-    total = len(states)
-    logger.log(
-        OUTPUT,
-        "Tracker: %d steps, %d done, %d open",
-        total,
-        len(done),
-        total - len(done),
-    )
-    for number in done:
-        logger.log(
-            OUTPUT, "%s: done in an earlier run", implement_label((number, total))
-        )
 
 
 def _final_check_failure(checks: CheckOutcome) -> tuple[str, str]:
@@ -218,7 +189,7 @@ def run_implement_workflow(  # noqa: C901  # complexity baseline, #1887
 
         # Step 3: Show initial progress summary
         log_progress_summary(project_dir)
-        _log_tracker_overview(project_dir)
+        log_tracker_overview(project_dir)
 
         try:
             pr_info_path = str(project_dir / PR_INFO_DIR)

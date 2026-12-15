@@ -22,6 +22,7 @@ from mcp_coder.workflow_steps.commit import format_best_effort
 from mcp_coder.workflow_utils.task_tracker import (
     TASK_TRACKER_TEMPLATE,
     get_step_progress,
+    get_step_states,
 )
 from mcp_coder.workflow_utils.task_tracker_classify import (
     EXPECTED_FORMAT,
@@ -431,6 +432,61 @@ def _repair(
             "general",
             f"{exc}\nOriginal violations:\n{describe_violations(violations)}",
         ) from exc
+
+
+def log_tracker_overview(project_dir: Path) -> None:
+    """Log the Tracker: counts and one line per step done before this run.
+
+    Best-effort: an unreadable tracker logs at DEBUG and never fails the run.
+
+    Args:
+        project_dir: Path to the project directory
+    """
+    try:
+        states = get_step_states(str(project_dir / PR_INFO_DIR))
+    except Exception as exc:  # pylint: disable=broad-exception-caught
+        logger.debug("Could not read the tracker step states: %s", exc)
+        return
+    if not states:
+        return
+    done = [number for number, _, is_done in states if is_done]
+    total = len(states)
+    logger.log(
+        OUTPUT,
+        "Tracker: %d steps, %d done, %d open",
+        total,
+        len(done),
+        total - len(done),
+    )
+    for number in done:
+        logger.log(
+            OUTPUT, "%s: done in an earlier run", implement_label((number, total))
+        )
+
+
+def count_tracker_tasks(project_dir: Path) -> int:
+    """Return the number of checkboxes over every step of the task tracker.
+
+    Completed checkboxes are counted too. The count only sizes the task
+    round cap, which has a floor, so any error yields 0.
+
+    Args:
+        project_dir: Path to the project directory
+
+    Returns:
+        Sum of every step's checkbox total, or 0 when the tracker cannot be read.
+    """
+    try:
+        step_progress = get_step_progress(str(project_dir / PR_INFO_DIR))
+        total = 0
+        for step in step_progress.values():
+            step_total = step["total"]
+            # Type narrowing for mypy: step totals are always ints.
+            assert isinstance(step_total, int)  # noqa: S101
+            total += step_total
+    except Exception:  # pylint: disable=broad-exception-caught
+        return 0
+    return total
 
 
 def log_progress_summary(project_dir: Path, level: int = logging.INFO) -> None:
