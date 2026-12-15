@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import json
 import logging
-import re
 import time
 from collections.abc import Iterable, Mapping, Sequence, Sized
 from dataclasses import fields, is_dataclass
@@ -34,6 +33,7 @@ from .filters import (
 )
 from .log_buffer import LogLine
 from .model import Attention, HubSnapshot, IssueKey, PartKey, RowView
+from .redaction import scrub_text
 from .settings import Settings
 from .sources.issue_cache import LaunchPreview
 from .sources.open_prs import OpenPrs
@@ -55,7 +55,6 @@ __all__ = [
     "clean",
     "key_text",
     "row_details_text",
-    "scrub_text",
     "to_jsonable",
 ]
 
@@ -87,18 +86,6 @@ VALUE_FACTS = frozenset(
 Values such as ``launch_preview`` and ``status_rows`` carry issue bodies and
 local paths, so they stay out.
 """
-
-_KEYS = "|".join(re.escape(p) for p in sorted(SENSITIVE_KEY_PATTERNS))
-_TOKEN_RE = re.compile(
-    r"\b(?:gh[opsu]_[A-Za-z0-9]{16,}|github_pat_[A-Za-z0-9_]{16,})"
-    r"|\b(?i:bearer)\s+[A-Za-z0-9._~+/=-]+"
-)
-"""GitHub tokens and ``Bearer <credential>``."""
-_PAIR_RE = re.compile(
-    rf"\b([\w.-]*(?:{_KEYS})[\w.-]*)([\"']?\s*[=:]\s*)(\"[^\"]*\"|'[^']*'|[^\s,;&\"']+)",
-    re.IGNORECASE,
-)
-"""``key=value`` / ``key: value`` whose key contains a sensitive pattern."""
 
 _REPEATED_CELLS = frozenset(
     {
@@ -186,16 +173,6 @@ def to_jsonable(obj: object) -> Any:
     if isinstance(obj, (list, tuple)):
         return [to_jsonable(v) for v in obj]
     return str(obj)
-
-
-def scrub_text(text: str) -> str:
-    """Return ``text`` with tokens and sensitive ``key=value`` values redacted.
-
-    Tokens go first: a pair value stops at whitespace, so ``token=Bearer x``
-    needs the token rule. Bare hex is kept, so commit SHAs survive.
-    """
-    text = _TOKEN_RE.sub(REDACTED_VALUE, text)
-    return _PAIR_RE.sub(lambda m: m[1] + m[2] + REDACTED_VALUE, text)
 
 
 def clean(obj: Any) -> Any:
