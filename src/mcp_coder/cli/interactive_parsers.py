@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from .command_catalog import COMMAND_DESCRIPTIONS
 from .parsers import WideHelpFormatter
+from .registry import ENTRIES
 from .shared_args import (
     add_llm_method_arg,
     add_mcp_config_arg,
@@ -18,7 +18,7 @@ def add_vscodeclaude_parsers(subparsers: Any) -> None:
     """Add vscodeclaude command parsers."""
     vscodeclaude_parser = subparsers.add_parser(
         "vscodeclaude",
-        help="Manage VSCode/Claude sessions for interactive workflow stages",
+        help=ENTRIES["vscodeclaude"].summary,
     )
     vscodeclaude_subparsers = vscodeclaude_parser.add_subparsers(
         dest="vscodeclaude_subcommand",
@@ -29,7 +29,7 @@ def add_vscodeclaude_parsers(subparsers: Any) -> None:
     # vscodeclaude launch
     launch_parser = vscodeclaude_subparsers.add_parser(
         "launch",
-        help=COMMAND_DESCRIPTIONS["vscodeclaude launch"],
+        help=ENTRIES["vscodeclaude launch"].summary,
         formatter_class=WideHelpFormatter,
     )
     launch_parser.add_argument(
@@ -69,7 +69,7 @@ def add_vscodeclaude_parsers(subparsers: Any) -> None:
     # vscodeclaude status
     status_parser = vscodeclaude_subparsers.add_parser(
         "status",
-        help=COMMAND_DESCRIPTIONS["vscodeclaude status"],
+        help=ENTRIES["vscodeclaude status"].summary,
     )
     status_parser.add_argument(
         "--repo",
@@ -88,7 +88,7 @@ def add_icoder_parser(subparsers: Any) -> None:
     """Add the icoder command parser."""
     icoder_parser = subparsers.add_parser(
         "icoder",
-        help=COMMAND_DESCRIPTIONS["icoder"],
+        help=ENTRIES["icoder"].summary,
         formatter_class=WideHelpFormatter,
     )
     add_llm_method_arg(icoder_parser)
@@ -146,7 +146,7 @@ def add_hub_parser(subparsers: Any) -> None:
     """Add the hub command parser."""
     hub_parser = subparsers.add_parser(
         "hub",
-        help=COMMAND_DESCRIPTIONS["hub"],
+        help=ENTRIES["hub"].summary,
         formatter_class=WideHelpFormatter,
     )
     hub_parser.add_argument(

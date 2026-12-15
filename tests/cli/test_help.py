@@ -1,10 +1,13 @@
-"""Tests for help command functionality."""
+"""Tests for the categorized help overview."""
 
-from mcp_coder.cli.command_catalog import (
-    COMMAND_CATEGORIES,
-    COMMAND_DESCRIPTIONS,
-)
-from mcp_coder.cli.commands.help import get_help_text
+from mcp_coder.cli.help import get_help_text
+from mcp_coder.cli.registry import COMMANDS, HELP_CATEGORIES
+
+COMMAND_DESCRIPTIONS = {
+    entry.name: entry.summary
+    for entry in COMMANDS
+    if entry.kind == "leaf" and not entry.hidden
+}
 
 # --- Unified help output tests ---
 
@@ -36,11 +39,11 @@ def test_help_text_has_options_section() -> None:
     assert "(DEBUG, INFO, OUTPUT, WARNING, ERROR, CRITICAL)" in log_level_line
 
 
-def test_command_categories_contains_all_commands() -> None:
-    """Test COMMAND_CATEGORIES has 4 categories with all expected commands."""
-    assert len(COMMAND_CATEGORIES) == 4
+def test_help_categories_contains_all_commands() -> None:
+    """Test HELP_CATEGORIES has 4 categories with all expected commands."""
+    assert len(HELP_CATEGORIES) == 4
 
-    all_command_names = [name for _, names in COMMAND_CATEGORIES for name in names]
+    all_command_names = [name for _, names in HELP_CATEGORIES for name in names]
 
     expected_commands = [
         "init",
@@ -82,8 +85,8 @@ def test_command_categories_contains_all_commands() -> None:
     assert "help" not in all_command_names
 
     # TOOLS order matches the settled list.
-    tools_names = next(names for title, names in COMMAND_CATEGORIES if title == "TOOLS")
-    assert tools_names == [
+    tools_names = next(names for title, names in HELP_CATEGORIES if title == "TOOLS")
+    assert tools_names == (
         "prompt",
         "commit",
         "check branch-status",
@@ -97,7 +100,7 @@ def test_command_categories_contains_all_commands() -> None:
         "git-tool compact-diff",
         "config get",
         "issue-timeline",
-    ]
+    )
 
 
 def test_help_text_has_all_category_headers() -> None:
@@ -120,7 +123,7 @@ def test_help_text_has_all_commands() -> None:
 def test_help_text_command_column_alignment() -> None:
     """Test all command description columns start at the same position."""
     output = get_help_text()
-    all_command_names = [name for _, names in COMMAND_CATEGORIES for name in names]
+    all_command_names = [name for _, names in HELP_CATEGORIES for name in names]
     max_width = max(len(name) for name in all_command_names)
     expected_col = 2 + max_width + 2  # "  " + padded name + "  "
 

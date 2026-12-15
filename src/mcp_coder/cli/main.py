@@ -36,7 +36,6 @@ from .commands.fix_ci import execute_fix_ci
 from .commands.fix_conflict import execute_fix_conflict
 from .commands.gh_tool import execute_checkout_issue_branch, execute_get_base_branch
 from .commands.git_tool import execute_compact_diff
-from .commands.help import get_help_text
 from .commands.hub import execute_hub
 from .commands.icoder import execute_icoder
 from .commands.implement import execute_implement
@@ -48,6 +47,7 @@ from .commands.review import execute_review_implementation, execute_review_plan
 from .commands.setup import execute_setup
 from .commands.verify import execute_verify
 from .gh_parsers import add_gh_tool_parsers, add_git_tool_parsers
+from .help import get_help_text
 from .interactive_parsers import (
     add_hub_parser,
     add_icoder_parser,

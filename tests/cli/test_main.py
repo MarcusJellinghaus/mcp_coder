@@ -12,7 +12,6 @@ from unittest.mock import MagicMock, Mock, call, patch
 
 import pytest
 
-from mcp_coder.cli.command_catalog import COMMAND_DESCRIPTIONS
 from mcp_coder.cli.main import (
     _command_name,
     _detailed_log_file,
@@ -20,8 +19,15 @@ from mcp_coder.cli.main import (
     create_parser,
     main,
 )
+from mcp_coder.cli.registry import COMMANDS
 from mcp_coder.llm.run_context import get_workflow
 from mcp_coder.utils.subprocess_runner import execute_subprocess
+
+COMMAND_DESCRIPTIONS = {
+    entry.name: entry.summary
+    for entry in COMMANDS
+    if entry.kind == "leaf" and not entry.hidden
+}
 
 
 class TestCreateParser:

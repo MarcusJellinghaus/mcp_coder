@@ -12,8 +12,14 @@ import argparse
 import re
 from pathlib import Path
 
-from mcp_coder.cli.command_catalog import COMMAND_DESCRIPTIONS
 from mcp_coder.cli.main import create_parser
+from mcp_coder.cli.registry import COMMANDS
+
+COMMAND_DESCRIPTIONS = {
+    entry.name: entry.summary
+    for entry in COMMANDS
+    if entry.kind == "leaf" and not entry.hidden
+}
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 CLI_REFERENCE = REPO_ROOT / "docs" / "cli-reference.md"

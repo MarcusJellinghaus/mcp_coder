@@ -7,15 +7,15 @@ from __future__ import annotations
 
 from typing import Any
 
-from .command_catalog import COMMAND_DESCRIPTIONS
 from .parsers import WideHelpFormatter
+from .registry import ENTRIES
 from .set_status_epilog import build_set_status_epilog
 from .shared_args import add_project_dir_arg
 
 
 def add_gh_tool_parsers(subparsers: Any) -> None:
     """Add gh-tool command parsers."""
-    gh_tool_parser = subparsers.add_parser("gh-tool", help="GitHub tool commands")
+    gh_tool_parser = subparsers.add_parser("gh-tool", help=ENTRIES["gh-tool"].summary)
     gh_tool_subparsers = gh_tool_parser.add_subparsers(
         dest="gh_tool_subcommand",
         help="Available GitHub tool commands",
@@ -25,7 +25,7 @@ def add_gh_tool_parsers(subparsers: Any) -> None:
     # gh-tool get-base-branch command
     get_base_branch_parser = gh_tool_subparsers.add_parser(
         "get-base-branch",
-        help=COMMAND_DESCRIPTIONS["gh-tool get-base-branch"],
+        help=ENTRIES["gh-tool get-base-branch"].summary,
         formatter_class=WideHelpFormatter,
         epilog="""Exit codes:
   0  Success - base branch printed to stdout
@@ -37,7 +37,7 @@ def add_gh_tool_parsers(subparsers: Any) -> None:
     # gh-tool define-labels (moved from top-level)
     define_labels_parser = gh_tool_subparsers.add_parser(
         "define-labels",
-        help=COMMAND_DESCRIPTIONS["gh-tool define-labels"],
+        help=ENTRIES["gh-tool define-labels"].summary,
         description="Sync workflow and ignore label definitions to a GitHub repository.",
         epilog="""Operations (always):
   - Validate labels config (default label, promotes_to targets)
@@ -92,7 +92,7 @@ With --all:
     # gh-tool issue-stats (moved from coordinator)
     issue_stats_parser = gh_tool_subparsers.add_parser(
         "issue-stats",
-        help=COMMAND_DESCRIPTIONS["gh-tool issue-stats"],
+        help=ENTRIES["gh-tool issue-stats"].summary,
         formatter_class=WideHelpFormatter,
     )
     issue_stats_parser.add_argument(
@@ -117,7 +117,7 @@ With --all:
     # gh-tool checkout-issue-branch command
     checkout_branch_parser = gh_tool_subparsers.add_parser(
         "checkout-issue-branch",
-        help=COMMAND_DESCRIPTIONS["gh-tool checkout-issue-branch"],
+        help=ENTRIES["gh-tool checkout-issue-branch"].summary,
         formatter_class=WideHelpFormatter,
         epilog="""Resolution order:
   1. Linked branch, open PR referencing the issue, closed PR whose
@@ -141,7 +141,7 @@ Exit codes:
     # gh-tool set-status command
     set_status_parser = gh_tool_subparsers.add_parser(
         "set-status",
-        help=COMMAND_DESCRIPTIONS["gh-tool set-status"],
+        help=ENTRIES["gh-tool set-status"].summary,
         formatter_class=WideHelpFormatter,
         epilog=build_set_status_epilog(),
     )
@@ -173,7 +173,7 @@ Exit codes:
     # gh-tool merge-pr command
     merge_pr_parser = gh_tool_subparsers.add_parser(
         "merge-pr",
-        help=COMMAND_DESCRIPTIONS["gh-tool merge-pr"],
+        help=ENTRIES["gh-tool merge-pr"].summary,
         description="Squash-merge an issue's open PR through the GitHub API if no "
         "showstopper blocks it; otherwise refuse. Writes nothing else.",
         formatter_class=WideHelpFormatter,
@@ -204,7 +204,9 @@ Refusal tokens:
 
 def add_git_tool_parsers(subparsers: Any) -> None:
     """Add git-tool command parsers."""
-    git_tool_parser = subparsers.add_parser("git-tool", help="Git tool commands")
+    git_tool_parser = subparsers.add_parser(
+        "git-tool", help=ENTRIES["git-tool"].summary
+    )
     git_tool_subparsers = git_tool_parser.add_subparsers(
         dest="git_tool_subcommand",
         help="Available Git tool commands",
@@ -214,7 +216,7 @@ def add_git_tool_parsers(subparsers: Any) -> None:
     # git-tool compact-diff command
     compact_diff_parser = git_tool_subparsers.add_parser(
         "compact-diff",
-        help=COMMAND_DESCRIPTIONS["git-tool compact-diff"],
+        help=ENTRIES["git-tool compact-diff"].summary,
         formatter_class=WideHelpFormatter,
         epilog="""Exit codes:
   0  Success - compact diff printed to stdout

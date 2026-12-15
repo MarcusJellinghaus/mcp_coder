@@ -14,7 +14,7 @@ from typing import Any, NoReturn
 
 from ..utils.argparse_types import positive_int
 from ..workflow_steps.constants import CI_MAX_FIX_ATTEMPTS
-from .command_catalog import COMMAND_DESCRIPTIONS
+from .registry import ENTRIES
 from .shared_args import (
     add_llm_method_arg,
     add_mcp_config_arg,
@@ -59,7 +59,7 @@ def add_prompt_parser(subparsers: Any) -> None:
     """Add the prompt command parser."""
     prompt_parser = subparsers.add_parser(
         "prompt",
-        help=COMMAND_DESCRIPTIONS["prompt"],
+        help=ENTRIES["prompt"].summary,
         formatter_class=WideHelpFormatter,
     )
     prompt_parser.add_argument("prompt", help="The prompt to send to Claude")
@@ -118,7 +118,7 @@ def add_commit_parsers(subparsers: Any) -> None:
     """Add the commit command parser."""
     commit_parser = subparsers.add_parser(
         "commit",
-        help=COMMAND_DESCRIPTIONS["commit"],
+        help=ENTRIES["commit"].summary,
         formatter_class=WideHelpFormatter,
     )
     commit_parser.add_argument(
@@ -192,9 +192,7 @@ def _validate_pr_timeout(value: str) -> int:
 
 def add_check_parsers(subparsers: Any) -> None:
     """Add check command parsers (branch-status, file-size)."""
-    check_parser = subparsers.add_parser(
-        "check", help="Check commands for branch and code status verification"
-    )
+    check_parser = subparsers.add_parser("check", help=ENTRIES["check"].summary)
     check_subparsers = check_parser.add_subparsers(
         dest="check_subcommand",
         help="Available check commands",
@@ -204,7 +202,7 @@ def add_check_parsers(subparsers: Any) -> None:
     # check branch-status command
     branch_status_parser = check_subparsers.add_parser(
         "branch-status",
-        help=COMMAND_DESCRIPTIONS["check branch-status"],
+        help=ENTRIES["check branch-status"].summary,
         formatter_class=WideHelpFormatter,
     )
     add_project_dir_arg(branch_status_parser)
@@ -257,7 +255,7 @@ def add_check_parsers(subparsers: Any) -> None:
     # check file-size command
     file_size_parser = check_subparsers.add_parser(
         "file-size",
-        help=COMMAND_DESCRIPTIONS["check file-size"],
+        help=ENTRIES["check file-size"].summary,
         formatter_class=WideHelpFormatter,
     )
     file_size_parser.add_argument(
@@ -290,7 +288,7 @@ def add_check_parsers(subparsers: Any) -> None:
 
 def add_config_parsers(subparsers: Any) -> None:
     """Add the config command parsers (get)."""
-    config_parser = subparsers.add_parser("config", help="Read user config values")
+    config_parser = subparsers.add_parser("config", help=ENTRIES["config"].summary)
     config_subparsers = config_parser.add_subparsers(
         dest="config_subcommand",
         help="Available config commands",
@@ -299,7 +297,7 @@ def add_config_parsers(subparsers: Any) -> None:
 
     get_parser = config_subparsers.add_parser(
         "get",
-        help=COMMAND_DESCRIPTIONS["config get"],
+        help=ENTRIES["config get"].summary,
         formatter_class=WideHelpFormatter,
         epilog=(
             "Exit codes:\n"
@@ -326,7 +324,7 @@ def add_issue_timeline_parser(subparsers: Any) -> None:
     """Add the issue-timeline command parser."""
     parser = subparsers.add_parser(
         "issue-timeline",
-        help=COMMAND_DESCRIPTIONS["issue-timeline"],
+        help=ENTRIES["issue-timeline"].summary,
         formatter_class=WideHelpFormatter,
         epilog=(
             "Exit codes:\n"
@@ -355,7 +353,7 @@ def add_verify_parser(subparsers: Any) -> None:
     """Add the verify command parser."""
     verify_parser = subparsers.add_parser(
         "verify",
-        help=COMMAND_DESCRIPTIONS["verify"],
+        help=ENTRIES["verify"].summary,
         formatter_class=WideHelpFormatter,
     )
     verify_parser.add_argument(
@@ -378,7 +376,7 @@ def add_init_parser(subparsers: Any) -> None:
     """Add the init command parser."""
     init_parser = subparsers.add_parser(
         "init",
-        help=COMMAND_DESCRIPTIONS["init"],
+        help=ENTRIES["init"].summary,
         formatter_class=WideHelpFormatter,
     )
     init_parser.add_argument(
@@ -408,7 +406,7 @@ def add_setup_parser(subparsers: Any) -> None:
     """Add the setup command parser."""
     setup_parser = subparsers.add_parser(
         "setup",
-        help=COMMAND_DESCRIPTIONS["setup"],
+        help=ENTRIES["setup"].summary,
         formatter_class=WideHelpFormatter,
     )
     add_project_dir_arg(
@@ -439,7 +437,7 @@ def add_install_parser(subparsers: Any) -> None:
     """Add the install command parser."""
     install_parser = subparsers.add_parser(
         "install",
-        help=COMMAND_DESCRIPTIONS["install"],
+        help=ENTRIES["install"].summary,
         formatter_class=WideHelpFormatter,
     )
     install_parser.add_argument(

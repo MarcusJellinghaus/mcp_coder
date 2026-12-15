@@ -1,16 +1,17 @@
-"""Help commands for the MCP Coder CLI."""
+"""Categorized help overview of the MCP Coder CLI."""
 
-from ... import __version__
-from ..command_catalog import COMMAND_CATEGORIES, COMMAND_DESCRIPTIONS
+from .. import __version__
+from .registry import ENTRIES, HELP_CATEGORIES
 
 
-def _render_help() -> str:
-    """Render help text from the command catalog.
+def get_help_text() -> str:
+    """Render unified help text with version, options, and categorized commands.
 
     Returns:
-        Formatted help text with version header and OPTIONS section.
+        Formatted help text with version header, OPTIONS section and one section
+        per help category.
     """
-    max_width = max(len(name) for _, names in COMMAND_CATEGORIES for name in names)
+    max_width = max(len(name) for _, names in HELP_CATEGORIES for name in names)
     option_width = max_width  # align OPTIONS section with commands
     lines = [
         "mcp-coder - AI-powered software development automation toolkit",
@@ -23,20 +24,11 @@ def _render_help() -> str:
         f"  {'--log-level LEVEL':<{option_width}}  Set logging level"
         " (DEBUG, INFO, OUTPUT, WARNING, ERROR, CRITICAL)",
     ]
-    for title, names in COMMAND_CATEGORIES:
+    for title, names in HELP_CATEGORIES:
         lines.append("")
         lines.append(title)
         for name in names:
-            lines.append(f"  {name:<{max_width}}  {COMMAND_DESCRIPTIONS[name]}")
+            lines.append(f"  {name:<{max_width}}  {ENTRIES[name].summary}")
     lines.append("")
     lines.append("Run 'mcp-coder <command> --help' for command-specific options.")
     return "\n".join(lines)
-
-
-def get_help_text() -> str:
-    """Render unified help text with version, options, and categorized commands.
-
-    Returns:
-        Formatted help text.
-    """
-    return _render_help()

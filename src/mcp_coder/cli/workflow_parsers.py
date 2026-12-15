@@ -5,8 +5,8 @@ from __future__ import annotations
 import argparse
 from typing import Any
 
-from .command_catalog import COMMAND_DESCRIPTIONS
 from .parsers import WideHelpFormatter
+from .registry import ENTRIES
 from .shared_args import (
     add_llm_method_arg,
     add_mcp_config_arg,
@@ -30,7 +30,7 @@ def add_implement_parser(subparsers: Any) -> None:
     """Add the implement command parser."""
     implement_parser = subparsers.add_parser(
         "implement",
-        help=COMMAND_DESCRIPTIONS["implement"],
+        help=ENTRIES["implement"].summary,
         formatter_class=WideHelpFormatter,
     )
     add_project_dir_arg(implement_parser)
@@ -55,7 +55,7 @@ def add_review_plan_parser(subparsers: Any) -> None:
     """Add the review-plan command parser."""
     review_plan_parser = subparsers.add_parser(
         "review-plan",
-        help=COMMAND_DESCRIPTIONS["review-plan"],
+        help=ENTRIES["review-plan"].summary,
         formatter_class=WideHelpFormatter,
     )
     add_project_dir_arg(review_plan_parser)
@@ -80,7 +80,7 @@ def add_review_implementation_parser(subparsers: Any) -> None:
     """Add the review-implementation command parser."""
     review_implementation_parser = subparsers.add_parser(
         "review-implementation",
-        help=COMMAND_DESCRIPTIONS["review-implementation"],
+        help=ENTRIES["review-implementation"].summary,
         formatter_class=WideHelpFormatter,
     )
     add_project_dir_arg(review_implementation_parser)
@@ -105,7 +105,7 @@ def add_create_plan_parser(subparsers: Any) -> None:
     """Add the create-plan command parser."""
     create_plan_parser = subparsers.add_parser(
         "create-plan",
-        help=COMMAND_DESCRIPTIONS["create-plan"],
+        help=ENTRIES["create-plan"].summary,
         epilog="Sets failure labels and posts comments on error.",
         formatter_class=WideHelpFormatter,
     )
@@ -134,7 +134,7 @@ def add_rebase_parser(subparsers: Any) -> None:
     """Add the rebase command parser."""
     rebase_parser = subparsers.add_parser(
         "rebase",
-        help=COMMAND_DESCRIPTIONS["rebase"],
+        help=ENTRIES["rebase"].summary,
         epilog=(
             "Exit codes: 0 = success or no-op (already current), "
             "1 = aborted / needs human, 2 = error (bad repo/args, push rejected)."
@@ -161,7 +161,7 @@ def add_create_pr_parser(subparsers: Any) -> None:
     """Add the create-pr command parser."""
     create_pr_parser = subparsers.add_parser(
         "create-pr",
-        help=COMMAND_DESCRIPTIONS["create-pr"],
+        help=ENTRIES["create-pr"].summary,
         formatter_class=WideHelpFormatter,
     )
     add_project_dir_arg(create_pr_parser)
@@ -187,7 +187,7 @@ def add_fix_conflict_parser(subparsers: Any) -> None:
     """Add the fix-conflict command parser."""
     fix_conflict_parser = subparsers.add_parser(
         "fix-conflict",
-        help=COMMAND_DESCRIPTIONS["fix-conflict"],
+        help=ENTRIES["fix-conflict"].summary,
         formatter_class=WideHelpFormatter,
     )
     add_project_dir_arg(fix_conflict_parser)
@@ -201,7 +201,7 @@ def add_fix_ci_parser(subparsers: Any) -> None:
     """Add the fix-ci command parser."""
     fix_ci_parser = subparsers.add_parser(
         "fix-ci",
-        help=COMMAND_DESCRIPTIONS["fix-ci"],
+        help=ENTRIES["fix-ci"].summary,
         formatter_class=WideHelpFormatter,
     )
     add_project_dir_arg(fix_ci_parser)
@@ -227,7 +227,7 @@ def add_coordinator_parsers(subparsers: Any) -> None:
     """Add coordinator command parser (direct command, no subcommands)."""
     coordinator_parser = subparsers.add_parser(
         "coordinator",
-        help=COMMAND_DESCRIPTIONS["coordinator"],
+        help=ENTRIES["coordinator"].summary,
         formatter_class=WideHelpFormatter,
     )
 
