@@ -23,6 +23,37 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ## Tasks
 
-<!-- Tasks populated from pr_info/steps/ by prepare_task_tracker -->
+### Step 1: `utils/watch_follow.py` — the follower as a stdlib-only module ([step_1.md](./steps/step_1.md))
+
+- [ ] Implementation: ported follower tests, `watched_ancestor` walk tests and regex-vs-formatter test, then `src/mcp_coder/utils/watch_follow.py`
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared
+
+### Step 2: `mcp-coder watch --follow FILE` ([step_2.md](./steps/step_2.md))
+
+- [ ] Implementation: `TestFollow` tests, then `WATCH_DEFAULTS`, `--follow` option, check in `validate_watch`, dispatch in `execute_watch`, `docs/cli-reference.md`
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared
+
+### Step 3: `/jenkins_watch` skill calls `mcp-coder watch` ([step_3.md](./steps/step_3.md))
+
+- [ ] Implementation: rewrite `.claude/skills/jenkins_watch/SKILL.md` per the watch contract; acceptance searches clean
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared
+
+### Step 4: `/epic_run` skill and list-mode rules call `mcp-coder watch` ([step_4.md](./steps/step_4.md))
+
+- [ ] Implementation: update `.claude/skills/epic_run/SKILL.md` and `watch_list_mode.md` per the watch contract; acceptance searches clean
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared
+
+### Step 5: Other docs name `mcp-coder watch` / `--follow` ([step_5.md](./steps/step_5.md))
+
+- [ ] Implementation: `.claude/CLAUDE.md`, `docs/hub/watch-contract.md`, `docs/repository-setup/internal.md`, claude-permissions docs, cheat sheet; acceptance searches clean
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared
 
 ## Pull Request
+
+- [ ] PR review: review the full branch diff against the base branch and address findings
+- [ ] PR summary prepared
