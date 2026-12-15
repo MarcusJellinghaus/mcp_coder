@@ -39,6 +39,7 @@ def entry_name(key: IssueKey, epic: IssueKey) -> str
 - Label results wait for the child's build to end (WX-38): `EVENT: problem` first, then the label event.
 - `--idle`: time at a pickup label before `EVENT: waiting <entry> <label> (<waiting text>)`, one per wait (WC-75, WC-76); no `idle` result. `--report`: `EVENT: heartbeat <entry>` once per interval, counted from the build's start (WC-74).
 - `--since`: `look_back` of step 9 with `watched` = open candidates; findings give `EVENT: unresolved <child>` without joining it (WC-78). Exception to step 6's slot order: in epic mode with `--since`, the `unresolved` finding lines and the `EVENT: unresolved` lines print before the `watching …` line (WC-78: `label:` → `unresolved …` → `EVENT: unresolved …` → `watching 43; 2 builds known`).
+- `--watch-only` follows step 6's `--watch-only` rule (epic part, as `jenkins_tools/watch.py` line 495 `label_only=start and options.watch_only`). The start read prints the members' `label:` lines before `watching …` but decides no event from them. The events (`EVENT: your-turn 43 … (Overview)`, `EVENT: your-turn 44 … (blocked by dependency)`) come only from the first issue read after start (WC-80). Without `--watch-only` they follow the start read at once.
 - No sub-issues: `note: epic #N: no sub-issues found; watching on` once, plus `; the issue cache has no sub_issues / parent fields (mcp-workspace older than #453?)` when the epic's issue data lacks those fields; `watching none; 0 builds known` (WC-85).
 
 ## ALGORITHM

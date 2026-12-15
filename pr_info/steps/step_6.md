@@ -117,6 +117,14 @@ if not started: open the gate when Jenkins is good and (every watched repo has l
 else: label results (WHOSE_TURN) once the row's build is not running; idle timer (no build ran, no label holds)
 ```
 
+`--watch-only` (`WatchOptions.watch_only`; reference: `jenkins_tools/watch.py` lines 569 and 588 for modes `issue`/`issues`, line 495 for epic):
+
+1. No start check: no `newest <build line>` lines and no start-check result (`problem` or a label result) when the gate opens. The gate itself is unchanged: it still waits for the first good Jenkins snapshot and each watched repo's first issue-cache result.
+2. No label result (`your-turn`, `done`, `next:`, `PR created`) is decided from the issue read at start. Label results come only from a new issue read after the gate opened.
+3. Modes `issue`/`issues`: the read at start prints no `label:` line, and its labels are not recorded as printed. The first read after start then prints `label:` (and `PR created`) as a change and decides the result. Epic mode prints the `label:` lines of the start read (step 11, WC-80) but still decides nothing from that read.
+
+WC-03 check: the start read is silent → gate opens → `watching 43; 1 builds known` (no `newest` line) → the next read prints `label: status-07:code-review` → `next: /implementation_review_supervisor` → `RESULT: your-turn status-07:code-review`. The `--since` look-back still replaces the start check with `--watch-only` (step 9, WC-44).
+
 `run_watch` loop:
 
 ```
