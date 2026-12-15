@@ -13,6 +13,7 @@ then the code. Only touch the files listed under WHERE. One commit for this step
 - `src/mcp_coder/jenkins_tools/watch_labels.py`
 - `src/mcp_coder/jenkins_tools/watch.py`
 - `tests/jenkins_operations/test_console_log.py`
+- `tests/jenkins_tools/test_watch_labels.py`
 
 ## WHAT
 
@@ -42,9 +43,13 @@ PROBLEM_STATUSES = frozenset({"failure", "unstable", "aborted"})
 
 ## HOW
 
-- `watch_labels.py`: delete the two constants, import them from
-  `mcp_coder.jenkins_operations.console_log`. `inspect_log` keeps its printing
-  logic unchanged.
+- `watch_labels.py`: delete the two constants. `inspect_log` (lines 110-116) prints
+  through `log_excerpt` instead of its hand-written cap and cut:
+  `excerpt = log_excerpt(matches)`; print each of `excerpt.matches` as
+  `  {line_number:>6}: {text}`; when `excerpt.total > len(excerpt.matches)`, print
+  `  ... {excerpt.total - len(excerpt.matches)} more, see the log file`. Import
+  `log_excerpt` from `mcp_coder.jenkins_operations.console_log`; the two limits are
+  no longer needed in `watch_labels.py`. The printed output must not change.
 - `watch.py`: delete the local `PROBLEM_STATUSES`, import it from
   `mcp_coder.jenkins_operations.builds` (the name stays available in `watch`).
 - `read_log` is the only place that runs `command_section` + `scan_log` for the
@@ -80,3 +85,9 @@ read_log(text):
   not cut.
 - More than `MAX_PRINTED_MATCHES` matches → 25 kept, `total` is the full count.
 - `read_log(LABEL_LOG)[0] == log_label(LABEL_LOG)` for a label-change log.
+
+In `tests/jenkins_tools/test_watch_labels.py`:
+
+- `inspect_log` on a log with 27 error lines prints exactly 25 match lines and
+  `  ... 2 more, see the log file` (no test covers this line today).
+- Existing `inspect_log` tests (warning cut at 200, errors in full) stay unchanged.

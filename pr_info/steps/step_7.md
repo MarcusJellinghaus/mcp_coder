@@ -1,83 +1,65 @@
-# Step 7 — Jenkins cell tooltip `log:` line, and docs
+# Step 7 — Details…: the "Jenkins log" section
 
 ## LLM prompt
 
 Read `pr_info/steps/summary.md`, then implement **Step 7** as described in
-`pr_info/steps/step_7.md`. Steps 1–6 are done. Write the tests first, then the code,
-then update the two docs files. Only touch the files listed under WHERE. One commit
-for this step.
+`pr_info/steps/step_7.md`. Step 6 is done (`JenkinsCell.excerpt`). Write the tests
+first, then the code. Only touch the files listed under WHERE. One commit for this
+step.
 
 ## WHERE
 
-- `src/mcp_coder/hub/core/columns/jenkins.py`
-- `tests/hub/core/columns/test_jenkins.py`
-- `docs/hub/data-model.md`
-- `docs/hub/data-inventory/jenkins.md`
+- `src/mcp_coder/hub/core/diagnostics.py`
+- `tests/hub/core/test_diagnostics.py`
 
 ## WHAT
 
 ```python
-MAX_TOOLTIP_LOG_WIDTH = 150
+NO_LOG_MATCHES_TEXT = "no error, warning or decision lines"
 
-def _log_line(excerpt: LogExcerpt) -> str | None:
-    """Return ``log: <line> (+N more)`` for the tooltip; ``None`` without a line."""
+def _jenkins_log_lines(row: RowView) -> list[str]:
+    """Return the Jenkins log section; empty without an excerpt."""
 ```
 
-`jenkins_tooltip` appends `_log_line(cell.excerpt)` when the cell has an excerpt and
-the result is not `None`; docstring mentions the line.
+`row_details_text(row)` appends `_jenkins_log_lines(row)` at the end; its docstring
+names the new section.
 
 ## HOW
 
-- Imports from `mcp_coder.jenkins_operations.console_log`: `LogExcerpt`,
-  `TRACEBACK_HEADER`, `strip_timestamp` (allowed; never `jenkins_tools`).
-- Candidates: matches whose `strip_timestamp(text).strip() != TRACEBACK_HEADER`.
-- Pick the first `error` candidate, else the first candidate; none → `None`.
-- Text: `strip_timestamp(text).strip()`, cut to `MAX_TOOLTIP_LOG_WIDTH` with `…`
-  appended when cut. A multi-line `ERROR:` message shows its first line (the
-  continuations are separate matches and appear in Details…).
-- `(+N more)` with `N = excerpt.total - 1`, omitted when `N == 0`.
-- Text is already scrubbed by the source (step 4).
+- Read only `row.cells.get(JENKINS_CELL)`; no section when the cell or its
+  `excerpt` is `None`.
+- Console URL from `console_url(row)` (`.actions.open_console`); omit the URL line
+  when it is `None`.
+- Text is already scrubbed by the source (step 5) — no second scrub.
+- Timestamps are kept (full `match.text`).
+- The diagnostics export (`build_diagnostics`) is not changed.
 
 ## ALGORITHM
 
 ```
-candidates = [m for m in excerpt.matches if strip_timestamp(m.text).strip() != TRACEBACK_HEADER]
-if not candidates: return None
-pick = next((m for m in candidates if m.kind == "error"), candidates[0])
-text = strip_timestamp(pick.text).strip(); cut to 150 + "…" if longer
-more = excerpt.total - 1
-return f"log: {text}" + (f" (+{more} more)" if more else "")
+cell = row.cells.get(JENKINS_CELL)
+if cell is None or cell.excerpt is None: return []
+lines = [f"Jenkins log (#{cell.number}, {cell.status}):"]
+lines += [f"{m.line_number:>6}: {m.text}" for m in cell.excerpt.matches] or [f"  {NO_LOG_MATCHES_TEXT}"]
+if cell.excerpt.total > len(matches): lines.append(f"  … {total - len(matches)} more")
+if (url := console_url(row)): lines.append(f"  {url}")
 ```
 
 ## DATA
 
-Tooltip ends e.g. with `log: ValueError: no plan file found (+3 more)`.
+Example:
 
-## Tests (write first, in `tests/hub/core/columns/test_jenkins.py`)
+```
+Jenkins log (#412, failure):
+   123: [10:00:00] ERROR: Unexpected exception in workflow
+   126: [10:00:00] TOML parse error: Cannot overwrite a value
+  https://jenkins/job/x/412/console
+```
 
-- A warning before an error → the error line is shown.
-- Traceback header + exception line → the exception line is shown, not the header.
-- Timestamper prefix (`[10:00:00] `) is stripped.
-- A 300-character line → 150 characters plus `…`.
-- `total` 4 → `(+3 more)`; `total` 1 → no suffix.
-- Excerpt with no matches, or cell without excerpt → tooltip unchanged from today.
+## Tests (write first, in `test_diagnostics.py`)
 
-## Docs
-
-- `docs/hub/data-model.md`:
-  - class diagram `Build { BuildInfo; label; log_label; excerpt }`;
-  - `FINISHED_BUILDS` row: entries carry `log_label` and, for `failure` /
-    `unstable` / `aborted`, the scrubbed `excerpt`;
-  - `RowMemory` table: new `build_excerpt` row — `BuildExcerpt(build: BuildKey,
-    excerpt: LogExcerpt) | None`; set by the Jenkins source's `excerpt_update` when a
-    problem build of the issue finishes; never cleared; read by `jenkins_cell`
-    (only for the build it shows);
-  - §4.7 `log_label` row: computed with the excerpt by `read_log` (one scan);
-  - cells row / §4.7: `JENKINS_CELL` carries `excerpt`, shown in Details… and the
-    tooltip `log:` line.
-- `docs/hub/data-inventory/jenkins.md`:
-  - `log_matches` row: `scan_log` / `LOG_PATTERNS` / `MAX_PRINTED_MATCHES` now in
-    `jenkins_operations/console_log.py`; traceback exception lines and `ERROR:`
-    continuations are `error`; hub use: Details… section and tooltip `log:` line
-    for problem builds (replace "hub use not planned");
-  - `build_status` row: `PROBLEM_STATUSES` now in `jenkins_operations/builds.py`.
+- Row with a failure cell and a two-match excerpt → exact line list (attention,
+  listed-because, then the section and the URL).
+- `total` larger than the kept matches → `  … N more` line before the URL.
+- Excerpt with no matches → `  no error, warning or decision lines` plus the URL.
+- Existing `test_row_details_text_full` / `_plain` stay unchanged (no Jenkins cell).

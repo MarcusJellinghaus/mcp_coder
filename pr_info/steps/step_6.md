@@ -1,65 +1,58 @@
-# Step 6 — Details…: the "Jenkins log" section
+# Step 6 — `jenkins_cell` contributor sets `JenkinsCell.excerpt`
 
 ## LLM prompt
 
 Read `pr_info/steps/summary.md`, then implement **Step 6** as described in
-`pr_info/steps/step_6.md`. Step 5 is done (`JenkinsCell.excerpt`). Write the tests
-first, then the code. Only touch the files listed under WHERE. One commit for this
-step.
+`pr_info/steps/step_6.md`. Step 5 is done (`RowMemory.build_excerpt`,
+`BuildExcerpt`). Write the tests first, then the code. Only touch the files listed
+under WHERE. One commit for this step.
 
 ## WHERE
 
-- `src/mcp_coder/hub/core/diagnostics.py`
-- `tests/hub/core/test_diagnostics.py`
+- `src/mcp_coder/hub/core/assess/jenkins_cell.py`
+- `tests/hub/core/assess/test_jenkins_cell.py`
 
 ## WHAT
 
 ```python
-NO_LOG_MATCHES_TEXT = "no error, warning or decision lines"
-
-def _jenkins_log_lines(row: RowView) -> list[str]:
-    """Return the Jenkins log section; empty without an excerpt."""
+@dataclass(frozen=True)
+class JenkinsCell:
+    ...                                   # existing fields unchanged
+    excerpt: LogExcerpt | None = None
+    """Matched log lines of this build; only a build that ended failure,
+    unstable or aborted while the hub ran."""
 ```
-
-`row_details_text(row)` appends `_jenkins_log_lines(row)` at the end; its docstring
-names the new section.
 
 ## HOW
 
-- Read only `row.cells.get(JENKINS_CELL)`; no section when the cell or its
-  `excerpt` is `None`.
-- Console URL from `console_url(row)` (`.actions.open_console`); omit the URL line
-  when it is `None`.
-- Text is already scrubbed by the source (step 4) — no second scrub.
-- Timestamps are kept (full `match.text`).
-- The diagnostics export (`build_diagnostics`) is not changed.
+- In `contribute`, after the build is chosen (part's newest, else
+  `RowMemory.last_build`), look up `memory.build_excerpt` (memory may be `None`).
+- Set `excerpt` only when `stored.build == (build.job_path, build.number)`.
+  `JenkinsCell` has no job path, so compare against the chosen `BuildInfo`, never
+  `cell.number`. No status check here: the source stores only problem builds and a
+  finished build's result never changes.
+- Update the module docstring (one sentence on the excerpt).
 
 ## ALGORITHM
 
 ```
-cell = row.cells.get(JENKINS_CELL)
-if cell is None or cell.excerpt is None: return []
-lines = [f"Jenkins log (#{cell.number}, {cell.status}):"]
-lines += [f"{m.line_number:>6}: {m.text}" for m in cell.excerpt.matches] or [f"  {NO_LOG_MATCHES_TEXT}"]
-if cell.excerpt.total > len(matches): lines.append(f"  … {total - len(matches)} more")
-if (url := console_url(row)): lines.append(f"  {url}")
+memory = ctx.memory.get(facts.key)
+stored = memory.build_excerpt if memory is not None else None
+excerpt = stored.excerpt if stored and stored.build == (build.job_path, build.number) else None
+draft.set_cell(JENKINS_CELL, JenkinsCell(..., excerpt=excerpt))
 ```
 
 ## DATA
 
-Example:
+`JenkinsCell.excerpt: LogExcerpt | None`, default `None` (existing equality tests
+unchanged).
 
-```
-Jenkins log (#412, failure):
-   123: [10:00:00] ERROR: Unexpected exception in workflow
-   126: [10:00:00] TOML parse error: Cannot overwrite a value
-  https://jenkins/job/x/412/console
-```
+## Tests (write first, in `test_jenkins_cell.py`)
 
-## Tests (write first, in `test_diagnostics.py`)
-
-- Row with a failure cell and a two-match excerpt → exact line list (attention,
-  listed-because, then the section and the URL).
-- `total` larger than the kept matches → `  … N more` line before the URL.
-- Excerpt with no matches → `  no error, warning or decision lines` plus the URL.
-- Existing `test_row_details_text_full` / `_plain` stay unchanged (no Jenkins cell).
+- Part's newest build #412 `failure`, memory `BuildExcerpt((JOB, 412), EXCERPT)` →
+  `cell.excerpt == EXCERPT`.
+- No part, `last_build` #412 from memory (build left the poll, past `KEEP_FINISHED`)
+  → excerpt still shown.
+- Part's newest build #413 (newer), excerpt stored for #412 → `cell.excerpt is None`.
+- Same number on another job path → `None`.
+- Memory without `build_excerpt` → `None`.

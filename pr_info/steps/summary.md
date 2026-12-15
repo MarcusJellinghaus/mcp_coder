@@ -27,7 +27,9 @@ Paths are relative to `src/mcp_coder/` unless they start with a top-level folder
    `log_label(text)` becomes `read_log(text)[0]`. `LogExcerpt(matches, total)` holds
    at most `MAX_PRINTED_MATCHES` (25) matches, warnings cut at `MAX_WARNING_WIDTH`
    (200), and the uncapped count. The two limits move here from
-   `jenkins_tools/watch_labels.py`; `inspect_log` imports them.
+   `jenkins_tools/watch_labels.py`; `inspect_log` prints through `log_excerpt`
+   (matches and the "... N more" count from `total`), so the cap and cut exist
+   once. Its printed output is unchanged.
 2. **Scanner state** (`scan_log`): one loop with two small pieces of state — a
    traceback-block flag and a continuation counter. Continuation never overrides a
    `LOG_PATTERNS` kind, so `log_label` / `label_change` are unaffected. Text Finder
@@ -49,7 +51,9 @@ Paths are relative to `src/mcp_coder/` unless they start with a top-level folder
      match a newer build. Memory is not persisted (no excerpt after a hub restart).
 5. **Redaction reachable from core** — `scrub_text` and its regexes move from
    `hub/core/diagnostics.py` to a new `hub/core/redaction.py` (nothing in
-   `hub/core` may import `diagnostics`); `diagnostics` re-exports `scrub_text`.
+   `hub/core` may import `diagnostics`), as a pure move with `move_symbol` in its
+   own step; its tests move to `tests/hub/core/test_redaction.py`. `diagnostics`
+   imports it only for `clean` and drops it from `__all__` (no re-export).
 6. **Cell carries the excerpt** — `JenkinsCell.excerpt: LogExcerpt | None = None`,
    set by the `jenkins_cell` contributor when the stored `BuildKey` equals
    `(build.job_path, build.number)` of the build it shows. The source stores only
@@ -71,14 +75,17 @@ Paths are relative to `src/mcp_coder/` unless they start with a top-level folder
 
 ### Created
 - `src/mcp_coder/hub/core/redaction.py` — `scrub_text` (moved)
+- `tests/hub/core/test_redaction.py` — the `scrub_text` tests (moved)
 
 ### Modified
 - `src/mcp_coder/jenkins_operations/console_log.py` — scanner rules, `strip_timestamp`,
   `TRACEBACK_HEADER`, `LogExcerpt`, `log_excerpt`, `read_log`, limits
 - `src/mcp_coder/jenkins_operations/builds.py` — `PROBLEM_STATUSES`
 - `src/mcp_coder/jenkins_tools/watch.py` — imports `PROBLEM_STATUSES`
-- `src/mcp_coder/jenkins_tools/watch_labels.py` — imports the two limits
-- `src/mcp_coder/hub/core/diagnostics.py` — re-exports `scrub_text`; Details section
+- `src/mcp_coder/jenkins_tools/watch_labels.py` — `inspect_log` prints through
+  `log_excerpt`; limits removed
+- `src/mcp_coder/hub/core/diagnostics.py` — `scrub_text` moved out (imported for
+  `clean`, not in `__all__`); Details section
 - `src/mcp_coder/hub/core/memory.py` — `BuildExcerpt`, `RowMemory.build_excerpt`
 - `src/mcp_coder/hub/core/sources/jenkins.py` — `FinishedBuild.excerpt`, `_read_log`,
   `excerpt_update`
@@ -86,6 +93,7 @@ Paths are relative to `src/mcp_coder/` unless they start with a top-level folder
 - `src/mcp_coder/hub/core/columns/jenkins.py` — tooltip `log:` line
 - `docs/hub/data-model.md`, `docs/hub/data-inventory/jenkins.md`
 - Tests: `tests/jenkins_operations/test_console_log.py`,
+  `tests/jenkins_tools/test_watch_labels.py`,
   `tests/hub/core/sources/test_jenkins_finished.py`,
   `tests/hub/core/assess/test_jenkins_cell.py`, `tests/hub/core/test_diagnostics.py`,
   `tests/hub/core/columns/test_jenkins.py`
@@ -95,7 +103,8 @@ Paths are relative to `src/mcp_coder/` unless they start with a top-level folder
 1. Scanner: traceback exception line (decision 9) — `step_1.md`
 2. Scanner: multi-line `ERROR:` continuation (decision 10) — `step_2.md`
 3. Excerpt + shared limits + `PROBLEM_STATUSES` in `jenkins_operations` — `step_3.md`
-4. Hub storage: redaction module, `FinishedBuild.excerpt`, `RowMemory.build_excerpt` — `step_4.md`
-5. `jenkins_cell` contributor sets `JenkinsCell.excerpt` — `step_5.md`
-6. Details… section — `step_6.md`
-7. Jenkins tooltip `log:` line + docs — `step_7.md`
+4. Move `scrub_text` to `hub/core/redaction.py` (pure move, `move_symbol`) — `step_4.md`
+5. Hub storage: `FinishedBuild.excerpt`, `RowMemory.build_excerpt` — `step_5.md`
+6. `jenkins_cell` contributor sets `JenkinsCell.excerpt` — `step_6.md`
+7. Details… section — `step_7.md`
+8. Jenkins tooltip `log:` line + docs — `step_8.md`
