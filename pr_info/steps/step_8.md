@@ -4,7 +4,7 @@
 
 Read `pr_info/steps/summary.md`, then implement **Step 8** as described in
 `pr_info/steps/step_8.md`. Steps 1–7 are done. Write the tests first, then the code,
-then update the two docs files. Only touch the files listed under WHERE. One commit
+then update the four docs files. Only touch the files listed under WHERE. One commit
 for this step.
 
 ## WHERE
@@ -13,6 +13,8 @@ for this step.
 - `tests/hub/core/columns/test_jenkins.py`
 - `docs/hub/data-model.md`
 - `docs/hub/data-inventory/jenkins.md`
+- `docs/hub/data-inventory/hub-memory-and-settings.md`
+- `docs/hub/architecture.md`
 
 ## WHAT
 
@@ -81,3 +83,12 @@ Tooltip ends e.g. with `log: ValueError: no plan file found (+3 more)`.
     continuations are `error`; hub use: Details… section and tooltip `log:` line
     for problem builds (replace "hub use not planned");
   - `build_status` row: `PROBLEM_STATUSES` now in `jenkins_operations/builds.py`.
+- `docs/hub/data-inventory/hub-memory-and-settings.md`: new `RowMemory.build_excerpt`
+  row in the per-field table (after `RowMemory.last_build`, same columns):
+  matched log lines of the issue's last problem build (`failure` / `unstable` /
+  `aborted`); `BuildExcerpt \| None`; Jenkins source (`excerpt_update`, from
+  `FinishedBuild.excerpt`); memory; set when a problem build finishes, never
+  cleared; read by `jenkins_cell` only for the build it shows; Details… section and
+  tooltip `log:` line; lost on restart.
+- `docs/hub/architecture.md` (line 74, the `RowMemory` list in **Layers**): add
+  "the last problem build's log excerpt" after "last build".

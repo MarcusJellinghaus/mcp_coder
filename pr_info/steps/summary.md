@@ -91,7 +91,8 @@ Paths are relative to `src/mcp_coder/` unless they start with a top-level folder
   `excerpt_update`
 - `src/mcp_coder/hub/core/assess/jenkins_cell.py` — `JenkinsCell.excerpt`
 - `src/mcp_coder/hub/core/columns/jenkins.py` — tooltip `log:` line
-- `docs/hub/data-model.md`, `docs/hub/data-inventory/jenkins.md`
+- `docs/hub/data-model.md`, `docs/hub/data-inventory/jenkins.md`,
+  `docs/hub/data-inventory/hub-memory-and-settings.md`, `docs/hub/architecture.md`
 - Tests: `tests/jenkins_operations/test_console_log.py`,
   `tests/jenkins_tools/test_watch_labels.py`,
   `tests/hub/core/sources/test_jenkins_finished.py`,
