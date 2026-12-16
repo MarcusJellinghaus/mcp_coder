@@ -35,6 +35,7 @@ Coverage: executor jobs (`executor_job_path`) and repos with a `[coordinator.rep
 | `--job PATH` | dropped | Executor jobs of the configured repos only (WX-25) |
 | `--limit N` | dropped | The hub lists the newest 50 finished builds per job path (`RECENT_LIMIT`) (WX-25) |
 | `--interval SECONDS` | dropped | Sources keep their own intervals (issue decision 13; WX-25) |
+| `--follow FILE` | new | Prints the event lines of a watch's `--output FILE` (the regexes below) as it grows, resuming from `FILE.cursor`; ends after `RESULT:` (0), `FILE` gone or stdout failed (1), parent gone or 35 min without a line (3). No engine, no other watch option (exit 2). `utils/watch_follow.py` (#1905) |
 | `--list`, `--inspect` | outside the watch | Stay in `jenkins_tools` (`tools/jenkins_watch.py`), untouched (#1876 decision 6) |
 
 Fixed timers:
@@ -83,7 +84,7 @@ Every line outside a log block starts with `[HH:MM:SS] ` (local time). `<entry>`
 | look-back | `[HH:MM:SS] unresolved <entry, else <prefix> #<issue>>: <job path> #<n> <status>`; `[HH:MM:SS] no unresolved failures since HH:MM:SS (<n> issues checked)`; `[HH:MM:SS] look-back: listing hit 50 builds, oldest started HH:MM; earlier builds in the window may be missing` | `--since` (WX-18, WX-19). The `unresolved` finding lines come last, right before the `RESULT:` / `EVENT: unresolved` lines |
 | `log:` scan block | `  log: <path> (<n> lines; command section: lines <a>-<b>; error <n>, decision <n>, warning <n>)`, or `…; no command section, whole log scanned; …`; then `  label: <from> → <to>` when the log changes the label; then up to 25 matches `  <line number right-aligned in 6>: <text>` (warnings cut at 200 characters); then `  ... <n> more, see the log file` | A failed build (`log_block` in `jenkins_operations/console_log.py`; #1872's excerpt). No other build (WX-24) |
 
-The formats are unchanged from the old watcher (issue decision 10) except where a `WX-nn` row records a difference. `tools/jenkins_watch_follow.py` prints the lines matching `^(?:\[\d\d:\d\d:\d\d\] |  label: )` and stops after `^\[\d\d:\d\d:\d\d\] RESULT: `; both skills parse the `RESULT:`, `EVENT:`, `label:`, `next:`, `waiting:` and `note:` lines. A format changes only through a `WX-nn` row.
+The formats are unchanged from the old watcher (issue decision 10) except where a `WX-nn` row records a difference. `mcp-coder watch --follow` (`utils/watch_follow.py`) prints the lines matching `^(?:\[\d\d:\d\d:\d\d\] |  label: )` and stops after `^\[\d\d:\d\d:\d\d\] RESULT: `; a test in `tests/hub/core/watch/` keeps both regexes matching the formatters' lines. Both skills parse the `RESULT:`, `EVENT:`, `label:`, `next:`, `waiting:` and `note:` lines. A format changes only through a `WX-nn` row.
 
 ## Exit codes
 
@@ -92,7 +93,7 @@ The formats are unchanged from the old watcher (issue decision 10) except where 
 | 0 | Every result except `jenkins-error` |
 | 3 | `RESULT: jenkins-error`. Jenkins not configured: before the engine starts, no `RESULT:` line. A `JENKINS` fact error on the first poll is no special case: it runs through the same 5-min window as later errors and ends with `RESULT: jenkins-error` (a shorter outage at start is retried). Today an `Error:` on the first listing exits 3 at once without a `RESULT:` line (WX-29; accepted: the hub has no separate first listing) |
 | 2 | Bad arguments; the `--output` file exists; no GitHub token, in every mode (WX-33); an entry in a repo without a `[coordinator.repos.*]` section, or not in the issue cache after the first issue-cache poll (replaces `unwatched`, issue decision 11; WX-12, WX-23). Not on an issue-cache source error: that prints `GitHub check failed` and the watch goes on |
-| 1 | A crash (the command's own catch-all; `cli/main.py` would return 2) |
+| 1 | A crash (the command's own catch-all; `run_command` in `cli/pipeline.py` would return 2) |
 
 ## Deliberate differences
 

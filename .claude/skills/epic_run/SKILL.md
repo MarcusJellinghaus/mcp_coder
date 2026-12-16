@@ -3,8 +3,8 @@ description: Work through an epic's sub-issues, or a list of issues (--issues), 
 disable-model-invocation: true
 argument-hint: "<epic-issue-number> | --issues <N,N,...>"
 allowed-tools:
+  - "Bash(mcp-coder watch *)"
   - "Bash(tools/jenkins_watch.sh *)"
-  - "Bash(tools/jenkins_watch_follow.sh *)"
   - "Bash(mcp-coder config get *)"
   - TaskStop
 ---
@@ -31,10 +31,10 @@ Pointers: `/jenkins_watch` for the watcher mechanics; `watch_list_mode.md` in th
   - Epic-only, not applied in list mode: the `Epic` / `Overview` ignore label and assignment (above), the `blocks` column and the merge-first text ("Status table", "Merging"), the offer to close the epic at "End", "untrusted GitHub text on the epic" and "closing the epic" under "Stops that need the user", the title check against the sub-issue list ("Unexpected state"), the epic in "Untrusted epic, …" under "Trusted authors", and "at the epic's end" under "Watching". The epic-mode watcher rules are replaced by the list-mode ones ("Watching").
   - The journal holds the list: `list N,N,...` at the start; `add <entry>` / `drop <entry>` (`N` or `owner/repo#N`) only when the user changes the list. Issues created during the run join only on the user's word. Read them with the other journal lines at start and resume; the journal's list wins: a passed list that differs → say so in one line, the user can `add` / `drop`.
 - **Start:** once per `/epic_run` invocation, after reading the journals and before the first status table, run exactly `mcp-coder config get --json` (no redirect, no `2>&1`). The grant lasts only for this turn; later turns use the values already read.
-  - Read the stdout line starting with `{`. Use `epic_run.lanes`, `epic_run.merge` and `coordinator.executor_capacity` (`null` = unknown).
-  - A `warning` on one of these three entries (`epic_run.*`, `coordinator.executor_capacity`) → one line to the user and a journal line. Warnings on any other key (e.g. `coordinator.cache_refresh_minutes`, `coordinator.dispatch_delay_seconds`) are neither shown nor journaled.
+  - Read the stdout line starting with `{`. Use `epic_run.lanes` and `epic_run.merge`.
+  - A `warning` on one of these two entries (`epic_run.lanes`, `epic_run.merge`) → one line to the user and a journal line. Warnings on any other key (e.g. `coordinator.cache_refresh_minutes`, `coordinator.dispatch_delay_seconds`) are neither shown nor journaled.
   - Journal one line with the values and their `source`. It is informational and not read back on resume.
-  - Any non-zero exit → defaults: lanes 2, merge `ask`, capacity unknown. Tell the user in one line and journal `source: fallback (<first error line>)`. No text matching on the error.
+  - Any non-zero exit → defaults: lanes 2, merge `ask`. Tell the user in one line and journal `source: fallback (<first error line>)`. No text matching on the error.
   - One Bash-log line: `HH:MM | config | mcp-coder config get --json | no MCP tool; exit <code>`.
 - Build and show the status table ("Status table"). Start and resume are the same: the table comes from GitHub; from the journals (all of the run key's dated `<run key>_<date>.md` journals, oldest first, the latest line wins; `<run key>_bash_commands.md` is not one of them; run key as in "Logs") come the held set, the latest `merge on|off` line, the `merge-self` sub-issues and the clear-cut hand-offs handled so far (sub-issue + hand-off kind); the first watcher start uses `--watch-only` (`watch_list_mode.md`).
 - A sub-issue is finished when it is closed, or open at `status-99:merged`.
@@ -124,7 +124,7 @@ Pointers: `/jenkins_watch` for the watcher mechanics; `watch_list_mode.md` in th
   - `merge <N>` takes the issue number. The reported `merged PR #<pr> for issue #<N>` normally names a different PR number, which is not a mismatch.
   - Once the report is read, write the Bash log line ("Logs") and delete the log path the operator reported with `delete_this_file`; the operator has no delete tool. When withdrawn (`TaskStop`), the operator reports no log path: once `github_pr_view` is checked, write the Bash log line and leave the log for the end-of-run cleanup ("Watching").
   - Watcher restarts (`TaskStop` of watcher and Monitor) never stop a running operator `merge` task.
-- **Merged** → launch the operator with `status`, `status-99:merged`, no `from_status`, the PR number, and `reference_name` for another repo's child (it confirms the merge with `github_pr_view` first; open or closed issue; PR-health may have relabelled it meanwhile), then "After a merge". A merge is handled once: any later watcher `done` for that entry is ignored.
+- **Merged** → launch the operator with `status`, `status-99:merged`, no `from_status`, the PR number, and `reference_name` for another repo's child (it confirms the merge with `github_pr_view` first; open or closed issue; PR-health may have relabelled it meanwhile), then "After a merge". A merge is handled once: any later watcher `done` or `your-turn <entry> status-10:pr-created (no open PR)` for that entry is ignored.
 - **Refused `dirty` / `ci-failed`** → one line to the user: waiting for the coordinator to move it to a fix bot. The watcher keeps going; when the issue is back at `status-10`, `merge-pr` runs again.
 - **Any other refusal, or exit 2** → a stop: report the token. `alerts`, `threads` and `changes-requested` need a human anyway (PR-health moves trusted ones to `status-91`).
 
@@ -142,7 +142,7 @@ Pointers: `/jenkins_watch` for the watcher mechanics; `watch_list_mode.md` in th
 - **A failure that isn't transient or clear-cut** (failure label, `RESULT: problem` or `EVENT: problem`): diagnose, then ask.
 - **Branch state:** the `git status --branch` check fails, a switch finds a diverged branch, or the automated rebase fails. Never reset.
 - **`stuck`:** the bot label disagrees with its builds → report it with the label and the reason from the `RESULT:` or `EVENT: stuck` line, suggest checking the coordinator job and the step's last build; the user says "continue" after checking.
-- **Waiting pickup label:** an `EVENT: waiting` line with no running builds, as the `waiting` rule in `watch_list_mode.md`, section "Epic mode", says → report it with that line. In list mode (no `EVENT:` lines): the same pickup label ending `idle` twice in a row (from your own re-read; `RESULT: idle` names no label) → report it with the last `waiting:` line instead of restarting (`idle` row, "Results"). The coordinator never dispatches an issue whose body is untrusted → name that cause when it applies.
+- **Waiting pickup label:** an `EVENT: waiting` line whose reason is `waiting: nothing running or queued`, as the `waiting` rule in `watch_list_mode.md`, section "Epic mode", says → report it with that line. A busy or queue reason is capacity: one line, no stop. In list mode (no `EVENT:` lines): the same pickup label ending `idle` twice in a row (from your own re-read; `RESULT: idle` names no label) → report it with the last `waiting:` line instead of restarting (`idle` row, "Results"). The coordinator never dispatches an issue whose body is untrusted → name that cause when it applies.
 - **Rebasing an issue's branch:** only when the user asks.
 - **Untrusted GitHub text** on the epic or a sub-issue ("Trusted authors"): the user answers "proceed" or "skip"; the answer holds only for the current session and is asked again after a restart. "Proceed" covers watching and merge steps only.
 - **Issues the run creates:** whether each joins the run ("Per sub-issue", "Analysis").
@@ -166,7 +166,7 @@ Pointers: `/jenkins_watch` for the watcher mechanics; `watch_list_mode.md` in th
 
 ## Watching
 
-- Epic mode: `/jenkins_watch`'s watcher (`tools/jenkins_watch.sh` in the mcp-coder repository): start it once per session with `--epic <epic>` (plus `--issues` for other-repo children), `--watch-only` at the first start. The rules are in `watch_list_mode.md`, section "Epic mode".
+- Epic mode: `/jenkins_watch`'s watcher, `mcp-coder watch` (`/jenkins_watch` step 1, with its Monitor on `mcp-coder watch --follow`; the fallback is there too): start it once per session with `--epic <epic>` (plus `--issues` for other-repo children), `--watch-only` at the first start. The rules are in `watch_list_mode.md`, section "Epic mode".
 - List mode: the watcher with `--issues` on the open listed issues at a bot step or `status-10` (an open `status-99:merged` one is not listed), `--watch-only` at the first start. The rules are in `watch_list_mode.md`, sections "Watch list" and "Results".
 - **Related issues** (both modes): open native blockers of the run's issues that aren't part of the run (e.g. a blocker in another epic), issues the user skipped at "Issues the run creates", and issues the user names. Read them from the `Blocked by:` lines of the status table's reads; add them to `--issues` at each watcher start, so the run sees their progress without being told. The run doesn't analyse, approve or merge them; a related issue at `status-10` → the stop of that name.
 - Epic mode: restart the watcher only after a `RESULT:` line, a crash, a session resume, or a change of its `--issues` list (a new other-repo child, a new or closed related issue).
@@ -199,7 +199,7 @@ Pointers: `/jenkins_watch` for the watcher mechanics; `watch_list_mode.md` in th
 
 - The flow's workflow status changes: the 01→02 or 01→01b approval and 01b→02 once no questions remain, the step skills' promotions, `status-17:code-review-bot` after `status-17f-tasks`, the promotions after a clear-cut hand-off ("Operator").
 - The first retry label after a transient failure.
-- `status-99:merged` — after a watcher-reported merge while the issue is open (`from_status` guard, `watch_list_mode.md`); after the session's own `merge-pr` merge, open or closed, without a guard.
+- `status-99:merged` — after a merge the merged-PR lookup finds for a watcher's `(no open PR)` result while the issue is open (`from_status` guard, `watch_list_mode.md`); after the session's own `merge-pr` merge, open or closed, without a guard.
 - The analysis's issue edits.
 - Clear-cut fixes on the issue branch, committed and pushed through `commit-pusher`.
 - Fast-forwarding the base branch ("Updating the base branch").
@@ -224,4 +224,4 @@ Everything under "Stops that need the user" is asked first. "Without asking" mea
 - The analysis skills take `--repo owner/repo`, resolved as in `issue_approve`'s "Cross-Repo Issues" section.
 - `check_branch_status` takes `<issue> --repo owner/repo`, resolved the same way.
 - Branch-bound skills (`pr_comment_triage`, `rebase`, `implementation_finalise`) aren't extended → for another repo's issue, one line to the user.
-- `/jenkins_watch`'s `--repo` is a coordinator section name, not `owner/repo`: don't mix the two. Except `merge-pr`, whose `--repo` takes `owner/repo`.
+- `mcp-coder watch --repo` takes a coordinator section name or `owner/repo`; `merge-pr`'s `--repo` takes `owner/repo`.

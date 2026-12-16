@@ -9,6 +9,9 @@ Start checks run before the engine starts, each ending the command with an
 ``mcp-coder watch: error: <text>`` line on stderr and no stdout line: GitHub
 token (2), repo resolution and section config (2), Jenkins credentials (3),
 then ``--output`` (2).
+
+``--follow FILE`` tails a watch's ``--output`` file through the stdlib-only
+``utils.watch_follow``: no engine, no ``hub`` import.
 """
 
 from __future__ import annotations
@@ -32,6 +35,7 @@ from ...utils.repo_config import (
     resolve_repo_section,
 )
 from ...utils.tee_output import tee_output
+from ...utils.watch_follow import follow
 
 if TYPE_CHECKING:
     from ...hub.core.repos import RepoRegistry
@@ -45,6 +49,21 @@ _ITEM = re.compile(r"(?:(?P<repo>[^/#\s]+/[^/#\s]+)#)?(?P<issue>\d+)")
 
 ParsedEntry = tuple[str, RepoSection, int]
 """An entry as passed (``""`` for ``--issue``), its section and issue number."""
+
+WATCH_DEFAULTS: dict[str, object] = {
+    "issue": None,
+    "issues": None,
+    "epic": None,
+    "repo": None,
+    "idle": 20.0,
+    "stall": 60.0,
+    "report": 120.0,
+    "output": None,
+    "watch_only": False,
+    "since": None,
+    "log_dir": Path(".scratch"),
+}
+"""Every watch option's default (argparse dest → value); --follow allows none to differ."""
 
 
 def configure_watch(parser: argparse.ArgumentParser) -> None:
@@ -72,21 +91,21 @@ def configure_watch(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--idle",
         type=positive_float,
-        default=20.0,
+        default=WATCH_DEFAULTS["idle"],
         metavar="MINUTES",
         help="Nothing running and no label holding the watch: idle (default: 20)",
     )
     parser.add_argument(
         "--stall",
         type=positive_float,
-        default=60.0,
+        default=WATCH_DEFAULTS["stall"],
         metavar="MINUTES",
         help="A running build without log output this long: stalled (default: 60)",
     )
     parser.add_argument(
         "--report",
         type=positive_float,
-        default=120.0,
+        default=WATCH_DEFAULTS["report"],
         metavar="MINUTES",
         help="A build still running after this long: heartbeat (default: 120)",
     )
@@ -110,14 +129,28 @@ def configure_watch(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--log-dir",
         type=Path,
-        default=Path(".scratch"),
+        default=WATCH_DEFAULTS["log_dir"],
         metavar="DIR",
         help="Folder of saved build logs (default: .scratch)",
+    )
+    parser.add_argument(
+        "--follow",
+        type=Path,
+        metavar="FILE",
+        help="Print the event lines of a --output FILE until its RESULT: line",
     )
 
 
 def validate_watch(args: argparse.Namespace, parser: argparse.ArgumentParser) -> None:
     """Reject argument combinations argparse cannot express (exit 2)."""
+    if args.follow is not None:
+        others = [
+            name
+            for name, default in WATCH_DEFAULTS.items()
+            if getattr(args, name) != default
+        ]
+        if others:
+            parser.error("argument --follow: not allowed with other watch options")
     if args.issue is not None and args.epic is not None:
         parser.error("argument --epic: not allowed with argument --issue")
     if args.issue is not None and args.since is not None:
@@ -375,6 +408,8 @@ def execute_watch(args: argparse.Namespace) -> int:
         reconfigure(encoding="utf-8", errors="replace")
     logging.disable(logging.ERROR)
     try:
+        if args.follow is not None:
+            return follow(args.follow)
         return _watch(args)
     except Exception as exc:  # pylint: disable=broad-exception-caught  # exit 1, not run_command's 2
         print(f"{_PROG}: crashed: {exc}", file=sys.stderr)
