@@ -41,8 +41,9 @@ def _get_vscode_processes(refresh: bool = False) -> list[dict[str, Any]]:
      (build the expected string the same way as the input, lowercased and space-joined).
    - Add `import psutil` to the test module.
 
-Each test calls `clear_vscode_process_cache()` before the call and after it,
-as the existing tests do. No timing assertions.
+The new tests call `clear_vscode_process_cache()` both before and after the
+call, so the module-level cache does not keep mock data for later tests (the
+existing tests only clear before the call). No timing assertions.
 
 ### Implementation
 
