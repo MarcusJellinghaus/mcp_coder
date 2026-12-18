@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -31,13 +32,20 @@ from mcp_coder.hub.core.repos import RepoRef
 from mcp_coder.hub.core.rows.favourites import LOCAL_FAVOURITES
 from mcp_coder.hub.core.settings import Settings
 from mcp_coder.hub.core.sources.pr_health import UNLINKED_PRS, OpenPrs, PrRowData
-from mcp_coder.workflows.pr_health.assess import PrHealth
+from mcp_coder.workflows.pr_health.assess import PrHealth, assess_open_pr
 from tests.hub.builders import (
     DEFAULT_REPO,
     make_context,
     make_registry,
     make_repo_ref,
     make_row,
+)
+from tests.workflows.pr_health._review_comments_helpers import (
+    AFTER_WATERMARK,
+    BEFORE_WATERMARK,
+    PR,
+    _comment,
+    _empty_pr_feedback,
 )
 
 REF = make_repo_ref("repo")
@@ -298,6 +306,92 @@ def test_attention_red_for_conflict_or_failing_ci(
     (row,) = _build(_data(health=health))
     assert row.attention == Attention.RED
     assert row.attention_reasons == (f"PR #7: {problems} — {PR_ROW_RED_REASON}",)
+
+
+ALERT: Any = {"number": 1}
+
+
+@pytest.mark.parametrize(
+    ("health", "problems"),
+    [
+        (replace(GREEN, alerts=(ALERT,), alerts_final=True), "code-scanning alerts"),
+        (replace(GREEN, trusted_feedback=True, trusted_threads=2), "review feedback"),
+        (
+            replace(GREEN, trusted_feedback=True, trusted_changes_requested=1),
+            "review feedback",
+        ),
+        (replace(GREEN, trusted_feedback=True, trusted_comments=3), "review feedback"),
+        (
+            replace(CI_FAILED, alerts=(ALERT,), trusted_feedback=True),
+            "CI failing, code-scanning alerts, review feedback",
+        ),
+    ],
+)
+def test_attention_red_for_review_problems(health: PrHealth, problems: str) -> None:
+    """Final alerts and trusted feedback turn a PR row red, after the automated problems."""
+    (row,) = _build(_data(health=health))
+    assert row.attention == Attention.RED
+    assert row.attention_reasons == (f"PR #7: {problems} — {PR_ROW_RED_REASON}",)
+
+
+@pytest.mark.parametrize(
+    "health",
+    [
+        replace(GREEN, alerts=(ALERT,), alerts_final=False),
+        replace(GREEN, mergeable_state="behind"),
+        GREEN,
+    ],
+)
+def test_attention_none_without_problems(health: PrHealth) -> None:
+    """Alerts not final, behind base alone and a green PR give no tint."""
+    (row,) = _build(_data(health=health))
+    assert row.attention == Attention.NONE
+    assert row.attention_reasons == ()
+
+
+def test_attention_untrusted_and_review_feedback() -> None:
+    """An untrusted author plus a review problem: dark red, both reasons listed."""
+    health = replace(GREEN, author_trusted=False, pr_author="mallory", alerts=(ALERT,))
+    (row,) = _build(_data(health=health))
+    assert row.attention == Attention.DARK_RED
+    assert row.attention_reasons == (
+        "untrusted PR author @mallory",
+        f"PR #7: code-scanning alerts — {PR_ROW_RED_REASON}",
+    )
+
+
+def _assessed(comments: list[Any]) -> PrHealth:
+    """Return the ``assess_open_pr`` health of a green PR with these comments."""
+    pr_cache = MagicMock()
+    pr_cache.mergeable_state.return_value = "clean"
+    pr_cache.ci_status.return_value = {
+        "run": {"status": "completed", "conclusion": "success"},
+        "jobs": [],
+    }
+    pr_cache.alerts.return_value = {"alerts": [], "skipped": None, "final": True}
+    pr_cache.feedback.return_value = _empty_pr_feedback(conversation_comments=comments)
+    return assess_open_pr(
+        PR, pr_cache=pr_cache, trusted=frozenset(), handled_at=BEFORE_WATERMARK
+    )
+
+
+def test_untrusted_comment_ignored_end_to_end() -> None:
+    """An untrusted comment newer than the handled mark changes neither tint nor flags."""
+    untrusted = _comment(AFTER_WATERMARK, author="stranger", association="NONE")
+    rows = [
+        _build(_data(1, author="owner", health=_assessed(comments)))[0]
+        for comments in ([untrusted], [])
+    ]
+    for row in rows:
+        assert row.attention == Attention.NONE
+        assert row.attention_reasons == ()
+        cell = row.cells.get(PR_CELL)
+        assert cell is not None
+        texts = [flag.text for flag in cell.flags]
+        assert "untrusted feedback" not in texts
+        assert "comments" not in texts
+    with_comment, without = (row.cells.get(PR_CELL) for row in rows)
+    assert with_comment == without
 
 
 def test_attention_red_reason_text() -> None:

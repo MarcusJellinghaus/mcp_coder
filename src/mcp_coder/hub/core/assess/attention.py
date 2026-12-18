@@ -38,8 +38,8 @@ def automated_problems(health: PrHealth) -> list[str]:
     return problems
 
 
-def _review_problems(health: PrHealth) -> list[str]:
-    """Return the problems that need a review process (final alerts, feedback)."""
+def review_problems(health: PrHealth) -> list[str]:
+    """Return the problems that need a review process (final alerts, trusted feedback)."""
     problems: list[str] = []
     if health.alerts_final and health.alerts:
         problems.append("code-scanning alerts")
@@ -63,7 +63,7 @@ def _pr_rules(  # pylint: disable=too-many-arguments,too-many-positional-argumen
     picks the escalated label up, so they are red.
     """
     automated = automated_problems(health)
-    review = _review_problems(health)
+    review = review_problems(health)
     prefix = f"PR #{health.pr_number}: " if health.pr_number is not None else ""
     if is_10 and not held and automated:
         if bot_on:
