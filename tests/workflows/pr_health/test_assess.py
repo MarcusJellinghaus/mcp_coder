@@ -189,6 +189,7 @@ class TestResolvePrTarget:
         assert health.pr_author == "owner"
         assert health.draft is False
         assert health.base_branch == "main"
+        assert health.requested_reviewers == ()
         pr_cache.find_pr.assert_called_once_with("5-fix")
 
 

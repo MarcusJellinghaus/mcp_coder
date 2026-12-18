@@ -7,19 +7,22 @@ the ``PR_CELL`` the ``pr_cell`` contributor sets. ``parts`` names the
 
 from __future__ import annotations
 
-from ..assess.pr_cell import PR_CELL
+from ..assess.pr_cell import PR_CELL, shown_flags
 from ..model import ISSUE, RowView
 from ..sources.pr_health import PR
 from .base import ColumnSpec
 
 
 def _text(row: RowView) -> str:
-    """Return ``#<number> · <flags>``; either half may be missing."""
+    """Return ``#<number> · <flags>``; either half may be missing.
+
+    Flags show their label; good news is hidden behind any bad flag.
+    """
     cell = row.cells.get(PR_CELL)
     if cell is None:
         return ""
     head = f"#{cell.number}" if cell.number else ""
-    flags = ", ".join(flag.text for flag in cell.flags)
+    flags = ", ".join(flag.shown for flag in shown_flags(cell.flags))
     return " · ".join(part for part in (head, flags) if part)
 
 

@@ -31,6 +31,11 @@ from .publish import (
 from .repos import RepoRegistry
 from .rows.favourites import prune_local_favourites
 from .settings import SettingsStore
+from .sources.open_prs import (
+    COMMENTS_HANDLED_KEY,
+    clean_comments_handled,
+    prune_comments_handled,
+)
 from .sources.pr_health import open_pr_numbers
 from .state import EngineState
 
@@ -168,6 +173,10 @@ class EnginePublish:
                 self._prune_local_favourites(snapshot, registry)
             except Exception:  # pylint: disable=broad-exception-caught
                 logger.exception("Hub local favourites prune failed")
+            try:
+                self._prune_comments_handled(snapshot)
+            except Exception:  # pylint: disable=broad-exception-caught
+                logger.exception("Hub comments handled prune failed")
         try:
             self._on_snapshot(snapshot)
         except Exception:  # pylint: disable=broad-exception-caught
@@ -193,6 +202,26 @@ class EnginePublish:
         self._store.update(
             LOCAL_FAVOURITES_KEY,
             lambda old: [e for e in clean_local_favourites(old) if e not in dropped],
+            notify=False,
+        )
+
+    def _prune_comments_handled(self, snapshot: HubSnapshot) -> None:
+        """Drop stored handled watermarks of PRs a fetched open-PR list lacks.
+
+        Same write pattern as ``_prune_local_favourites``: written only when
+        something is dropped, with ``notify=False``, removing just the dropped
+        keys from the current value so a mark made meanwhile survives.
+        """
+        current = clean_comments_handled(self._store.get(COMMENTS_HANDLED_KEY, {}))
+        kept = prune_comments_handled(current, open_pr_numbers(snapshot))
+        if kept == current:
+            return
+        dropped = set(current) - set(kept)
+        self._store.update(
+            COMMENTS_HANDLED_KEY,
+            lambda old: {
+                k: v for k, v in clean_comments_handled(old).items() if k not in dropped
+            },
             notify=False,
         )
 

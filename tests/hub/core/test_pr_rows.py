@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -31,7 +32,8 @@ from mcp_coder.hub.core.repos import RepoRef
 from mcp_coder.hub.core.rows.favourites import LOCAL_FAVOURITES
 from mcp_coder.hub.core.settings import Settings
 from mcp_coder.hub.core.sources.pr_health import UNLINKED_PRS, OpenPrs, PrRowData
-from mcp_coder.workflows.pr_health.assess import PrHealth
+from mcp_coder.mcp_workspace_github import ConversationCommentData, OpenPullRequest
+from mcp_coder.workflows.pr_health.assess import PrHealth, assess_open_pr
 from tests.hub.builders import (
     DEFAULT_REPO,
     make_context,
@@ -186,7 +188,7 @@ def test_pr_cell_with_health() -> None:
     assert cell.head_sha == "abc123"
     assert cell.base_branch == "main"
     assert cell.merge_ready is True
-    assert cell.flags == (PrFlag("CI passed", "latest CI run: success"),)
+    assert cell.flags == (PrFlag("CI passed", "CI runs on the head: success"),)
 
     (row,) = _build(_data(health=replace(CI_FAILED, draft=True), draft=True))
     cell = row.cells.get(PR_CELL)
@@ -298,6 +300,126 @@ def test_attention_red_for_conflict_or_failing_ci(
     (row,) = _build(_data(health=health))
     assert row.attention == Attention.RED
     assert row.attention_reasons == (f"PR #7: {problems} — {PR_ROW_RED_REASON}",)
+
+
+ALERT: Any = {"number": 1}
+
+
+@pytest.mark.parametrize(
+    ("health", "problems"),
+    [
+        (replace(GREEN, alerts=(ALERT,), alerts_final=True), "code-scanning alerts"),
+        (replace(GREEN, trusted_feedback=True, trusted_threads=2), "review feedback"),
+        (
+            replace(GREEN, trusted_feedback=True, trusted_changes_requested=1),
+            "review feedback",
+        ),
+        (replace(GREEN, trusted_feedback=True, trusted_comments=3), "review feedback"),
+        (
+            replace(CI_FAILED, alerts=(ALERT,), trusted_feedback=True),
+            "CI failing, code-scanning alerts, review feedback",
+        ),
+    ],
+)
+def test_attention_red_for_review_problems(health: PrHealth, problems: str) -> None:
+    """Final alerts and trusted feedback turn a PR row red, after the automated problems."""
+    (row,) = _build(_data(health=health))
+    assert row.attention == Attention.RED
+    assert row.attention_reasons == (f"PR #7: {problems} — {PR_ROW_RED_REASON}",)
+
+
+@pytest.mark.parametrize(
+    "health",
+    [
+        replace(GREEN, alerts=(ALERT,), alerts_final=False),
+        replace(GREEN, mergeable_state="behind"),
+        GREEN,
+    ],
+)
+def test_attention_none_without_problems(health: PrHealth) -> None:
+    """Alerts not final, behind base alone and a green PR give no tint."""
+    (row,) = _build(_data(health=health))
+    assert row.attention == Attention.NONE
+    assert row.attention_reasons == ()
+
+
+def test_attention_untrusted_and_review_feedback() -> None:
+    """An untrusted author plus a review problem: dark red, both reasons listed."""
+    health = replace(GREEN, author_trusted=False, pr_author="mallory", alerts=(ALERT,))
+    (row,) = _build(_data(health=health))
+    assert row.attention == Attention.DARK_RED
+    assert row.attention_reasons == (
+        "untrusted PR author @mallory",
+        f"PR #7: code-scanning alerts — {PR_ROW_RED_REASON}",
+    )
+
+
+HANDLED_AT = "2024-01-15T00:00:00+00:00"
+AFTER_HANDLED = "2024-07-01T00:00:00+00:00"
+
+OPEN_PR: OpenPullRequest = {
+    "number": 1,
+    "head_branch": "1-fix",
+    "head_sha": "abc123",
+    "head_label": "owner:1-fix",
+    "base_branch": "main",
+    "updated_at": None,
+    "user": "owner",
+    "author_association": "OWNER",
+    "draft": False,
+}
+
+
+def _untrusted_comment(created_at: str) -> ConversationCommentData:
+    return {
+        "author": "stranger",
+        "body": "y",
+        "id": 1,
+        "created_at": created_at,
+        "author_association": "NONE",
+    }
+
+
+def _assessed(comments: list[Any]) -> PrHealth:
+    """Return the ``assess_open_pr`` health of a green PR with these comments."""
+    pr_cache = MagicMock()
+    pr_cache.mergeable_state.return_value = "clean"
+    pr_cache.ci_status.return_value = {
+        "run": {"status": "completed", "conclusion": "success"},
+        "jobs": [],
+    }
+    pr_cache.alerts.return_value = {"alerts": [], "skipped": None, "final": True}
+    pr_cache.feedback.return_value = {
+        "unresolved_threads": [],
+        "resolved_thread_count": 0,
+        "changes_requested": [],
+        "commented_reviews": [],
+        "conversation_comments": comments,
+        "alerts": [],
+        "unavailable": {},
+    }
+    return assess_open_pr(
+        OPEN_PR, pr_cache=pr_cache, trusted=frozenset(), handled_at=HANDLED_AT
+    )
+
+
+def test_untrusted_comment_ignored_end_to_end() -> None:
+    """An untrusted comment newer than the handled mark changes neither tint nor flags."""
+    untrusted = _untrusted_comment(AFTER_HANDLED)
+    rows = [
+        _build(_data(1, author="owner", health=_assessed(comments)))[0]
+        for comments in ([untrusted], [])
+    ]
+    for row in rows:
+        assert row.attention == Attention.NONE
+        assert row.attention_reasons == ()
+        cell = row.cells.get(PR_CELL)
+        assert cell is not None
+        texts = [flag.text for flag in cell.flags]
+        assert "untrusted feedback" not in texts
+        assert "comments" not in texts
+    with_comment, without = (row.cells.get(PR_CELL) for row in rows)
+    assert with_comment == without
 
 
 def test_attention_red_reason_text() -> None:

@@ -14,6 +14,7 @@ from functools import partial
 from .. import chart_dialog, filter_header, tray
 from ..base import RunAction, UiActionHandler
 from ..chart_dialog import open_dependency_chart
+from ..comments_handled import mark_comments_handled_handler
 from ..desktop import open_config
 from ..extra_labels_dialog import open_extra_labels_dialog
 from ..favourite_dialog import open_add_favourite_dialog, set_favourite_handler
@@ -41,6 +42,7 @@ UI_ACTIONS: dict[str, UiActionHandler] = {
     "verify_repo": show_verify_output,
     "add_favourite": partial(set_favourite_handler, on=True),
     "remove_favourite": partial(set_favourite_handler, on=False),
+    "mark_comments_handled": mark_comments_handled_handler,
     "add_favourite_dialog": open_add_favourite_dialog,
     "extra_labels_dialog": open_extra_labels_dialog,
     "dependency_chart": open_dependency_chart,

@@ -142,7 +142,7 @@ def test_dataclass_fields_and_scalars() -> None:
     result = to_jsonable(cell)
     assert result["number"] == 3
     assert result["head_sha"] == SHA
-    assert result["flags"] == [{"text": "CI failing", "source": "ci"}]
+    assert result["flags"] == [{"text": "CI failing", "source": "ci", "label": ""}]
     assert to_jsonable(None) is None
     assert to_jsonable(True) is True
     assert to_jsonable(1.5) == 1.5
@@ -508,7 +508,7 @@ def test_row_entry_fields() -> None:
         "in_cycle": False,
     }
     assert entry["pr"]["flags"] == [
-        {"text": "CI failing", "source": "latest CI run: failure"}
+        {"text": "CI failing", "source": "latest CI run: failure", "label": ""}
     ]
     assert not {"status", "repo", "issue", "work_order"} & set(entry["cells"])
     assert entry["cells"]["title"] == "Issue 1"

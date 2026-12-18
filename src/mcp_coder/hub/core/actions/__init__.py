@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from .assign import ASSIGN_ME, UNASSIGN_ME
 from .base import Action
+from .comments_handled import MARK_COMMENTS_HANDLED
 from .dependabot import ASK_DEPENDABOT_REBASE, ASK_DEPENDABOT_RECREATE
 from .dependency_chart import DEPENDENCY_CHART
 from .extra_labels import EXTRA_LABELS_DIALOG
@@ -49,6 +50,7 @@ ACTIONS: list[Action] = [
     UNASSIGN_ME,
     ADD_FAVOURITE,
     REMOVE_FAVOURITE,
+    MARK_COMMENTS_HANDLED,
     DELETE_SESSION_FOLDER,
     SHOW_SESSION,
     OPEN_SESSION,

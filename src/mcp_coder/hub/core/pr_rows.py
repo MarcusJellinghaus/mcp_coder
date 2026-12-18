@@ -11,7 +11,11 @@ from __future__ import annotations
 import dataclasses
 from collections.abc import Mapping
 
-from .assess.attention import automated_problems, untrusted_reasons
+from .assess.attention import (
+    automated_problems,
+    review_problems,
+    untrusted_reasons,
+)
 from .assess.pr_cell import (
     DRAFT_FLAG,
     PR_CELL,
@@ -115,16 +119,17 @@ def _pr_cell(data: PrRowData, memory: RowMemory | None) -> PrCell:
 def _attention(data: PrRowData) -> tuple[Attention, tuple[str, ...]]:
     """Return a PR row's attention and its reasons.
 
-    Dark red for an untrusted author or feedback; red for a merge conflict or
-    failing CI, since no bot acts on a PR without an issue. Behind base gives
-    no tint; drafts follow the same rules.
+    Dark red for an untrusted author or feedback; red for every problem a
+    human must fix (merge conflict, failing CI, final code-scanning alerts,
+    trusted review feedback), since no bot acts on a PR without an issue.
+    Behind base gives no tint; drafts follow the same rules.
     """
     health = data.health
     if health is None:
         return Attention.NONE, ()
     reasons = list(untrusted_reasons(health))
     level = Attention.DARK_RED if reasons else Attention.NONE
-    if problems := automated_problems(health):
+    if problems := automated_problems(health) + review_problems(health):
         reasons.append(
             f"PR #{health.pr_number}: {', '.join(problems)} — {PR_ROW_RED_REASON}"
         )

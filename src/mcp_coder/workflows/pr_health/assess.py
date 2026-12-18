@@ -46,8 +46,10 @@ class PrHealth:
     trusted PR author, and only when mcp-workspace reports ``approvals``; a
     ``feedback`` cache slot written before that stays ``None`` for up to 6 h.
 
-    ``ci_run_url`` is the latest CI run's ``url`` (with a PR or for the
-    branch). ``alerts_skipped`` is ``AlertsResult.skipped`` (HTTP 403/404:
+    ``ci_status`` / ``ci_conclusion`` are the aggregate verdict of the CI
+    runs on the head (``ci_run_count`` of them; ``None`` = not checked or
+    unknown). ``ci_run_url`` is the newest run's ``url`` (with a PR or for
+    the branch). ``alerts_skipped`` is ``AlertsResult.skipped`` (HTTP 403/404:
     code scanning off or not accessible). ``trusted_threads``,
     ``trusted_changes_requested`` and ``trusted_comments`` count the trusted
     items behind ``trusted_feedback`` (same watermark filter, so
@@ -55,7 +57,9 @@ class PrHealth:
     ``trusted_feedback`` is, except on the ``first_hit_only`` early exit.
     ``review_watermark`` is the start of the current review round when one
     filtered the changes-requested reviews and comments; ``None`` = no
-    filter, every standing item counts.
+    filter, every standing item counts. On a PR without an issue it is the
+    handled watermark passed to ``assess_open_pr`` (it filters conversation
+    comments only) and is set on every path, also when no feedback was read.
     """
 
     issue_number: int | None
@@ -76,11 +80,16 @@ class PrHealth:
     untrusted_feedback: tuple[FeedbackItem, ...] | None = None
     approved: bool | None = None
     ci_run_url: str | None = None
+    ci_run_count: int | None = None
+    """Number of CI runs the aggregate CI verdict covers; None = unchecked or unknown."""
     alerts_skipped: int | None = None
     trusted_threads: int | None = None
     trusted_changes_requested: int | None = None
     trusted_comments: int | None = None
     review_watermark: str | None = None
+    requested_reviewers: tuple[str, ...] | None = None
+    """User logins with a pending review request (open-PR list); GitHub drops a
+    reviewer once they review. Team requests are not included. None = no PR."""
     lookup_error: tuple[str, ...] = ()
 
     @property
@@ -92,7 +101,7 @@ class PrHealth:
 
     @property
     def ci_failed(self) -> bool | None:
-        """True iff the latest CI run completed without success; None if not checked."""
+        """True iff the head's CI runs completed without success; None if unchecked."""
         if self.ci_status is None:
             return None
         return self.ci_status == "completed" and self.ci_conclusion != "success"
@@ -183,13 +192,17 @@ def assess_open_pr(
     *,
     pr_cache: PullRequestCache,
     trusted: frozenset[str],
+    handled_at: str | None = None,
     log_level: int = logging.WARNING,
 ) -> PrHealth:
     """Assess the health of one open PR that has no issue, without writing anything.
 
     Runs the checks of ``assess_pr`` in full mode on ``pr``. Review feedback
-    without an issue is unresolved threads plus standing changes-requested
-    reviews only: no comment watermark, no conversation comments.
+    without an issue is unresolved threads, standing changes-requested
+    reviews and trusted conversation comments newer than ``handled_at``
+    (``None`` = every one counts); comments by the PR author or a ``[bot]``
+    login never count, untrusted comments are ignored. ``handled_at`` is
+    kept as ``review_watermark`` on every path.
 
     Never raises, except ``GitHubRateLimitError``. Any other check failure is
     logged at ``log_level`` as "... for PR #N: ...", leaves that check's
@@ -199,7 +212,9 @@ def assess_open_pr(
         The ``PrHealth`` of the PR, with ``issue_number`` None, ``branch`` the
         PR's head branch and ``branch_status`` None.
     """
-    health = _with_pr(PrHealth(None, branch=pr["head_branch"]), pr)
+    health = _with_pr(
+        PrHealth(None, branch=pr["head_branch"], review_watermark=handled_at), pr
+    )
     return _assess_found_pr(
         health,
         None,
@@ -222,7 +237,22 @@ def _with_pr(health: PrHealth, pr: OpenPullRequest) -> PrHealth:
         head_sha=pr["head_sha"],
         draft=pr["draft"],
         base_branch=pr["base_branch"],
+        requested_reviewers=tuple(pr.get("requested_reviewers") or ()),
     )
+
+
+def _counts_on_pr_row(login: str | None, pr_author: str | None) -> bool:
+    """Return whether a conversation comment by ``login`` counts on a PR row.
+
+    Returns:
+        False for the PR author (casefolded) and for logins ending in
+        "[bot]"; True otherwise.
+    """
+    if login is None:
+        return True
+    if login.endswith("[bot]"):
+        return False
+    return pr_author is None or login.casefold() != pr_author.casefold()
 
 
 def _assess_found_pr(
@@ -390,11 +420,13 @@ def _check_ci(
     pr_cache: PullRequestCache,
     log_level: int,
 ) -> PrHealth:
-    """Record the status and conclusion of the latest CI run.
+    """Record the aggregate status and conclusion of the CI runs on the head.
 
-    With an open PR the status comes from ``pr_cache.ci_status``; without one
-    (no PR, or the PR lookup failed) from ``pr_cache.branch_ci_status`` for
-    ``branch``. No CI runs is stored as ``"none"``.
+    ``ci_run_count`` is the number of runs the verdict covers (``run_ids``),
+    ``None`` when the status names none. With an open PR the status comes
+    from ``pr_cache.ci_status``; without one (no PR, or the PR lookup failed)
+    from ``pr_cache.branch_ci_status`` for ``branch``. No CI runs is stored
+    as ``"none"``.
 
     Never raises, except ``GitHubRateLimitError``: any other failure is
     logged and swallowed so one bad issue can't block the rest of the batch
@@ -416,6 +448,7 @@ def _check_ci(
             ci_status=run.get("status") or "none",
             ci_conclusion=run.get("conclusion"),
             ci_run_url=run.get("url") or None,
+            ci_run_count=len(run.get("run_ids") or []) or None,
         )
     except Exception as exc:  # pylint: disable=broad-exception-caught  # non-blocking by design
         return _failed(health, "ci", "check CI status", exc, log_level)
@@ -475,10 +508,13 @@ def _check_review_comments(
     would otherwise count go to ``untrusted_feedback``. With
     ``first_hit_only`` a trusted thread ends the check early, without
     ``untrusted_feedback``; without it the check runs to the end and also
-    fills ``approved``. Without ``issue`` (a PR without an issue) there is no
-    watermark and conversation comments never count, so feedback is the
-    unresolved threads plus every standing changes-requested review. A
-    non-empty ``unavailable`` section records
+    fills ``approved``. Without ``issue`` (a PR without an issue) no label
+    events are read: the watermark is the handled watermark in
+    ``health.review_watermark`` and filters conversation comments only, so
+    feedback is the unresolved threads, every standing changes-requested
+    review and the trusted conversation comments newer than it, except those
+    by the PR author or a ``[bot]`` login; untrusted conversation comments
+    are ignored there. A non-empty ``unavailable`` section records
     ``"feedback"`` in ``lookup_error``; the check goes on with the partial
     data.
 
@@ -511,24 +547,25 @@ def _check_review_comments(
         reviews: list[tuple[FeedbackItem, str | None]] = [
             (r, r["submitted_at"]) for r in feedback["changes_requested"]
         ]
-        comments: list[tuple[FeedbackItem, str | None]] = (
-            [
-                (c, c["created_at"])
-                for c in feedback["conversation_comments"]
-                if not is_marked(c["body"])
-            ]
-            if issue is not None
-            else []
-        )
-        watermark = (
-            _review_comments_watermark(
+        comments: list[tuple[FeedbackItem, str | None]] = [
+            (c, c["created_at"])
+            for c in feedback["conversation_comments"]
+            if not is_marked(c["body"])
+            and (
+                issue is not None
+                or (_counts_on_pr_row(c["author"], pr["user"]) and ok(c))
+            )
+        ]
+        if issue is None:
+            watermark = health.review_watermark
+        elif reviews or comments:
+            watermark = _review_comments_watermark(
                 pr_cache.label_events(pr, issue),
                 review_label_name,
                 created_label_name,
             )
-            if (reviews or comments) and issue is not None
-            else None
-        )
+        else:
+            watermark = None
 
         def newer(dated: list[tuple[FeedbackItem, str | None]]) -> list[FeedbackItem]:
             return [
@@ -537,7 +574,7 @@ def _check_review_comments(
                 if ts is None or watermark is None or ts > watermark
             ]
 
-        new_reviews = newer(reviews)
+        new_reviews = newer(reviews) if issue is not None else [r for r, _ in reviews]
         new_comments = newer(comments)
         trusted_changes_requested = sum(1 for r in new_reviews if ok(r))
         trusted_comments = sum(1 for c in new_comments if ok(c))

@@ -45,7 +45,7 @@ DEFAULTS: Mapping[str, Any] = {
     "tray": {"close_to_tray": True},
     "favourites": {"local": []},
     "ui": {"theme": "system"},
-    "prs": {"unlinked": "all"},
+    "prs": {"unlinked": "all", "comments_handled": {}},
     "view": {"extra_labels": []},
 }
 
