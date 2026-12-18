@@ -81,21 +81,30 @@ class RepoAlertsSource:
         """Read the alerts of every shown repo, unless already read and not full.
 
         A repo whose read fails (not a rate limit) keeps its previous alerts
-        and carries the error.
+        and carries the error. A non-full poll after the first read re-reads
+        only the repos still without alerts (their reads failed), so F5
+        retries them until one read succeeds; the others keep their entry.
 
         Returns:
-            ``REPO_ALERTS`` as global fact; nothing when the alerts are held
-            and the poll is not full.
+            ``REPO_ALERTS`` as global fact; nothing when the poll is not full
+            and every held repo has alerts.
 
         Raises:
             GitHubRateLimitError: A read hit a rate limit.
         """  # noqa: DOC502 - raised via raise_if_rate_limited
-        if self._entries is not None and not ctx.full:
-            return SourceResult()
         previous = self._entries or {}
+        retry: set[RepoName] | None = None
+        if self._entries is not None and not ctx.full:
+            retry = {name for name, entry in previous.items() if entry.alerts is None}
+            if not retry:
+                return SourceResult()
         entries: dict[RepoName, RepoAlertsEntry] = {}
         for ref in ctx.repos.refs:
             if not ctx.settings.get(f"repos.{ref.name}.show"):
+                continue
+            if retry is not None and ref.name not in retry:
+                if (held := previous.get(ref.name)) is not None:
+                    entries[ref.name] = held
                 continue
             try:
                 entries[ref.name] = RepoAlertsEntry(self._read(ref.repo_url, ctx.full))

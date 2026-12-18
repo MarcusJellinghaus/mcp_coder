@@ -170,6 +170,40 @@ def test_repo_error_without_previous_data_has_no_alerts() -> None:
     assert _entries(result)[RepoName("a")] == RepoAlertsEntry(None, "boom")
 
 
+def test_non_full_poll_retries_failed_repos_until_a_read_succeeds() -> None:
+    reader = Reader({URL_A: RuntimeError("offline"), URL_B: RuntimeError("offline")})
+    source = _source(reader)
+    first = source.poll(_ctx())
+    assert _entries(first) == {
+        RepoName("a"): RepoAlertsEntry(None, "offline"),
+        RepoName("b"): RepoAlertsEntry(None, "offline"),
+    }
+
+    reader.results = {URL_A: _alerts(2), URL_B: RuntimeError("offline")}
+    reader.calls.clear()
+    second = source.poll(_ctx())
+
+    assert reader.calls == [(URL_A, False), (URL_B, False)]
+    assert _entries(second) == {
+        RepoName("a"): RepoAlertsEntry(_alerts(2)),
+        RepoName("b"): RepoAlertsEntry(None, "offline"),
+    }
+
+    reader.results = {URL_A: RuntimeError("not re-read"), URL_B: _alerts(1)}
+    reader.calls.clear()
+    third = source.poll(_ctx())
+
+    assert reader.calls == [(URL_B, False)]
+    assert _entries(third) == {
+        RepoName("a"): RepoAlertsEntry(_alerts(2)),
+        RepoName("b"): RepoAlertsEntry(_alerts(1)),
+    }
+
+    reader.calls.clear()
+    assert source.poll(_ctx()) == SourceResult()
+    assert reader.calls == []
+
+
 def test_rate_limit_in_second_repo_raises() -> None:
     reader = Reader({URL_A: _alerts(), URL_B: GitHubRateLimitError("limit")})
 
