@@ -45,7 +45,8 @@ Dialog-specific `apply`:
 ## ALGORITHM
 ```
 follow_zoom(widget, apply):
-    zoom = find_zoom_controller(widget); if zoom is None: return
+    # A QDialog is its own window: search from the parent first, as ChartDialog / RepoDialog do.
+    zoom = find_zoom_controller(widget.parentWidget() or widget); if zoom is None: return
     apply = apply or partial(set_zoomed_font, widget)
     follower = _ZoomFollower(apply, widget)
     apply(zoom.level)
@@ -57,6 +58,9 @@ follow_zoom(widget, apply):
 
 ## TDD
 Pattern: a parent `QWidget` (added to `qtbot`) owning a `ZoomController` (see `test_chart_dialog.py::test_zoom_follows_the_parent_windows_controller`).
+Exception: `ExtraLabelsDialog` and `AddFavouriteDialog` need a `HubMainWindow` (`AddFavouriteDialog.__init__` reads
+`window.model` and `window.tree`), so their factories use the `hub_window` fixture and drive the zoom through
+`hub_window.zoom_controller` / `hub_window.set_zoom`, not a plain parent `QWidget`.
 1. `test_zoom.py`: `zoom.announce(1.5)`; a `QDialog(parent)` with `WA_DeleteOnClose` + `follow_zoom(dialog)` → font = base × 1.5; `announce(2.0)` → base × 2.0; custom `apply` is called with the level.
 2. `test_zoom.py`: close the dialog, wait until `destroyed` fired (`qtbot.waitUntil`), then `zoom.announce(1.25)` → no exception.
 3. `test_zoom.py`: no controller anywhere → `follow_zoom` leaves the font unchanged.
@@ -64,9 +68,11 @@ Pattern: a parent `QWidget` (added to `qtbot`) owning a `ZoomController` (see `t
 5. `test_text_dialog.py`: `show_text_dialog("t", "x", parent)` at 1.5 → the `QPlainTextEdit` font point size = fixed font × 1.5.
 6. `test_zoom.py`: one test parametrized over a factory per remaining dialog — Label groups (`ExtraLabelsDialog`),
    Star an issue… (`AddFavouriteDialog`), Chores (`show_chores_dialog`), History (`HistoryDialog`), Build timeline
-   (`BuildTimelineDialog`), each built with the minimal inputs its own test file already uses. At zoom 1.5 the
+   (`BuildTimelineDialog`), each built with the minimal inputs its own test file already uses (Label groups and
+   Star an issue… on `hub_window`, zoomed via `hub_window.set_zoom`; the others on the parent-`QWidget` pattern). At zoom 1.5 the
    dialog's font = base × 1.5; after `announce(2.0)` → base × 2.0.
 7. `test_history_dialog.py` and `test_build_timeline_dialog.py`: with a payload shown (`set_payload` /
-   `set_phases`), `announce(2.0)` → each column's width equals `tree.sizeHintForColumn(column)` at the new font
-   (i.e. `_fit_columns` ran) and is wider than before the zoom change.
+   `set_phases`), `announce(2.0)` → each column's width equals
+   `max(tree.sizeHintForColumn(c), tree.header().sectionSizeHint(c))` at the new font (what
+   `resizeColumnToContents` sets, i.e. `_fit_columns` ran) and is wider than before the zoom change.
 Then implement until green; existing History / Build timeline / favourite / extra-labels / chores tests must still pass.
