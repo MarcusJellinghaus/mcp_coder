@@ -584,6 +584,57 @@ def test_new_payload_keeps_done_rows_hidden_while_show_done_is_off(
     assert dialog.canvas.chart_layout.done_header is None
 
 
+# --- fit to content, clamped to the screen (offscreen screen: 800 x 800) ---
+
+
+def _long_chain(length: int = 15) -> ChartPayload:
+    """Epic 100 over the chain 1 -> 2 -> ... -> ``length``."""
+    kids = [ref(R, n) for n in range(1, length + 1)]
+    chain = [
+        issue(R, n, blocked_by=[ref(R, n - 1)] if n > 1 else None)
+        for n in range(1, length + 1)
+    ]
+    return _chart(issue(R, 100, sub_issues=kids), *chain)
+
+
+def test_small_chart_dialog_fits_its_content(qtbot: Any) -> None:
+    dialog = _dialog(qtbot, _chain())
+
+    size = dialog.size()
+    assert size.width() >= dialog.canvas.minimumWidth()
+    assert size.width() < 800
+    assert size.height() < 800
+
+    dialog.show()
+    qtbot.waitExposed(dialog)
+
+    assert dialog.scroll_area.horizontalScrollBar().maximum() == 0
+
+
+def test_large_chart_dialog_is_clamped_to_the_screen(qtbot: Any) -> None:
+    from mcp_coder.hub.ui.layout import default_geometry
+
+    dialog = _dialog(qtbot, _long_chain())
+    assert dialog.canvas.minimumWidth() > 800
+
+    bound = default_geometry(dialog).size()
+    size = dialog.size()
+
+    assert size.width() <= bound.width()
+    assert size.height() <= bound.height()
+    assert size.width() <= 800
+    assert size.height() <= 800
+
+
+def test_later_zoom_does_not_refit_the_dialog(qtbot: Any) -> None:
+    dialog = _dialog(qtbot, _chain())
+    size = dialog.size()
+
+    dialog.apply_zoom(2.0)
+
+    assert dialog.size() == size
+
+
 # --- handler, DIALOGS reuse, snapshot refresh and registration ---
 
 _CLOSED_NOTE = "group no longer open — not updating"

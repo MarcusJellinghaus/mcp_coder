@@ -20,7 +20,7 @@ from dataclasses import replace
 from functools import partial
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import QEvent, QPointF, QRectF, Qt, QUrl
+from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, QUrl
 from PySide6.QtGui import (
     QBrush,
     QColor,
@@ -42,6 +42,7 @@ from PySide6.QtWidgets import (
     QDialogButtonBox,
     QLabel,
     QScrollArea,
+    QStyle,
     QToolTip,
     QVBoxLayout,
     QWidget,
@@ -67,6 +68,7 @@ from ..core.model import GroupKey, HubSnapshot, IssueKey, RepoName
 from ..core.results import ActionResult
 from .base import HubEngineLike, RunAction
 from .keep_alive import keep_until_finished
+from .layout import default_geometry
 from .theme import is_dark
 from .zoom import find_zoom_controller, zoomed_font
 
@@ -500,24 +502,56 @@ class ChartDialog(QDialog):
         self.show_done.setChecked(True)
         self.show_done.toggled.connect(self._on_show_done)  # pylint: disable=no-member
         self.canvas = ChartCanvas(shown_payload(payload, True))
-        scroll = QScrollArea(self)
-        scroll.setWidget(self.canvas)
+        self.scroll_area = QScrollArea(self)
+        self.scroll_area.setWidget(self.canvas)
         self.notes = QLabel(self)
         self.notes.setTextFormat(Qt.TextFormat.RichText)
         self.notes.setWordWrap(True)
-        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close, self)
-        buttons.rejected.connect(self.reject)  # pylint: disable=no-member
-        layout = QVBoxLayout(self)
-        layout.addWidget(scroll, 1)
-        layout.addWidget(self.notes)
-        layout.addWidget(self.show_done)
-        layout.addWidget(buttons)
+        self.buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close, self)
+        self.buttons.rejected.connect(self.reject)  # pylint: disable=no-member
+        self.box_layout = QVBoxLayout(self)
+        self.box_layout.addWidget(self.scroll_area, 1)
+        self.box_layout.addWidget(self.notes)
+        self.box_layout.addWidget(self.show_done)
+        self.box_layout.addWidget(self.buttons)
         self._show(payload)
-        self.resize(900, 600)
         zoom = find_zoom_controller(parent)
         if zoom is not None:
             self.apply_zoom(zoom.level)
             zoom.changed.connect(self.apply_zoom)
+        # After the zoom: the canvas minimum size already reflects it.
+        self.resize(self._fit_size())
+
+    def _fit_size(self) -> QSize:
+        """Return the content size of the dialog, clamped to the available screen.
+
+        Computed by hand: canvas minimum size, scroll-area frame and scroll-bar
+        extent, layout margins and spacing, notes height at that width, the
+        Show done checkbox and the button box. The scroll-bar extent is added
+        in both directions, so a vertical scroll bar after clamping the height
+        never forces a horizontal one.
+        """
+        layout = self.box_layout
+        margins = layout.contentsMargins()
+        spacing = max(layout.spacing(), 0)
+        frame = 2 * self.scroll_area.frameWidth()
+        bar = self.style().pixelMetric(QStyle.PixelMetric.PM_ScrollBarExtent)
+        width = (
+            self.canvas.minimumWidth() + frame + bar + margins.left() + margins.right()
+        )
+        notes = self.notes.heightForWidth(width - margins.left() - margins.right())
+        height = (
+            self.canvas.minimumHeight()
+            + frame
+            + bar
+            + max(notes, 0)
+            + self.show_done.sizeHint().height()
+            + self.buttons.sizeHint().height()
+            + 3 * spacing
+            + margins.top()
+            + margins.bottom()
+        )
+        return QSize(width, height).boundedTo(default_geometry(self).size())
 
     def set_payload(self, payload: ChartPayload) -> None:
         """Keep the full ``payload``; show it as Show done says, with the notes."""

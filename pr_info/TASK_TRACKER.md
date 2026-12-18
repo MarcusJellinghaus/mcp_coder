@@ -91,9 +91,9 @@ See [step_8.md](./steps/step_8.md)
 
 See [step_9.md](./steps/step_9.md)
 
-- [ ] Implementation (tests + production code)
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code)
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 10: Docs: R-53, data-model §4.14, data inventory
 
