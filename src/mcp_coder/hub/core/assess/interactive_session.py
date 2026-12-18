@@ -45,6 +45,9 @@ SESSION_OPEN = "▶ open"
 SESSION_UNKNOWN = "?"
 """Session cell text while the issue's sessions are unknown."""
 
+SESSION_FOLDER_GONE = "folder gone"
+"""Session cell text of a closed session whose folder no longer exists."""
+
 
 @dataclass(frozen=True)
 class SessionCell:  # pylint: disable=too-many-instance-attributes
@@ -69,7 +72,7 @@ class SessionCell:  # pylint: disable=too-many-instance-attributes
     known: bool = True
     """The sessions of the issue are known (summary and row fact without error)."""
     text: str = ""
-    """Session column text: ``▶ open``, ``closed``, ``dirty``, ``missing``,
+    """Session column text: ``▶ open``, ``closed``, ``dirty``, ``folder gone``,
     ``N sessions``, ``deleting``, ``?`` or ``""``."""
     lines: tuple[str, ...] = ()
     """Folder / Git / VS Code tooltip lines, three per session."""
@@ -140,7 +143,7 @@ def _session_text(known: bool, parts: Sequence[SessionPart]) -> str:
     if assessment.verdict.active:
         return SESSION_OPEN
     if assessment.git_status == "Missing":
-        return "missing"
+        return SESSION_FOLDER_GONE
     if assessment.git_status == "Dirty":
         return "dirty"
     return "closed"

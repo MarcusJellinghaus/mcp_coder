@@ -473,7 +473,7 @@ def test_runs_for_context_rows() -> None:
         ((_part(git="Dirty"),), "▶ open"),
         ((_part(active=False),), "closed"),
         ((_part(active=False, git="Dirty"),), "dirty"),
-        ((_part(active=False, git="Missing"),), "missing"),
+        ((_part(active=False, git="Missing"),), "folder gone"),
         ((_part(), _part("C:/w/repo_1b", active=False)), "2 sessions"),
         ((_part(active=False, tbd=True),), "deleting"),
         (
@@ -487,7 +487,7 @@ def test_runs_for_context_rows() -> None:
         "active dirty",
         "closed",
         "dirty",
-        "missing",
+        "folder gone",
         "two",
         "deleting",
         "all deleting",

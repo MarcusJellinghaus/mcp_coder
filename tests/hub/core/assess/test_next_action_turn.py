@@ -172,11 +172,28 @@ CASES = [
     pytest.param(
         _session_case(
             _assessment(git="Missing", action=SessionAction.REMOVE_MISSING),
-            "entry is cleaned up automatically",
+            "new session starts shortly",
+            TURN_BOT_WAIT,
+            settings=ON,
+        ),
+        id="folder gone, restart",
+    ),
+    pytest.param(
+        _session_case(
+            _closed_issue(git="Missing"),
+            "nothing to do — removed shortly",
             TURN_DONE,
             settings=ON,
         ),
-        id="cleaned up",
+        id="folder gone, removed",
+    ),
+    pytest.param(
+        _session_case(
+            _assessment(git="Missing", action=SessionAction.REMOVE_MISSING),
+            "nothing to do — removed when Launch interactive is on",
+            TURN_DONE,
+        ),
+        id="folder gone, off",
     ),
     pytest.param(
         _session_case(

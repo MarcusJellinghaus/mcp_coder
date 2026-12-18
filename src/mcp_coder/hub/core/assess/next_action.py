@@ -39,7 +39,11 @@ from collections.abc import Sequence
 from mcp_coder.jenkins_operations.console_log import status_labels
 from mcp_coder.mcp_workspace_github import IssueData
 from mcp_coder.workflows.vscodeclaude.assessment_layers import would_delete
-from mcp_coder.workflows.vscodeclaude.types import SessionAction, StatusRow
+from mcp_coder.workflows.vscodeclaude.types import (
+    IssueState,
+    SessionAction,
+    StatusRow,
+)
 
 from ..cycles.base import cycle_repos
 from ..labels import LabelCatalogue
@@ -119,9 +123,15 @@ _BOT_FIX = {
 REANALYSIS_WHY = "re-analysis once it closes"
 """Why-line of a ``status-01b`` row held by an open blocker."""
 
-MISSING_OFF_WHY = (
-    "Launch interactive is off for this repo — the entry stays until it is on"
-)
+GONE_OFF = "nothing to do — removed when Launch interactive is on"
+"""Next action of a closed session whose folder is gone, Launch interactive off."""
+
+GONE_RESTART = "new session starts shortly"
+"""Next action of a folder-gone session of an eligible issue (Launch interactive on)."""
+
+GONE_REMOVED = "nothing to do — removed shortly"
+"""Next action of a folder-gone session that no new session replaces."""
+
 WAITS_FOR_BOT_WHY = "waits for the Launch bot"
 
 NO_ACTION = "—"
@@ -243,6 +253,23 @@ def _active_session_action(
     return superseded if superseded is not None else ("continue in VS Code", TURN_ME)
 
 
+def _folder_gone_action(st: IssueState, on: bool) -> Next:
+    """Text of a closed session whose folder no longer exists; raises no attention.
+
+    The cycle removes the entry; with Launch interactive on, an eligible,
+    unblocked issue with known facts gets a new session (⏳).
+
+    Returns:
+        ``GONE_OFF`` (✓) while Launch interactive is off, else ``GONE_RESTART``
+        (⏳) or ``GONE_REMOVED`` (✓).
+    """
+    if not on:
+        return GONE_OFF, TURN_DONE
+    if st.is_eligible and not st.dependency_blocked and not st.unknown:
+        return GONE_RESTART, TURN_BOT_WAIT
+    return GONE_REMOVED, TURN_DONE
+
+
 def _session_action(  # pylint: disable=too-many-return-statements
     part: SessionPart,
     cell: SessionCell | None,
@@ -266,10 +293,7 @@ def _session_action(  # pylint: disable=too-many-return-statements
     if a.verdict.active:
         return _active_session_action(part, cell, draft, facts, ctx)
     if a.git_status == "Missing":
-        draft.raise_attention(Attention.YELLOW, "session folder missing")
-        if not on:
-            draft.why.append(MISSING_OFF_WHY)
-        return "entry is cleaned up automatically", TURN_DONE
+        return _folder_gone_action(st, on)
     if st.dependency_blocked and st.is_eligible:
         return _hold_text(facts.key, draft.hold_reasons), TURN_HOLD
     if a.git_status == "Dirty":

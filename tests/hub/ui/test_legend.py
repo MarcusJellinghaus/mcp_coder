@@ -73,6 +73,7 @@ def test_legend_text(dark: bool) -> None:
     ):
         assert text in html
     assert "automation handles it" not in html
+    assert "session folder missing" not in html
     assert "The reasons are" not in html
     assert "Underlined" not in html
     assert "Tasks column" not in html

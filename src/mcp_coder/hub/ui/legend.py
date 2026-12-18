@@ -45,8 +45,7 @@ LEVEL_SENTENCES: dict[Attention, str] = {
 
 LEVEL_EXAMPLES: dict[Attention, str] = {
     Attention.YELLOW: (
-        "status 71/72/81/82; nobody assigned; no status label; session folder"
-        ' missing; "all sub-issues closed"'
+        'status 71/72/81/82; nobody assigned; no status label; "all sub-issues closed"'
     ),
     Attention.RED: (
         "failed steps (03f/06f/09f/14f/17f, 73/74/83/84); status-91 review"
