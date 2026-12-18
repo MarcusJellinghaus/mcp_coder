@@ -99,9 +99,9 @@ See [step_9.md](./steps/step_9.md)
 
 See [step_10.md](./steps/step_10.md)
 
-- [ ] Implementation (docs)
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (docs)
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ## Pull Request
 
