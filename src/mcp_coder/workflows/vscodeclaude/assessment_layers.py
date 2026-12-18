@@ -324,20 +324,36 @@ def _decide_unguarded(
     )
 
 
+def decision_after_wait(assessment: SessionAssessment) -> Decision:
+    """The decision once the 5-minute time guard has passed.
+
+    Unknown facts, the NO_WINDOW guard and HOLD still apply; only the time
+    guard is skipped. The hub's Session tooltip shows it during the wait,
+    where ``assessment.decision`` is a SKIP with ``CONFIRMING_REASON``.
+
+    Returns:
+        A frozen :class:`Decision` from :func:`decide` with
+        ``user_requested=True``.
+    """
+    a = assessment
+    return decide(
+        a.verdict,
+        a.issue_state,
+        a.transition,
+        a.git_status,
+        a.signals.directory_empty,
+        user_requested=True,
+    )
+
+
 def would_delete(assessment: SessionAssessment) -> bool:
     """Whether the launch cycle deletes this closed session once its guard passes.
 
     Returns:
-        True when ``_decide_unguarded`` (no confirmation guard) returns DELETE;
-        never for unknown facts or a ``NO_WINDOW`` verdict.
+        True when :func:`decision_after_wait` is DELETE; never for unknown
+        facts or a ``NO_WINDOW`` verdict.
     """
-    a = assessment
-    if a.issue_state.unknown or a.verdict.rule == LivenessRule.NO_WINDOW:
-        return False
-    decision = _decide_unguarded(
-        a.verdict, a.issue_state, a.transition, a.git_status, a.signals.directory_empty
-    )
-    return decision.action == SessionAction.DELETE
+    return decision_after_wait(assessment).action == SessionAction.DELETE
 
 
 def assess_session(
