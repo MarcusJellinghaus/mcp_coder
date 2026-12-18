@@ -33,7 +33,10 @@ _ACTION_WORDS: dict[SessionAction, str] = {
 
 def _delete_reason(state: IssueState) -> str:
     """``issue closed``, ``status moved on``, ``on hold (label: x)``, ``unassigned``,
-    joined by ``, ``; ``ineligible`` when none applies."""
+    joined by ``, ``; ``ineligible`` when none applies.
+
+    ``status moved on`` stands for ``is_stale or is_ineligible`` (once), so a
+    DELETE with only ``is_ineligible`` set never reads ``ineligible``."""
 
 def decision_lines(assessment: SessionAssessment) -> tuple[str, ...]:
     """``Decision: <action> — <reason>``, plus ``FIVE_MINUTE_RULE`` for a delete."""
@@ -74,7 +77,9 @@ returns `(_removal_text(a.transition.inactive_seconds), TURN_DONE)`.
 
 ## Tests (`test_session_decision.py`)
 - Closed issue, clean, inactive 60 s → `("Decision: delete — issue closed", FIVE_MINUTE_RULE)`.
-- Stale + unassigned → `Decision: delete — status moved on, unassigned`.
+- Open, `is_ineligible=True, is_stale=False`, clean → `Decision: delete — status moved on`.
+- Open, `is_stale=True` (assigned) → `Decision: delete — status moved on`.
+- Open, eligible status, `is_unassigned=True` → `Decision: delete — unassigned`.
 - Label hold → `Decision: delete — on hold (label: wait)`.
 - Dirty, unpushed → `Decision: keep — local work (unpushed commits)` (use `DIRTY_REASON_TEXT`).
 - Missing folder → `Decision: remove record — folder no longer exists`.
