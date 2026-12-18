@@ -16,14 +16,18 @@ would loop. Never imports ``extensions``: ``extensions`` imports this module.
 from __future__ import annotations
 
 import html
+from dataclasses import replace
 from functools import partial
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import QEvent, QPointF, QRectF, Qt, QUrl
+from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, QUrl
 from PySide6.QtGui import (
     QBrush,
     QColor,
     QDesktopServices,
+    QFont,
+    QFontMetrics,
+    QHelpEvent,
     QMouseEvent,
     QPainter,
     QPaintEvent,
@@ -33,10 +37,13 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import (
     QApplication,
+    QCheckBox,
     QDialog,
     QDialogButtonBox,
     QLabel,
     QScrollArea,
+    QStyle,
+    QToolTip,
     QVBoxLayout,
     QWidget,
 )
@@ -45,16 +52,23 @@ from ..core.chart_layout import (
     Arrow,
     ChartLayout,
     ChartMetrics,
+    ItemBox,
     colour_role,
     item_at,
     layout_chart,
 )
-from ..core.dependency_chart import ChartItem, ChartPayload, chart_payload
+from ..core.dependency_chart import (
+    DONE_TITLES,
+    ChartItem,
+    ChartPayload,
+    chart_payload,
+)
 from ..core.labels import LabelCatalogue, load_label_catalogue
 from ..core.model import GroupKey, HubSnapshot, IssueKey, RepoName
 from ..core.results import ActionResult
 from .base import HubEngineLike, RunAction
 from .keep_alive import keep_until_finished
+from .layout import default_geometry
 from .theme import is_dark
 from .zoom import find_zoom_controller, zoomed_font
 
@@ -64,31 +78,65 @@ if TYPE_CHECKING:
 
 __all__ = [
     "COLOURS",
+    "CRITICAL_MARK",
     "DIALOGS",
+    "DONE_MARK",
+    "TITLE_CHARS",
     "ChartCanvas",
     "ChartDialog",
+    "bar_font",
     "colour",
     "install",
+    "label_text",
     "notes_html",
     "open_dependency_chart",
+    "row_tooltip",
+    "shown_payload",
 ]
 
+CRITICAL_MARK = "◆ "
+"""Label prefix of a critical-path row (a text glyph, not an emoji)."""
+
+DONE_MARK = "✓ "
+"""Label prefix of a done row (a text glyph, not an emoji)."""
+
+TITLE_CHARS = 60
+"""Title elision width in average character widths; the full title goes in the tooltip."""
+
 COLOURS: dict[str, tuple[str, str]] = {
-    "critical": ("#d9534f", "#ef7a76"),
-    "slack": ("#5b9bd5", "#6cb4f0"),
-    "neutral": ("#9e9e9e", "#7a7a7a"),
+    "progress": ("#4a90d9", "#5fa8f0"),
+    "waiting": ("#b0b0b0", "#6e6e6e"),
+    "error": ("#d9534f", "#ef7a76"),
+    "attention": ("#f0c419", "#d4a72c"),
+    "done": ("#c8e6c9", "#4f6f52"),
+    "other": ("#9e9e9e", "#7a7a7a"),
     "summary": ("#424242", "#c8c8c8"),
+    "critical_inner": ("#222222", "#101010"),
+    "critical_outer": ("#e67e00", "#ffa040"),
     "arrow": ("#555555", "#d0d0d0"),
-    "cycle": ("#e69500", "#ffb74d"),
+    "cycle": ("#8e44ad", "#c39bd3"),
     "grid": ("#e0e0e0", "#454545"),
 }
-"""Role -> (light, dark) colour: "critical", "slack", "neutral", "summary", "arrow", "cycle", "grid"."""
+"""Role -> (light, dark) colour.
+
+Bar fills per ``colour_role`` (the six states and "summary"; "waiting" gets
+diagonal stripes on top), the critical-path double outline
+("critical_outer", "critical_inner"), "arrow", the "cycle" outline (not
+orange, so it never reads as the critical path) and "grid".
+"""
 
 ROW_FACTOR = 1.6
 """Row height as a multiple of the font's line height."""
 
 _HEAD = 0.25
 """Arrow head length as a share of the row height."""
+
+_CHIP_SCALE = 0.6
+"""Status chip side as a fraction of the font height, as ``CellDelegate`` draws it."""
+_CHIP_INSET = 3
+"""Space between the Status cell's left edge and the chip, in pixels."""
+_CHIP_GAP = 4
+"""Space between the chip and the Status text, in pixels."""
 
 _NO_LONGER_OPEN = "group no longer open — not updating"
 
@@ -101,14 +149,45 @@ def colour(role: str, dark: bool) -> QColor:
     return QColor(dark_colour if dark else light)
 
 
-def label_text(item: ChartItem) -> str:
-    """Return the row label: ``{ref} {title}  {status}``, plus ``(cycle)``."""
-    parts = [f"{item.ref} {item.title}"]
-    if item.status:
-        parts.append(item.status)
+def bar_font(item: ChartItem, font: QFont) -> QFont:
+    """Return the font of the text inside ``item``'s bar: bold on the critical path."""
+    result = QFont(font)
+    result.setBold(item.on_critical_path)
+    return result
+
+
+def label_text(item: ChartItem, title: str | None = None) -> str:
+    """Return ``[◆ |✓ ]{ref} {title}[ {progress}][  (cycle)]``; the status has its own column.
+
+    ``title`` replaces ``item.title`` (the canvas passes the elided title).
+    Without a title the label is the ref alone.
+    """
+    shown = item.title if title is None else title
+    mark = CRITICAL_MARK if item.on_critical_path else DONE_MARK if item.done else ""
+    text = mark + " ".join(part for part in (item.ref, shown, item.progress) if part)
     if item.in_cycle:
-        parts.append("(cycle)")
-    return "  ".join(parts)
+        text += "  (cycle)"
+    return text
+
+
+def row_tooltip(item: ChartItem) -> str:
+    """Return the full title, plus ``item.reason`` on a second line when set.
+
+    The tooltip always shows the reason: a one-step bar is usually too narrow
+    for it.
+    """
+    title = item.title or item.ref
+    return f"{title}\n{item.reason}" if item.reason else title
+
+
+def shown_payload(payload: ChartPayload, show_done: bool) -> ChartPayload:
+    """Return ``payload``, or a copy without done items when ``show_done`` is off.
+
+    The layout adds the Done lane only for done items, so the copy has none.
+    """
+    if show_done:
+        return payload
+    return replace(payload, items=tuple(i for i in payload.items if not i.done))
 
 
 def notes_html(payload: ChartPayload, dark: bool, closed: bool) -> str:
@@ -120,10 +199,17 @@ def notes_html(payload: ChartPayload, dark: bool, closed: bool) -> str:
     """
     swatch = {role: COLOURS[role][1 if dark else 0] for role in COLOURS}
     legend = [
-        _SWATCH.format(swatch["critical"], "critical path"),
-        _SWATCH.format(swatch["slack"], "has slack"),
-        _SWATCH.format(swatch["neutral"], "no slack, off the critical path"),
+        _SWATCH.format(swatch["progress"], "in progress"),
+        _SWATCH.format(swatch["waiting"], "waiting (striped)"),
+        _SWATCH.format(swatch["error"], "error / needs action"),
+        _SWATCH.format(swatch["attention"], "needs attention"),
+        _SWATCH.format(swatch["done"], "done"),
+        _SWATCH.format(swatch["other"], "other"),
         _SWATCH.format(swatch["summary"], "summary span"),
+        _SWATCH.format(
+            swatch["critical_outer"],
+            "thick double outline, bold bar text, ◆ = critical path",
+        ),
         html.escape("arrow = blocks"),
         html.escape("dashed arrow = link to or from a parent (no effect on steps)"),
         html.escape("(cycle) = part of a blocking cycle, listed below, not drawn"),
@@ -160,18 +246,51 @@ class ChartCanvas(QWidget):
         self.chart_layout = self._relayout()
         self.update()
 
+    def _label(self, item: ChartItem) -> str:
+        """Return the row label with the title elided to ``TITLE_CHARS``."""
+        fm = self.fontMetrics()
+        title = fm.elidedText(
+            item.title,
+            Qt.TextElideMode.ElideRight,
+            TITLE_CHARS * fm.averageCharWidth(),
+        )
+        return label_text(item, title)
+
+    def _chip_side(self) -> int:
+        """Return the Status chip's side for the current font."""
+        return round(self.fontMetrics().height() * _CHIP_SCALE)
+
     def _metrics(self) -> ChartMetrics:
-        """Return the grid sizes for the current font."""
+        """Return the grid sizes for the current font.
+
+        The Status column is as wide as its widest text plus the chip; 0
+        when no item has a status.
+        """
         fm = self.fontMetrics()
         line = fm.height()
         indent = float(fm.horizontalAdvance("    "))
         padding = float(line)
         label_width = max(
             (
-                item.depth * indent + fm.horizontalAdvance(label_text(item))
+                item.depth * indent + fm.horizontalAdvance(self._label(item))
                 for item in self.payload.items
             ),
             default=0.0,
+        )
+        status_text = max(
+            (
+                fm.horizontalAdvance(item.status)
+                for item in self.payload.items
+                if item.status
+            ),
+            default=None,
+        )
+        status_width = (
+            0.0
+            if status_text is None
+            else float(
+                _CHIP_INSET + self._chip_side() + _CHIP_GAP + status_text + padding
+            )
         )
         return ChartMetrics(
             row_height=float(round(line * ROW_FACTOR)),
@@ -179,6 +298,7 @@ class ChartCanvas(QWidget):
             label_width=label_width + padding,
             header_height=float(round(line * ROW_FACTOR)),
             indent=indent,
+            status_width=status_width,
         )
 
     def _relayout(self) -> ChartLayout:
@@ -199,10 +319,14 @@ class ChartCanvas(QWidget):
             self.update()
 
     def paintEvent(self, event: QPaintEvent) -> None:
-        """Paint headers, grid, labels, bars and arrows from the layout."""
+        """Paint headers, grid, labels, Status cells, bars and arrows from the layout.
+
+        Done rows draw their label and Status text in the greyed text colour.
+        """
         del event
         dark = is_dark(self.palette())
         text = self.palette().color(QPalette.ColorRole.WindowText)
+        grey = self.palette().color(QPalette.ColorRole.PlaceholderText)
         layout = self.chart_layout
         painter = QPainter(self)
         try:
@@ -213,44 +337,121 @@ class ChartCanvas(QWidget):
                     QPointF(cell.x, 0.0), QPointF(cell.x, float(layout.height))
                 )
             painter.setPen(text)
-            for index, cell in enumerate(layout.steps, start=1):
+            headers = [(cell, f"Step {i}") for i, cell in enumerate(layout.steps, 1)]
+            if layout.done_header is not None:
+                headers.append((layout.done_header, "Done"))
+            for cell, header in headers:
                 painter.drawText(
                     QRectF(cell.x, cell.y, cell.w, cell.h),
                     Qt.AlignmentFlag.AlignCenter,
-                    f"Step {index}",
+                    header,
                 )
             for item, box in zip(self.payload.items, layout.boxes, strict=True):
-                painter.setPen(text)
-                label = box.label
-                painter.drawText(
-                    QRectF(label.x, label.y, label.w, label.h),
-                    Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
-                    label_text(item),
-                )
+                row_text = grey if item.done else text
+                self._paint_cells(painter, item, box, row_text)
                 if box.bar is None:
                     continue
                 bar = QRectF(box.bar.x, box.bar.y, box.bar.w, box.bar.h)
-                painter.fillRect(bar, colour(colour_role(item), dark))
-                if item.in_cycle:
-                    painter.setPen(QPen(colour("cycle", dark), 2))
-                    painter.setBrush(Qt.BrushStyle.NoBrush)
-                    painter.drawRect(bar)
+                self._paint_bar(painter, item, bar, dark, text)
             head = self._head_size()
             for arrow in layout.arrows:
                 _paint_arrow(painter, arrow, colour("arrow", dark), head)
         finally:
             painter.end()
 
+    def _paint_cells(
+        self, painter: QPainter, item: ChartItem, box: ItemBox, text: QColor
+    ) -> None:
+        """Paint the row's label and its Status cell (chip, then text) in ``text``."""
+        align = Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
+        label = box.label
+        painter.setPen(text)
+        painter.drawText(
+            QRectF(label.x, label.y, label.w, label.h), align, self._label(item)
+        )
+        if not item.status:
+            return
+        cell = box.status
+        left = cell.x + _CHIP_INSET
+        if item.status_chip is not None:
+            side = self._chip_side()
+            chip = QColor(item.status_chip)
+            painter.setPen(chip.darker(130))
+            painter.setBrush(chip)
+            painter.drawRect(QRectF(left, cell.y + (cell.h - side) / 2, side, side))
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.setPen(text)
+            left += side + _CHIP_GAP
+        painter.drawText(
+            QRectF(left, cell.y, cell.x + cell.w - left, cell.h), align, item.status
+        )
+
+    def _paint_bar(  # pylint: disable=too-many-arguments,too-many-positional-arguments
+        self, painter: QPainter, item: ChartItem, bar: QRectF, dark: bool, text: QColor
+    ) -> None:
+        """Paint one bar: state fill, outlines and, when it fits, the reason inside.
+
+        A reason wider than the bar is left out; the row tooltip shows it.
+        """
+        role = colour_role(item)
+        painter.fillRect(bar, colour(role, dark))
+        if role == "waiting":
+            stripes = QBrush(
+                colour("other", dark).darker(130), Qt.BrushStyle.BDiagPattern
+            )
+            painter.fillRect(bar, stripes)
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        if item.on_critical_path and not item.is_parent:
+            painter.setPen(QPen(colour("critical_outer", dark), 4))
+            painter.drawRect(bar)
+            painter.setPen(QPen(colour("critical_inner", dark), 2))
+            painter.drawRect(bar.adjusted(2, 2, -2, -2))
+        if item.in_cycle:
+            painter.setPen(QPen(colour("cycle", dark), 2))
+            painter.drawRect(bar)
+        if not item.reason:
+            return
+        font = bar_font(item, self.font())
+        metrics = QFontMetrics(font)
+        padding = metrics.horizontalAdvance("  ")
+        if metrics.horizontalAdvance(item.reason) + padding > bar.width():
+            return
+        painter.setFont(font)
+        painter.setPen(text)
+        painter.drawText(bar, Qt.AlignmentFlag.AlignCenter, item.reason)
+        painter.setFont(self.font())
+
     def _head_size(self) -> float:
         """Return the arrow head length for the current row height."""
         boxes = self.chart_layout.boxes
         return boxes[0].label.h * _HEAD if boxes else 0.0
 
+    def _item_at(self, x: float, y: float) -> ChartItem | None:
+        """Return the item of the row at ``(x, y)``; ``None`` off the rows."""
+        key = item_at(self.chart_layout, x, y)
+        return next((i for i in self.payload.items if i.key == key), None)
+
+    def event(self, event: QEvent) -> bool:
+        """Show the row tooltip (full title and state reason) over a row.
+
+        Returns:
+            ``True`` for a tooltip event, else what ``QWidget.event`` returns.
+        """
+        if event.type() == QEvent.Type.ToolTip and isinstance(event, QHelpEvent):
+            position = event.pos()
+            item = self._item_at(position.x(), position.y())
+            if item is None:
+                QToolTip.hideText()
+                event.ignore()
+            else:
+                QToolTip.showText(event.globalPos(), row_tooltip(item), self)
+            return True
+        return super().event(event)
+
     def mouseDoubleClickEvent(self, event: QMouseEvent) -> None:
         """Open the url of the row under the cursor with the desktop's browser."""
         position = event.position()
-        key = item_at(self.chart_layout, position.x(), position.y())
-        item = next((i for i in self.payload.items if i.key == key), None)
+        item = self._item_at(position.x(), position.y())
         if item is None:
             super().mouseDoubleClickEvent(event)
             return
@@ -285,6 +486,10 @@ class ChartDialog(QDialog):
 
     With a ``ZoomController`` on the parent's (or any) window, the dialog
     font follows its level; the canvas relayouts on the font change.
+
+    ``payload`` is always the full payload; the canvas shows
+    ``shown_payload(payload, show_done)``. The Show done state is not
+    remembered across dialogs.
     """
 
     def __init__(self, payload: ChartPayload, parent: QWidget | None = None) -> None:
@@ -293,30 +498,70 @@ class ChartDialog(QDialog):
         self.closed = False
         self.setModal(False)
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
-        self.canvas = ChartCanvas(payload)
-        scroll = QScrollArea(self)
-        scroll.setWidget(self.canvas)
+        self.show_done = QCheckBox("Show done", self)
+        self.show_done.setChecked(True)
+        self.show_done.toggled.connect(self._on_show_done)  # pylint: disable=no-member
+        self.canvas = ChartCanvas(shown_payload(payload, True))
+        self.scroll_area = QScrollArea(self)
+        self.scroll_area.setWidget(self.canvas)
         self.notes = QLabel(self)
         self.notes.setTextFormat(Qt.TextFormat.RichText)
         self.notes.setWordWrap(True)
-        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close, self)
-        buttons.rejected.connect(self.reject)  # pylint: disable=no-member
-        layout = QVBoxLayout(self)
-        layout.addWidget(scroll, 1)
-        layout.addWidget(self.notes)
-        layout.addWidget(buttons)
+        self.buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close, self)
+        self.buttons.rejected.connect(self.reject)  # pylint: disable=no-member
+        self.box_layout = QVBoxLayout(self)
+        self.box_layout.addWidget(self.scroll_area, 1)
+        self.box_layout.addWidget(self.notes)
+        self.box_layout.addWidget(self.show_done)
+        self.box_layout.addWidget(self.buttons)
         self._show(payload)
-        self.resize(900, 600)
         zoom = find_zoom_controller(parent)
         if zoom is not None:
             self.apply_zoom(zoom.level)
             zoom.changed.connect(self.apply_zoom)
+        # After the zoom: the canvas minimum size already reflects it.
+        self.resize(self._fit_size())
+
+    def _fit_size(self) -> QSize:
+        """Return the content size of the dialog, clamped to the available screen.
+
+        Computed by hand: canvas minimum size, scroll-area frame and scroll-bar
+        extent, layout margins and spacing, notes height at that width, the
+        Show done checkbox and the button box. The scroll-bar extent is added
+        in both directions, so a vertical scroll bar after clamping the height
+        never forces a horizontal one.
+        """
+        layout = self.box_layout
+        margins = layout.contentsMargins()
+        spacing = max(layout.spacing(), 0)
+        frame = 2 * self.scroll_area.frameWidth()
+        bar = self.style().pixelMetric(QStyle.PixelMetric.PM_ScrollBarExtent)
+        width = (
+            self.canvas.minimumWidth() + frame + bar + margins.left() + margins.right()
+        )
+        notes = self.notes.heightForWidth(width - margins.left() - margins.right())
+        height = (
+            self.canvas.minimumHeight()
+            + frame
+            + bar
+            + max(notes, 0)
+            + self.show_done.sizeHint().height()
+            + self.buttons.sizeHint().height()
+            + 3 * spacing
+            + margins.top()
+            + margins.bottom()
+        )
+        return QSize(width, height).boundedTo(default_geometry(self).size())
 
     def set_payload(self, payload: ChartPayload) -> None:
-        """Show ``payload`` in the canvas and the notes."""
+        """Keep the full ``payload``; show it as Show done says, with the notes."""
         self.payload = payload
-        self.canvas.set_payload(payload)
+        self.canvas.set_payload(shown_payload(payload, self.show_done.isChecked()))
         self._show(payload)
+
+    def _on_show_done(self, checked: bool) -> None:
+        """Show or hide the done rows and the Done lane."""
+        self.canvas.set_payload(shown_payload(self.payload, checked))
 
     def _show(self, payload: ChartPayload) -> None:
         """Set the title and the notes for ``payload``."""
@@ -339,11 +584,15 @@ class ChartDialog(QDialog):
         The first open anchor (the chart's anchor, then its members) decides
         the group. Without a chartable group the dialog is ``closed``: it
         keeps the last chart, shows the note and ignores later snapshots.
+        ``DONE_TITLES`` keeps the done titles the chart action loaded.
         """
         if self.closed:
             return
         new = chart_payload(
-            snapshot, (self.payload.anchor, *self.payload.members), catalogue
+            snapshot,
+            (self.payload.anchor, *self.payload.members),
+            catalogue,
+            DONE_TITLES,
         )
         if new is None:
             self.closed = True

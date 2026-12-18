@@ -1,4 +1,8 @@
-"""Chart dialog: canvas, notes, zoom, double-click, handler and snapshot refresh."""
+"""Chart dialog: canvas, notes, zoom, double-click, handler and snapshot refresh.
+
+Row details (Status cell, marks, tooltips, Show done, sizing) are tested in
+``test_chart_dialog_rows.py``.
+"""
 
 from __future__ import annotations
 
@@ -8,23 +12,29 @@ from typing import Any
 
 import pytest
 
-from mcp_coder.hub.core.dependency_chart import ChartPayload, chart_payload
-from mcp_coder.hub.core.links import build_links, build_work_groups
-from mcp_coder.hub.core.links_work_order import build_work_order
+from mcp_coder.hub.core.dependency_chart import (
+    DONE_TITLES,
+    ChartPayload,
+    chart_payload,
+)
 from mcp_coder.hub.core.model import HubSnapshot, IssueKey
 from mcp_coder.hub.core.results import ActionResult
 from mcp_coder.mcp_workspace_github import IssueData
-from tests.hub.builders import make_catalogue, make_registry, make_row, make_snapshot
+from tests.hub.builders import make_catalogue, make_row, make_snapshot
 from tests.hub.builders import make_linked_issue as issue
 from tests.hub.builders import make_ref as ref
 from tests.hub.fakes import FakeActionRunner, FakeEngine
+from tests.hub.ui.chart_helpers import R
+from tests.hub.ui.chart_helpers import chain as _chain
+from tests.hub.ui.chart_helpers import chart as _chart
+from tests.hub.ui.chart_helpers import chart_snapshot as _snapshot
+from tests.hub.ui.chart_helpers import open_dialog as _dialog
 
 pytestmark = pytest.mark.hub_ui_integration
 
 pytest.importorskip("pytestqt")
 pytest.importorskip("PySide6.QtWidgets")
 
-R = "owner/repo"
 OTHER = "owner/other"
 
 
@@ -38,44 +48,6 @@ def fixture_clear_dialogs() -> Iterator[None]:
     for dialog in list(chart_dialog.DIALOGS):
         dialog.close()
     chart_dialog.DIALOGS.clear()
-
-
-def _snapshot(*items: tuple[IssueKey, IssueData]) -> HubSnapshot:
-    issues = dict(items)
-    links = build_links(
-        [build_work_groups, build_work_order],
-        issues,
-        make_catalogue(),
-        make_registry("repo"),
-    )
-    return make_snapshot(issues=issues, links=links)
-
-
-def _chart(*items: tuple[IssueKey, IssueData]) -> ChartPayload:
-    payload = chart_payload(_snapshot(*items), [items[0][0]], make_catalogue())
-    assert payload is not None
-    return payload
-
-
-def _chain(*extra: tuple[IssueKey, IssueData]) -> ChartPayload:
-    """Epic 10 over the chain 1 -> 2 -> 3 plus ``extra`` children."""
-    kids = [ref(R, 1), ref(R, 2), ref(R, 3)] + [ref(key[0], key[1]) for key, _ in extra]
-    return _chart(
-        issue(R, 10, sub_issues=kids),
-        issue(R, 1),
-        issue(R, 2, blocked_by=[ref(R, 1)]),
-        issue(R, 3, blocked_by=[ref(R, 2)]),
-        *extra,
-    )
-
-
-def _dialog(qtbot: Any, payload: ChartPayload, parent: Any = None) -> Any:
-    from mcp_coder.hub.ui.chart_dialog import ChartDialog
-
-    dialog = ChartDialog(payload, parent)
-    if parent is None:
-        qtbot.addWidget(dialog)
-    return dialog
 
 
 def _dark_palette() -> Any:
@@ -174,6 +146,9 @@ def test_double_click_off_the_rows_opens_nothing(
     assert not opened_urls
 
 
+_STATES = ("progress", "waiting", "error", "attention", "done", "other")
+
+
 def test_notes_list_the_legend(qtbot: Any) -> None:
     from mcp_coder.hub.ui.chart_dialog import COLOURS, notes_html
 
@@ -181,18 +156,35 @@ def test_notes_list_the_legend(qtbot: Any) -> None:
     html = notes_html(_chain(), dark=False, closed=False)
 
     for text in (
-        "critical path",
-        "has slack",
-        "no slack, off the critical path",
+        "in progress",
+        "waiting",
+        "error / needs action",
+        "needs attention",
+        "done",
+        "other",
         "summary span",
+        "thick double outline, bold bar text, ◆ = critical path",
         "blocks",
         "link to or from a parent (no effect on steps)",
         "(cycle)",
         "outline = bar in a dependency cycle",
     ):
         assert text in html
+    assert "slack" not in html
+    assert "neutral" not in html
     assert f"background:{COLOURS['cycle'][0]}" in html
     assert "group no longer open" not in html
+
+
+@pytest.mark.parametrize("dark", [False, True], ids=["light", "dark"])
+def test_notes_have_a_swatch_per_state(qtbot: Any, dark: bool) -> None:
+    from mcp_coder.hub.ui.chart_dialog import COLOURS, notes_html
+
+    del qtbot
+    html = notes_html(_chain(), dark=dark, closed=False)
+
+    for state in _STATES:
+        assert f"background:{COLOURS[state][1 if dark else 0]}" in html
 
 
 def test_notes_say_when_the_group_is_no_longer_open(qtbot: Any) -> None:
@@ -212,8 +204,8 @@ def test_notes_light_and_dark_use_different_swatches(qtbot: Any) -> None:
     dark = notes_html(_chain(), dark=True, closed=False)
 
     assert light != dark
-    assert COLOURS["critical"][0] in light
-    assert COLOURS["critical"][1] in dark
+    assert COLOURS["progress"][0] in light
+    assert COLOURS["progress"][1] in dark
 
 
 def test_notes_list_cycles_and_outside_blockers(qtbot: Any) -> None:
@@ -254,9 +246,52 @@ def test_colour_differs_between_light_and_dark(qtbot: Any) -> None:
     from mcp_coder.hub.ui.chart_dialog import COLOURS, colour
 
     del qtbot
-    for role in ("critical", "slack", "neutral", "summary", "arrow", "cycle", "grid"):
+    for role in (
+        *_STATES,
+        "summary",
+        "critical_inner",
+        "critical_outer",
+        "arrow",
+        "cycle",
+        "grid",
+    ):
         assert role in COLOURS
         assert colour(role, False) != colour(role, True)
+
+
+def test_every_colour_role_has_a_colour_and_cycle_is_not_critical(
+    qtbot: Any,
+) -> None:
+    from dataclasses import replace
+
+    from mcp_coder.hub.core.chart_layout import colour_role
+    from mcp_coder.hub.ui.chart_dialog import COLOURS
+
+    del qtbot
+    item = _chain().items[1]
+    for state in _STATES:
+        assert colour_role(replace(item, state=state)) in COLOURS  # type: ignore[arg-type]
+    assert colour_role(replace(item, is_parent=True)) in COLOURS
+    assert COLOURS["cycle"] != COLOURS["critical_outer"]
+
+
+@pytest.mark.parametrize("critical", [False, True], ids=["off", "on"])
+def test_bar_font_is_bold_on_the_critical_path_only(qtbot: Any, critical: bool) -> None:
+    from dataclasses import replace
+
+    from PySide6.QtGui import QFont
+
+    from mcp_coder.hub.ui.chart_dialog import bar_font
+
+    del qtbot
+    item = replace(_chain().items[1], on_critical_path=critical)
+    font = QFont()
+    font.setBold(False)
+
+    result = bar_font(item, font)
+
+    assert result.bold() is critical
+    assert font.bold() is False
 
 
 @pytest.mark.parametrize("dark", [False, True], ids=["light", "dark"])
@@ -279,6 +314,22 @@ def test_canvas_paints_in_both_palettes(qtbot: Any, dark: bool) -> None:
 
     assert not image.isNull()
     assert image.width() >= canvas.minimumSize().width()
+
+
+@pytest.mark.parametrize("reason", ["x", "a reason far too long to fit in one bar"])
+def test_canvas_paints_reasons_and_critical_outlines(qtbot: Any, reason: str) -> None:
+    from dataclasses import replace
+
+    payload = _chain()
+    items = tuple(
+        replace(item, reason=reason, on_critical_path=True, state="waiting")
+        for item in payload.items
+    )
+    dialog = _dialog(qtbot, replace(payload, items=items))
+
+    image = dialog.canvas.grab()
+
+    assert not image.isNull()
 
 
 # --- handler, DIALOGS reuse, snapshot refresh and registration ---
@@ -459,6 +510,28 @@ def test_identical_snapshot_keeps_the_payload_object(
     _refresh(_snapshot(*_epic_items()))
 
     assert dialog.payload is before
+
+
+def test_snapshot_keeps_the_done_titles_the_action_loaded(
+    qtbot: Any, tmp_path: Path
+) -> None:
+    from mcp_coder.hub.ui.chart_dialog import DIALOGS
+
+    del qtbot
+    kids = [ref(R, 1), ref(R, 2), ref(R, 3), ref(R, 7, state="closed")]
+    epic = issue(R, 10, sub_issues=kids)
+    _open(tmp_path, _epic_chart())
+    dialog = DIALOGS[0]
+    DONE_TITLES.clear()
+    DONE_TITLES[(R, 7)] = "Seven"
+    try:
+        _refresh(_snapshot(epic, *_epic_items()[1:]))
+    finally:
+        DONE_TITLES.clear()
+
+    (done,) = [item for item in dialog.payload.items if item.done]
+    assert done.key == (R, 7)
+    assert done.title == "Seven"
 
 
 def test_closed_anchor_follows_the_next_member(qtbot: Any, tmp_path: Path) -> None:

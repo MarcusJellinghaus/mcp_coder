@@ -9,21 +9,43 @@ from __future__ import annotations
 from collections import deque
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from typing import Literal
 
 from mcp_coder.jenkins_operations.console_log import status_labels
 from mcp_coder.mcp_workspace_github import IssueData
-from mcp_coder.workflow_utils.issue_helpers import has_open_blocker
+from mcp_coder.workflow_utils.issue_helpers import has_open_blocker, ignore_reasons
 from mcp_coder.workflow_utils.work_order import rank_work, unit_weight
 
+from .assess.awaiting_blocker import AWAITING_BLOCKER_ID
+from .assess.epic import progress_text
 from .assess.hold import short_ref
-from .labels import LabelCatalogue
+from .groups import GROUPER
+from .labels import LabelCatalogue, StatusInfo
 from .links_work_order import work_graph
-from .model import GroupKey, HubSnapshot, IssueKey, LinkIndex
+from .model import (
+    Attention,
+    GroupKey,
+    GroupNode,
+    HubSnapshot,
+    IssueKey,
+    LinkIndex,
+    RowView,
+)
 from .nesting import NestedMember, nest_group
 
+ChartState = Literal["done", "error", "attention", "waiting", "progress", "other"]
+"""A chart item's state class; the UI maps it to a bar colour."""
 Edge = tuple[IssueKey, IssueKey]
+Placed = list[tuple[IssueKey, int]]
+"""``(key, depth)`` in row order."""
 
 COUNT_ONLY = "blocked by an open issue (count only)"
+
+DONE_TITLES: dict[IssueKey, str] = {}
+"""Titles of closed sub-issues, filled by the chart action; lives for the process.
+
+Writers merge with one ``dict.update``; readers only call ``.get``.
+"""
 
 
 @dataclass(frozen=True)
@@ -36,7 +58,7 @@ class ChartItem:  # pylint: disable=too-many-instance-attributes
     title: str
     url: str
     status: str
-    """``04: implementing``; ``""`` without a known status label; several joined by ``, ``."""
+    """The main view's Status cell text, e.g. ``04:plan-review``; see ``_status_cell``."""
     depth: int
     is_parent: bool
     step: int
@@ -52,6 +74,15 @@ class ChartItem:  # pylint: disable=too-many-instance-attributes
     blocks_count: int
     outside: tuple[str, ...]
     """Blockers outside the group, e.g. ``blocked by #9 (owner/other)``."""
+    status_chip: str | None = None
+    """``#rrggbb`` of the Status cell's chip; ``None`` without one."""
+    state: ChartState = "other"
+    reason: str = ""
+    """Short text drawn in the bar; ``""`` for none."""
+    progress: str = ""
+    """``(done/total)`` for a parent with epic progress, else ``""``."""
+    done: bool = False
+    """A closed sub-issue shown as a done row."""
 
 
 @dataclass(frozen=True)
@@ -73,7 +104,7 @@ class ChartPayload:
     group: GroupKey
     members: tuple[IssueKey, ...]
     items: tuple[ChartItem, ...]
-    """In ``nest_group`` order."""
+    """In main view order (see ``_main_view_order``)."""
     edges: tuple[ChartEdge, ...]
     """Drawable edges; cycle edges are left out."""
     cycles: tuple[str, ...]
@@ -84,14 +115,105 @@ class ChartPayload:
     """Number of step columns."""
 
 
-def _status_text(issue: IssueData, catalogue: LabelCatalogue) -> str:
-    """Return the known status labels as ``NN: name``, joined by ``, ``."""
-    parts = [
-        f"{info.short}: {name.split(':', 1)[1]}"
-        for name in status_labels(issue["labels"])
-        if (info := catalogue.status(name)) is not None and ":" in name
-    ]
-    return ", ".join(parts)
+def _status_cell(
+    row: RowView | None, issue: IssueData, catalogue: LabelCatalogue
+) -> tuple[str, str | None]:
+    """Return the Status text and chip: the row's rendered Status cell, else from the catalogue.
+
+    The fallback matches the main view's Status column: the ignore_status
+    label, else the single known status label without ``status-``, ``?``
+    for unknown or 2+ status labels, else ``""``.
+    """
+    if row is not None and (cell := row.render.get("status")) is not None:
+        return cell.text, cell.chip
+    if (ignored := catalogue.ignore_status_label(issue["labels"])) is not None:
+        return ignored.name, f"#{ignored.color}"
+    names = status_labels(issue["labels"])
+    if len(names) == 1 and (info := catalogue.status(names[0])) is not None:
+        return names[0].removeprefix("status-"), f"#{info.color}"
+    return ("?" if names else ""), None
+
+
+def _state(
+    attention: Attention, status: StatusInfo | None, held: bool, assigned: bool
+) -> ChartState:
+    """Return the state class; precedence red > yellow > waiting > in progress > other."""
+    if attention >= Attention.RED or (status is not None and status.failure):
+        return "error"
+    if attention == Attention.YELLOW:
+        return "attention"
+    if held or (
+        status is not None
+        and (
+            status.default
+            or status.internal_id == AWAITING_BLOCKER_ID
+            or status.category == "bot_pickup"
+        )
+    ):
+        return "waiting"
+    if status is not None and (
+        status.category == "bot_busy"
+        or (status.category == "human_action" and assigned)
+    ):
+        return "progress"
+    return "other"
+
+
+def _label_state(
+    issue: IssueData, catalogue: LabelCatalogue
+) -> tuple[Attention, StatusInfo | None]:
+    """Return the attention and status read from the labels of an issue without a row.
+
+    An ignore_status label hides the ``status-*`` labels, as in the main view.
+    """
+    labels = issue["labels"]
+    if catalogue.ignore_status_label(labels) is not None:
+        return Attention.NONE, None
+    names = status_labels(labels)
+    info = catalogue.status(names[0]) if len(names) == 1 else None
+    if info is None:
+        return (Attention.RED if names else Attention.NONE), None
+    if info.attention in ("red", "dark_red"):
+        return Attention.RED, info
+    if info.attention == "yellow":
+        return Attention.YELLOW, info
+    return Attention.NONE, info
+
+
+def _row_state(  # pylint: disable=too-many-arguments,too-many-positional-arguments
+    row: RowView | None,
+    issue: IssueData,
+    key: IssueKey,
+    links: LinkIndex,
+    catalogue: LabelCatalogue,
+    origin: IssueKey,
+) -> tuple[ChartState, str]:
+    """Return (state, reason) from the row, or from the issue and the catalogue without a row."""
+    blockers = links.open_blockers.get(key, ())
+    if row is not None:
+        state = _state(row.attention, row.status, row.held, row.assignment != "none")
+    else:
+        attention, status = _label_state(issue, catalogue)
+        held = (
+            bool(blockers)
+            or has_open_blocker(issue)
+            or bool(ignore_reasons(issue["labels"], False, catalogue.ignore_labels))
+        )
+        state = _state(attention, status, held, bool(issue["assignees"]))
+    reason = ""
+    if state in ("error", "attention") and row is not None and row.attention_reasons:
+        reason = row.attention_reasons[0]
+    elif state == "waiting" and blockers:
+        reason = f"waiting for {short_ref(origin, blockers[0])}"
+    elif (
+        state == "progress"
+        and row is not None
+        and row.assignment == "me"
+        and row.status is not None
+        and row.status.category == "human_action"
+    ):
+        reason = "your turn"
+    return state, reason
 
 
 def _spans(
@@ -108,6 +230,171 @@ def _spans(
             first, last = min(first, old_first), max(last, old_last)
         spans[member.parent] = (first, last)
     return spans
+
+
+def _insert_after_subtree(
+    order: Placed, parent: IssueKey | None, key: IssueKey
+) -> None:
+    """Insert ``key`` after ``parent``'s subtree at parent depth + 1; at the end, depth 0, without a parent.
+
+    ``parent`` counts as missing when it is ``None`` or not in ``order``.
+    """
+    index = next((i for i, (k, _) in enumerate(order) if k == parent), None)
+    if parent is None or index is None:
+        order.append((key, 0))
+        return
+    depth = order[index][1]
+    index += 1
+    while index < len(order) and order[index][1] > depth:
+        index += 1
+    order.insert(index, (key, depth + 1))
+
+
+def _main_view_order(
+    snapshot: HubSnapshot,
+    group: GroupKey,
+    members: Sequence[IssueKey],
+    nested: Sequence[NestedMember],
+) -> Placed:
+    """Return every member once, in the main view's default order and nesting.
+
+    The group's shown issue rows (``snapshot.rows`` order) go through
+    ``GROUPER``, as the main view groups them before any lift; a label-only
+    node stands for its issue, the top node for the group's header. Members
+    not shown follow their ``nest_group`` parent's subtree; one without a
+    parent follows the header's subtree at depth 1 (the main view puts
+    top-level members under the header), or goes last at depth 0 without a
+    header. So a member's depth does not depend on whether it is shown.
+    """
+    links = snapshot.links
+    member_set = frozenset(members)
+    rows = [
+        row
+        for row in snapshot.rows
+        if row.kind == "issue" and links.components.get(row.key) == group
+    ]
+    order: Placed = []
+    placed: set[IssueKey] = set()
+
+    def walk(node: GroupNode, depth: int, stands_for: IssueKey | None) -> None:
+        if (
+            stands_for is not None
+            and stands_for in member_set
+            and stands_for not in placed
+        ):
+            order.append((stands_for, depth))
+            placed.add(stands_for)
+            depth += 1
+        for child in node.children:
+            walk(child, depth, child.row.key if child.row else child.key)
+
+    for top in GROUPER.group(rows, links, snapshot.issues):
+        walk(top, 0, top.row.key if top.row else links.headers.get(group))
+
+    header = links.headers.get(group)
+    if header is not None and header in member_set and header not in placed:
+        order.append((header, 0))
+        placed.add(header)
+    for member in nested:
+        if member.key in placed:
+            continue
+        parent = member.parent
+        if parent is None and member.key != header:
+            parent = header
+        _insert_after_subtree(order, parent, member.key)
+        placed.add(member.key)
+    return order
+
+
+def _done_children(
+    epic: IssueKey,
+    issues: Mapping[IssueKey, IssueData],
+    links: LinkIndex,
+    member_set: frozenset[IssueKey],
+) -> list[IssueKey]:
+    """Return the epic's closed children by number; none when its ``sub_issues`` is None.
+
+    A cached child's own state wins over the state on the epic's ref.
+    """
+    refs = issues[epic].get("sub_issues")
+    if refs is None:
+        return []
+    ref_state = {
+        (r["repo_full_name"].casefold(), r["number"]): r["state"] for r in refs
+    }
+    kept = []
+    for child in links.epics.get(epic, ()):
+        if child in member_set:
+            continue
+        state: str | None
+        if child in issues:
+            state = issues[child]["state"]
+        else:
+            state = ref_state.get((child[0].casefold(), child[1]))
+        if state == "closed":
+            kept.append(child)
+    return sorted(kept, key=lambda key: key[1])
+
+
+def _place_done(
+    order: Placed,
+    issues: Mapping[IssueKey, IssueData],
+    links: LinkIndex,
+    member_set: frozenset[IssueKey],
+) -> set[IssueKey]:
+    """Insert the closed children of the open epics in ``order``.
+
+    A child of several epics goes under the first epic in row order only.
+
+    Returns:
+        The keys of the inserted done rows.
+    """
+    done: set[IssueKey] = set()
+    for epic in [key for key, _ in order if key in links.is_parent]:
+        for child in _done_children(epic, issues, links, member_set):
+            if child not in done:
+                _insert_after_subtree(order, epic, child)
+                done.add(child)
+    return done
+
+
+def _done_item(  # pylint: disable=too-many-arguments,too-many-positional-arguments
+    key: IssueKey,
+    depth: int,
+    issues: Mapping[IssueKey, IssueData],
+    catalogue: LabelCatalogue,
+    titles: Mapping[IssueKey, str],
+    origin: IssueKey,
+) -> ChartItem:
+    """Return the done row of a closed sub-issue: cached fields, else the title map."""
+    issue = issues.get(key)
+    if issue is not None:
+        title, url = issue["title"], issue["url"]
+        status, chip = _status_cell(None, issue, catalogue)
+    else:
+        title = titles.get(key, "")
+        url = f"https://github.com/{key[0]}/issues/{key[1]}"
+        status, chip = "", None
+    return ChartItem(
+        key=key,
+        ref=short_ref(origin, key),
+        title=title,
+        url=url,
+        status=status,
+        depth=depth,
+        is_parent=False,
+        step=0,
+        last_step=0,
+        path=0,
+        slack=0,
+        on_critical_path=False,
+        in_cycle=False,
+        blocks_count=0,
+        outside=(),
+        status_chip=chip,
+        state="done",
+        done=True,
+    )
 
 
 def _reaches(
@@ -173,13 +460,19 @@ def chart_payload(  # pylint: disable=too-many-locals
     snapshot: HubSnapshot,
     anchors: Sequence[IssueKey],
     catalogue: LabelCatalogue,
+    titles: Mapping[IssueKey, str] | None = None,
 ) -> ChartPayload | None:
     """Return the chart of the first open anchor's work group.
 
     Closed anchors (not in ``components``) are skipped. Returns ``None``
     when no anchor is open or the first open anchor's group has fewer than
     two ranked nodes; a later anchor's group is never used then.
+
+    The closed sub-issues of the group's open epics follow their epic's
+    subtree as done items; an uncached one takes its title from ``titles``.
+    Done items stay out of ``members``, edges, cycles and steps.
     """
+    titles = titles if titles is not None else {}
     links, issues = snapshot.links, snapshot.issues
     anchor = next(
         (key for key in anchors if links.components.get(key) is not None), None
@@ -237,19 +530,27 @@ def chart_payload(  # pylint: disable=too-many-locals
         or spans.get(edge.blocked, (0, 0))[0] == 0
     ]
 
+    rows = {row.key: row for row in snapshot.scope_rows if row.kind == "issue"}
+    order = _main_view_order(snapshot, group, members, nested)
+    done = _place_done(order, issues, links, member_set)
     items = []
-    for member in nested:
-        key = member.key
+    for key, depth in order:
+        if key in done:
+            items.append(_done_item(key, depth, issues, catalogue, titles, origin))
+            continue
         rank = forward.get(key)
         first, last = spans.get(key, (0, 0))
+        row = rows.get(key)
+        status, chip = _status_cell(row, issues[key], catalogue)
+        state, reason = _row_state(row, issues[key], key, links, catalogue, origin)
         items.append(
             ChartItem(
                 key=key,
                 ref=ref[key],
                 title=issues[key]["title"],
                 url=issues[key]["url"],
-                status=_status_text(issues[key], catalogue),
-                depth=member.depth,
+                status=status,
+                depth=depth,
                 is_parent=key not in node_set,
                 step=first,
                 last_step=last,
@@ -259,6 +560,12 @@ def chart_payload(  # pylint: disable=too-many-locals
                 in_cycle=(rank is not None and rank.in_cycle) or key in cycle_ends,
                 blocks_count=rank.blocks_count if rank is not None else 0,
                 outside=_outside(key, member_set, links, issues[key], origin),
+                status_chip=chip,
+                state=state,
+                reason=reason,
+                progress=(
+                    progress_text(*links.progress[key]) if key in links.progress else ""
+                ),
             )
         )
     return ChartPayload(
