@@ -2,7 +2,7 @@
 
 Reality check against code on 2026-12-05. Paths: `mw:` = mcp-workspace `src/mcp_workspace/github_operations/`, `mc:` = `src/mcp_coder/`. Ignore labels today (`mc:config/labels.json`): `Epic`, `blocked`, `wait`. Link counts and refs themselves: [links.md](links.md).
 
-**Summary** — 15 rows. Status: 3 exists as-is, 4 exists / needs change, 8 missing. Relevance: 11 must, 4 useful, 0 unused.
+**Summary** — 15 rows. Status: 4 exists as-is, 4 exists / needs change, 7 missing. Relevance: 11 must, 4 useful, 0 unused.
 - The hold **decision** exists and is shared by every bot: `ignore_reason` / `ignore_reasons` + `has_open_blocker` (`mc:workflow_utils/issue_helpers.py:48-98`), used by coordinator, vscodeclaude, PR-health, issue-stats and Jenkins watch. What is missing is the **explanation**: label colour / description accessors (G4) and per-blocker refs (MW1).
 - The `epic` flag has one rule left: "not a hold reason on an `is_parent` issue" (F5). Kind and header come from `sub_issues_total > 0`, not from the flag (data-model §4.9). Consequence: an `Epic` tracking issue without sub-issues (e.g. #544) is an ordinary row **and held** by its own label → never gets a next action; pinning or starring it (F11) is the way to list it.
 - vscodeclaude splits holds in two: `IssueFacts.is_blocked` = ignore label only (session cleaned up), `dependency_blocked` = native blocker (session kept) (`mc:workflows/vscodeclaude/assessment.py:643-647`). The hub's single `held` must not hide that difference in the Next Action.
