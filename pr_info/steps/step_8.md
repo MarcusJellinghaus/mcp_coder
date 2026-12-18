@@ -31,7 +31,12 @@ def _footer_html(dark: bool) -> str
 
 ## HOW
 - Uses `summarize`, `alerts_line`, `unreadable_line`, `parse_fetched_at` (step 3),
-  `REPO_ALERTS` (step 5), `ACTION_ID` (step 7), `hhmm` (`footer/base.py`).
+  `REPO_ALERTS` (step 5), `ACTION_ID` (added to `sources/repo_alerts.py` in step 7),
+  `hhmm` (`footer/base.py`).
+- Import direction: `footer/repo_alerts.py` → `sources/repo_alerts.py` (`ACTION_ID`,
+  `REPO_ALERTS`) only; it never imports from the `actions` package. `actions/security_alerts.py`
+  imports `footer/base.py`, so a `footer` → `actions` import would form a cycle (ImportError
+  when `actions` loads first, as from `engine.py`).
 - Colour and severity text come from `severity_counts` only (via `AlertsSummary`).
 - Legend swatches via `_swatch(ATTENTION_LEVELS[...].tint, dark)` and `_row(...)`; the
   Footer section text sits before `SYMBOLS_HEADING`, so the #1822 glyph rules do not

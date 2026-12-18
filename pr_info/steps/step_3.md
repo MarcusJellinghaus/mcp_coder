@@ -69,7 +69,7 @@ for kind in KINDS: k = alerts[kind]; KindSummary(kind, k["count"], k["truncated"
 red = any(sc.get("critical") or sc.get("high")) or secret_scanning.count > 0
 worst_rank = 0 if secret count > 0 else min(severity_rank(s) for s, n in counts if n > 0)
 unreadable = {kind: reason for kinds with unavailable}
-signature = json.dumps([[kind, count, truncated, dict(sorted(sc)), unavailable is None]
+signature = json.dumps([[kind, count, truncated, dict(sorted(sc.items())), unavailable is None]
                         for each kind])       # no fetched_at, no items
 ```
 

@@ -8,6 +8,9 @@ the snapshot's `REPO_ALERTS` fact, with pure row building. Register it in `ACTIO
 
 ## WHERE
 - `src/mcp_coder/hub/core/actions/security_alerts.py` (new)
+- `src/mcp_coder/hub/core/sources/repo_alerts.py` — add
+  `ACTION_ID = "security_alerts_dialog"` (the action id lives here, not in the actions
+  module: see "Import direction" below)
 - `src/mcp_coder/hub/core/actions/__init__.py` — insert `SECURITY_ALERTS_DIALOG` directly
   after `EXTRA_LABELS_DIALOG` (`test_kept_merged` asserts `ACTIONS[-2] is HISTORY`;
   `test_extra_labels` asserts `EXTRA_LABELS_DIALOG` follows `ADD_FAVOURITE_DIALOG`)
@@ -15,7 +18,7 @@ the snapshot's `REPO_ALERTS` fact, with pure row building. Register it in `ACTIO
 
 ## WHAT
 ```python
-ACTION_ID = "security_alerts_dialog"
+from ..sources.repo_alerts import ACTION_ID, REPO_ALERTS, RepoAlertsEntry
 _TAB_PATHS = {"dependabot": "dependabot", "secret_scanning": "secret-scanning",
               "code_scanning": "code-scanning"}
 
@@ -50,6 +53,11 @@ SECURITY_ALERTS_DIALOG = Action(id=ACTION_ID, label="Security alerts…", order=
   `ctx.registry.by_name`) + `/security/<tab>`.
 - `checked HH:MM` from `parse_fetched_at(alerts["fetched_at"])` and `footer.base.hhmm`.
 - Works with no alerts and without a fact (empty rows) — the menu entry always opens.
+- Import direction: `actions/security_alerts.py` → `sources/repo_alerts.py` (for
+  `ACTION_ID`, `REPO_ALERTS`, `RepoAlertsEntry`) and → `footer/base.py` (`hhmm`). The
+  `footer` package never imports `actions` (step 8 imports `ACTION_ID` from
+  `sources/repo_alerts.py`), so loading `actions` first (as `engine.py` / `app.py` do) cannot
+  hit a half-loaded `actions.security_alerts`.
 
 ## ALGORITHM
 ```
