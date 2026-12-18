@@ -89,9 +89,9 @@ See [step_9.md](./steps/step_9.md)
 ### Step 10: Session tooltip `Decision:` line and delete timing
 See [step_10.md](./steps/step_10.md)
 
-- [ ] Implementation (tests + production code)
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code)
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 11: Docs
 See [step_11.md](./steps/step_11.md)

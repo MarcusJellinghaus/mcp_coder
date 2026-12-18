@@ -197,9 +197,9 @@ CASES = [
     ),
     pytest.param(
         _session_case(
-            _closed_issue(), "folder will be removed", TURN_DONE, settings=ON
+            _closed_issue(), "folder removed after 5 min closed", TURN_DONE, settings=ON
         ),
-        id="folder will be removed",
+        id="folder removed",
     ),
     pytest.param(
         _session_case(

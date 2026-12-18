@@ -138,7 +138,7 @@ SESSION_CASES = [
     pytest.param(
         SessionCase(
             _closed_issue(),
-            "folder will be removed",
+            "folder removed after 5 min closed",
             settings=ON,
         ),
         id="would_delete_on",
@@ -150,7 +150,7 @@ SESSION_CASES = [
     pytest.param(
         SessionCase(
             _assessment(stale=True, eligible=False),
-            "folder will be removed",
+            "folder removed after 5 min closed",
             settings=ON,
         ),
         id="stale_on",

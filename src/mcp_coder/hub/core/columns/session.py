@@ -24,11 +24,11 @@ def session_text(row: RowView) -> str:
 
 
 def session_tooltip(row: RowView) -> str | None:
-    """Return the Folder / Git / VS Code lines and the reopen refusal, if any."""
+    """Return the Folder / Git / VS Code lines, the decision and the reopen refusal."""
     cell = row.cells.get(SESSION_CELL)
     if cell is None:
         return None
-    lines = list(cell.lines)
+    lines = [*cell.lines, *cell.decision_lines]
     if cell.refusal is not None:
         lines.append(f"{NOT_REOPENABLE}{cell.refusal}")
     return "\n".join(lines) or None

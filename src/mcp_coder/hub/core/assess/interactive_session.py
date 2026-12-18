@@ -2,7 +2,8 @@
 
 Precomputes the Show / Open session mode and whether the folder may be force-deleted,
 so the actions' ``applies`` / ``confirm`` are cell reads, plus the Session
-column's text, Folder / Git / VS Code tooltip lines and reopen refusal. Adds the
+column's text, Folder / Git / VS Code tooltip lines, ``Decision:`` line and
+reopen refusal. Adds the
 "launches shortly" (or "queued: …" when the free slots do not cover every
 eligible issue or none is free) and "skipped: <reason>" why-lines while Launch
 interactive is on for the row's repo. Runs for context rows too; never changes
@@ -15,9 +16,16 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Literal
 
+from mcp_coder.workflows.vscodeclaude.assessment_layers import decision_after_wait
 from mcp_coder.workflows.vscodeclaude.session_reopen import reopen_refusal
 from mcp_coder.workflows.vscodeclaude.status import DIRTY_REASON_TEXT
-from mcp_coder.workflows.vscodeclaude.types import DirtyReason, StatusRow
+from mcp_coder.workflows.vscodeclaude.types import (
+    DirtyReason,
+    IssueState,
+    SessionAction,
+    SessionAssessment,
+    StatusRow,
+)
 
 from ..cycles.base import cycle_repos
 from ..cycles.interactive_launch import (
@@ -47,6 +55,74 @@ SESSION_UNKNOWN = "?"
 
 SESSION_FOLDER_GONE = "folder gone"
 """Session cell text of a closed session whose folder no longer exists."""
+
+FIVE_MINUTE_RULE = (
+    "Closed sessions are removed after 5 min closed, on the next Launch interactive run"
+)
+"""Session tooltip line under a ``Decision: delete`` line."""
+
+_ACTION_WORDS: dict[SessionAction, str] = {
+    SessionAction.DELETE: "delete",
+    SessionAction.RESTART: "restart",
+    SessionAction.REMOVE_MISSING: "remove record",
+    SessionAction.KEEP_ACTIVE: "keep",
+    SessionAction.HOLD: "keep",
+    SessionAction.SKIP: "keep",
+    SessionAction.INVESTIGATE_ZOMBIE: "investigate",
+}
+"""The ``Decision:`` word of each session action."""
+
+
+def _delete_reason(state: IssueState) -> str:
+    """Return why a session is deleted, e.g. ``issue closed, unassigned``.
+
+    ``status moved on`` stands for an open issue that is stale or ineligible, so
+    a closed issue (whose ``status-99`` label also makes it ineligible) reads
+    ``issue closed`` only.
+
+    Returns:
+        ``issue closed``, ``status moved on``, ``on hold (label: x)`` and
+        ``unassigned``, joined by ``, ``; ``ineligible`` when none applies.
+    """
+    reasons: list[str] = []
+    if not state.is_open:
+        reasons.append("issue closed")
+    elif state.is_stale or state.is_ineligible:
+        reasons.append("status moved on")
+    if state.is_blocked:
+        reasons.append(f"on hold (label: {state.blocked_label})")
+    if state.is_unassigned:
+        reasons.append("unassigned")
+    return ", ".join(reasons) or "ineligible"
+
+
+def decision_lines(assessment: SessionAssessment) -> tuple[str, ...]:
+    """Return the Session tooltip's ``Decision: <action> — <reason>`` line.
+
+    The decision is the one after the 5-minute wait (``decision_after_wait``),
+    so a closed session reads what will happen, not ``waiting before acting``.
+
+    Returns:
+        The decision line, plus ``FIVE_MINUTE_RULE`` for a delete.
+    """
+    a = assessment
+    decision = decision_after_wait(a)
+    if decision.action == SessionAction.DELETE:
+        reason = _delete_reason(a.issue_state)
+    elif decision.action == SessionAction.REMOVE_MISSING:
+        reason = "folder no longer exists"
+    elif decision.action == SessionAction.SKIP and a.git_status == "Dirty":
+        reason = (
+            f"local work ({DIRTY_REASON_TEXT[a.dirty_reason]})"
+            if a.dirty_reason
+            else "local work"
+        )
+    else:
+        reason = decision.reason
+    line = f"Decision: {_ACTION_WORDS[decision.action]} — {reason}"
+    if decision.action == SessionAction.DELETE:
+        return line, FIVE_MINUTE_RULE
+    return (line,)
 
 
 @dataclass(frozen=True)
@@ -87,6 +163,8 @@ class SessionCell:  # pylint: disable=too-many-instance-attributes
     queued: bool = False
     """A launchable row whose why-line is a ``queued: …`` text
     (not ``launches shortly``)."""
+    decision_lines: tuple[str, ...] = ()
+    """The sole live session's decision line(s) for the Session tooltip."""
 
 
 SESSION_CELL: CellKey[SessionCell] = CellKey("interactive_session")
@@ -297,6 +375,7 @@ class InteractiveSessionContributor:
                 dirty_reason=sole.assessment.dirty_reason if sole else None,
                 launch_interactive=launch_interactive,
                 queued=queued,
+                decision_lines=decision_lines(sole.assessment) if sole else (),
             ),
         )
         if not launch_interactive:

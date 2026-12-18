@@ -46,7 +46,7 @@ DUPLICATE_SESSIONS = "close the extra sessions"
 _CLOSED_SESSION_TEXTS = (
     "reopens automatically",
     "double-click Session to reopen",
-    "folder will be removed",
+    "folder removed",
     "remove folder (right-click)",
     "commit/push or discard changes",
     "push or drop local commits/stash",

@@ -34,11 +34,15 @@ Context rows get no next action; a held context row still gets ``TURN_HOLD``.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Sequence
 
 from mcp_coder.jenkins_operations.console_log import status_labels
 from mcp_coder.mcp_workspace_github import IssueData
-from mcp_coder.workflows.vscodeclaude.assessment_layers import would_delete
+from mcp_coder.workflows.vscodeclaude.assessment_layers import (
+    INACTIVE_CONFIRM_SECONDS,
+    would_delete,
+)
 from mcp_coder.workflows.vscodeclaude.types import (
     IssueState,
     SessionAction,
@@ -46,6 +50,7 @@ from mcp_coder.workflows.vscodeclaude.types import (
 )
 
 from ..cycles.base import cycle_repos
+from ..cycles.interactive_launch import InteractiveLaunchCycle
 from ..labels import LabelCatalogue
 from ..memory import RowMemory
 from ..model import (
@@ -270,6 +275,27 @@ def _folder_gone_action(st: IssueState, on: bool) -> Next:
     return GONE_REMOVED, TURN_DONE
 
 
+def _removal_text(seconds: float | None) -> str:
+    """Return when the Launch interactive cycle removes a closed, clean folder.
+
+    The cycle deletes once the session has been inactive for
+    ``INACTIVE_CONFIRM_SECONDS``, on its next run, so the estimate adds one
+    cycle interval to the remaining wait.
+
+    Returns:
+        ``folder removed after 5 min closed`` without an inactive stamp,
+        ``folder removed on the next run`` once the wait is over, else
+        ``folder removed within ~N min``.
+    """
+    if seconds is None:
+        return "folder removed after 5 min closed"
+    if seconds >= INACTIVE_CONFIRM_SECONDS:
+        return "folder removed on the next run"
+    cycle = InteractiveLaunchCycle.interval.total_seconds()
+    minutes = math.ceil((INACTIVE_CONFIRM_SECONDS - seconds + cycle) / 60)
+    return f"folder removed within ~{minutes} min"
+
+
 def _session_action(  # pylint: disable=too-many-return-statements
     part: SessionPart,
     cell: SessionCell | None,
@@ -280,8 +306,8 @@ def _session_action(  # pylint: disable=too-many-return-statements
     """Return the text and turn of a row with exactly one live session.
 
     A stale clean closed session is both reopenable and no longer needed:
-    with Launch interactive on, ``folder will be removed`` wins (the cycle
-    deletes it); off, it reads ``double-click Session to reopen``.
+    with Launch interactive on, ``folder removed …`` (``_removal_text``) wins
+    (the cycle deletes it); off, it reads ``double-click Session to reopen``.
     """
     a = part.assessment
     st = a.issue_state
@@ -306,7 +332,7 @@ def _session_action(  # pylint: disable=too-many-return-statements
             return "push or drop local commits/stash", TURN_ME
     if would_delete(a):
         if on:
-            return "folder will be removed", TURN_DONE
+            return _removal_text(a.transition.inactive_seconds), TURN_DONE
         if not reopenable:
             return "remove folder (right-click)", TURN_ME
     if reopenable:
