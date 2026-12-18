@@ -71,6 +71,7 @@ def _empty_feedback() -> dict[str, Any]:
         "resolved_thread_count": 0,
         "commented_reviews": [],
         "changes_requested": [],
+        "commented_reviews": [],
         "conversation_comments": [],
         "alerts": [],
         "unavailable": {},
