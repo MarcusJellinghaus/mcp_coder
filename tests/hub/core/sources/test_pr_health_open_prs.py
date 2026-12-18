@@ -691,15 +691,19 @@ def test_old_shaped_pr_gets_defaults(env: Env) -> None:
     assert row.title == ""
     assert row.url == "https://github.com/owner/repo/pull/8"
     assert row.assignees == ()
+    assert row.requested_reviewers == ()
 
 
 def test_row_carries_the_pr_fields(env: Env) -> None:
-    env.prs[REPO_URL] = [_pr(8, user="dev", branch="b", assignees=("a",))]
+    env.prs[REPO_URL] = [
+        _pr(8, user="dev", branch="b", assignees=("a",), reviewers=("r",))
+    ]
 
     row = _open_prs(PrHealthSource(clock=FakeClock()), _ctx()).rows[0]
 
     assert (row.title, row.url, row.author) == ("PR 8", f"{REPO_URL}/pull/8", "dev")
     assert (row.assignees, row.draft, row.head_branch) == (("a",), False, "b")
+    assert row.requested_reviewers == ("r",)
     assert row.health == replace(FINAL, pr_number=8)
     assert row.error is None
 

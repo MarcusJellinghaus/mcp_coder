@@ -9,6 +9,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from mcp_coder.hub.core.assess.next_action import TURN_CELL, TURN_ME, TURN_OTHERS
 from mcp_coder.hub.core.assess.pr_cell import (
     DRAFT_FLAG,
     PR_CELL,
@@ -25,8 +26,10 @@ from mcp_coder.hub.core.pr_rows import (
     FOR_ISSUES,
     PR_AUTHOR,
     PR_ROW_RED_REASON,
+    WAITING_RANK,
     build_pr_rows,
     pr_next_action,
+    pr_turn,
 )
 from mcp_coder.hub.core.repos import RepoRef
 from mcp_coder.hub.core.rows.favourites import LOCAL_FAVOURITES
@@ -562,3 +565,53 @@ def test_pr_cell_ci_run_url_and_notes() -> None:
     assert cell.notes == (
         "alerts not checked: code scanning off or not accessible (HTTP 404)",
     )
+
+
+def test_turn_me_when_author() -> None:
+    """I authored the PR: my turn."""
+    (row,) = _build(_data(health=OPEN, author="me"))
+    assert row.cells.get(TURN_CELL) == TURN_ME
+
+
+def test_turn_me_when_requested_reviewer() -> None:
+    """I am a requested reviewer (compared casefolded): my turn."""
+    (row,) = _build(_data(health=OPEN, requested_reviewers=("bob", "ME")))
+    assert row.cells.get(TURN_CELL) == TURN_ME
+
+
+def test_turn_others_when_waiting_for_author() -> None:
+    """An approved PR of another author waits for them: others' turn."""
+    data = _data(health=APPROVED)
+    assert pr_next_action(data, "me")[0] == WAITING_RANK
+    (row,) = _build(data)
+    assert row.cells.get(TURN_CELL) == TURN_OTHERS
+
+
+def test_no_turn_for_review_of_other_author() -> None:
+    """Not approved, another author, me not requested: no Turn cell."""
+    data = _data(health=OPEN, requested_reviewers=("bob",))
+    assert pr_next_action(data, "me")[0] == 3
+    (row,) = _build(data)
+    assert TURN_CELL.name not in row.cells.values
+
+
+@pytest.mark.parametrize(
+    ("rank", "expected"),
+    [(0, ""), (1, ""), (2, ""), (3, ""), (WAITING_RANK, TURN_OTHERS)],
+)
+def test_pr_turn_by_rank(rank: int, expected: str) -> None:
+    """Another author and me not requested: only the waiting rank gives a turn."""
+    data = _data(requested_reviewers=("bob",))
+    assert pr_turn(data, rank, "me") == expected
+
+
+@pytest.mark.parametrize("rank", [0, 1, 2, 3, WAITING_RANK])
+def test_pr_turn_me_beats_rank(rank: int) -> None:
+    """Author or requested reviewer me gives my turn at every rank."""
+    assert pr_turn(_data(author="Me"), rank, "me") == TURN_ME
+    assert pr_turn(_data(requested_reviewers=("me",)), rank, "ME") == TURN_ME
+
+
+def test_pr_turn_unknown_me() -> None:
+    """Without a known current user nothing is mine."""
+    assert pr_turn(_data(author="me", requested_reviewers=("me",)), 3, None) == ""

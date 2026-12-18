@@ -16,6 +16,7 @@ from .assess.attention import (
     review_problems,
     untrusted_reasons,
 )
+from .assess.next_action import TURN_CELL, TURN_ME, TURN_OTHERS
 from .assess.pr_cell import (
     DRAFT_FLAG,
     PR_CELL,
@@ -39,8 +40,10 @@ __all__ = [
     "PR_AUTHOR",
     "PR_NEXT_ACTIONS",
     "PR_ROW_RED_REASON",
+    "WAITING_RANK",
     "build_pr_rows",
     "pr_next_action",
+    "pr_turn",
 ]
 
 PR_AUTHOR: CellKey[str] = CellKey("pr_author")
@@ -54,6 +57,9 @@ PR_ROW_RED_REASON = "no issue, so no bot fixes it"
 
 PR_NEXT_ACTIONS = ("resolve conflict", "fix CI", "merge", "review", "waiting for")
 """Next Action texts of PR rows in precedence order (``waiting for`` + ``@author``)."""
+
+WAITING_RANK = 4
+"""Rank ``pr_next_action`` returns for ``waiting for @author``."""
 
 
 def _is_me(login: str | None, me: str | None) -> bool:
@@ -79,7 +85,22 @@ def pr_next_action(data: PrRowData, me: str | None) -> tuple[int, str]:
     if not _is_me(data.author, me) and not approved:
         return 3, PR_NEXT_ACTIONS[3]
     waited_on = f"@{data.author}" if data.author else "author"
-    return 4, f"{PR_NEXT_ACTIONS[4]} {waited_on}"
+    return WAITING_RANK, f"{PR_NEXT_ACTIONS[4]} {waited_on}"
+
+
+def pr_turn(data: PrRowData, rank: int, me: str | None) -> str:
+    """Return the Turn glyph of a PR row from its Next Action ``rank``.
+
+    👤 when I am the author or a requested reviewer (casefolded), 👥 while
+    waiting for someone else (``WAITING_RANK``), else ``""``.
+    """
+    if _is_me(data.author, me) or any(
+        _is_me(reviewer, me) for reviewer in data.requested_reviewers
+    ):
+        return TURN_ME
+    if rank == WAITING_RANK:
+        return TURN_OTHERS
+    return ""
 
 
 def _pr_cell(data: PrRowData, memory: RowMemory | None) -> PrCell:
@@ -149,16 +170,17 @@ def _row(
     attention, reasons = _attention(data)
     author = "me" if _is_me(data.author, ctx.me) else (data.author or "")
     memory = ctx.memory.get(data.key)
-    cells = CellMap(
-        {
-            PR_CELL.name: _pr_cell(data, memory),
-            ASSIGNEES.name: assignee_names(list(data.assignees), ctx.me),
-            PR_AUTHOR.name: author,
-            FOR_ISSUES.name: data.for_issues,
-            PR_SAME_REPO.name: data.same_repo,
-            PR_NO_LAUNCH.name: ctx.options.no_launch,
-        }
-    )
+    values: dict[str, object] = {
+        PR_CELL.name: _pr_cell(data, memory),
+        ASSIGNEES.name: assignee_names(list(data.assignees), ctx.me),
+        PR_AUTHOR.name: author,
+        FOR_ISSUES.name: data.for_issues,
+        PR_SAME_REPO.name: data.same_repo,
+        PR_NO_LAUNCH.name: ctx.options.no_launch,
+    }
+    if turn := pr_turn(data, rank, ctx.me):
+        values[TURN_CELL.name] = turn
+    cells = CellMap(values)
     return RowView(
         key=data.key,
         repo_name=ref.name,
