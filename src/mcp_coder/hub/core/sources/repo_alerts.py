@@ -28,6 +28,13 @@ from .base import PollContext
 
 SOURCE_NAME = "repo_alerts"
 
+ACTION_ID = "security_alerts_dialog"
+"""Global action opening the Security alerts dialog.
+
+Declared here so the footer segment and the action share it without the
+``footer`` package importing ``actions``.
+"""
+
 
 @dataclass(frozen=True)
 class RepoAlertsEntry:

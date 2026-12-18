@@ -19,6 +19,7 @@ from .open_issue import OPEN_ISSUE
 from .open_pr import OPEN_CI_RUN, OPEN_PR
 from .refresh_issue import REFRESH_ISSUE
 from .repo_extras import OPEN_REPO_SESSION, VERIFY_REPO
+from .security_alerts import SECURITY_ALERTS_DIALOG
 from .sessions import (
     DELETE_SESSION_FOLDER,
     OPEN_SESSION,
@@ -34,6 +35,7 @@ ACTIONS: list[Action] = [
     RUN_VERIFY,
     ADD_FAVOURITE_DIALOG,
     EXTRA_LABELS_DIALOG,
+    SECURITY_ALERTS_DIALOG,
     MERGE,
     HAND_TO_BOT_CONFLICT,
     HAND_TO_BOT_CI,
