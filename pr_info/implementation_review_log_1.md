@@ -20,3 +20,20 @@ tasks
 applied
 applied
 applied
+
+## Round 2 — 2026-12-18
+
+**Findings**:
+
+src/mcp_coder/hub/core/sources/repo_alerts.py:93 — low — A start-up read where every repo fails with a non-rate-limit error (e.g. network down when the hub starts) still sets `_entries`. Plain F5 then never retries, and the footer stays hidden because no alerts are held, so the user sees no sign of it. The issue says F5 should retry "until one read succeeds". The plan chose this behaviour on purpose (KISS decision). A minimal fix would be to treat repos with `alerts is None` as not yet read on non-full polls.
+
+**Decisions**:
+
+tasks
+
+- In src/mcp_coder/hub/core/sources/repo_alerts.py (~line 93): on a poll that is not a full read, also re-read any repo whose entry has alerts set to None (its read failed). This way plain F5 keeps retrying failed repos until one read succeeds, as issue #1923 requires. Add a test: the start-up read fails for every repo with a non-rate-limit error, the next non-full poll retries those repos, and once a read succeeds the alerts are filled in.
+
+**Changes**:
+
+applied
+applied
