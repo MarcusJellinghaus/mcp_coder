@@ -66,8 +66,11 @@ def test_legend_text(dark: bool) -> None:
         "behind base",
         "99f",
         "Grey",
+        "keep an eye on it",
+        "The bot is fixing something",
     ):
         assert text in html
+    assert "automation handles it" not in html
     assert "The reasons are" not in html
     assert "Underlined" not in html
     assert "Tasks column" not in html
@@ -95,6 +98,54 @@ def test_symbols_section_is_last_and_numbered() -> None:
     assert section.count("<li>") == len(SYMBOLS)
     for entry in SYMBOLS:
         assert html_escape(entry.column.header) in section, entry.column.header
+
+
+def _statuses_section(html: str) -> str:
+    from mcp_coder.hub.ui.legend import STATUSES_HEADING, SYMBOLS_HEADING
+
+    assert html.count(STATUSES_HEADING) == 1
+    start = html.index(STATUSES_HEADING)
+    end = html.index(SYMBOLS_HEADING)
+    assert start < end
+    return html[start:end]
+
+
+@pytest.mark.parametrize("dark", [False, True])
+def test_statuses_section_lists_every_label_in_flow_order(dark: bool) -> None:
+    from mcp_coder.hub.core.labels import load_label_catalogue
+    from mcp_coder.hub.core.legend import actor_text, statuses_in_flow_order
+    from mcp_coder.hub.ui.legend import legend_html
+
+    section = _statuses_section(legend_html(dark=dark))
+    catalogue = load_label_catalogue()
+    position = 0
+    for info in statuses_in_flow_order(catalogue):
+        code = f"<code>{html_escape(info.name.removeprefix('status-'))}</code>"
+        found = section.find(code, position)
+        assert found > position, info.name
+        position = found
+        row = section[found : section.index("</tr>", found)]
+        assert html_escape(info.description) in row, info.name
+        if actor_text(info):
+            assert html_escape(actor_text(info)) in row, info.name
+    for spec in catalogue.ignore_specs.values():
+        assert f"<code>{html_escape(spec.name)}</code>" in section, spec.name
+        assert html_escape(spec.description) in section, spec.name
+
+
+def _status_row(section: str, name: str) -> str:
+    start = section.index(f"<code>{html_escape(name.removeprefix('status-'))}</code>")
+    return section[start : section.index("</tr>", start)]
+
+
+@pytest.mark.parametrize("dark", [False, True])
+def test_statuses_section_row_colour_cells(dark: bool) -> None:
+    from mcp_coder.hub.ui.legend import legend_html
+
+    section = _statuses_section(legend_html(dark=dark))
+    assert _status_row(section, "status-91:pr-review-comments").endswith(">red</td>")
+    assert _status_row(section, "status-99f:merge-failed").endswith(">dark red</td>")
+    assert _status_row(section, "status-01:created").endswith("<td>none</td>")
 
 
 def _jenkins_cell(status: str, waiting: bool = False) -> JenkinsCell:
@@ -151,5 +202,31 @@ def test_show_legend_dialog_without_parent(qtbot: Any) -> None:
         browser = dialog.findChild(QTextBrowser)
         assert browser is not None
         assert "Dark red" in browser.toPlainText()
+    finally:
+        dialog.close()
+
+
+def test_legend_dialog_follows_the_hub_zoom(qtbot: Any) -> None:
+    from PySide6.QtWidgets import QApplication, QTextBrowser, QWidget
+
+    from mcp_coder.hub.ui.legend import show_legend_dialog
+    from mcp_coder.hub.ui.zoom import ZoomController
+
+    parent = QWidget()
+    qtbot.addWidget(parent)
+    zoom = ZoomController(parent)
+    zoom.announce(1.5)
+    base = QApplication.font().pointSizeF()
+
+    dialog = show_legend_dialog(parent)
+    try:
+        browser = dialog.findChild(QTextBrowser)
+        assert dialog.font().pointSizeF() == pytest.approx(base * 1.5)
+        assert browser.font().pointSizeF() == pytest.approx(base * 1.5)
+
+        zoom.announce(1.0)
+
+        assert dialog.font().pointSizeF() == pytest.approx(base)
+        assert browser.font().pointSizeF() == pytest.approx(base)
     finally:
         dialog.close()

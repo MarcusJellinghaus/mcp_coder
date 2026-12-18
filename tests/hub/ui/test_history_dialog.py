@@ -445,3 +445,32 @@ def test_history_is_not_parented_to_an_active_build_dialog(
     assert history.isVisible()
     history.close()
     qtbot.waitUntil(lambda: KEY not in DIALOGS, timeout=2000)
+
+
+def test_zoom_change_fits_the_columns_to_the_new_font(
+    qtbot: Any, tmp_path: Path
+) -> None:
+    from PySide6.QtWidgets import QWidget
+
+    from mcp_coder.hub.ui.history_dialog import HistoryDialog
+    from mcp_coder.hub.ui.zoom import ZoomController
+
+    parent = QWidget()
+    qtbot.addWidget(parent)
+    zoom = ZoomController(parent)
+    dialog = HistoryDialog(KEY, _engine(tmp_path), parent)
+    qtbot.addWidget(dialog)
+    dialog.set_payload(_timeline())
+    tree = dialog.tree
+    columns = range(tree.columnCount())
+    before = [tree.columnWidth(c) for c in columns]
+
+    zoom.announce(2.0)
+
+    after = [tree.columnWidth(c) for c in columns]
+    fitted = [
+        max(tree.sizeHintForColumn(c), tree.header().sectionSizeHint(c))
+        for c in columns
+    ]
+    assert after == fitted
+    assert all(new > old for new, old in zip(after, before, strict=True))

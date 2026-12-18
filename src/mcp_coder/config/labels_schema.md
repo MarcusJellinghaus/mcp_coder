@@ -24,7 +24,7 @@
 | `promotes_to` | string | no | Target label name of `/approve` (`/issue_approve`, the Action). Must name an existing, non-failure workflow label. |
 | `promotes_to_when_blocked` | string | no | Target instead of `promotes_to` when the issue has an open native "blocked by" link. Requires `promotes_to`; may name its own label; labels sharing a `promotes_to` must share this value. |
 | `failure` | bool | no | Marks failure state labels. `promotes_to` / `promotes_to_when_blocked` cannot target failure labels. |
-| `attention` | string | no | Hub row attention: `yellow` (automation handles it), `red` (needs a human, a process covers it), `dark_red` (no process, look). Absent = no attention from the label. Not sent to GitHub. |
+| `attention` | string | no | Hub row attention: `yellow` (keep an eye on it; the bot is fixing it), `red` (needs a human, a process covers it), `dark_red` (no process, look). Absent = no attention from the label. Not sent to GitHub. |
 | `flow` | int | no | Position in the workflow; the hub's Status column sorts by it, ties by the name prefix. Only `failure` labels may share a value (one value per failure family, after its step). Labels without it sort after all labels with one. Not sent to GitHub. |
 | `vscodeclaude` | object | no | Present only on `human_action` labels |
 | `bots_follow_up` | bool | no | Bots act after this `human_action` label without a status change from a human (only status-10: pr_health may move it to 81 / 91 / 99). jenkins_watch keeps watching on it. |

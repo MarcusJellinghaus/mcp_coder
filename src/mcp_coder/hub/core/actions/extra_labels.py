@@ -1,4 +1,4 @@
-"""Also show labels… (View menu): the dialog's input.
+"""Label groups… (View menu): the dialog's input.
 
 ``extra_labels_dialog`` is global, like ``add_favourite_dialog``: it hands
 the dialog the labels to offer and the saved choice; the dialog does the
@@ -22,7 +22,7 @@ from .menu import _always
 
 @dataclass(frozen=True)
 class ExtraLabelsPayload:
-    """What the Also show labels… dialog offers: the checklist and the saved choice."""
+    """What the Label groups… dialog offers: the checklist and the saved choice."""
 
     labels: tuple[str, ...]
     """Checklist, sorted casefolded."""
@@ -47,7 +47,7 @@ def label_choices(issues: Iterable[IssueData], saved: Sequence[str]) -> tuple[st
 
 
 def _extra_labels_dialog(ctx: ActionContext, row: RowView | None) -> ActionResult:
-    """Return the Also show labels… dialog's input; changes nothing.
+    """Return the Label groups… dialog's input; changes nothing.
 
     The snapshot holds the shown repos' cached issues only, so the checklist
     offers their labels.
@@ -66,7 +66,7 @@ def _extra_labels_dialog(ctx: ActionContext, row: RowView | None) -> ActionResul
 
 EXTRA_LABELS_DIALOG = Action(
     id="extra_labels_dialog",
-    label="Also show labels…",
+    label="Label groups…",
     order=65,
     scope="global",
     applies=_always,

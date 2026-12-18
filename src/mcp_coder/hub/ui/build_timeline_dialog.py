@@ -35,6 +35,7 @@ from mcp_coder.services.issue_timeline.build_phases import (
 
 from .base import HubEngineLike
 from .keep_alive import keep_until_finished
+from .zoom import follow_zoom, set_zoomed_font
 
 __all__ = [
     "BUILD_DIALOGS",
@@ -90,6 +91,7 @@ class BuildTimelineDialog(QDialog):
         # Queued: the future may finish on an engine thread, and the slot
         # touches widgets.
         self.loaded.connect(self._on_loaded, Qt.ConnectionType.QueuedConnection)
+        follow_zoom(self, self._apply_zoom)
 
     def load(self) -> None:
         """Show "loading…" and start loading the build's timeline."""
@@ -107,6 +109,15 @@ class BuildTimelineDialog(QDialog):
             [QTreeWidgetItem(list(row_cells(row))) for row in phases.rows]
         )
         self.text = build_phases_text(phases)
+        self._fit_columns()
+
+    def _apply_zoom(self, level: float) -> None:
+        """Show the dialog at zoom ``level``; the columns fit the new font."""
+        set_zoomed_font(self, level)
+        self._fit_columns()
+
+    def _fit_columns(self) -> None:
+        """Size every column to its contents."""
         for column in range(len(COLUMNS)):
             self.tree.resizeColumnToContents(column)
 

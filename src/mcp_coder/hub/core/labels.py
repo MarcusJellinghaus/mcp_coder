@@ -96,7 +96,7 @@ def non_status_labels(names: Sequence[str]) -> tuple[str, ...]:
     """Return the labels that are not workflow (``status-*``) labels, in order.
 
     One definition for the Labels column, the label groups, the extra-labels
-    selector and the Also show labels… checklist.
+    selector and the Label groups… checklist.
     """
     status = set(status_labels(list(names)))
     return tuple(name for name in names if name not in status)

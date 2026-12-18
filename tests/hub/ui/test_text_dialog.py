@@ -123,3 +123,26 @@ def test_settings_run_verify_opens_dialog_with_output(
 
 def _no_run(action_id: str, key: Any, repo: Any) -> None:
     del action_id, key, repo
+
+
+def test_text_dialog_zooms_its_monospace_font(qtbot: Any) -> None:
+    from PySide6.QtGui import QFontDatabase
+    from PySide6.QtWidgets import QPlainTextEdit, QWidget
+
+    from mcp_coder.hub.ui.text_dialog import show_text_dialog
+    from mcp_coder.hub.ui.zoom import ZoomController
+
+    parent = QWidget()
+    qtbot.addWidget(parent)
+    zoom = ZoomController(parent)
+    zoom.announce(1.5)
+    fixed = QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont)
+
+    dialog = show_text_dialog("t", "x", parent)
+    try:
+        edit = dialog.findChild(QPlainTextEdit)
+        assert edit is not None
+        assert edit.font().pointSizeF() == pytest.approx(fixed.pointSizeF() * 1.5)
+        assert edit.font().family() == fixed.family()
+    finally:
+        dialog.close()

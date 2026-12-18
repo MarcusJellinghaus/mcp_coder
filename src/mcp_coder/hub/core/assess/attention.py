@@ -22,7 +22,7 @@ LEVELS: dict[str, Attention] = {
     "dark_red": Attention.DARK_RED,
 }
 LABEL_REASONS: dict[str, str] = {
-    "yellow": "automation handles it",
+    "yellow": "the bot is fixing it",
     "red": "needs you; a process covers it",
     "dark_red": "no process covers it; take a look",
 }

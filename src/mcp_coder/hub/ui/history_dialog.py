@@ -44,6 +44,7 @@ from ..core.results import ActionResult
 from .base import HubEngineLike, RunAction
 from .build_timeline_dialog import BuildTimelineDialog, open_build_timeline_dialog
 from .keep_alive import keep_until_finished
+from .zoom import follow_zoom, set_zoomed_font
 
 __all__ = ["DIALOGS", "HistoryDialog", "open_history_dialog"]
 
@@ -89,6 +90,7 @@ class HistoryDialog(QDialog):
         layout.addWidget(self.tree)
         layout.addWidget(buttons)
         self.resize(900, 600)
+        follow_zoom(self, self._apply_zoom)
 
     def set_payload(self, timeline: IssueTimeline) -> None:
         """Replace the shown timeline with ``timeline``."""
@@ -98,6 +100,15 @@ class HistoryDialog(QDialog):
         self.tree.clear()
         self.tree.addTopLevelItems([_item(row) for row in table_rows(timeline)])
         self.text = timeline_text(timeline)
+        self._fit_columns()
+
+    def _apply_zoom(self, level: float) -> None:
+        """Show the dialog at zoom ``level``; the columns fit the new font."""
+        set_zoomed_font(self, level)
+        self._fit_columns()
+
+    def _fit_columns(self) -> None:
+        """Size every column to its contents."""
         for column in range(len(COLUMNS)):
             self.tree.resizeColumnToContents(column)
 

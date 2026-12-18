@@ -65,6 +65,7 @@ def _feedback(
     return {
         "unresolved_threads": threads or [],
         "resolved_thread_count": 0,
+        "commented_reviews": [],
         "changes_requested": changes_requested or [],
         "conversation_comments": [],
         "alerts": [],

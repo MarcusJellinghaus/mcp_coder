@@ -1,4 +1,4 @@
-"""View → Also show labels… (``extra_labels_dialog``): a checkable label list.
+"""View → Label groups… (``extra_labels_dialog``): a checkable label list.
 
 OK saves the ticked labels, in list order, through
 ``engine.set_extra_labels``; the engine's publish updates the tree. Never
@@ -24,13 +24,14 @@ from mcp_coder.hub.core.results import ActionResult
 
 from .base import HubEngineLike, RunAction
 from .favourite_dialog import find_window
+from .zoom import follow_zoom
 
 if TYPE_CHECKING:
     from .main_window import HubMainWindow
 
 __all__ = ["ExtraLabelsDialog", "open_extra_labels_dialog"]
 
-_TITLE = "Also show labels"
+_TITLE = "Label groups"
 
 
 class ExtraLabelsDialog(QDialog):
@@ -72,6 +73,7 @@ class ExtraLabelsDialog(QDialog):
         layout = QVBoxLayout(self)
         layout.addWidget(self.labels)
         layout.addWidget(self.buttons)
+        follow_zoom(self)
 
     def ticked(self) -> list[str]:
         """Return the ticked labels in list order."""

@@ -69,6 +69,7 @@ def _empty_feedback() -> dict[str, Any]:
     return {
         "unresolved_threads": [],
         "resolved_thread_count": 0,
+        "commented_reviews": [],
         "changes_requested": [],
         "conversation_comments": [],
         "alerts": [],

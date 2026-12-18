@@ -22,6 +22,7 @@ from ..core.model import IssueKey, RepoName
 from ..core.results import ActionResult
 from .base import HubEngineLike, RunAction
 from .keep_alive import keep_until_finished
+from .zoom import follow_zoom, set_zoomed_font, zoomed_font
 
 __all__ = ["show_text_dialog", "show_verify_output"]
 
@@ -44,7 +45,8 @@ def show_text_dialog(
     dialog.setModal(False)
     edit = QPlainTextEdit(dialog)
     edit.setReadOnly(True)
-    edit.setFont(QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont))
+    fixed = QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont)
+    edit.setFont(fixed)
     edit.setPlainText(text)
     buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close, dialog)
     buttons.rejected.connect(dialog.reject)  # pylint: disable=no-member
@@ -55,6 +57,13 @@ def show_text_dialog(
     layout.addWidget(edit)
     layout.addWidget(buttons)
     dialog.resize(800, 600)
+
+    def apply(level: float) -> None:
+        # The edit's own monospace font blocks the dialog font: zoom it too.
+        set_zoomed_font(dialog, level)
+        edit.setFont(zoomed_font(fixed, level))
+
+    follow_zoom(dialog, apply)
     if parent is None:
         keep_until_finished(dialog)
     dialog.show()

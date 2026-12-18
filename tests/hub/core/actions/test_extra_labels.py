@@ -1,4 +1,4 @@
-"""Tests for hub.core.actions.extra_labels: the Also show labels… dialog input."""
+"""Tests for hub.core.actions.extra_labels: the Label groups… dialog input."""
 
 from __future__ import annotations
 
@@ -49,7 +49,7 @@ def test_extra_labels_dialog_is_a_registered_global_action() -> None:
     assert ACTIONS.index(EXTRA_LABELS_DIALOG) == ACTIONS.index(ADD_FAVOURITE_DIALOG) + 1
     assert ACTIONS[-2] is HISTORY
     assert EXTRA_LABELS_DIALOG.id == "extra_labels_dialog"
-    assert EXTRA_LABELS_DIALOG.label == "Also show labels…"
+    assert EXTRA_LABELS_DIALOG.label == "Label groups…"
     assert EXTRA_LABELS_DIALOG.order == 65
     assert EXTRA_LABELS_DIALOG.scope == "global"
     assert EXTRA_LABELS_DIALOG.busy_label is None

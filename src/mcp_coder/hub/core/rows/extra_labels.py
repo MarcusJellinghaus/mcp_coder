@@ -1,7 +1,7 @@
 """Extra-label row selector.
 
 ``extra_labels``: open cached issues carrying a label chosen under
-``view.extra_labels`` in ``hub.json`` (View → Also show labels…), whatever
+``view.extra_labels`` in ``hub.json`` (View → Label groups…), whatever
 their status or assignment; ``status-*`` labels never match. Every match is
 picked, so ``selected_by`` lists it even when another selector picked the row
 too.

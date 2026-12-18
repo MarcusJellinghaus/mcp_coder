@@ -34,6 +34,7 @@ from mcp_coder.hub.core.repos import RepoRef
 from mcp_coder.hub.core.results import ActionResult
 
 from .base import HubEngineLike, RunAction
+from .zoom import follow_zoom
 
 if TYPE_CHECKING:
     from concurrent.futures import Future
@@ -129,6 +130,7 @@ class AddFavouriteDialog(QDialog):
         # bridge's posted snapshot delivery.
         self.added.connect(self._on_added, Qt.ConnectionType.QueuedConnection)
         self._prefill_from_clipboard()
+        follow_zoom(self)
 
     def selected_repo(self) -> RepoRef | None:
         """Return the repo chosen in ``repo_combo``; ``None`` without repos."""

@@ -453,7 +453,7 @@ An unreadable `hub.json` (not a JSON object, zero bytes, NUL bytes) → the sett
 | `ui` | `{theme: "system" \| "light" \| "dark"}` | hub UI (#1732) | `system`; unknown value → `system` | — |
 | `favourites.local` | `list[str]` of `owner/repo#N`, this machine's starred issues and PRs; cleaned on every read and write; written by `HubEngine.set_local_favourite`, pruned after a full publish (an entry goes only when it is no open issue and its repo's fetched open-PR list lacks it) | F11 | `[]` | R-100 |
 | `prs.unlinked` | `mine` / `all` / `none`: which open PRs without an issue row get a row; mine = author, assignee or requested reviewer is me (`me` unknown → none) | #1726 | `all`; an invalid value → `all` | R-43 |
-| `view.extra_labels` | `list[str]` label names chosen under View → Also show labels…; cleaned by `clean_extra_labels` (strings only, casefolded dedupe, order kept); written by `HubEngine.set_extra_labels` | #1813 | `[]` | R-111 |
+| `view.extra_labels` | `list[str]` label names chosen under View → Label groups…; cleaned by `clean_extra_labels` (strings only, casefolded dedupe, order kept); written by `HubEngine.set_extra_labels` | #1813 | `[]` | R-111 |
 
 The pinned label (R-100) is not a `hub.json` key: it is a `labels.json` `hub_labels` entry (`"pinned": true`, default label `pinned`).
 
