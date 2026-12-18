@@ -40,6 +40,7 @@ from .core import (
 )
 from .dispatch_lock import LockHolder, dispatch_lock, dispatch_lock_path
 from .park import ParkCandidate, issues_to_park, park_issues
+from .repo_alerts import log_repo_alerts
 
 logger = logging.getLogger(__name__)
 
@@ -176,6 +177,8 @@ def _collect_work(
     jenkins_client: JenkinsClient,
     blocked: set[str],
     records: list[DispatchRecord] | None = None,
+    *,
+    check_repo_alerts: bool = False,
 ) -> list[tuple[IssueData, _Repo]]:
     """Load each repo's config and fetch its eligible issues, in config order.
 
@@ -189,9 +192,11 @@ def _collect_work(
     (not only the eligible issues). Issues escalated by PR-health are re-filtered
     with their new label (status-10 swapped for the target, as in the issue
     cache), so ``status-71`` / ``status-81`` escalations are dispatched in the
-    same run. A cache failure falls back to a direct fetch of the eligible
-    issues, which also collects the park candidates; the label check and
-    PR-health are skipped there.
+    same run. After PR-health, the repo's security alerts are logged when they
+    changed (only with ``check_repo_alerts``). A cache failure falls back to a
+    direct fetch of the eligible issues, which also collects the park
+    candidates; the label check, PR-health and the alerts check are skipped
+    there.
 
     Park candidates (blocked issues at a promotion target) are moved to their
     blocked target label before the repo's work is added; one ``"park"`` record
@@ -206,6 +211,8 @@ def _collect_work(
         jenkins_client: Client for the job lookups and capacity checks.
         blocked: Job URLs without capacity; busy jobs found here are added.
         records: Caller-owned sink for the park records, or None.
+        check_repo_alerts: Log changed repo security alerts (CLI coordinator
+            only; the hub reads them through its own source).
 
     Returns:
         One (issue, repo) item per eligible issue, unsorted: repos in config
@@ -287,6 +294,13 @@ def _collect_work(
                 eligible_issues = _filter_eligible_issues(
                     _apply_escalations(all_issues, escalated)
                 )
+            # After PR-health, so an alerts rate limit never loses an escalation.
+            log_repo_alerts(
+                repo_identifier,
+                issue_manager,
+                force=force_refresh,
+                enabled=check_repo_alerts,
+            )
 
         for number in park_issues(
             repo_name, repo_identifier, issue_manager, to_park, labels_config
@@ -405,6 +419,7 @@ def run_dispatch_cycle(
     stop: threading.Event | None = None,
     records: list[DispatchRecord] | None = None,
     owner: str = "coordinator",
+    check_repo_alerts: bool = False,
 ) -> DispatchCycleResult:
     """Collect the eligible issues of repo_names, then dispatch them in stage order.
 
@@ -434,6 +449,8 @@ def run_dispatch_cycle(
             issue (kind "park", result None, during collection) and per
             dispatch_workflow return (kind "dispatch", in dispatch order).
         owner: Name written to the lock holder line, e.g. ``"hub"``.
+        check_repo_alerts: Log each repo's security alerts when they changed
+            since the last run. Only the CLI coordinator sets it.
 
     Returns:
         The number of started workflows, whether the cycle stopped fail-fast,
@@ -464,6 +481,7 @@ def run_dispatch_cycle(
             delay=delay,
             stop=stop,
             records=records,
+            check_repo_alerts=check_repo_alerts,
         )
 
 
@@ -476,6 +494,7 @@ def _run_cycle(  # noqa: C901  # complexity baseline, #1891
     delay: int,
     stop: threading.Event | None = None,
     records: list[DispatchRecord] | None = None,
+    check_repo_alerts: bool = False,
 ) -> DispatchCycleResult:
     """Run one dispatch cycle under the held dispatch lock.
 
@@ -489,7 +508,14 @@ def _run_cycle(  # noqa: C901  # complexity baseline, #1891
     # Busy executor jobs end up in ``blocked`` (job URLs); ``pending`` is the
     # repo whose job got the last build and still needs its re-check.
     blocked: set[str] = set()
-    work = _collect_work(repo_names, force_refresh, jenkins_client, blocked, records)
+    work = _collect_work(
+        repo_names,
+        force_refresh,
+        jenkins_client,
+        blocked,
+        records,
+        check_repo_alerts=check_repo_alerts,
+    )
     work.sort(key=_dispatch_sort_key)
 
     # Step 5: Dispatch workflows for each eligible issue (fail-fast)

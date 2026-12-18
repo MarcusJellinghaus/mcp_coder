@@ -389,3 +389,59 @@ class TestWait:
 
         assert _wait(15, stop) is True
         _no_dispatch_sleep.assert_not_called()
+
+
+class TestRepoAlertsFlag:
+    """check_repo_alerts reaches log_repo_alerts as ``enabled``, after PR-health."""
+
+    def test_default_passes_enabled_false(
+        self, env: _Env, _no_repo_alerts: MagicMock
+    ) -> None:
+        env.run()
+
+        _no_repo_alerts.assert_called_once()
+        assert _no_repo_alerts.call_args.kwargs == {"force": False, "enabled": False}
+
+    def test_flag_and_force_refresh_are_passed(
+        self, env: _Env, _no_repo_alerts: MagicMock
+    ) -> None:
+        with patch(f"{_CYCLE}.IssueManager") as manager_cls:
+            run_dispatch_cycle(
+                ["repo_a"],
+                env.client,
+                force_refresh=True,
+                log_level="INFO",
+                delay=0,
+                check_repo_alerts=True,
+            )
+
+        identifier, manager = _no_repo_alerts.call_args.args
+        assert identifier.full_name == REPO_A
+        assert manager is manager_cls.return_value
+        assert _no_repo_alerts.call_args.kwargs == {"force": True, "enabled": True}
+
+    def test_called_after_pr_health(
+        self, env: _Env, _no_pr_health: MagicMock, _no_repo_alerts: MagicMock
+    ) -> None:
+        order: list[str] = []
+
+        def pr_health(*_args: Any, **_kwargs: Any) -> dict[int, str]:
+            order.append("pr_health")
+            return {}
+
+        _no_pr_health.side_effect = pr_health
+        _no_repo_alerts.side_effect = lambda *_a, **_k: order.append("alerts")
+
+        env.run()
+
+        assert order == ["pr_health", "alerts"]
+
+    def test_not_called_on_cache_failure(
+        self, env: _Env, _no_repo_alerts: MagicMock
+    ) -> None:
+        env.get_cached.side_effect = RuntimeError("cache broken")
+
+        with patch(f"{_CYCLE}.get_eligible_issues", return_value=[]):
+            env.run()
+
+        _no_repo_alerts.assert_not_called()

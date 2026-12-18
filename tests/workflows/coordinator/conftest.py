@@ -61,3 +61,16 @@ def _no_pr_health() -> Iterator[MagicMock]:
         return_value={},
     ) as mock_pr_health:
         yield mock_pr_health
+
+
+@pytest.fixture(autouse=True)
+def _no_repo_alerts() -> Iterator[MagicMock]:
+    """Keep dispatch cycles off GitHub's alert endpoints and the real app-data dir.
+
+    Yields:
+        The patched ``log_repo_alerts`` in the coordinator cycle module.
+    """
+    with patch(
+        "mcp_coder.workflows.coordinator.cycle.log_repo_alerts"
+    ) as mock_repo_alerts:
+        yield mock_repo_alerts

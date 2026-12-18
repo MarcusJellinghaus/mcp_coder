@@ -586,6 +586,11 @@ _._windows
 # stubbing check_pr_health so coordinator tests never run real PR-health checks.
 _._no_pr_health
 
+# tests/cli/commands/coordinator/conftest.py and tests/workflows/coordinator/
+# conftest.py - autouse fixture stubbing log_repo_alerts so coordinator tests
+# never read GitHub alerts or write the real app-data state file.
+_._no_repo_alerts
+
 # tests/workflows/pr_health/test_checks_review_comments.py and
 # test_checks_review_comments_trust.py - autouse fixture stubbing
 # get_trusted_commenters so tests never read the user's trusted_commenters config.

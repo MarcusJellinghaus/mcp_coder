@@ -674,3 +674,32 @@ class TestExecuteCoordinatorRunRateLimit:
 
         with pytest.raises(RuntimeError, match="boom"):
             execute_coordinator_run(self._args())
+
+
+class TestRunRepoAlertsFlag:
+    """The CLI coordinator is the only driver that logs repo security alerts."""
+
+    def test_run_passes_check_repo_alerts_true(self) -> None:
+        args = argparse.Namespace(
+            command="coordinator",
+            repo="repo_a",
+            all=False,
+            log_level="INFO",
+            force_refresh=False,
+        )
+        with (
+            patch(f"{COMMANDS_LOGGER}.create_default_config", return_value=False),
+            patch(
+                f"{COMMANDS_LOGGER}.get_jenkins_credentials",
+                return_value=("https://jenkins.example.com", "u", "t"),
+            ),
+            patch(f"{COMMANDS_LOGGER}.JenkinsClient"),
+            patch(f"{COMMANDS_LOGGER}.run_dispatch_cycle") as cycle,
+        ):
+            cycle.return_value.lock_skipped = False
+            cycle.return_value.failed = False
+            cycle.return_value.started = 0
+
+            assert execute_coordinator_run(args) == 0
+
+        assert cycle.call_args.kwargs["check_repo_alerts"] is True
