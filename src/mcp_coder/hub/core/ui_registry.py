@@ -140,6 +140,9 @@ MENU_ENTRIES: list[MenuEntry] = [
         shortcut="Ctrl+Shift+F",
     ),
     MenuEntry("View", "extra_labels", "Label groups…", 45, "extra_labels_dialog"),
+    MenuEntry(
+        "View", "security_alerts", "Security alerts…", 47, "security_alerts_dialog"
+    ),
     MenuEntry("Settings", "repos", "Repos…", 10, "repos"),
     MenuEntry("Settings", "open_config", "Open config", 20, "open_config"),
     MenuEntry("Settings", "run_verify", "Run verify", 30, "run_verify"),

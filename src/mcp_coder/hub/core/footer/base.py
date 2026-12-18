@@ -22,9 +22,12 @@ class FooterSegment:
     """One footer item; ``render`` returns ``None`` to hide it.
 
     ``zone`` places the item in the footer's left, centre or right zone.
+    ``action`` is the registered action id a click on the item runs;
+    ``None`` keeps it display-only.
     """
 
     id: str
     order: int
     render: Callable[[HubSnapshot], FooterItem | None]
     zone: FooterZone = "left"
+    action: str | None = None

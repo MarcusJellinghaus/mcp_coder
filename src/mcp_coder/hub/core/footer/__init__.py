@@ -8,6 +8,7 @@ from .filters import FILTERS_ACTIVE_SEGMENT, HIDDEN_BY_SHOW_SEGMENT
 from .jenkins import AGENTS_OFFLINE_SEGMENT, CPU_SEGMENT, EXECUTORS_SEGMENT
 from .launch_bot import LAUNCH_BOT_SEGMENT
 from .rate_limit import RATE_LIMIT_SEGMENT
+from .repo_alerts import REPO_ALERTS_SEGMENT
 from .sessions import SESSIONS_SEGMENT
 
 SEGMENTS: list[FooterSegment] = [
@@ -16,6 +17,7 @@ SEGMENTS: list[FooterSegment] = [
     SETTINGS_NOTICE,
     RATE_LIMIT_SEGMENT,
     KEPT_MERGED_SEGMENT,
+    REPO_ALERTS_SEGMENT,
     SESSIONS_SEGMENT,
     LAUNCH_BOT_SEGMENT,
     EXECUTORS_SEGMENT,

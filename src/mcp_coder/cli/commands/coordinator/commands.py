@@ -201,6 +201,7 @@ def execute_coordinator_run(args: argparse.Namespace) -> int:
             force_refresh=args.force_refresh,
             log_level=args.log_level,
             delay=delay,
+            check_repo_alerts=True,
         )
         if result.lock_skipped:
             # The cycle already printed the skip line; nothing was dispatched.

@@ -586,6 +586,11 @@ _._windows
 # stubbing check_pr_health so coordinator tests never run real PR-health checks.
 _._no_pr_health
 
+# tests/cli/commands/coordinator/conftest.py and tests/workflows/coordinator/
+# conftest.py - autouse fixture stubbing log_repo_alerts so coordinator tests
+# never read GitHub alerts or write the real app-data state file.
+_._no_repo_alerts
+
 # tests/workflows/pr_health/test_checks_review_comments.py and
 # test_checks_review_comments_trust.py - autouse fixture stubbing
 # get_trusted_commenters so tests never read the user's trusted_commenters config.
@@ -826,7 +831,7 @@ _.fixture_hub_window, _.fixture_make_hub_window, _.fixture_open_dialog
 _.fixture_run_engine, _.fixture_opened_urls, _.fixture_bot_logger_levels
 _.fixture_log_engine, _.fixture_log_dock, _._restore_root_level, _._restore_log_levels
 _.fixture_fake_tray, _.fixture_no_tray, _.fixture_clear_dialogs
-_.fixture_clear_build_dialogs
+_.fixture_clear_build_dialogs, _.fixture_clear_dialog
 _.fixture_named_thread, _.fixture_clipboard, _.fixture_applied_themes
 _.fixture_app_window_colour, _.fixture_identity_calls
 

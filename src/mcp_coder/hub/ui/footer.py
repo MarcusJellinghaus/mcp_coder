@@ -5,13 +5,15 @@ does not rebuild the footer. A red message slot at the start of the left zone
 shows a failed action or a refusal; while it shows, ``last_fetch`` is hidden.
 Its red has a light and a dark variant, re-picked on every ``update_items``.
 A neutral busy slot right after it shows a running manual refresh.
+A left click on an item with an ``action`` emits ``FooterBar.action_clicked``.
 """
 
 from __future__ import annotations
 
 from collections.abc import Sequence
 
-from PySide6.QtCore import QTimer
+from PySide6.QtCore import Qt, QTimer, Signal
+from PySide6.QtGui import QMouseEvent
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QWidget
 
 from ..core.model import Attention, FooterItem, FooterZone
@@ -47,12 +49,35 @@ def _message_style(dark: bool) -> str:
     return DARK_MESSAGE_STYLE if dark else MESSAGE_STYLE
 
 
-class FooterBar(QWidget):
-    """Three footer zones; one ``QLabel`` per footer item id, updated in place."""
+class _FooterLabel(QLabel):
+    """A footer item label; a left click emits ``clicked`` when it has an action."""
+
+    clicked = Signal(str)
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
-        self.labels: dict[str, QLabel] = {}
+        self.action: str | None = None
+
+    def mousePressEvent(  # pylint: disable=invalid-name  # Qt override
+        self, event: QMouseEvent
+    ) -> None:
+        """Emit ``clicked(action)`` on a left click, then let ``QLabel`` handle it."""
+        if self.action and event.button() == Qt.MouseButton.LeftButton:
+            self.clicked.emit(self.action)
+        super().mousePressEvent(event)
+
+
+class FooterBar(QWidget):
+    """Three footer zones; one ``QLabel`` per footer item id, updated in place.
+
+    ``action_clicked`` carries the action id of a clicked item.
+    """
+
+    action_clicked = Signal(str)
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.labels: dict[str, _FooterLabel] = {}
         self._present: set[str] = set()
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -89,8 +114,15 @@ class FooterBar(QWidget):
         for item in items:
             label = self.labels.get(item.id)
             if label is None:
-                label = QLabel(self)
+                label = _FooterLabel(self)
+                label.clicked.connect(self.action_clicked)
                 self.labels[item.id] = label
+            if label.action != item.action:
+                label.action = item.action
+                if item.action:
+                    label.setCursor(Qt.CursorShape.PointingHandCursor)
+                else:
+                    label.unsetCursor()
             self._place(label, item.zone, positions[item.zone])
             positions[item.zone] += 1
             if label.text() != item.text:

@@ -212,6 +212,47 @@ def test_busy_slot_follows_the_message_slot_and_hides_when_empty(
     assert _zone_ids(footer, "left") == ["last_fetch", "engine"]
 
 
+def _click(qtbot: Any, label: Any) -> None:
+    from PySide6.QtCore import Qt
+
+    qtbot.mouseClick(label, Qt.MouseButton.LeftButton)
+
+
+def test_click_on_an_item_with_an_action_emits_action_clicked(qtbot: Any) -> None:
+    from PySide6.QtCore import Qt
+
+    footer = _footer(qtbot)
+    clickable = FooterItem("alerts", id="alerts", zone="left", action="open_alerts")
+    footer.update_items((*ITEMS, clickable))
+    received: list[str] = []
+    footer.action_clicked.connect(received.append)
+
+    _click(qtbot, footer.labels["alerts"])
+    _click(qtbot, footer.labels["cpu"])
+    qtbot.mouseClick(footer.labels["alerts"], Qt.MouseButton.RightButton)
+
+    assert received == ["open_alerts"]
+    assert footer.labels["alerts"].cursor().shape() == Qt.CursorShape.PointingHandCursor
+    assert footer.labels["cpu"].cursor().shape() == Qt.CursorShape.ArrowCursor
+
+
+def test_label_drops_its_action_when_the_item_loses_it(qtbot: Any) -> None:
+    from PySide6.QtCore import Qt
+
+    footer = _footer(qtbot)
+    footer.update_items((FooterItem("a", id="alerts", action="open_alerts"),))
+    label = footer.labels["alerts"]
+    footer.update_items((FooterItem("a", id="alerts"),))
+    received: list[str] = []
+    footer.action_clicked.connect(received.append)
+
+    _click(qtbot, label)
+
+    assert footer.labels["alerts"] is label
+    assert received == []
+    assert label.cursor().shape() == Qt.CursorShape.ArrowCursor
+
+
 def test_window_footer_is_one_permanent_status_bar_widget(hub_window: Any) -> None:
     from mcp_coder.hub.ui.footer import FooterBar
 

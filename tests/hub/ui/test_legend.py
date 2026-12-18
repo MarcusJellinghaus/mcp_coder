@@ -103,6 +103,53 @@ def test_symbols_section_is_last_and_numbered() -> None:
         assert html_escape(entry.column.header) in section, entry.column.header
 
 
+def _footer_section(html: str) -> str:
+    from mcp_coder.hub.ui.legend import FOOTER_HEADING, STATUSES_HEADING
+
+    assert html.count(FOOTER_HEADING) == 1
+    start = html.index(FOOTER_HEADING)
+    end = html.index(STATUSES_HEADING)
+    assert start < end
+    return html[start:end]
+
+
+def test_footer_section_sits_after_jenkins_rows_and_before_statuses() -> None:
+    from mcp_coder.hub.ui.legend import FOOTER_HEADING, SYMBOLS_HEADING, legend_html
+
+    html = legend_html(dark=False)
+    assert html.rindex("Jenkins cell: build failed") < html.index(FOOTER_HEADING)
+    assert html.index(FOOTER_HEADING) < html.index(SYMBOLS_HEADING)
+    section = html.split(SYMBOLS_HEADING, 1)[1]
+    assert FOOTER_HEADING not in section
+
+
+@pytest.mark.parametrize("dark", [False, True])
+def test_footer_section_explains_the_alerts_item(dark: bool) -> None:
+    from mcp_coder.hub.ui.legend import legend_html
+
+    section = _footer_section(legend_html(dark=dark))
+    assert "🛡 N alerts in M repos" in section
+    assert "critical or high" in section
+    assert "only lower severities" in section
+    assert "Security alerts list" in section
+
+
+def test_footer_section_swatches_follow_the_theme() -> None:
+    from mcp_coder.hub.core.model import Attention
+    from mcp_coder.hub.ui.legend import legend_html
+    from mcp_coder.hub.ui.theme import DARK_BACKGROUNDS
+    from mcp_coder.hub.ui.tree_model import ATTENTION_LEVELS
+
+    light = _footer_section(legend_html(dark=False))
+    dark = _footer_section(legend_html(dark=True))
+    assert light != dark
+    for level in (Attention.RED, Attention.YELLOW):
+        tint = ATTENTION_LEVELS[level].tint
+        assert f'bgcolor="{tint}"' in light
+        assert f'bgcolor="{DARK_BACKGROUNDS[tint]}"' in dark
+        assert tint not in dark
+
+
 def _statuses_section(html: str) -> str:
     from mcp_coder.hub.ui.legend import STATUSES_HEADING, SYMBOLS_HEADING
 

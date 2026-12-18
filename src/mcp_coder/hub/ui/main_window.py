@@ -114,6 +114,7 @@ class HubMainWindow(WindowChrome):
         self.setCentralWidget(self.tree)
         self.footer = FooterBar(self)
         self.statusBar().addPermanentWidget(self.footer, 1)
+        self.footer.action_clicked.connect(self._on_footer_action)
 
         self.toolbar = QToolBar("Toolbar", self)
         self.toolbar.setObjectName("toolbar")
@@ -470,6 +471,10 @@ class HubMainWindow(WindowChrome):
     def _render_footer(self, items: Sequence[FooterItem]) -> None:
         """Update the footer's labels in place from ``items``."""
         self.footer.update_items(items)
+
+    def _on_footer_action(self, action_id: str) -> None:
+        """Run the global action of a clicked footer item."""
+        self.run_action(action_id, None, None)
 
     # ------------------------------------------------------------- window API
 

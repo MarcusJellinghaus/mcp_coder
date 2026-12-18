@@ -1,7 +1,8 @@
 """Help → Legend: colour swatches, examples and symbols in a non-modal dialog.
 
 ``legend_html`` is a pure builder; its swatches go through ``theme.background``,
-the mapping the tree uses, so they match the rows in both themes. The Statuses
+the mapping the tree uses, so they match the rows in both themes. The Footer
+section explains the security alerts item's colours. The Statuses
 section lists every workflow and ignore label of ``labels.json`` in flow order.
 The numbered Symbols section renders ``hub.core.legend.SYMBOLS``.
 """
@@ -71,6 +72,21 @@ JENKINS_CELLS: tuple[tuple[str, str], ...] = (
 )
 """Jenkins cell state and its light background."""
 
+FOOTER_HEADING = "<h3>Footer</h3>"
+"""Heading of the footer item colours; between the row colours and Statuses."""
+
+FOOTER_ALERT_LEVELS: dict[Attention, str] = {
+    Attention.RED: (
+        "🛡 N alerts in M repos: a critical or high alert, or a leaked secret,"
+        " is open in a shown repo"
+    ),
+    Attention.YELLOW: "🛡 N alerts in M repos: only lower severities are open",
+}
+"""Meaning of each colour of the security alerts footer item."""
+
+FOOTER_CLICK_TEXT = "Clicking the security alerts item opens the Security alerts list."
+"""How the footer item is used."""
+
 STATUSES_HEADING = "<h3>Statuses</h3>"
 """Heading of the workflow and ignore label table; just before Symbols."""
 
@@ -110,6 +126,25 @@ def _row_colour_cell(attention: str | None, dark: bool) -> str:
     return (
         f'<td bgcolor="{_swatch(entry.tint, dark)}">'
         f"{html.escape(entry.name.lower())}</td>"
+    )
+
+
+def _footer_html(dark: bool) -> str:
+    """Return the Footer heading and a table of the security alerts item's colours."""
+    rows = "".join(
+        _row(
+            _swatch(ATTENTION_LEVELS[level].tint, dark),
+            html.escape(ATTENTION_LEVELS[level].name),
+            html.escape(text),
+        )
+        for level, text in FOOTER_ALERT_LEVELS.items()
+    )
+    return (
+        FOOTER_HEADING
+        + '<table cellspacing="2" cellpadding="6">'
+        + rows
+        + "</table>"
+        + f"<p>{html.escape(FOOTER_CLICK_TEXT)}</p>"
     )
 
 
@@ -168,7 +203,7 @@ def legend_html(dark: bool) -> str:
 
     Returns:
         A heading, a table of attention levels, grey text and Jenkins cells,
-        the Statuses table, then the numbered Symbols list.
+        the Footer colours, the Statuses table, then the numbered Symbols list.
     """
     rows: list[str] = []
     for level in _LEVEL_ORDER:
@@ -195,6 +230,7 @@ def legend_html(dark: bool) -> str:
         '<table cellspacing="2" cellpadding="6">'
         + "".join(rows)
         + "</table>"
+        + _footer_html(dark)
         + _statuses_html(dark)
         + _symbols_html()
     )

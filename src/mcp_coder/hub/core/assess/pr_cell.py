@@ -259,18 +259,35 @@ def _count_flag(
     return [PrFlag(text, f"{count} {source}", _counted(count, one, many))]
 
 
+def _comment_source(dated: str, comments: int, reviews: int) -> str:
+    """Return the ``comments`` flag's source; names both parts when reviews count.
+
+    ``dated`` alone without "Comment" reviews, else
+    ``<dated> (N comment(s), M review comment(s))``.
+    """
+    if not reviews:
+        return dated
+    parts = [_counted(comments, "comment", "comments")] if comments else []
+    parts.append(_counted(reviews, "review comment", "review comments"))
+    return f"{dated} ({', '.join(parts)})"
+
+
 def _review_flags(health: PrHealth) -> list[PrFlag]:
     """Return the changes-requested, thread and comment flags.
 
-    The changes-requested and comment counts say "newer than the last review
-    round" only when a review watermark filtered them. Without an issue the
-    watermark is the handled mark and filters the comments only: they say
-    "newer than marked handled", the changes-requested reviews stay standing.
+    The ``comments`` flag counts conversation comments plus "Comment"
+    reviews. The changes-requested and comment counts say "newer than the
+    last review round" only when a review watermark filtered them. Without an
+    issue the watermark is the handled mark and filters the comments and
+    "Comment" reviews only: they say "newer than marked handled", the
+    changes-requested reviews stay standing.
     """
     has_issue = health.issue_number is not None
     watermark = health.review_watermark is not None
     reviews_dated = _NEWER if watermark and has_issue else _STANDING
     comments_dated = _STANDING if not watermark else _NEWER if has_issue else _HANDLED
+    comments = health.trusted_comments or 0
+    comment_reviews = health.trusted_comment_reviews or 0
     return (
         _count_flag(
             "changes requested",
@@ -287,7 +304,11 @@ def _review_flags(health: PrHealth) -> list[PrFlag]:
             "threads",
         )
         + _count_flag(
-            "comments", health.trusted_comments, comments_dated, "comment", "comments"
+            "comments",
+            comments + comment_reviews,
+            _comment_source(comments_dated, comments, comment_reviews),
+            "comment",
+            "comments",
         )
     )
 

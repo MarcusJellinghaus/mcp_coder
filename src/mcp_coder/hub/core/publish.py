@@ -78,6 +78,7 @@ from .sources.cpu import SOURCE_NAME as CPU_SOURCE
 from .sources.issue_cache import LAUNCH_PREVIEW, ME, SOURCE_NAME, LaunchPreview
 from .sources.open_prs import OPEN_PRS
 from .sources.pr_health import PR
+from .sources.repo_alerts import SOURCE_NAME as REPO_ALERTS_SOURCE
 from .sources.sessions import SESSIONS, SessionPart
 from .staleness import (
     STALE_FACTOR,
@@ -442,7 +443,9 @@ def _with_footer(
 ) -> HubSnapshot:
     """Return ``snapshot`` with the footer its segments render from it."""
     footer = tuple(
-        dataclasses.replace(item, id=segment.id, zone=segment.zone)
+        dataclasses.replace(
+            item, id=segment.id, zone=segment.zone, action=segment.action
+        )
         for segment in sorted(segments, key=lambda s: s.order)
         if (item := segment.render(snapshot)) is not None
     )
@@ -452,7 +455,7 @@ def _with_footer(
 # --------------------------------------------------------------- footer-only
 
 
-FOOTER_ONLY_SOURCES: frozenset[str] = frozenset({CPU_SOURCE})
+FOOTER_ONLY_SOURCES: frozenset[str] = frozenset({CPU_SOURCE, REPO_ALERTS_SOURCE})
 """Sources whose successful polls only change the footer (no row reads their facts)."""
 
 FULL_BUILD_FLOOR = timedelta(seconds=30)

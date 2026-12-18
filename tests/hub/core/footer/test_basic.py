@@ -34,6 +34,7 @@ from mcp_coder.hub.core.footer.jenkins import (
 )
 from mcp_coder.hub.core.footer.launch_bot import LAUNCH_BOT_SEGMENT
 from mcp_coder.hub.core.footer.rate_limit import RATE_LIMIT_SEGMENT
+from mcp_coder.hub.core.footer.repo_alerts import REPO_ALERTS_SEGMENT
 from mcp_coder.hub.core.footer.sessions import SESSIONS_SEGMENT
 from mcp_coder.hub.core.model import (
     Attention,
@@ -218,6 +219,7 @@ def test_segments_registered_in_order() -> None:
         SETTINGS_NOTICE,
         RATE_LIMIT_SEGMENT,
         KEPT_MERGED_SEGMENT,
+        REPO_ALERTS_SEGMENT,
         SESSIONS_SEGMENT,
         LAUNCH_BOT_SEGMENT,
         EXECUTORS_SEGMENT,
@@ -232,6 +234,7 @@ def test_segments_registered_in_order() -> None:
         "settings_notice",
         "rate_limit",
         "kept_merged",
+        "repo_alerts",
         "sessions",
         "launch_bot",
         "executors",
@@ -251,6 +254,7 @@ def test_segment_orders_are_distinct_and_zones_as_listed() -> None:
         ("settings_notice", 25, "left"),
         ("rate_limit", 30, "left"),
         ("kept_merged", 32, "left"),
+        ("repo_alerts", 33, "left"),
         ("sessions", 35, "centre"),
         ("launch_bot", 40, "centre"),
         ("executors", 45, "centre"),
@@ -262,8 +266,11 @@ def test_segment_orders_are_distinct_and_zones_as_listed() -> None:
 
 
 def test_segment_zone_defaults_to_left() -> None:
-    assert FooterSegment("probe", 5, lambda _s: None).zone == "left"
+    segment = FooterSegment("probe", 5, lambda _s: None)
+    assert segment.zone == "left"
+    assert segment.action is None
     assert FooterItem("text") == FooterItem("text", None, Attention.NONE, "", "left")
+    assert FooterItem("text").action is None
 
 
 def test_fake_segment_appears_in_snapshot_footer(

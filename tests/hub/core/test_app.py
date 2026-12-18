@@ -23,6 +23,7 @@ from mcp_coder.hub.core.sources.issue_cache import IssueCacheSource
 from mcp_coder.hub.core.sources.jenkins import JenkinsSource
 from mcp_coder.hub.core.sources.pr_health import PrHealthSource
 from mcp_coder.hub.core.sources.rate_limit import RateLimitSource
+from mcp_coder.hub.core.sources.repo_alerts import RepoAlertsSource
 from mcp_coder.hub.core.sources.sessions import SessionsSource
 from mcp_coder.mcp_workspace_github import RateLimitStatus
 from mcp_coder.utils import user_config
@@ -167,6 +168,7 @@ def test_sources_are_registered() -> None:
         JenkinsSource,
         BuildRefreshSource,
         CpuSource,
+        RepoAlertsSource,
     ]
 
 

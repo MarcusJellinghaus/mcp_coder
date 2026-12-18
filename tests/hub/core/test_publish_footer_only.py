@@ -299,6 +299,26 @@ def test_footer_snapshot_keeps_rows_and_refreshes_the_envelope() -> None:
             assert getattr(result, f.name) == getattr(full, f.name), f.name
 
 
+def test_footer_items_carry_the_segment_action() -> None:
+    def render(_snapshot: Any) -> FooterItem:
+        return FooterItem("click me", action="ignored")
+
+    registries = dataclasses.replace(
+        _registries(),
+        segments=[
+            FooterSegment("clicky", 1, render, zone="right", action="open_dialog"),
+            FooterSegment("plain", 2, lambda _s: FooterItem("plain")),
+        ],
+    )
+    built, _ = build_snapshot(_inputs(_view()), registries)
+    refreshed = footer_snapshot(built, _inputs(_view()), registries)
+    for snapshot in (built, refreshed):
+        by_id = {item.id: item for item in snapshot.footer}
+        assert by_id["clicky"].action == "open_dialog"
+        assert by_id["clicky"].zone == "right"
+        assert by_id["plain"].action is None
+
+
 def test_settings_problem_reaches_snapshot_and_footer() -> None:
     problem = SettingsLoadProblem("defaults", Path("hub.json"), "Expecting value", None)
     registries = _real_registries()

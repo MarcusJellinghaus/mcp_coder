@@ -9,6 +9,7 @@ from .issue_cache import IssueCacheSource
 from .jenkins import JenkinsSource
 from .pr_health import PrHealthSource
 from .rate_limit import RateLimitSource
+from .repo_alerts import RepoAlertsSource
 from .sessions import SessionsSource
 
 SOURCES: list[FactSource] = [
@@ -19,4 +20,5 @@ SOURCES: list[FactSource] = [
     JenkinsSource(),
     BuildRefreshSource(),
     CpuSource(),
+    RepoAlertsSource(),
 ]
