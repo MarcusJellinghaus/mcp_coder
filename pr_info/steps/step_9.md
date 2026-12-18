@@ -33,6 +33,7 @@ class SecurityAlertsDialog(QDialog):
     def set_payload(self, payload: SecurityAlertsPayload) -> None
     def _apply_filter(self, text: str) -> None
     def _refresh(self) -> None
+    def _refresh_done(self, f: Future[RefreshOutcome]) -> None   # any thread
     def _on_refreshed(self, outcome: RefreshOutcome) -> None
     def _apply_zoom(self, level: float) -> None
 
@@ -48,10 +49,15 @@ def open_security_alerts_dialog(result, key, repo, engine, run_action) -> None
   `QDesktopServices.openUrl`.
 - Filter: one `QLineEdit`; `setRowHidden(r, needle not in any cell text casefolded)`.
 - Status label: `refresh failed: rate-limit pause` after a `PAUSED` outcome, else
-  `refresh failed: <payload.refresh_error>` when set, else hidden.
+  `refresh failed: <payload.refresh_error>` when set, else hidden. The stored outcome
+  (`self._outcome`) applies only to the `set_payload` that follows its refresh:
+  `set_payload` reads it and then resets it to `None`, so a later open without a refresh
+  (footer click or View menu) reusing `_DIALOG` no longer shows the old outcome.
 - Refresh: button disabled while running; `engine.refresh(SOURCE_NAME, full=True)`;
-  `future.add_done_callback(lambda f: self.refreshed.emit(f.result()))` inside
-  `suppress(RuntimeError)` (dialog may be deleted). `refreshed` is connected with
+  `future.add_done_callback(self._refresh_done)` — a bound method whose body is
+  `with suppress(RuntimeError): self.refreshed.emit(f.result())` (the dialog may be
+  deleted; emitting from the engine thread then raises nothing). The `suppress` wraps
+  only the emit inside the callback, never the `add_done_callback` call. `refreshed` is connected with
   `Qt.ConnectionType.QueuedConnection`, so `_on_refreshed` runs on the UI thread (same
   mechanism as `BuildTimelineDialog.loaded`). `_on_refreshed` stores the outcome,
   re-enables the button and calls `run_action(ACTION_ID, None, None)`; the handler then
@@ -66,7 +72,8 @@ def open_security_alerts_dialog(result, key, repo, engine, run_action) -> None
 ```
 open handler: dialog = _DIALOG or new dialog (finished/destroyed → _DIALOG = None)
 set_payload: sorting off; setRowCount(len(rows)); fill 5 cells per row; sorting on
-             _apply_filter(current text); update status label; resizeColumnsToContents
+             _apply_filter(current text); update status label from self._outcome and
+             payload.refresh_error; self._outcome = None; resizeColumnsToContents
 _refresh: button off; status "refreshing…"; future = engine.refresh(..., full=True)
 _on_refreshed(outcome): self._outcome = outcome; button on; run_action(ACTION_ID, None, None)
 ```
@@ -84,4 +91,8 @@ Rows come from `SecurityAlertsPayload.rows` (step 7) unchanged.
   `run_action` is called with `security_alerts_dialog`.
 - `PAUSED` outcome → `refresh failed: rate-limit pause`; payload `refresh_error` →
   `refresh failed: <text>`.
+- After a `PAUSED` refresh, reopening the dialog without a refresh (handler call with a
+  payload without `refresh_error`) reuses `_DIALOG` and no longer shows
+  `refresh failed: rate-limit pause`.
+- Done callback on a deleted dialog (emit raises `RuntimeError`) raises nothing.
 - Menu entries test lists the new View entry.

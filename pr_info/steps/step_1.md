@@ -16,7 +16,11 @@ only: count "Comment" reviews (`PRFeedback.commented_reviews`) in
   `tests/workflows/pr_health/_review_comments_helpers.py`)
 - Fixtures: every inline `PRFeedback` dict in tests must carry `"commented_reviews": []`
   (`_empty_pr_feedback`, `test_checks.py`, `test_checks_warm_cache.py`,
-  `tests/hub/core/test_pr_rows.py` already do — add it wherever one is still missing).
+  `tests/hub/core/test_pr_rows.py` already do). **Update**
+  `tests/workflows/pr_health/test_checks_pr_cache.py`: its inline `PRFeedback` (near
+  line 50) lacks the key, so `_check_review_comments` would swallow the `KeyError` as a
+  `"review_comments"` lookup error and its existing tests would fail. Add the key wherever
+  else one is still missing.
 - Docs: `.claude/skills/pr_comment_triage/SKILL.md`, `docs/coordinator-vscodeclaude.md`
   (section "PR-health checks for `status-10:pr-created`", item "New review feedback"),
   `docs/hub/data-model.md` (`PrHealth` field list).
