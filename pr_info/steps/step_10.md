@@ -13,7 +13,11 @@ commit.
   `tests/hub/core/columns/test_session.py`,
   `tests/hub/core/assess/test_next_action.py` (`would_delete_on`, `stale_on`),
   `tests/hub/core/assess/test_next_action_turn.py`,
-  `tests/hub/test_real_data_probe.py` (`_CLOSED_SESSION_TEXTS`: `"folder removed"`)
+  `tests/hub/test_real_data_probe.py` (`_CLOSED_SESSION_TEXTS`: `"folder removed"`),
+  `tests/hub/core/assess/next_action_rows.py` (`_assessment` gains keyword
+  argument `inactive_seconds: float | None = None`, passed into its
+  `Transition`; `is_ineligible` and `unknown` come from step 8; defaults keep
+  every existing caller unchanged)
 
 ## WHAT
 ```python

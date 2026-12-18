@@ -26,18 +26,23 @@ requested_reviewers: tuple[str, ...] = ()
 requested_reviewers=tuple(pr.get("requested_reviewers", [])),
 
 # pr_rows.py
-def pr_turn(data: PrRowData, text: str, me: str | None) -> str:
+WAITING_RANK = 4
+"""Rank ``pr_next_action`` returns for ``waiting for @author``."""
+
+def pr_turn(data: PrRowData, rank: int, me: str | None) -> str:
     """Return 👤 when I am the author or a requested reviewer, 👥 while
-    waiting for someone else, else ``""``."""
+    waiting for someone else (``WAITING_RANK``), else ``""``."""
 ```
-In `_row`, add `TURN_CELL.name: turn` to the `CellMap` only when `turn` is
-not empty.
+`pr_next_action` returns `WAITING_RANK` instead of the literal `4`. In `_row`,
+`turn = pr_turn(data, rank, ctx.me)` with the `rank` already returned by
+`pr_next_action`; add `TURN_CELL.name: turn` to the `CellMap` only when
+`turn` is not empty. The Next Action text is not read.
 
 ## ALGORITHM
 ```
 if _is_me(data.author, me) or any(_is_me(r, me) for r in data.requested_reviewers):
     return TURN_ME
-if text.startswith(PR_NEXT_ACTIONS[4]):   # "waiting for"
+if rank == WAITING_RANK:
     return TURN_OTHERS
 return ""
 ```
@@ -45,6 +50,8 @@ return ""
 ## Tests (`test_pr_rows.py`)
 - Author me → 👤.
 - Requested reviewer me (casefolded) → 👤.
-- Author `alice`, approved PR (text `waiting for @alice`) → 👥.
-- Author `alice`, not approved, me not requested (text `review`) → no
+- Author `alice`, approved PR (`pr_next_action` rank `WAITING_RANK`) → 👥.
+- Author `alice`, not approved, me not requested (rank 3, review) → no
   `TURN_CELL`.
+- `pr_turn` unit cases by rank: `WAITING_RANK` with another author → 👥;
+  ranks 0–3 with another author and me not requested → `""`.

@@ -23,7 +23,7 @@ Turn column, issues without status".
 | Out-of-date session texts | `<what> — close VS Code` + tail. `<what>` is `merged` / `closed` / `status moved on`. Tail: `; folder kept (local work)` when the folder is dirty; `; folder is then removed` when Launch interactive is on and the folder is clean (or empty); otherwise no tail, plus the why-line `SUPERSEDED_OFF_WHY` when Launch interactive is off. |
 | Which sessions count as out of date | Exactly one live session, `verdict.active`, issue facts known, and the issue is closed, or open with `is_stale or is_ineligible`. Not the zombie case, not 2+ sessions, not unknown sessions. |
 | Turn of those rows | 👤 (you close VS Code). |
-| Merged / closed treatment | Done by `kept_merged` for a non-context row whose issue is closed and that has exactly one live active session: attention reset, `KEPT_RANK`. No greying, no Dismiss (those depend on the `kept_merged` selector and stay unchanged). Closed *inactive* session rows keep their behaviour (e.g. the yellow "local work"). |
+| Merged / closed treatment | Done by `kept_merged` for a non-context row whose issue is closed and that has exactly one live active session (folder present, so not the stray-window case; issue facts known): attention reset, `KEPT_RANK`. No greying, no Dismiss (those depend on the `kept_merged` selector and stay unchanged). Closed *inactive* session rows keep their behaviour (e.g. the yellow "local work"). |
 | Priority rank 1 | Also needs `issue["state"] == "open"`, for every row. |
 | Merged detection | One helper `is_merged_issue` in `assess/next_action.py`, next to `MERGED_ID`; `select_kept_merged` uses it too. |
 | Decision line source | `decision_after_wait(assessment)` in `assessment_layers.py` = `decide(..., user_requested=True)`. That is the real decision without the 5-minute time guard; the NO_WINDOW guard, unknown facts and HOLD still apply. `would_delete` uses it. |
@@ -38,14 +38,18 @@ Turn column, issues without status".
   not needed before `next_action` (330):
   - `priority` only needs the open check (moved-on rows are either ineligible
     or legitimately rank 1 at their new human step);
-  - `kept_merged` only needs "closed issue + one live active session"
-    (`has_active_session(facts)` in `assess/kept_merged.py`).
+  - `kept_merged` only needs "closed issue + one live active session with
+    its folder present and known issue facts" (`has_active_session(facts)`
+    in `assess/kept_merged.py`; the stray-window case keeps its rank).
 - **Next Action returns pairs.** Every text helper in `assess/next_action.py`
   returns `(text, turn)`. `_action` gains no new branch: the new no-status
   text joins the `fix status labels` branch in a helper `_label_problem`.
-  The out-of-date, folder-gone and timing texts live inside
-  `_session_action` (no complexity baseline there). The C901 noqa on
-  `_action` stays as it is.
+  `_session_action` has no noqa but already sits at the C901 limit of 15,
+  so it gains no branch either: its existing active branch calls
+  `_active_session_action` (step 8: out-of-date text, else `continue in VS
+  Code`) and its existing Missing branch calls `_folder_gone_action`
+  (step 9). The timing text replaces a return value in place (step 10).
+  The C901 noqa on `_action` stays as it is.
 - **Turn glyph constants** (`TURN_ME`, `TURN_OTHERS`, `TURN_BOT_WAIT`,
   `TURN_BOT`, `TURN_HOLD`, `TURN_DONE`) and `TURN_CELL` live in
   `assess/next_action.py`. Meanings and the sort order live only in the new
