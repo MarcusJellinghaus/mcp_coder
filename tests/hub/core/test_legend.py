@@ -20,7 +20,13 @@ from mcp_coder.hub.core.columns.basic import (
 from mcp_coder.hub.core.columns.jenkins import JENKINS_COLUMN
 from mcp_coder.hub.core.columns.session import SESSION_COLUMN
 from mcp_coder.hub.core.columns.work_order import WORK_ORDER_COLUMN
-from mcp_coder.hub.core.legend import SYMBOLS
+from mcp_coder.hub.core.labels import (
+    Category,
+    StatusInfo,
+    catalogue_from_config,
+    load_label_catalogue,
+)
+from mcp_coder.hub.core.legend import SYMBOLS, actor_text, statuses_in_flow_order
 from mcp_coder.hub.core.model import (
     AssessContext,
     CellMap,
@@ -147,3 +153,57 @@ def test_symbols_are_in_row_reading_order() -> None:
 )
 def test_each_glyph_is_what_the_cell_shows(glyph: str, produced: str) -> None:
     assert glyph in produced
+
+
+def test_statuses_in_flow_order_covers_the_real_catalogue() -> None:
+    catalogue = load_label_catalogue()
+    ordered = statuses_in_flow_order(catalogue)
+    assert sorted(info.name for info in ordered) == sorted(catalogue.statuses)
+    flows = [info.flow for info in ordered if info.flow is not None]
+    assert flows == sorted(flows)
+    assert all(info.flow is None for info in ordered[len(flows) :])
+
+
+def test_statuses_in_flow_order_keeps_file_order_on_ties_and_puts_no_flow_last() -> (
+    None
+):
+    catalogue = catalogue_from_config(
+        {
+            "workflow_labels": [
+                {"name": "status-a", "flow": 20},
+                {"name": "status-d"},
+                {"name": "status-b", "flow": 10},
+                {"name": "status-c", "flow": 10},
+            ]
+        }
+    )
+    names = [info.name for info in statuses_in_flow_order(catalogue)]
+    assert names == ["status-b", "status-c", "status-a", "status-d"]
+
+
+def _status(category: Category | None, *, bots_follow_up: bool = False) -> StatusInfo:
+    return StatusInfo(
+        name="status-01:x",
+        internal_id="x",
+        short="01",
+        color="ffffff",
+        description="",
+        category=category,
+        default=False,
+        bots_follow_up=bots_follow_up,
+    )
+
+
+@pytest.mark.parametrize(
+    ("info", "expected"),
+    [
+        (_status("human_action"), "human"),
+        (_status("bot_pickup"), "bot (queued)"),
+        (_status("bot_busy"), "bot (running)"),
+        (_status("human_action", bots_follow_up=True), "human, bots follow up"),
+        (_status(None), ""),
+    ],
+    ids=["human", "queued", "running", "follow-up", "none"],
+)
+def test_actor_text(info: StatusInfo, expected: str) -> None:
+    assert actor_text(info) == expected
