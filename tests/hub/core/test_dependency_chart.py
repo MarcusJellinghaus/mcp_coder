@@ -14,7 +14,12 @@ from mcp_coder.hub.core.links import build_links, build_work_groups
 from mcp_coder.hub.core.links_work_order import build_work_order
 from mcp_coder.hub.core.model import HubSnapshot, IssueKey
 from mcp_coder.mcp_workspace_github import IssueData
-from tests.hub.builders import make_catalogue, make_registry, make_snapshot
+from tests.hub.builders import (
+    make_catalogue,
+    make_registry,
+    make_row,
+    make_snapshot,
+)
 from tests.hub.builders import make_linked_issue as issue
 from tests.hub.builders import make_ref as ref
 
@@ -22,8 +27,13 @@ R = "owner/repo"
 OTHER = "owner/other"
 
 
-def snapshot(*items: tuple[IssueKey, IssueData]) -> HubSnapshot:
-    """Return a snapshot of the issues with work groups and work order built."""
+def snapshot(
+    *items: tuple[IssueKey, IssueData], shown: Sequence[int] = ()
+) -> HubSnapshot:
+    """Return a snapshot of the issues with work groups and work order built.
+
+    ``shown`` are the numbers (repo ``R``) of the issue rows, in row order.
+    """
     issues = dict(items)
     links = build_links(
         [build_work_groups, build_work_order],
@@ -31,20 +41,31 @@ def snapshot(*items: tuple[IssueKey, IssueData]) -> HubSnapshot:
         make_catalogue(),
         make_registry("repo"),
     )
-    return make_snapshot(issues=issues, links=links)
+    rows = [
+        make_row(key=(R, n), title=f"Issue {n}", priority=(0, "", 0, i))
+        for i, n in enumerate(shown)
+    ]
+    return make_snapshot(issues=issues, links=links, rows=rows)
 
 
 def chart(
-    *items: tuple[IssueKey, IssueData], anchors: Sequence[IssueKey] | None = None
+    *items: tuple[IssueKey, IssueData],
+    anchors: Sequence[IssueKey] | None = None,
+    shown: Sequence[int] = (),
 ) -> ChartPayload:
     """Return the chart of the group holding the first item (or ``anchors``)."""
     payload = chart_payload(
-        snapshot(*items),
+        snapshot(*items, shown=shown),
         anchors if anchors is not None else [items[0][0]],
         make_catalogue(),
     )
     assert payload is not None
     return payload
+
+
+def placed(payload: ChartPayload) -> list[tuple[int, int]]:
+    """Return ``(number, depth)`` of the items in row order."""
+    return [(item.key[1], item.depth) for item in payload.items]
 
 
 def by_number(payload: ChartPayload) -> dict[int, ChartItem]:
@@ -292,3 +313,98 @@ def test_equal_snapshots_give_equal_payloads() -> None:
     second = chart_payload(two_groups(), [(R, 1)], make_catalogue())
     assert first is not None
     assert first == second
+
+
+def epic_with_side_issue() -> list[tuple[IssueKey, IssueData]]:
+    """Epic 10 over the chain 1 -> 2 -> 3; issue 5 joins only by a blocker link on 3."""
+    return [
+        issue(R, 10, sub_issues=[ref(R, 1), ref(R, 2), ref(R, 3)]),
+        issue(R, 1),
+        issue(R, 2, blocked_by=[ref(R, 1)]),
+        issue(R, 3, blocked_by=[ref(R, 2)]),
+        issue(R, 5, blocked_by=[ref(R, 3)]),
+    ]
+
+
+def test_without_rows_the_header_subtree_comes_first_and_top_members_sit_under_it() -> (
+    None
+):
+    payload = chart(*epic_with_side_issue())
+    assert placed(payload) == [(10, 0), (1, 1), (2, 1), (3, 1), (5, 1)]
+
+
+def test_chain_without_epic_puts_the_other_member_under_the_head() -> None:
+    payload = chart_payload(two_groups(), [(R, 1)], make_catalogue())
+    assert payload is not None
+    assert placed(payload) == [(1, 0), (2, 1)]
+
+
+def test_siblings_with_equal_rank_follow_the_row_order() -> None:
+    items = [
+        issue(R, 10, sub_issues=[ref(R, 1), ref(R, 2), ref(R, 30), ref(R, 40)]),
+        issue(R, 1),
+        issue(R, 2, blocked_by=[ref(R, 1)]),
+        issue(R, 30, sub_issues=[ref(R, 7, state="closed")]),
+        issue(R, 40, sub_issues=[ref(R, 8, state="closed")]),
+    ]
+    assert [n for n, _ in placed(chart(*items))] == [10, 1, 2, 30, 40]
+    payload = chart(*items, shown=[10, 1, 2, 40, 30])
+    assert placed(payload) == [(10, 0), (1, 1), (2, 1), (40, 1), (30, 1)]
+
+
+def test_shown_epic_takes_the_other_top_level_members_as_children() -> None:
+    payload = chart(*epic_with_side_issue(), shown=[10, 1, 2, 3, 5])
+    assert placed(payload)[0] == (10, 0)
+    assert by_number(payload)[5].depth == 1
+    assert by_number(payload)[1].depth == 1
+
+
+def test_member_not_shown_follows_its_parent_subtree() -> None:
+    payload = chart(
+        issue(R, 10, sub_issues=[ref(R, 1), ref(R, 20)]),
+        issue(R, 20, sub_issues=[ref(R, 2), ref(R, 3)]),
+        issue(R, 1),
+        issue(R, 2),
+        issue(R, 3),
+        shown=[10, 1, 20, 3],
+    )
+    assert placed(payload) == [(10, 0), (1, 1), (20, 1), (3, 2), (2, 2)]
+
+
+def test_label_only_parent_still_gets_its_row() -> None:
+    payload = chart(
+        issue(R, 10, sub_issues=[ref(R, 1), ref(R, 2)]),
+        issue(R, 1),
+        issue(R, 2, blocked_by=[ref(R, 1)]),
+        shown=[1, 2],
+    )
+    assert placed(payload) == [(10, 0), (1, 1), (2, 1)]
+
+
+def test_spans_come_from_the_sub_issue_nesting_whatever_is_shown() -> None:
+    items = [
+        issue(R, 10, sub_issues=[ref(R, 1), ref(R, 20)]),
+        issue(R, 20, sub_issues=[ref(R, 2), ref(R, 3)]),
+        issue(R, 1),
+        issue(R, 2, blocked_by=[ref(R, 1)]),
+        issue(R, 3, blocked_by=[ref(R, 2)]),
+    ]
+    hidden = by_number(chart(*items))
+    shown = by_number(chart(*items, shown=[3, 1]))
+    for number in (10, 20):
+        assert (shown[number].step, shown[number].last_step) == (
+            hidden[number].step,
+            hidden[number].last_step,
+        )
+    assert (shown[10].step, shown[10].last_step) == (1, 3)
+    assert (shown[20].step, shown[20].last_step) == (2, 3)
+
+
+def test_member_depth_is_the_same_shown_or_not() -> None:
+    items = epic_with_side_issue()
+    both = chart(*items, shown=[10, 1, 2, 3, 5])
+    epic_only = chart(*items, shown=[10, 1, 2, 3])
+    none = chart(*items)
+    assert by_number(both)[5].depth == 1
+    assert placed(epic_only) == [(10, 0), (1, 1), (2, 1), (3, 1), (5, 1)]
+    assert by_number(none)[5].depth == 1

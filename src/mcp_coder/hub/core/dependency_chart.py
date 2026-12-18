@@ -16,12 +16,15 @@ from mcp_coder.workflow_utils.issue_helpers import has_open_blocker
 from mcp_coder.workflow_utils.work_order import rank_work, unit_weight
 
 from .assess.hold import short_ref
+from .groups import GROUPER
 from .labels import LabelCatalogue
 from .links_work_order import work_graph
-from .model import GroupKey, HubSnapshot, IssueKey, LinkIndex
+from .model import GroupKey, GroupNode, HubSnapshot, IssueKey, LinkIndex
 from .nesting import NestedMember, nest_group
 
 Edge = tuple[IssueKey, IssueKey]
+Placed = list[tuple[IssueKey, int]]
+"""``(key, depth)`` in row order."""
 
 COUNT_ONLY = "blocked by an open issue (count only)"
 
@@ -73,7 +76,7 @@ class ChartPayload:
     group: GroupKey
     members: tuple[IssueKey, ...]
     items: tuple[ChartItem, ...]
-    """In ``nest_group`` order."""
+    """In main view order (see ``_main_view_order``)."""
     edges: tuple[ChartEdge, ...]
     """Drawable edges; cycle edges are left out."""
     cycles: tuple[str, ...]
@@ -108,6 +111,80 @@ def _spans(
             first, last = min(first, old_first), max(last, old_last)
         spans[member.parent] = (first, last)
     return spans
+
+
+def _insert_after_subtree(
+    order: Placed, parent: IssueKey | None, key: IssueKey
+) -> None:
+    """Insert ``key`` after ``parent``'s subtree at parent depth + 1; at the end, depth 0, without a parent.
+
+    ``parent`` counts as missing when it is ``None`` or not in ``order``.
+    """
+    index = next((i for i, (k, _) in enumerate(order) if k == parent), None)
+    if parent is None or index is None:
+        order.append((key, 0))
+        return
+    depth = order[index][1]
+    index += 1
+    while index < len(order) and order[index][1] > depth:
+        index += 1
+    order.insert(index, (key, depth + 1))
+
+
+def _main_view_order(
+    snapshot: HubSnapshot,
+    group: GroupKey,
+    members: Sequence[IssueKey],
+    nested: Sequence[NestedMember],
+) -> Placed:
+    """Return every member once, in the main view's default order and nesting.
+
+    The group's shown issue rows (``snapshot.rows`` order) go through
+    ``GROUPER``, as the main view groups them before any lift; a label-only
+    node stands for its issue, the top node for the group's header. Members
+    not shown follow their ``nest_group`` parent's subtree; one without a
+    parent follows the header's subtree at depth 1 (the main view puts
+    top-level members under the header), or goes last at depth 0 without a
+    header. So a member's depth does not depend on whether it is shown.
+    """
+    links = snapshot.links
+    member_set = frozenset(members)
+    rows = [
+        row
+        for row in snapshot.rows
+        if row.kind == "issue" and links.components.get(row.key) == group
+    ]
+    order: Placed = []
+    placed: set[IssueKey] = set()
+
+    def walk(node: GroupNode, depth: int, stands_for: IssueKey | None) -> None:
+        if (
+            stands_for is not None
+            and stands_for in member_set
+            and stands_for not in placed
+        ):
+            order.append((stands_for, depth))
+            placed.add(stands_for)
+            depth += 1
+        for child in node.children:
+            walk(child, depth, child.row.key if child.row else child.key)
+
+    for top in GROUPER.group(rows, links, snapshot.issues):
+        walk(top, 0, top.row.key if top.row else links.headers.get(group))
+
+    header = links.headers.get(group)
+    if header is not None and header in member_set and header not in placed:
+        order.append((header, 0))
+        placed.add(header)
+    for member in nested:
+        if member.key in placed:
+            continue
+        parent = member.parent
+        if parent is None and member.key != header:
+            parent = header
+        _insert_after_subtree(order, parent, member.key)
+        placed.add(member.key)
+    return order
 
 
 def _reaches(
@@ -238,8 +315,7 @@ def chart_payload(  # pylint: disable=too-many-locals
     ]
 
     items = []
-    for member in nested:
-        key = member.key
+    for key, depth in _main_view_order(snapshot, group, members, nested):
         rank = forward.get(key)
         first, last = spans.get(key, (0, 0))
         items.append(
@@ -249,7 +325,7 @@ def chart_payload(  # pylint: disable=too-many-locals
                 title=issues[key]["title"],
                 url=issues[key]["url"],
                 status=_status_text(issues[key], catalogue),
-                depth=member.depth,
+                depth=depth,
                 is_parent=key not in node_set,
                 step=first,
                 last_step=last,
