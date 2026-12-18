@@ -44,7 +44,6 @@ def _feedback(alerts: list[dict[str, Any]] | None = None) -> dict[str, Any]:
         "resolved_thread_count": 0,
         "commented_reviews": [],
         "changes_requested": [],
-        "commented_reviews": [],
         "conversation_comments": [],
         "alerts": alerts or [],
         "unavailable": {},
