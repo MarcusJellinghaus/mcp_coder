@@ -502,6 +502,7 @@ def test_default_visible_columns_by_order() -> None:
         "pr",
         "jenkins",
         "session",
+        "turn",
         "next_action",
     ]
 
@@ -522,6 +523,7 @@ def test_registry_lists_columns_by_order() -> None:
         "pr",
         "jenkins",
         "session",
+        "turn",
         "next_action",
         "assigned_to",
         "author",

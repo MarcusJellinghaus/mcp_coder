@@ -215,6 +215,7 @@ def test_glyphs_are_painted_for_the_filterable_columns(
         "pr",
         "jenkins",
         "session",
+        "turn",
     }
 
 

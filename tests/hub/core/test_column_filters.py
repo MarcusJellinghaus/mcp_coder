@@ -199,6 +199,7 @@ def test_filterable_columns_of_registry() -> None:
         "pr",
         "jenkins",
         "session",
+        "turn",
         "assigned_to",
         "author",
         "labels",
