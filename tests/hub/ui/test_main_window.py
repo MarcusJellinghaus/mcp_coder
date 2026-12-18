@@ -167,6 +167,44 @@ def test_column_chooser_is_deleted_after_use(qtbot: Any, hub_window: Any) -> Non
     qtbot.waitUntil(lambda: destroyed == [True], timeout=2000)
 
 
+def test_view_menu_has_columns_submenu_after_theme(hub_window: Any) -> None:
+    actions = hub_window.menu("View").actions()
+    labels = [a.text() for a in actions]
+
+    columns_entry = actions[labels.index("Theme") + 1]
+    assert columns_entry.text() == "Columns"
+    assert columns_entry.menu() is hub_window.columns_menu
+    assert labels[-1] == "Reset layout"
+
+
+def test_view_columns_menu_lists_headers_with_visibility(hub_window: Any) -> None:
+    hub_window.columns_menu.aboutToShow.emit()
+
+    entries = hub_window.columns_menu.actions()
+    assert [entry.text() for entry in entries] == [c.header for c in ORDERED_COLUMNS]
+    assert all(entry.isCheckable() for entry in entries)
+    assert [entry.isChecked() for entry in entries] == [
+        c.default_visible for c in ORDERED_COLUMNS
+    ]
+
+
+def test_view_columns_menu_hides_column_like_header_menu(hub_window: Any) -> None:
+    hub_window.columns_menu.aboutToShow.emit()
+
+    hub_window.columns_menu.actions()[TITLE_COL].setChecked(False)
+
+    assert hub_window.tree.isColumnHidden(TITLE_COL)
+    assert not hub_window._header_menu().actions()[TITLE_COL].isChecked()
+
+
+def test_view_columns_menu_follows_header_menu_on_show(hub_window: Any) -> None:
+    hub_window._header_menu().actions()[TITLE_COL].setChecked(False)
+
+    hub_window.columns_menu.aboutToShow.emit()
+
+    assert not hub_window.columns_menu.actions()[TITLE_COL].isChecked()
+
+
 def test_column_hidden_by_default_and_initial_widths(
     make_hub_window: Callable[..., Any], tmp_path: Path
 ) -> None:

@@ -117,6 +117,8 @@ class HubMainWindow(WindowChrome):
 
         self.toolbar = QToolBar("Toolbar", self)
         self.toolbar.setObjectName("toolbar")
+        # View → Columns; added to View (after Theme) by _build_view_entries.
+        self.columns_menu = QMenu("Columns", self)
         self.view_mode_combo = QComboBox(self.toolbar)
         self.prs_combo = QComboBox(self.toolbar)
         self._unlinked_actions = {}
@@ -202,9 +204,17 @@ class HubMainWindow(WindowChrome):
             self.docks[spec.id] = dock
 
     def _build_view_entries(self) -> None:
-        """Add Theme, Zoom in / Zoom out / Reset zoom and Reset layout to View."""
+        """Add Theme, Columns, Zoom in / out, Reset zoom and Reset layout to View.
+
+        Columns is refilled on every show, so its checks follow the tree
+        however a column was shown or hidden.
+        """
         view = self.menu("View")
         theme.build_theme_menu(view.addMenu("Theme"), self._engine.settings)
+        view.addMenu(self.columns_menu)
+        self._fill_column_menu(self.columns_menu)
+        # pylint: disable-next=no-member  # inherited Qt signal
+        self.columns_menu.aboutToShow.connect(self._refresh_columns_menu)
         view.addSeparator()
         entries: tuple[tuple[str, tuple[str, ...], Callable[[], None]], ...] = (
             ("Zoom in", ("Ctrl++", "Ctrl+="), partial(self._on_zoom_step, 1)),
@@ -250,15 +260,24 @@ class HubMainWindow(WindowChrome):
 
     # ---------------------------------------------------------- column chooser
 
-    def _header_menu(self) -> QMenu:
-        """Return the column chooser: one checkable entry per column."""
-        menu = QMenu(self)
+    def _fill_column_menu(self, menu: QMenu) -> None:
+        """Replace ``menu``'s entries with one checkable entry per column, in order."""
+        menu.clear()
         for column, spec in enumerate(self._columns):
             entry = menu.addAction(spec.header)
             entry.setCheckable(True)
             entry.setChecked(not self.tree.isColumnHidden(column))
             entry.toggled.connect(partial(self._set_column_visible, column))
+
+    def _header_menu(self) -> QMenu:
+        """Return the column chooser: one checkable entry per column."""
+        menu = QMenu(self)
+        self._fill_column_menu(menu)
         return menu
+
+    def _refresh_columns_menu(self) -> None:
+        """Refill View → Columns from the tree's current column visibility."""
+        self._fill_column_menu(self.columns_menu)
 
     def _on_header_menu_requested(self, pos: QPoint) -> None:
         header = self.tree.header()
