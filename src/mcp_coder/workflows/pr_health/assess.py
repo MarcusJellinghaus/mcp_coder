@@ -51,15 +51,17 @@ class PrHealth:
     unknown). ``ci_run_url`` is the newest run's ``url`` (with a PR or for
     the branch). ``alerts_skipped`` is ``AlertsResult.skipped`` (HTTP 403/404:
     code scanning off or not accessible). ``trusted_threads``,
-    ``trusted_changes_requested`` and ``trusted_comments`` count the trusted
+    ``trusted_changes_requested``, ``trusted_comments`` and
+    ``trusted_comment_reviews`` (trusted "Comment" reviews) count the trusted
     items behind ``trusted_feedback`` (same watermark filter, so
     ``trusted_feedback`` is true iff their sum is > 0); they are set whenever
     ``trusted_feedback`` is, except on the ``first_hit_only`` early exit.
     ``review_watermark`` is the start of the current review round when one
-    filtered the changes-requested reviews and comments; ``None`` = no
-    filter, every standing item counts. On a PR without an issue it is the
-    handled watermark passed to ``assess_open_pr`` (it filters conversation
-    comments only) and is set on every path, also when no feedback was read.
+    filtered the changes-requested reviews, comments and "Comment" reviews;
+    ``None`` = no filter, every standing item counts. On a PR without an
+    issue it is the handled watermark passed to ``assess_open_pr`` (it
+    filters conversation comments and "Comment" reviews only) and is set on
+    every path, also when no feedback was read.
     """
 
     issue_number: int | None
@@ -86,6 +88,7 @@ class PrHealth:
     trusted_threads: int | None = None
     trusted_changes_requested: int | None = None
     trusted_comments: int | None = None
+    trusted_comment_reviews: int | None = None
     review_watermark: str | None = None
     requested_reviewers: tuple[str, ...] | None = None
     """User logins with a pending review request (open-PR list); GitHub drops a
@@ -199,10 +202,10 @@ def assess_open_pr(
 
     Runs the checks of ``assess_pr`` in full mode on ``pr``. Review feedback
     without an issue is unresolved threads, standing changes-requested
-    reviews and trusted conversation comments newer than ``handled_at``
-    (``None`` = every one counts); comments by the PR author or a ``[bot]``
-    login never count, untrusted comments are ignored. ``handled_at`` is
-    kept as ``review_watermark`` on every path.
+    reviews, and trusted conversation comments and "Comment" reviews newer
+    than ``handled_at`` (``None`` = every one counts); those by the PR author
+    or a ``[bot]`` login never count, untrusted ones are ignored.
+    ``handled_at`` is kept as ``review_watermark`` on every path.
 
     Never raises, except ``GitHubRateLimitError``. Any other check failure is
     logged at ``log_level`` as "... for PR #N: ...", leaves that check's
@@ -242,7 +245,9 @@ def _with_pr(health: PrHealth, pr: OpenPullRequest) -> PrHealth:
 
 
 def _counts_on_pr_row(login: str | None, pr_author: str | None) -> bool:
-    """Return whether a conversation comment by ``login`` counts on a PR row.
+    """Return whether an item by ``login`` counts on a PR row.
+
+    Items are a conversation comment or a "Comment" review.
 
     Returns:
         False for the PR author (casefolded) and for logins ending in
@@ -504,17 +509,21 @@ def _check_review_comments(
     ``trusted``) set ``trusted_feedback``. Unresolved threads always count.
     Changes-requested reviews and conversation comments count only if newer
     than the last status-91 → status-10 relabel; comments whose first line
-    carries ❌ (automated mcp-coder notes) never count. Untrusted items that
-    would otherwise count go to ``untrusted_feedback``. With
-    ``first_hit_only`` a trusted thread ends the check early, without
-    ``untrusted_feedback``; without it the check runs to the end and also
-    fills ``approved``. Without ``issue`` (a PR without an issue) no label
-    events are read: the watermark is the handled watermark in
-    ``health.review_watermark`` and filters conversation comments only, so
-    feedback is the unresolved threads, every standing changes-requested
-    review and the trusted conversation comments newer than it, except those
-    by the PR author or a ``[bot]`` login; untrusted conversation comments
-    are ignored there. A non-empty ``unavailable`` section records
+    carries ❌ (automated mcp-coder notes) never count. "Comment" reviews
+    (``commented_reviews``) count like conversation comments, but only
+    trusted ones by a non-``[bot]`` login: the others are dropped up front and
+    never reach ``untrusted_feedback``. A later approval does not cancel a
+    "Comment" review. Untrusted items that would otherwise count go to
+    ``untrusted_feedback``. With ``first_hit_only`` a trusted thread ends the
+    check early, without ``untrusted_feedback``; without it the check runs to
+    the end and also fills ``approved``. Without ``issue`` (a PR without an
+    issue) no label events are read: the watermark is the handled watermark
+    in ``health.review_watermark`` and filters conversation comments and
+    "Comment" reviews only, so feedback is the unresolved threads, every
+    standing changes-requested review and the trusted conversation comments
+    and "Comment" reviews newer than it, except those by the PR author or a
+    ``[bot]`` login; untrusted conversation comments are ignored there. A
+    non-empty ``unavailable`` section records
     ``"feedback"`` in ``lookup_error``; the check goes on with the partial
     data.
 
@@ -524,7 +533,7 @@ def _check_review_comments(
 
     Returns:
         ``health`` with ``trusted_feedback`` (and, unless the check ended at
-        a trusted thread, ``untrusted_feedback`` and the three trusted
+        a trusted thread, ``untrusted_feedback`` and the four trusted
         counts) set, or with
         ``"review_comments"`` in ``lookup_error`` on an error.
     """
@@ -556,9 +565,17 @@ def _check_review_comments(
                 or (_counts_on_pr_row(c["author"], pr["user"]) and ok(c))
             )
         ]
+        comment_reviews: list[tuple[FeedbackItem, str | None]] = [
+            (r, r["submitted_at"])
+            for r in feedback["commented_reviews"]
+            if not (r["author"] or "").endswith("[bot]")
+            and not is_marked(r["body"])
+            and ok(r)
+            and (issue is not None or _counts_on_pr_row(r["author"], pr["user"]))
+        ]
         if issue is None:
             watermark = health.review_watermark
-        elif reviews or comments:
+        elif reviews or comments or comment_reviews:
             watermark = _review_comments_watermark(
                 pr_cache.label_events(pr, issue),
                 review_label_name,
@@ -578,16 +595,22 @@ def _check_review_comments(
         new_comments = newer(comments)
         trusted_changes_requested = sum(1 for r in new_reviews if ok(r))
         trusted_comments = sum(1 for c in new_comments if ok(c))
+        trusted_comment_reviews = len(newer(comment_reviews))
         untrusted: list[FeedbackItem] = [t for t in threads if not ok(t)]
         untrusted.extend(item for item in new_reviews + new_comments if not ok(item))
         return replace(
             health,
             trusted_feedback=(
-                trusted_threads + trusted_changes_requested + trusted_comments > 0
+                trusted_threads
+                + trusted_changes_requested
+                + trusted_comments
+                + trusted_comment_reviews
+                > 0
             ),
             trusted_threads=trusted_threads,
             trusted_changes_requested=trusted_changes_requested,
             trusted_comments=trusted_comments,
+            trusted_comment_reviews=trusted_comment_reviews,
             review_watermark=watermark,
             untrusted_feedback=tuple(untrusted),
             approved=(
