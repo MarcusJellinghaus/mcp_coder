@@ -65,6 +65,7 @@ def test_filterable_columns() -> None:
         "pr",
         "jenkins",
         "session",
+        "turn",
         "assigned_to",
         "author",
         "labels",

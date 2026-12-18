@@ -559,6 +559,7 @@ class PrHealthSource:
             health=health,
             error=error,
             same_repo=is_same_repo(pr, caches.ident.owner),
+            requested_reviewers=tuple(pr.get("requested_reviewers", [])),
         )
         since = unchanged_since(
             entry.row.health if entry else None,

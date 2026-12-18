@@ -90,5 +90,5 @@ def test_groups_scope_through_registered_selectors() -> None:
         _key(1): ("group_members",),
         _key(2): ("active", "group_members"),
         _key(3): ("group_members",),
-        _key(4): ("group_members",),
+        _key(4): ("active", "group_members"),
     }

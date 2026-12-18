@@ -18,6 +18,7 @@ from .labels import LABELS_COLUMN
 from .pr import PR_COLUMN
 from .session import SESSION_COLUMN
 from .tasks import TASKS_COLUMN
+from .turn import TURN_COLUMN
 from .work_order import WORK_ORDER_COLUMN
 
 COLUMNS: list[ColumnSpec] = [
@@ -30,6 +31,7 @@ COLUMNS: list[ColumnSpec] = [
     PR_COLUMN,
     JENKINS_COLUMN,
     SESSION_COLUMN,
+    TURN_COLUMN,
     NEXT_ACTION_COLUMN,
     ASSIGNED_TO_COLUMN,
     AUTHOR_COLUMN,

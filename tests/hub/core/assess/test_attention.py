@@ -11,7 +11,7 @@ import pytest
 from mcp_coder.hub.core.assess.attention import AttentionContributor
 from mcp_coder.hub.core.assess.base import RowContributor, RowDraft, assess_row
 from mcp_coder.hub.core.assess.pr_cell import PrCellContributor
-from mcp_coder.hub.core.assess.status import StatusContributor
+from mcp_coder.hub.core.assess.status import NO_STATUS_REASON, StatusContributor
 from mcp_coder.hub.core.labels import catalogue_from_config
 from mcp_coder.hub.core.model import (
     AssessContext,
@@ -321,8 +321,8 @@ def test_label_level_follows_config() -> None:
                 trusted_feedback=True,
             ),
             (BLOCKED,),
-            Attention.NONE,
-            (),
+            Attention.YELLOW,
+            (NO_STATUS_REASON,),
         ),
         (GREEN, (S10,), Attention.NONE, ()),
     ],

@@ -12,8 +12,10 @@ from mcp_coder.hub.core.assess.status import (
     ASSIGNEES,
     IGNORED_STATUS,
     LABELS,
+    NO_STATUS_REASON,
     StatusContributor,
     assignee_names,
+    is_status_reason,
 )
 from mcp_coder.hub.core.memory import PendingLabel, RowMemory
 from mcp_coder.hub.core.model import AssessContext, Attention
@@ -82,12 +84,38 @@ def test_unknown_status_label() -> None:
     assert draft.attention_reasons == ["unknown status label status-99:mystery"]
 
 
-def test_no_status_label() -> None:
+def test_no_status_label_is_yellow() -> None:
     draft = _draft(["bug"])
     assert draft.status is None
     assert draft.status_labels == ()
+    assert draft.attention is Attention.YELLOW
+    assert draft.attention_reasons == [NO_STATUS_REASON]
+
+
+def test_no_status_label_reason_is_not_a_status_reason() -> None:
+    assert not is_status_reason(NO_STATUS_REASON)
+
+
+def test_no_status_label_on_a_context_row_has_no_reason() -> None:
+    draft = RowDraft(context=True)
+    facts = make_row_facts(make_issue(1, labels=["bug"]))
+    StatusContributor().contribute(facts, make_context(), draft)
     assert draft.attention is Attention.NONE
     assert not draft.attention_reasons
+
+
+def test_no_status_label_on_a_closed_issue_has_no_reason() -> None:
+    draft = RowDraft()
+    facts = make_row_facts(make_issue(1, labels=["bug"], state="closed"))
+    StatusContributor().contribute(facts, make_context(), draft)
+    assert draft.attention is Attention.NONE
+    assert not draft.attention_reasons
+
+
+def test_no_status_label_with_an_ignore_status_label_has_no_reason() -> None:
+    draft = _draft(["Epic"])
+    assert draft.attention is Attention.NONE
+    assert NO_STATUS_REASON not in draft.attention_reasons
 
 
 @pytest.mark.parametrize(

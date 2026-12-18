@@ -55,6 +55,8 @@ class PrRowData:  # pylint: disable=too-many-instance-attributes
     error: str | None
     same_repo: bool = False
     """The PR's head branch is in the base repo (``head_label`` owner); fork or unknown → False."""
+    requested_reviewers: tuple[str, ...] = ()
+    """Logins of the PR's requested reviewers."""
 
 
 @dataclass(frozen=True)

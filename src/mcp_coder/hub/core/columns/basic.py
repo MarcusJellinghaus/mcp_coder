@@ -10,7 +10,8 @@ from ..actions.open_pr import OPEN_PR
 from ..actions.refresh_issue import REFRESH_ISSUE
 from ..assess.epic import PROGRESS, progress_text
 from ..assess.hold import BlockerHold, LabelHold
-from ..assess.status import IGNORED_STATUS, is_status_reason
+from ..assess.next_action import TURN_HOLD
+from ..assess.status import IGNORED_STATUS, NO_STATUS_REASON, is_status_reason
 from ..assess.work_order import WORK_ORDER
 from ..model import ISSUE, HoldReason, RowView
 from ..pr_rows import FOR_ISSUES
@@ -28,8 +29,8 @@ NEXT_ACTION_PARTS: frozenset[str] = frozenset(
 BLOCKER_MARKER = "🛑 "
 """Title cell prefix of a row with an open blocker (``BlockerHold``)."""
 
-LABEL_MARKER = "⏸"
-"""Issue cell marker of a row held by an ignore label (any non-blocker hold)."""
+LABEL_MARKER = TURN_HOLD
+"""Marker of a label hold in the Issue tooltip."""
 
 HELD_TIP = "Held — the bot will not start work on this issue."
 """First line of the Issue tooltip of a held row."""
@@ -49,6 +50,9 @@ LABEL_FAVOURITE_TIP = "pinned by GitHub label"
 STATUS_UNKNOWN = "?"
 """Status cell text of an unknown status or two or more status labels."""
 
+NO_STATUS = "—"
+"""Status cell text of an issue without a status label."""
+
 FOR_ISSUES_TIP = "for"
 """Prefix of the Title tooltip line naming the issues a PR row's PR is for."""
 
@@ -62,23 +66,6 @@ def _none(row: RowView) -> str | None:
 def _label_holds(row: RowView) -> list[HoldReason]:
     """Return the row's non-blocker hold reasons (a plain ``HoldReason`` counts)."""
     return [r for r in row.hold_reasons if not isinstance(r, BlockerHold)]
-
-
-def hold_markers(row: RowView) -> str:
-    """Return ``⏸ `` for a row with an ignore-label hold, else ``""``.
-
-    A plain ``HoldReason`` counts as a label hold. Open blockers are not
-    marked here: the Title cell shows them (``BLOCKER_MARKER``).
-    """
-    return f"{LABEL_MARKER} " if _label_holds(row) else ""
-
-
-def _issue_text(row: RowView) -> str:
-    """Return ``#<number>``, prefixed with ``⏸ `` for a label hold.
-
-    The sort key stays ``row.key``, so the marker does not change the sort.
-    """
-    return f"{hold_markers(row)}#{row.key[1]}"
 
 
 def _hold_line(reason: HoldReason) -> str:
@@ -138,13 +125,16 @@ def _title_tip(row: RowView) -> str:
 def _status_text(row: RowView) -> str:
     """Return the status name without ``status-``, else the ignore_status label.
 
-    ``?`` only for unknown or 2+ status labels; other attention reasons on a
-    row without a status leave the cell empty.
+    ``—`` for an issue without a status label; ``?`` only for unknown or 2+
+    status labels; other attention reasons on a row without a status leave the
+    cell empty.
     """
     if row.status is not None:
         return row.status.name.removeprefix("status-")
     if (ignored := row.cells.get(IGNORED_STATUS)) is not None:
         return ignored.name
+    if NO_STATUS_REASON in row.attention_reasons:
+        return NO_STATUS
     return STATUS_UNKNOWN if any(map(is_status_reason, row.attention_reasons)) else ""
 
 
@@ -226,7 +216,7 @@ ISSUE_COLUMN = ColumnSpec(
     width=70,
     default_visible=True,
     parts=frozenset({ISSUE}),
-    text=_issue_text,
+    text=lambda row: f"#{row.key[1]}",
     sort_key=lambda row: row.key,
     background=_none,
     tooltip=_issue_tip,

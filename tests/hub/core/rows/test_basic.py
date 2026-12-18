@@ -58,7 +58,7 @@ def _active(issues: dict[IssueKey, IssueData], ctx: AssessContext) -> set[IssueK
 @pytest.mark.parametrize(
     ("labels", "active"),
     [
-        ((), False),
+        ((), True),
         ((S01,), False),
         ((S01B,), True),
         (("status-99:unknown",), True),
@@ -76,10 +76,18 @@ def test_active_picks_open_issues_with_an_active_status() -> None:
         make_issue(1, labels=[S04]),
         make_issue(2, labels=[S04], state="closed"),
         make_issue(3, labels=[S01]),
-        make_issue(4),
         make_issue(5, labels=["bug", S01B]),
     )
     assert _active(issues, make_context()) == {(DEFAULT_REPO, 1), (DEFAULT_REPO, 5)}
+
+
+def test_active_picks_open_issues_without_a_status_label() -> None:
+    issues = _issues(
+        make_issue(1),
+        make_issue(2, labels=["bug"]),
+        make_issue(3, state="closed"),
+    )
+    assert _active(issues, make_context()) == {(DEFAULT_REPO, 1), (DEFAULT_REPO, 2)}
 
 
 @pytest.mark.parametrize(
@@ -106,6 +114,8 @@ def test_default_status_assigned_to_me(
         (["Epic", S04], [], "open", False),
         (["epic", S04], ["other"], "open", False),
         (["Epic"], ["me"], "open", True),
+        (["Epic"], [], "open", False),
+        (["Epic"], ["other"], "open", False),
         (["Epic", S04], ["me"], "closed", False),
     ],
     ids=[
@@ -113,6 +123,8 @@ def test_default_status_assigned_to_me(
         "active_status_unassigned",
         "active_status_other",
         "no_status_mine",
+        "no_status_unassigned",
+        "no_status_other",
         "closed_mine",
     ],
 )
@@ -177,7 +189,7 @@ def test_selector_specs() -> None:
 
 def test_all_scope_rows_not_picked_by_active_are_context_rows() -> None:
     active_issue = make_issue(1, labels=[S04])
-    plain_issue = make_issue(2)
+    plain_issue = make_issue(2, labels=[S01])
     issues = _issues(active_issue, plain_issue)
     ctx = make_context()
     picked = run_selectors(ROW_SELECTORS, "all", issues, {}, ctx)

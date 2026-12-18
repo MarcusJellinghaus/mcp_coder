@@ -8,7 +8,12 @@ from typing import Any
 import pytest
 
 from mcp_coder.hub.core.assess.next_action import (
-    MISSING_OFF_WHY,
+    GONE_OFF,
+    GONE_REMOVED,
+    GONE_RESTART,
+    TURN_BOT_WAIT,
+    TURN_CELL,
+    TURN_DONE,
 )
 from mcp_coder.hub.core.model import (
     Attention,
@@ -82,12 +87,14 @@ SESSION_CASES = [
     ),
     pytest.param(
         SessionCase(
-            _assessment(git="Missing", action=SessionAction.REMOVE_MISSING),
-            "entry is cleaned up automatically",
-            Attention.YELLOW,
+            _assessment(
+                active=True, git="Missing", action=SessionAction.INVESTIGATE_ZOMBIE
+            ),
+            "close the stray VS Code window",
+            Attention.RED,
             settings=ON,
         ),
-        id="missing_on",
+        id="zombie_on",
     ),
     pytest.param(
         SessionCase(
@@ -131,7 +138,7 @@ SESSION_CASES = [
     pytest.param(
         SessionCase(
             _closed_issue(),
-            "folder will be removed",
+            "folder removed after 5 min closed",
             settings=ON,
         ),
         id="would_delete_on",
@@ -143,7 +150,7 @@ SESSION_CASES = [
     pytest.param(
         SessionCase(
             _assessment(stale=True, eligible=False),
-            "folder will be removed",
+            "folder removed after 5 min closed",
             settings=ON,
         ),
         id="stale_on",
@@ -190,14 +197,30 @@ def test_session_rows(case: SessionCase) -> None:
     assert row.attention is case.attention
 
 
+def _gone(**kwargs: Any) -> SessionAssessment:
+    """Return a closed session whose folder no longer exists."""
+    return _assessment(git="Missing", action=SessionAction.REMOVE_MISSING, **kwargs)
+
+
 @pytest.mark.parametrize(
-    ("settings", "has_why"), [(ON, False), (OFF, True)], ids=["on", "off"]
+    ("assessment", "settings", "text", "turn"),
+    [
+        (_gone(), OFF, GONE_OFF, TURN_DONE),
+        (_gone(), ON, GONE_RESTART, TURN_BOT_WAIT),
+        (_gone(dependency_blocked=True), ON, GONE_REMOVED, TURN_DONE),
+        (_gone(is_open=False, eligible=False), ON, GONE_REMOVED, TURN_DONE),
+        (_gone(unknown=True), ON, GONE_REMOVED, TURN_DONE),
+    ],
+    ids=["off", "on eligible", "on blocked", "on closed issue", "on unknown"],
 )
-def test_missing_why_line(settings: Settings, has_why: bool) -> None:
-    missing = _assessment(git="Missing", action=SessionAction.REMOVE_MISSING)
-    row = _row(_facts(sessions=_sessions(_part(missing))), _ctx(settings=settings))
-    assert row.next_action == "entry is cleaned up automatically"
-    assert (MISSING_OFF_WHY in row.why) is has_why
+def test_folder_gone(
+    assessment: SessionAssessment, settings: Settings, text: str, turn: str
+) -> None:
+    row = _row(_facts(sessions=_sessions(_part(assessment))), _ctx(settings=settings))
+    assert row.next_action == text
+    assert row.cells.get(TURN_CELL) == turn
+    assert row.attention is Attention.NONE
+    assert not row.attention_reasons
 
 
 def test_blocked_with_session() -> None:

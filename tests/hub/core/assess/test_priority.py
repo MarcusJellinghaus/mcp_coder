@@ -117,6 +117,14 @@ def test_rank_by_labels_and_assignees(
     assert _rank(labels, assignees) == expected
 
 
+@pytest.mark.parametrize(
+    ("state", "expected"),
+    [("open", (1, 0)), ("closed", (5, 0))],
+)
+def test_rank_1_needs_an_open_issue(state: str, expected: tuple[int, int]) -> None:
+    assert _rank([S04], ["me"], state=state) == expected
+
+
 def test_epic_parent_with_ignore_label_is_not_rank_1() -> None:
     links = LinkIndex(is_parent=frozenset({KEY}))
     facts = _facts(["Epic", S01], ["me"])

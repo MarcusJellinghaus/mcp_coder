@@ -7,18 +7,18 @@ import pytest
 from mcp_coder.hub.core.assess import CONTRIBUTORS
 from mcp_coder.hub.core.assess.base import assess_row
 from mcp_coder.hub.core.assess.epic import PROGRESS
-from mcp_coder.hub.core.assess.hold import BlockerHold, LabelHold
+from mcp_coder.hub.core.assess.hold import BlockerHold
 from mcp_coder.hub.core.assess.jenkins_cell import JENKINS_CELL, JenkinsCell
 from mcp_coder.hub.core.assess.work_order import WORK_ORDER, WorkOrderCell
 from mcp_coder.hub.core.columns.base import ColumnSpec
 from mcp_coder.hub.core.columns.basic import (
-    ISSUE_COLUMN,
     NEXT_ACTION_COLUMN,
     STATUS_COLUMN,
     TITLE_COLUMN,
 )
 from mcp_coder.hub.core.columns.jenkins import JENKINS_COLUMN
 from mcp_coder.hub.core.columns.session import SESSION_COLUMN
+from mcp_coder.hub.core.columns.turn import TURN_COLUMN
 from mcp_coder.hub.core.columns.work_order import WORK_ORDER_COLUMN
 from mcp_coder.hub.core.labels import (
     Category,
@@ -46,7 +46,15 @@ from tests.hub.builders import (
     make_row,
     make_row_facts,
 )
-from tests.hub.core.assess.next_action_rows import CATALOGUE, KEY, S04, SUMMARY_OK
+from tests.hub.core.assess.next_action_rows import (
+    CATALOGUE,
+    KEY,
+    S02,
+    S03,
+    S04,
+    S99,
+    SUMMARY_OK,
+)
 from tests.hub.session_fixtures import make_assessment, make_session
 
 
@@ -87,6 +95,14 @@ def _epic_parent_row() -> RowView:
 OPEN_SESSION = SessionPart(make_session(1), make_assessment("C:/w/repo_1"), False)
 
 
+def _turn_row(*labels: str, assignees: tuple[str, ...] = ("me",)) -> RowView:
+    """Return a row without sessions assessed from an issue with ``labels``."""
+    ctx = make_context(labels=CATALOGUE, global_facts=SUMMARY_OK)
+    return _assessed(
+        make_row_facts(make_issue(1, labels=labels, assignees=assignees)), ctx
+    )
+
+
 def _session_row(*, known: bool) -> RowView:
     """Return a row with one active session; unknown without the sessions summary."""
     facts = make_row_facts(
@@ -98,11 +114,6 @@ def _session_row(*, known: bool) -> RowView:
 
 
 CASES: list[tuple[str, ColumnSpec, str]] = [
-    (
-        "⏸",
-        ISSUE_COLUMN,
-        ISSUE_COLUMN.text(make_row(held=True, hold_reasons=(LabelHold("wait"),))),
-    ),
     (
         "🛑",
         TITLE_COLUMN,
@@ -133,6 +144,12 @@ CASES: list[tuple[str, ColumnSpec, str]] = [
     ("✗", JENKINS_COLUMN, JENKINS_COLUMN.text(_jenkins_row("failure"))),
     ("▶ open", SESSION_COLUMN, SESSION_COLUMN.text(_session_row(known=True))),
     ("?", SESSION_COLUMN, SESSION_COLUMN.text(_session_row(known=False))),
+    ("👤", TURN_COLUMN, TURN_COLUMN.text(_turn_row(S04))),
+    ("👥", TURN_COLUMN, TURN_COLUMN.text(_turn_row(S04, assignees=("other",)))),
+    ("⏳", TURN_COLUMN, TURN_COLUMN.text(_turn_row(S02))),
+    ("🤖", TURN_COLUMN, TURN_COLUMN.text(_turn_row(S03))),
+    ("⏸", TURN_COLUMN, TURN_COLUMN.text(_turn_row(S04, "wait"))),
+    ("✓", TURN_COLUMN, TURN_COLUMN.text(_turn_row(S99))),
     # No hub.core code emits the attention marker; only the Qt delegate draws
     # it, so this case pins the constant itself.
     ("!", NEXT_ACTION_COLUMN, ATTENTION_MARKER),

@@ -148,20 +148,25 @@ def test_link_role_empty_without_pr_or_build(
     assert window._delegate.link_rect(model.index(0, COL["pr"])) is None
 
 
-def test_link_rect_starts_after_the_hold_markers(
+def test_held_row_link_rect_matches_an_unheld_row(
     qtbot: Any, make_hub_window: Callable[..., Any], tmp_path: Path
 ) -> None:
-    window = _window(
-        qtbot, make_hub_window, tmp_path, _row(hold_reasons=(HoldReason("wait"),))
+    for name in ("plain", "held"):
+        (tmp_path / name).mkdir()
+    plain = _window(qtbot, make_hub_window, tmp_path / "plain", _row())
+    held = _window(
+        qtbot,
+        make_hub_window,
+        tmp_path / "held",
+        _row(hold_reasons=(HoldReason("wait"),)),
     )
-    index = window.model.index(0, COL["issue"])
-    rect = window._delegate.link_rect(index)
-    assert rect is not None
-    metrics = window.tree.fontMetrics()
-    assert rect.width() == metrics.horizontalAdvance("#7")
-    assert rect.left() >= window.tree.visualRect(index).left() + (
-        metrics.horizontalAdvance("⏸ ")
-    )
+    rects = [
+        window._delegate.link_rect(window.model.index(0, COL["issue"]))
+        for window in (plain, held)
+    ]
+    assert rects[0] is not None
+    assert rects[1] == rects[0]
+    assert rects[1].width() == held.tree.fontMetrics().horizontalAdvance("#7")
 
 
 # ------------------------------------------------------------------ paint

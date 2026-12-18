@@ -1,4 +1,6 @@
-"""Tests for the pure decide layer (``decide``, ``guard_reason``, ``would_delete``).
+"""Tests for the pure decide layer.
+
+Covers ``decide``, ``guard_reason``, ``decision_after_wait`` and ``would_delete``.
 
 The decide layer owns the full git-status safety matrix and is the ONLY place
 a destructive DELETE can be produced.
@@ -9,13 +11,16 @@ from typing import Any
 
 import pytest
 
+from mcp_coder.workflow_utils.issue_helpers import BLOCKED_BY_DEPENDENCY
 from mcp_coder.workflows.vscodeclaude.assessment_layers import (
     CONFIRMING_REASON,
     INACTIVE_CONFIRM_SECONDS,
     NO_WINDOW_REASON,
+    UNKNOWN_FACTS_REASON,
     assess_issue_state,
     assess_session,
     decide,
+    decision_after_wait,
     guard_reason,
     would_delete,
 )
@@ -309,14 +314,21 @@ def _closed_session(
     no_window: bool = False,
     eligible: bool = False,
     unknown: bool = False,
+    dependency_blocked: bool = False,
+    inactive_seconds: float | None = None,
 ) -> SessionAssessment:
     """A closed session: past grace, no title match, folder present."""
     signals = make_signals(
-        title_authoritative=True, pid_alive=no_window, within_grace=False
+        title_authoritative=True,
+        pid_alive=no_window,
+        within_grace=False,
+        inactive_seconds=inactive_seconds,
     )
     facts = make_issue_facts() if eligible else make_issue_facts(is_closed=True)
     if unknown:
         facts = replace(facts, unknown=True)
+    if dependency_blocked:
+        facts = replace(facts, dependency_blocked=True)
     return assess_session(
         folder="C:/work/issue-42",
         signals=signals,
@@ -351,3 +363,33 @@ class TestWouldDelete:
 
     def test_no_window_verdict(self) -> None:
         assert _closed_session(no_window=True).verdict.rule == LivenessRule.NO_WINDOW
+
+
+class TestDecisionAfterWait:
+    """The decision once the time guard has passed; the other guards still apply."""
+
+    def test_closed_clean_session_during_the_wait(self) -> None:
+        assessment = _closed_session(inactive_seconds=60.0)
+        assert assessment.decision.action == SessionAction.SKIP
+        assert assessment.decision.reason == CONFIRMING_REASON
+        decision = decision_after_wait(assessment)
+        assert decision.action == SessionAction.DELETE
+        assert decision.reason == "closed"
+        assert decision.destructive is True
+
+    def test_unknown_facts(self) -> None:
+        decision = decision_after_wait(_closed_session(unknown=True))
+        assert decision.action == SessionAction.SKIP
+        assert decision.reason == UNKNOWN_FACTS_REASON
+
+    def test_no_window_delete_candidate(self) -> None:
+        decision = decision_after_wait(_closed_session(no_window=True))
+        assert decision.action == SessionAction.SKIP
+        assert decision.reason == NO_WINDOW_REASON
+
+    def test_eligible_dependency_blocked_holds(self) -> None:
+        decision = decision_after_wait(
+            _closed_session(eligible=True, dependency_blocked=True)
+        )
+        assert decision.action == SessionAction.HOLD
+        assert decision.reason == BLOCKED_BY_DEPENDENCY

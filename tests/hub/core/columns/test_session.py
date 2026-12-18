@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 from mcp_coder.hub.core.actions.sessions import (
     OPEN_SESSION,
     REOPEN_SESSION,
@@ -78,6 +80,21 @@ def test_tooltip_adds_the_refusal() -> None:
     row = _row(_cell(refusal="issue closed"))
     assert SESSION_COLUMN.tooltip(row) == "\n".join(
         [*LINES, "Not reopenable: issue closed"]
+    )
+
+
+def test_tooltip_adds_decision_lines_before_the_refusal() -> None:
+    cell = replace(
+        _cell(refusal="issue closed"),
+        decision_lines=("Decision: delete — issue closed", "rule"),
+    )
+    assert SESSION_COLUMN.tooltip(_row(cell)) == "\n".join(
+        [
+            *LINES,
+            "Decision: delete — issue closed",
+            "rule",
+            "Not reopenable: issue closed",
+        ]
     )
 
 

@@ -160,6 +160,9 @@ def _assessment(  # pylint: disable=too-many-arguments
     stale: bool = False,
     dependency_blocked: bool = False,
     dirty_reason: DirtyReason | None = None,
+    is_ineligible: bool = False,
+    unknown: bool = False,
+    inactive_seconds: float | None = None,
 ) -> SessionAssessment:
     base = make_assessment("C:/w/repo_1")
     return replace(
@@ -177,8 +180,14 @@ def _assessment(  # pylint: disable=too-many-arguments
             is_eligible=eligible,
             stale_target="status-01:created" if stale else None,
             dependency_blocked=dependency_blocked,
+            unknown=unknown,
+            is_ineligible=is_ineligible,
         ),
-        transition=Transition(flipped_to_inactive=False, prior_last_active=True),
+        transition=Transition(
+            flipped_to_inactive=False,
+            prior_last_active=True,
+            inactive_seconds=inactive_seconds,
+        ),
         decision=Decision(action=action, reason=reason, destructive=False),
         git_status=git,
         dirty_reason=dirty_reason,
