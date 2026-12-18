@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 
 import pytest
 
@@ -60,12 +60,14 @@ def chart(
     anchors: Sequence[IssueKey] | None = None,
     shown: Sequence[int] = (),
     rows: Sequence[RowView] = (),
+    titles: Mapping[IssueKey, str] | None = None,
 ) -> ChartPayload:
     """Return the chart of the group holding the first item (or ``anchors``)."""
     payload = chart_payload(
         snapshot(*items, shown=shown, rows=rows),
         anchors if anchors is not None else [items[0][0]],
         make_catalogue(),
+        titles,
     )
     assert payload is not None
     return payload
@@ -359,9 +361,17 @@ def test_siblings_with_equal_rank_follow_the_row_order() -> None:
         issue(R, 30, sub_issues=[ref(R, 7, state="closed")]),
         issue(R, 40, sub_issues=[ref(R, 8, state="closed")]),
     ]
-    assert [n for n, _ in placed(chart(*items))] == [10, 1, 2, 30, 40]
+    assert [n for n, _ in placed(chart(*items))] == [10, 1, 2, 30, 7, 40, 8]
     payload = chart(*items, shown=[10, 1, 2, 40, 30])
-    assert placed(payload) == [(10, 0), (1, 1), (2, 1), (40, 1), (30, 1)]
+    assert placed(payload) == [
+        (10, 0),
+        (1, 1),
+        (2, 1),
+        (40, 1),
+        (8, 2),
+        (30, 1),
+        (7, 2),
+    ]
 
 
 def test_shown_epic_takes_the_other_top_level_members_as_children() -> None:
@@ -527,3 +537,104 @@ def test_ignore_status_label_hides_the_status_label_without_a_row(status: str) -
     assert items[1].status_chip == "#d4c5f9"
     assert items[1].state == "waiting"
     assert items[1].reason == ""
+
+
+def epic_with_done_children(
+    *extra: tuple[IssueKey, IssueData],
+) -> list[tuple[IssueKey, IssueData]]:
+    """Epic 10 over open issues 1, 2 and closed sub-issues 7, 5 (in that order)."""
+    return [
+        issue(
+            R,
+            10,
+            sub_issues=[
+                ref(R, 1),
+                ref(R, 2),
+                ref(R, 7, state="closed"),
+                ref(R, 5, state="closed"),
+            ],
+        ),
+        issue(R, 1),
+        issue(R, 2),
+        *extra,
+    ]
+
+
+def test_closed_sub_issues_follow_the_open_children_as_done_items() -> None:
+    payload = chart(*epic_with_done_children())
+    assert placed(payload) == [(10, 0), (1, 1), (2, 1), (5, 1), (7, 1)]
+    items = by_number(payload)
+    for number in (5, 7):
+        item = items[number]
+        assert item.done
+        assert item.state == "done"
+        assert (item.step, item.last_step, item.path, item.slack) == (0, 0, 0, 0)
+        assert not item.is_parent
+        assert not item.on_critical_path and not item.in_cycle
+        assert item.blocks_count == 0
+        assert item.outside == ()
+        assert (item.reason, item.progress) == ("", "")
+        assert item.ref == f"#{number}"
+        assert item.url == f"https://github.com/{R}/issues/{number}"
+    assert payload.members == ((R, 1), (R, 2), (R, 10))
+    assert not items[1].done
+
+
+def test_done_item_title_and_status_come_from_the_cache_else_the_title_map() -> None:
+    cached = issue(R, 7, state="closed", labels=["status-04:plan-review"])
+    items = by_number(chart(*epic_with_done_children(cached), titles={(R, 5): "Five"}))
+    assert items[7].title == "Issue 7"
+    assert (items[7].status, items[7].status_chip) == ("04:plan-review", "#3b82f6")
+    assert items[5].title == "Five"
+    assert (items[5].status, items[5].status_chip) == ("", None)
+    untitled = by_number(chart(*epic_with_done_children()))
+    assert untitled[5].title == ""
+
+
+def test_epic_without_sub_issues_gives_no_done_items() -> None:
+    payload = chart(
+        issue(R, 1, parent=(R, 10)),
+        issue(R, 2, parent=(R, 10), blocked_by=[ref(R, 1)]),
+        issue(R, 10),
+    )
+    assert by_number(payload)[10].is_parent
+    assert not any(item.done for item in payload.items)
+
+
+def test_done_child_does_not_change_steps_slack_or_critical_path() -> None:
+    base = chain_epic()
+    payload = chart(
+        issue(
+            R,
+            10,
+            sub_issues=[ref(R, 1), ref(R, 2), ref(R, 3), ref(R, 7, state="closed")],
+        ),
+        issue(R, 1),
+        issue(R, 2, blocked_by=[ref(R, 1)]),
+        issue(R, 3, blocked_by=[ref(R, 2)]),
+        issue(R, 7, state="closed", blocked_by=[ref(R, 3)]),
+    )
+    assert payload.steps == base.steps
+    assert payload.edges == base.edges
+    assert payload.members == base.members
+    old, new = by_number(base), by_number(payload)
+    for number in (1, 2, 3, 10):
+        assert (new[number].step, new[number].last_step) == (
+            old[number].step,
+            old[number].last_step,
+        )
+        assert new[number].slack == old[number].slack
+        assert new[number].on_critical_path == old[number].on_critical_path
+        assert new[number].blocks_count == old[number].blocks_count
+    assert new[7].done
+
+
+def test_child_of_two_epics_is_done_under_the_first_epic_in_row_order() -> None:
+    payload = chart(
+        issue(R, 10, sub_issues=[ref(R, 1), ref(R, 20), ref(R, 7, state="closed")]),
+        issue(R, 20, sub_issues=[ref(R, 2), ref(R, 7, state="closed")]),
+        issue(R, 1),
+        issue(R, 2),
+    )
+    assert [number for number, _ in placed(payload)].count(7) == 1
+    assert placed(payload)[-1] == (7, 1)

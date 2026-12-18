@@ -41,6 +41,12 @@ Placed = list[tuple[IssueKey, int]]
 
 COUNT_ONLY = "blocked by an open issue (count only)"
 
+DONE_TITLES: dict[IssueKey, str] = {}
+"""Titles of closed sub-issues, filled by the chart action; lives for the process.
+
+Writers merge with one ``dict.update``; readers only call ``.get``.
+"""
+
 
 @dataclass(frozen=True)
 class ChartItem:  # pylint: disable=too-many-instance-attributes
@@ -300,6 +306,97 @@ def _main_view_order(
     return order
 
 
+def _done_children(
+    epic: IssueKey,
+    issues: Mapping[IssueKey, IssueData],
+    links: LinkIndex,
+    member_set: frozenset[IssueKey],
+) -> list[IssueKey]:
+    """Return the epic's closed children by number; none when its ``sub_issues`` is None.
+
+    A cached child's own state wins over the state on the epic's ref.
+    """
+    refs = issues[epic].get("sub_issues")
+    if refs is None:
+        return []
+    ref_state = {
+        (r["repo_full_name"].casefold(), r["number"]): r["state"] for r in refs
+    }
+    kept = []
+    for child in links.epics.get(epic, ()):
+        if child in member_set:
+            continue
+        state: str | None
+        if child in issues:
+            state = issues[child]["state"]
+        else:
+            state = ref_state.get((child[0].casefold(), child[1]))
+        if state == "closed":
+            kept.append(child)
+    return sorted(kept, key=lambda key: key[1])
+
+
+def _place_done(
+    order: Placed,
+    issues: Mapping[IssueKey, IssueData],
+    links: LinkIndex,
+    member_set: frozenset[IssueKey],
+) -> set[IssueKey]:
+    """Insert the closed children of the open epics in ``order``.
+
+    A child of several epics goes under the first epic in row order only.
+
+    Returns:
+        The keys of the inserted done rows.
+    """
+    done: set[IssueKey] = set()
+    for epic in [key for key, _ in order if key in links.is_parent]:
+        for child in _done_children(epic, issues, links, member_set):
+            if child not in done:
+                _insert_after_subtree(order, epic, child)
+                done.add(child)
+    return done
+
+
+def _done_item(  # pylint: disable=too-many-arguments,too-many-positional-arguments
+    key: IssueKey,
+    depth: int,
+    issues: Mapping[IssueKey, IssueData],
+    catalogue: LabelCatalogue,
+    titles: Mapping[IssueKey, str],
+    origin: IssueKey,
+) -> ChartItem:
+    """Return the done row of a closed sub-issue: cached fields, else the title map."""
+    issue = issues.get(key)
+    if issue is not None:
+        title, url = issue["title"], issue["url"]
+        status, chip = _status_cell(None, issue, catalogue)
+    else:
+        title = titles.get(key, "")
+        url = f"https://github.com/{key[0]}/issues/{key[1]}"
+        status, chip = "", None
+    return ChartItem(
+        key=key,
+        ref=short_ref(origin, key),
+        title=title,
+        url=url,
+        status=status,
+        depth=depth,
+        is_parent=False,
+        step=0,
+        last_step=0,
+        path=0,
+        slack=0,
+        on_critical_path=False,
+        in_cycle=False,
+        blocks_count=0,
+        outside=(),
+        status_chip=chip,
+        state="done",
+        done=True,
+    )
+
+
 def _reaches(
     adjacency: Mapping[IssueKey, list[IssueKey]], start: IssueKey
 ) -> set[IssueKey]:
@@ -363,13 +460,19 @@ def chart_payload(  # pylint: disable=too-many-locals
     snapshot: HubSnapshot,
     anchors: Sequence[IssueKey],
     catalogue: LabelCatalogue,
+    titles: Mapping[IssueKey, str] | None = None,
 ) -> ChartPayload | None:
     """Return the chart of the first open anchor's work group.
 
     Closed anchors (not in ``components``) are skipped. Returns ``None``
     when no anchor is open or the first open anchor's group has fewer than
     two ranked nodes; a later anchor's group is never used then.
+
+    The closed sub-issues of the group's open epics follow their epic's
+    subtree as done items; an uncached one takes its title from ``titles``.
+    Done items stay out of ``members``, edges, cycles and steps.
     """
+    titles = titles if titles is not None else {}
     links, issues = snapshot.links, snapshot.issues
     anchor = next(
         (key for key in anchors if links.components.get(key) is not None), None
@@ -428,8 +531,13 @@ def chart_payload(  # pylint: disable=too-many-locals
     ]
 
     rows = {row.key: row for row in snapshot.scope_rows if row.kind == "issue"}
+    order = _main_view_order(snapshot, group, members, nested)
+    done = _place_done(order, issues, links, member_set)
     items = []
-    for key, depth in _main_view_order(snapshot, group, members, nested):
+    for key, depth in order:
+        if key in done:
+            items.append(_done_item(key, depth, issues, catalogue, titles, origin))
+            continue
         rank = forward.get(key)
         first, last = spans.get(key, (0, 0))
         row = rows.get(key)
