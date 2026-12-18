@@ -65,3 +65,18 @@ tasks
 
 applied
 applied
+
+## Round 4 — 2026-12-18
+
+**Findings**:
+
+`pr_info/steps/step_2.md:47` — medium — Session rows of held issues lose the ⏸ marker. The Turn glyph comes from the session text (👤 `continue in VS Code` / `double-click Session to reopen`, ✓ `folder will be removed`), and step 5 removes ⏸ from the Issue cell. A label-held issue with a session therefore shows no ⏸ anywhere in the row; only the Issue tooltip still names the hold. Context rows keep ⏸ because the issue wants to keep that information, but held session rows do not get the same treatment. Either accept this and state it in the summary decisions, or keep ⏸ for held session rows whose text does not need the user.
+`pr_info/steps/step_3.md:13` — low — `tests/hub/core/columns/test_basic.py::test_default_visible_columns_by_order` also pins the default-visible column list (`"session", "next_action"`) and will fail once Turn is added. Step 3 only lists `test_registry_lists_columns_by_order`; add `"turn"` to both.
+
+**Decisions**:
+
+dismiss
+
+**Changes**:
+
+dismiss
