@@ -35,8 +35,10 @@ def _delete_reason(state: IssueState) -> str:
     """``issue closed``, ``status moved on``, ``on hold (label: x)``, ``unassigned``,
     joined by ``, ``; ``ineligible`` when none applies.
 
-    ``status moved on`` stands for ``is_stale or is_ineligible`` (once), so a
-    DELETE with only ``is_ineligible`` set never reads ``ineligible``."""
+    ``status moved on`` stands for ``is_open and (is_stale or is_ineligible)``
+    (once), so a DELETE with only ``is_ineligible`` set never reads
+    ``ineligible``, and a closed issue (whose ``status-99`` label also sets
+    ``is_ineligible``) reads ``issue closed`` only."""
 
 def decision_lines(assessment: SessionAssessment) -> tuple[str, ...]:
     """``Decision: <action> — <reason>``, plus ``FIVE_MINUTE_RULE`` for a delete."""
@@ -76,7 +78,9 @@ returns `(_removal_text(a.transition.inactive_seconds), TURN_DONE)`.
 `decision_lines=decision_lines(sole.assessment) if sole else ()`.
 
 ## Tests (`test_session_decision.py`)
-- Closed issue, clean, inactive 60 s → `("Decision: delete — issue closed", FIVE_MINUTE_RULE)`.
+- Closed issue with `is_ineligible=True` (as a merged `status-99` issue has in
+  production), clean, inactive 60 s → exactly
+  `("Decision: delete — issue closed", FIVE_MINUTE_RULE)` (no `status moved on`).
 - Open, `is_ineligible=True, is_stale=False`, clean → `Decision: delete — status moved on`.
 - Open, `is_stale=True` (assigned) → `Decision: delete — status moved on`.
 - Open, eligible status, `is_unassigned=True` → `Decision: delete — unassigned`.
