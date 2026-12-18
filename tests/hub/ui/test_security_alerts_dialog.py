@@ -143,9 +143,11 @@ def test_double_click_opens_the_rows_url(
     table = dialog.table
     rows = {table.item(r, 3).text(): r for r in range(table.rowCount())}
 
+    # pylint: disable-next=no-member  # inherited Qt signal
     table.itemDoubleClicked.emit(table.item(rows["requests"], 0))
     assert not opened_urls
 
+    # pylint: disable-next=no-member  # inherited Qt signal
     table.itemDoubleClicked.emit(table.item(rows["lodash"], 4))
     assert opened_urls == [QUrl(URL)]
 
@@ -244,6 +246,7 @@ def test_done_callback_on_a_deleted_dialog_raises_nothing(tmp_path: Path) -> Non
     from mcp_coder.hub.ui.security_alerts_dialog import SecurityAlertsDialog
 
     dialog = SecurityAlertsDialog(_engine(tmp_path), _Runs())
+    # pylint: disable-next=no-member  # compiled module, members invisible to pylint
     shiboken6.delete(dialog)
 
     dialog._refresh_done(  # pylint: disable=protected-access

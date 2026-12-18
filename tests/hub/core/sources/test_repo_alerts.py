@@ -29,7 +29,6 @@ from tests.hub.fakes import FakeClock
 
 URL_A = "https://github.com/owner/a"
 URL_B = "https://github.com/owner/b"
-URL_C = "https://github.com/owner/c"
 
 
 def _kind(count: int = 0) -> RepoAlertKind:
