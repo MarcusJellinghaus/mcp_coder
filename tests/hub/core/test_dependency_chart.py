@@ -4,15 +4,19 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
+import pytest
+
 from mcp_coder.hub.core.dependency_chart import (
     ChartEdge,
     ChartItem,
     ChartPayload,
+    ChartState,
+    _state,
     chart_payload,
 )
 from mcp_coder.hub.core.links import build_links, build_work_groups
 from mcp_coder.hub.core.links_work_order import build_work_order
-from mcp_coder.hub.core.model import HubSnapshot, IssueKey
+from mcp_coder.hub.core.model import Attention, HubSnapshot, IssueKey, RowView
 from mcp_coder.mcp_workspace_github import IssueData
 from tests.hub.builders import (
     make_catalogue,
@@ -28,11 +32,14 @@ OTHER = "owner/other"
 
 
 def snapshot(
-    *items: tuple[IssueKey, IssueData], shown: Sequence[int] = ()
+    *items: tuple[IssueKey, IssueData],
+    shown: Sequence[int] = (),
+    rows: Sequence[RowView] = (),
 ) -> HubSnapshot:
     """Return a snapshot of the issues with work groups and work order built.
 
-    ``shown`` are the numbers (repo ``R``) of the issue rows, in row order.
+    ``shown`` are the numbers (repo ``R``) of plain issue rows, in row order;
+    ``rows`` are further rows listed after them.
     """
     issues = dict(items)
     links = build_links(
@@ -41,21 +48,22 @@ def snapshot(
         make_catalogue(),
         make_registry("repo"),
     )
-    rows = [
+    plain = [
         make_row(key=(R, n), title=f"Issue {n}", priority=(0, "", 0, i))
         for i, n in enumerate(shown)
     ]
-    return make_snapshot(issues=issues, links=links, rows=rows)
+    return make_snapshot(issues=issues, links=links, rows=[*plain, *rows])
 
 
 def chart(
     *items: tuple[IssueKey, IssueData],
     anchors: Sequence[IssueKey] | None = None,
     shown: Sequence[int] = (),
+    rows: Sequence[RowView] = (),
 ) -> ChartPayload:
     """Return the chart of the group holding the first item (or ``anchors``)."""
     payload = chart_payload(
-        snapshot(*items, shown=shown),
+        snapshot(*items, shown=shown, rows=rows),
         anchors if anchors is not None else [items[0][0]],
         make_catalogue(),
     )
@@ -119,8 +127,12 @@ def test_item_fields_follow_the_issue_and_its_status() -> None:
     assert items[1].ref == "#1"
     assert items[1].title == "Issue 1"
     assert items[1].url == f"https://github.com/{R}/issues/1"
-    assert items[1].status == "04: plan-review"
-    assert items[2].status == ""
+    assert items[1].status == "04:plan-review"
+    assert items[1].status_chip == "#3b82f6"
+    assert items[2].status == "?"
+    assert items[2].status_chip is None
+    assert items[10].status == ""
+    assert items[10].status_chip is None
     assert items[10].is_parent
     assert items[10].depth == 0
     assert items[1].depth == 1
@@ -408,3 +420,110 @@ def test_member_depth_is_the_same_shown_or_not() -> None:
     assert by_number(both)[5].depth == 1
     assert placed(epic_only) == [(10, 0), (1, 1), (2, 1), (3, 1), (5, 1)]
     assert by_number(none)[5].depth == 1
+
+
+def epic_of_two(*labels: str) -> list[tuple[IssueKey, IssueData]]:
+    """Epic 10 over issues 1 (with ``labels``) and 2."""
+    return [
+        issue(R, 10, sub_issues=[ref(R, 1), ref(R, 2)]),
+        issue(R, 1, labels=list(labels)),
+        issue(R, 2),
+    ]
+
+
+def test_member_with_a_row_takes_the_row_status_cell() -> None:
+    catalogue = make_catalogue()
+    row = make_row(key=(R, 1), status=catalogue.status("status-03:planning"))
+    items = by_number(chart(*epic_of_two("status-04:plan-review"), rows=[row]))
+    assert items[1].status == "03:planning"
+    assert items[1].status_chip == "#a7f3d0"
+
+
+def test_ignore_status_label_gives_its_name_and_colour() -> None:
+    items = by_number(chart(*epic_of_two("Epic")))
+    assert items[1].status == "Epic"
+    assert items[1].status_chip == "#d4c5f9"
+
+
+@pytest.mark.parametrize(
+    ("attention", "status", "held", "assigned", "expected"),
+    [
+        (Attention.RED, None, False, False, "error"),
+        (Attention.DARK_RED, None, False, False, "error"),
+        (Attention.NONE, "status-06f:implementing-failed", False, False, "error"),
+        (Attention.YELLOW, None, False, False, "attention"),
+        (Attention.NONE, None, True, False, "waiting"),
+        (Attention.NONE, "status-01:created", False, False, "waiting"),
+        (
+            Attention.NONE,
+            "status-01b:analysed-awaiting-blocker",
+            False,
+            False,
+            "waiting",
+        ),
+        (Attention.NONE, "status-02:awaiting-planning", False, False, "waiting"),
+        (Attention.NONE, "status-03:planning", False, False, "progress"),
+        (Attention.NONE, "status-04:plan-review", False, True, "progress"),
+        (Attention.NONE, "status-04:plan-review", False, False, "other"),
+        (Attention.NONE, None, False, False, "other"),
+        # precedence pairs
+        (Attention.RED, "status-02:awaiting-planning", True, False, "error"),
+        (Attention.YELLOW, "status-03:planning", False, False, "attention"),
+        (Attention.NONE, "status-03:planning", True, False, "waiting"),
+    ],
+)
+def test_state_follows_the_precedence_table(
+    attention: Attention,
+    status: str | None,
+    held: bool,
+    assigned: bool,
+    expected: ChartState,
+) -> None:
+    info = make_catalogue().status(status) if status is not None else None
+    assert _state(attention, info, held, assigned) == expected
+
+
+def test_open_blocker_gives_a_waiting_reason() -> None:
+    items = by_number(chain_epic())
+    assert (items[2].state, items[2].reason) == ("waiting", "waiting for #1")
+    assert (items[1].state, items[1].reason) == ("other", "")
+
+
+def test_row_with_attention_reasons_gives_the_first_reason() -> None:
+    row = make_row(
+        key=(R, 1), attention=Attention.RED, attention_reasons=("CI failing", "stale")
+    )
+    items = by_number(chart(*epic_of_two(), rows=[row]))
+    assert (items[1].state, items[1].reason) == ("error", "CI failing")
+
+
+def test_human_step_assigned_to_me_gives_your_turn() -> None:
+    catalogue = make_catalogue()
+    row = make_row(
+        key=(R, 1), status=catalogue.status("status-04:plan-review"), assignment="me"
+    )
+    items = by_number(chart(*epic_of_two("status-04:plan-review"), rows=[row]))
+    assert (items[1].state, items[1].reason) == ("progress", "your turn")
+
+
+def test_parent_with_progress_gets_its_counter() -> None:
+    items = by_number(
+        chart(
+            issue(R, 10, sub_issues=[ref(R, 1), ref(R, 2), ref(R, 7, state="closed")]),
+            issue(R, 1),
+            issue(R, 2),
+        )
+    )
+    assert items[10].progress == "(1/3)"
+    assert items[1].progress == ""
+
+
+@pytest.mark.parametrize(
+    "status", ["status-03:planning", "status-06f:implementing-failed", "status-zz:x"]
+)
+def test_ignore_status_label_hides_the_status_label_without_a_row(status: str) -> None:
+    items = by_number(chart(*epic_of_two("Epic", status)))
+    assert items[1].status == "Epic"
+    assert items[1].status_chip == "#d4c5f9"
+    assert items[1].state == "waiting"
+    assert items[1].reason == ""
