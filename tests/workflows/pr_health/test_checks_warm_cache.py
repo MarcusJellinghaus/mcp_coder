@@ -126,7 +126,6 @@ def _feedback() -> dict[str, object]:
             }
         ],
         "alerts": [],
-        "commented_reviews": [],
         "unavailable": {},
     }
 
