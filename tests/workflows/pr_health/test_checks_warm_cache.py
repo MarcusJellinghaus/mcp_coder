@@ -114,6 +114,7 @@ def _feedback() -> dict[str, object]:
     return {
         "unresolved_threads": [],
         "resolved_thread_count": 0,
+        "commented_reviews": [],
         "changes_requested": [],
         "conversation_comments": [
             {

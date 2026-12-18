@@ -483,6 +483,7 @@ def test_zoom_change_after_the_dialog_was_deleted_is_ignored(qtbot: Any) -> None
     dialog = _closing_dialog(parent)
     follow_zoom(dialog)
     destroyed: list[bool] = []
+    # pylint: disable-next=no-member  # inherited Qt signal
     dialog.destroyed.connect(lambda *_args: destroyed.append(True))
 
     dialog.show()
