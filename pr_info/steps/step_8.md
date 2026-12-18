@@ -1,45 +1,41 @@
-# Step 8 — Docs: R-53, data-model §4.14, data inventory
+# Step 8 — Chart dialog: Show done checkbox
 
 ## LLM prompt
 
-> Read `pr_info/steps/summary.md`, then implement **Step 8** from `pr_info/steps/step_8.md`: bring the hub docs in line with the new dependency chart. Docs only. One commit.
+> Read `pr_info/steps/summary.md`, then implement **Step 8** from `pr_info/steps/step_8.md`: the chart window gets a Show done checkbox (default on) that hides and shows the done rows and the Done lane; its state is not remembered. Write the tests first, then the implementation. One commit.
 
 ## WHERE
 
-- `docs/hub/requirements.md` (R-53, line ~110)
-- `docs/hub/data-model.md` (§4.14, line ~485)
-- `docs/hub/data-inventory/work-groups.md` (the "dependency chart" row)
+- `src/mcp_coder/hub/ui/chart_dialog.py`
+- `tests/hub/ui/test_chart_dialog.py`
 
 ## WHAT
 
-**R-53** (`requirements.md`):
+```python
+def shown_payload(payload: ChartPayload, show_done: bool) -> ChartPayload:
+    """Return ``payload``, or a copy without done items when ``show_done`` is off."""
+```
 
-- Rows in the main view's default order and nesting. A member not shown in the main view sits under its sub-issue parent. A column sort clicked in the main view is not followed.
-- A Status column, identical to the main view's.
-- Bar fill = state: in progress blue, waiting grey striped, error / needs action red, needs attention yellow, done pale green, other neutral grey. Precedence done > red > yellow > waiting > in progress > other. A short reason in the bar where it fits.
-- Critical path = thick double outline (dark inside, orange outside), bold text, `◆`. The cycle outline is purple.
-- Show done (default on): closed sub-issues of open epics, greyed with `✓`, in a Done lane. The epic row shows `(d/t)`.
-- The dialog opens at its content size, clamped to the screen; nothing is remembered.
-- Requests: one GitHub sub-issue list per open epic of the group when the chart opens, none while the rate limit pauses polls. No Jenkins request. Recomputing per snapshot makes no request.
+`ChartDialog`:
 
-**§4.14** (`data-model.md`):
-
-- `items` order: the main view's order (the group's `GROUPER` node built from `snapshot.rows`, before the lifts, flattened pre-order). Members not shown in the main view go after their `nest_group` parent's subtree. Done items go after their epic's open subtree, ordered by number. Spans still come from `nest_group`.
-- `ChartItem`:
-  - `status`: the main view's Status text (`04:plan-review`, `?`, ignore-status label name)
-  - new fields `status_chip`, `state`, `reason`, `progress`, `done`
-- `chart_payload(..., titles=None)` and `DONE_TITLES` (process lifetime, filled by the chart action).
-- `members` excludes done items.
-
-**`work-groups.md`**: the dependency chart row.
-
-- Sources: `LinkIndex` + issues + `scope_rows` / `rows` of the current snapshot, plus on-demand sub-issue titles.
-- Requests: replace "0 requests" with "per chart open: 1 GitHub request per open epic of the group (none while paused); per delivered snapshot: 0 requests".
+- New `self.show_done = QCheckBox("Show done", self)`, checked by default, added above the buttons. `toggled` → `self.canvas.set_payload(shown_payload(self.payload, checked))`. Not persisted.
+- `set_payload` keeps the full payload in `self.payload` and gives the canvas `shown_payload(self.payload, self.show_done.isChecked())`.
+- `__init__` builds the checkbox before the first `set_payload` / canvas payload.
 
 ## HOW
 
-Edit the existing sentences in place. Keep each doc's style (one bullet per requirement in R-53, field lists in §4.14).
+- Imports: `QCheckBox`; `dataclasses.replace` for `shown_payload`.
+- `open_dependency_chart` is unchanged (`set_payload` handles a reused dialog, keeping its checkbox state).
+- The layout adds a Done lane only when the payload has done items, so a payload without them also has no lane.
 
-## Tests
+## DATA
 
-None (docs only).
+`dialog.payload` is always the full payload (used by `on_snapshot` and dialog reuse); `dialog.canvas.payload` is what is drawn.
+
+## Tests (write first)
+
+In `tests/hub/ui/test_chart_dialog.py` (`hub_ui_integration`):
+
+1. `shown_payload(payload, False)` drops exactly the done items; `shown_payload(payload, True)` returns the payload unchanged.
+2. The checkbox is checked by default. Unchecking it removes done items from `dialog.canvas.payload` and the Done lane (`canvas.chart_layout.done_header is None`); checking it restores them. `dialog.payload` keeps the done items throughout.
+3. With Show done off, a new `set_payload` (snapshot follow or reuse) still hides done items.

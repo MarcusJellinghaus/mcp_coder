@@ -1,8 +1,8 @@
-# Step 6 — Chart dialog: state colours, critical-path outline, Status cell, glyphs, legend, Show done
+# Step 6 — Chart dialog: state colours, critical-path outline, legend
 
 ## LLM prompt
 
-> Read `pr_info/steps/summary.md`, then implement **Step 6** from `pr_info/steps/step_6.md`: the chart paints bars by state, the critical path as a double outline with bold text and `◆`, a Status column with a chip, done rows greyed with `✓`, and a Show done checkbox; the legend is updated. Write the tests first, then the implementation. One commit.
+> Read `pr_info/steps/summary.md`, then implement **Step 6** from `pr_info/steps/step_6.md`: the chart fills bars by state, draws the critical path as a double outline with bold bar text, moves the cycle outline off orange, and updates the legend. Write the tests first, then the implementation. One commit.
 
 ## WHERE
 
@@ -39,43 +39,24 @@ COLOURS = {   # role -> (light, dark)
     "grid":      ("#e0e0e0", "#454545"),
 }
 
-CRITICAL_MARK = "◆ "
-DONE_MARK = "✓ "
-TITLE_CHARS = 60
-"""Title elision width in average character widths; the full title goes in the tooltip."""
-
-def label_text(item: ChartItem) -> str:
-    """Return ``[◆ |✓ ]{ref} {title}[ {progress}][  (cycle)]``; the status has its own column."""
-
-def shown_payload(payload: ChartPayload, show_done: bool) -> ChartPayload:
-    """Return ``payload``, or a copy without done items when ``show_done`` is off."""
+def bar_font(item: ChartItem, font: QFont) -> QFont:
+    """Return the font of the text inside ``item``'s bar: bold on the critical path."""
 ```
 
-`ChartCanvas`:
+`ChartCanvas.paintEvent`, per bar:
 
-- `_metrics()` sets `status_width` = the widest Status text + chip + padding (0 when no item has a status), and the label width from elided labels.
-- `paintEvent` draws, in order:
-  - the "Done" header when `layout.done_header` is set
-  - the Status cell (chip square of 0.6 × font height + text, as `CellDelegate` draws it)
-  - done rows in the greyed text colour (`QPalette.ColorRole.PlaceholderText`)
-  - the bar fill from `colour_role`, plus `Qt.BrushStyle.BDiagPattern` stripes for "waiting"
-  - critical-path items: outer 4 px pen `critical_outer`, then inner 2 px pen `critical_inner` (inset), and a bold font for the label
-  - cycle items: the `cycle` outline
-  - `item.reason` inside the bar only when `fm.horizontalAdvance(reason) + padding <= bar width`
-- Titles are elided with `fm.elidedText(title, Qt.ElideRight, TITLE_CHARS * fm.averageCharWidth())`.
-- `event()` handles `QEvent.Type.ToolTip`: `item_at` → `QToolTip.showText(pos, item.title)`, else `QToolTip.hideText()`.
+- the fill from `colour_role`, plus `Qt.BrushStyle.BDiagPattern` stripes for "waiting"
+- critical-path items: outer 4 px pen `critical_outer`, then inner 2 px pen `critical_inner` (inset)
+- cycle items: the `cycle` outline
+- `item.reason` inside the bar, in `bar_font(item, self.font())`, only when `QFontMetrics(bar_font(...)).horizontalAdvance(reason) + padding <= bar width`
 
-`ChartDialog`:
-
-- New `self.show_done = QCheckBox("Show done", self)`, checked by default, added above the buttons. `toggled` → `self.canvas.set_payload(shown_payload(self.payload, checked))`. Not persisted.
-- `set_payload` keeps the full payload in `self.payload` and gives the canvas `shown_payload(...)`.
-- `on_snapshot` passes `DONE_TITLES` to `chart_payload`.
+**Bold:** following the issue ("bold bar text"), only the text inside the bar is bold on the critical path; for now that text is the in-bar reason. The row label is **not** bolded: `◆` (step 7) marks the row in the label column.
 
 `notes_html` legend:
 
 - one swatch per state: in progress, waiting (striped), error / needs action, needs attention, done, other
 - summary span
-- "thick double outline, bold, ◆ = critical path"
+- "thick double outline, bold bar text, ◆ = critical path"
 - arrows, dashed arrows, `(cycle)`
 - the cycle outline swatch
 
@@ -83,9 +64,9 @@ Drop the slack and neutral entries.
 
 ## HOW
 
-- Imports: `QCheckBox`, `QToolTip`, `QFont`; `DONE_TITLES` from `..core.dependency_chart`.
-- `open_dependency_chart` is unchanged (`set_payload` handles a reused dialog).
-- No emoji. `◆` and `✓` are plain text.
+- Imports: `QFont`, `QFontMetrics`.
+- No emoji. `◆` is plain text.
+- `label_text` is not changed in this step.
 
 ## ALGORITHM (bar painting)
 
@@ -95,7 +76,9 @@ if role == "waiting": painter.fillRect(bar, QBrush(colour("other", dark).darker(
 if item.on_critical_path and not item.is_parent:
     pen(critical_outer, 4).drawRect(bar); pen(critical_inner, 2).drawRect(bar.adjusted(2, 2, -2, -2))
 if item.in_cycle: pen(cycle, 2).drawRect(bar)
-if reason fits: drawText(bar, AlignCenter, item.reason)
+font = bar_font(item, self.font())
+if item.reason and QFontMetrics(font).horizontalAdvance(item.reason) + padding <= bar.width():
+    painter.setFont(font); drawText(bar, AlignCenter, item.reason); painter.setFont(self.font())
 ```
 
 ## DATA
@@ -106,11 +89,9 @@ if reason fits: drawText(bar, AlignCenter, item.reason)
 
 `tests/hub/core/test_chart_layout.py`: replace the `colour_role` parametrisation. A parent gives `"summary"`; a node gives `item.state` for each of the six states; `on_critical_path` does not change the role. Update `test_colour_role_of_a_chain_epic`.
 
-`tests/hub/ui/test_chart_dialog.py` (`hub_ui_integration`; no glyph-rendering assertions):
+`tests/hub/ui/test_chart_dialog.py` (`hub_ui_integration`):
 
 1. Every role returned by `colour_role` is in `COLOURS`, and `COLOURS["cycle"]` differs from `COLOURS["critical_outer"]`.
-2. `label_text` starts with `◆ ` for a critical-path item and with `✓ ` for a done item, and includes `item.progress` when set.
-3. The legend has a swatch per state in both light and dark; `slack` is gone.
-4. Show done: the checkbox is checked by default. Unchecking it removes done items from `dialog.canvas.payload` and the Done lane (`canvas.chart_layout.done_header is None`); checking it restores them. `dialog.payload` keeps the done items throughout.
-5. The canvas minimum width grows when an item has a status (Status column).
-6. Update existing assertions on `COLOURS["critical"]` to the new roles.
+2. `bar_font(item, font).bold()` is `True` for a critical-path item and `False` otherwise; the input font is not changed.
+3. The legend has a swatch per state in both light and dark; "slack" and "neutral" are gone; "bold bar text" and "critical path" are in the notes.
+4. Update existing assertions on `COLOURS["critical"]`, the old legend texts and the old role list to the new roles.

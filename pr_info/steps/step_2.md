@@ -53,6 +53,8 @@ if len(names) == 1 and (info := catalogue.status(names[0])): return names[0].rem
 return ("?" if names else ""), None
 ```
 
+**Overlap with #1919** (no native blocker). #1919 shows `—` in the Status cell of an issue without a status label. The catalogue fallback for an issue with no status label must match #1919, whichever of the two lands second. Before implementing, check `columns/basic.py` `_status_text`: if #1919 has landed and it returns `—` there, the last line returns `("?" if names else "—"), None`, and test 1 expects `—`. Members with a row need no change: they copy `row.render["status"]`.
+
 `_state`:
 
 ```

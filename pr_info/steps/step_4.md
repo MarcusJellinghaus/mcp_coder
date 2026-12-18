@@ -30,7 +30,7 @@ def _load_done_titles(ctx: ActionContext, epics: Sequence[IssueKey]) -> None:
 2. If the payload is not `None`, call `_load_done_titles` for the epics `[k for k in payload.members if k in links.is_parent and issues[k].get("sub_issues") is not None]`.
 3. Recompute the payload with `DONE_TITLES` and return it.
 
-Update the `_chart` docstring: one GitHub request per open epic. It no longer says "no GitHub request".
+Update the `_chart` docstring with the real request count. It no longer says "no GitHub request". Per open epic: one parent-issue fetch (`_fetch_issue` inside `list_sub_issues`) plus one `get_sub_issues` request per page (PyGithub returns 30 per page by default, so 100 sub-issues take 4 pages). The repo lookup is cached (`_get_repository`), so it costs no request after the first use.
 
 ## HOW
 
