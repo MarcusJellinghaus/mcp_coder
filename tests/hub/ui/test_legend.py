@@ -63,6 +63,7 @@ def test_legend_text(dark: bool) -> None:
         "Red",
         "Dark red",
         "all sub-issues closed",
+        "no status label",
         "behind base",
         "PR row without issue: conflict, CI failing, alerts, review feedback",
         "99f",

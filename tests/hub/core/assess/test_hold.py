@@ -204,7 +204,7 @@ def _status_row() -> StatusRow:
 
 def test_held_row_without_session_through_contributors() -> None:
     row = assess_row(
-        _facts(["wait"]),
+        _facts(["wait", "status-04:plan-review"]),
         make_context(global_facts=SUMMARY_OK),
         CONTRIBUTORS,
         selected_by=("active",),

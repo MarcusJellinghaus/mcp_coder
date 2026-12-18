@@ -8,7 +8,8 @@ state; Next Action says what to do or what happens next (issue #1661 §2):
 - sessions unknown / error → ``retrying — see tooltip`` (yellow)
 - 2+ live sessions → ``close the extra sessions`` (dark red)
 - one live session → the session texts of ``_session_action``
-- unknown or 2+ status labels → ``fix status labels``
+- unknown or 2+ status labels → ``fix status labels``; no status label →
+  ``no status label — add status-01``
 - held → ``on hold: blocked by #N`` / ``on hold: label <name>``
 - ``ignore_status`` parent → ``—`` / ``close the epic`` (yellow, all
   sub-issues closed)
@@ -54,7 +55,7 @@ from .hold import BlockerHold, LabelHold, blocker_refs
 from .interactive_session import NO_LAUNCH_REFUSAL, SESSION_CELL, SessionCell
 from .jenkins_mismatch import LAUNCH_BOT_OFF
 from .pr_cell import PR_CELL, PrCell
-from .status import IGNORED_STATUS
+from .status import IGNORED_STATUS, NO_STATUS_REASON
 
 TURN_CELL: CellKey[str] = CellKey("turn")
 """The row's Turn glyph; absent when no turn applies."""
@@ -122,6 +123,9 @@ NO_ACTION = "—"
 
 CLOSE_EPIC = "close the epic"
 """Next action of an ignore_status parent whose sub-issues are all closed."""
+
+NO_STATUS_ACTION = "no status label — add status-01"
+"""Next action of an open issue without any status label."""
 
 _SHOWN_BLOCKERS = 3
 """Blockers named in the hold text; the rest are counted as ``+K``."""
@@ -283,6 +287,15 @@ def _merge_failed_action(cell: PrCell | None, draft: RowDraft) -> Next | None:
     return READY_TO_MERGE, TURN_ME
 
 
+def _label_problem(draft: RowDraft) -> Next | None:
+    """Return ``fix status labels`` or ``NO_STATUS_ACTION`` (both 👤); else None."""
+    if draft.status is None and draft.status_labels:
+        return "fix status labels", TURN_ME
+    if NO_STATUS_REASON in draft.attention_reasons:
+        return NO_STATUS_ACTION, TURN_ME
+    return None
+
+
 def _launch_action(
     kind: str, step: str | None, cell: SessionCell | None, draft: RowDraft
 ) -> Next | None:
@@ -330,9 +343,9 @@ def _action(  # pylint: disable=too-many-arguments,too-many-positional-arguments
         return "close the extra sessions", TURN_ME
     if len(parts) == 1:
         return _session_action(parts[0], cell, draft, facts.key)
+    if (problem := _label_problem(draft)) is not None:
+        return problem
     status = draft.status
-    if status is None and draft.status_labels:
-        return "fix status labels", TURN_ME
     if draft.held:
         if (
             status is not None

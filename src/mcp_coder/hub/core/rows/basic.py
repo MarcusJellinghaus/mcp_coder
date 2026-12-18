@@ -15,11 +15,11 @@ from .base import RowSelector
 def is_active_status(labels: Sequence[str], catalogue: LabelCatalogue) -> bool:
     """Return whether an issue's status labels make it active.
 
-    No status label is not active; 2+ or an unknown label are active; a single
-    known label is active unless it is the catalogue's ``default`` status.
+    No status label, 2+ or an unknown label are active; a single known label
+    is active unless it is the catalogue's ``default`` status.
     """
     if not labels:
-        return False
+        return True
     if len(labels) > 1:
         return True
     info = catalogue.status(labels[0])
@@ -41,9 +41,10 @@ def select_active(
 ) -> set[IssueKey]:
     """Pick the rows of the Active view.
 
-    Open issues with an active status, open default-status issues assigned to
-    me, and every cached issue ``status_rows`` lists (closed session issues
-    included, so cleanup stays visible). An open issue with an
+    Open issues with an active status or without a status label, open
+    default-status issues assigned to me, and every cached issue
+    ``status_rows`` lists (closed session issues included, so cleanup stays
+    visible). An open issue with an
     ``ignore_status`` label is picked only when assigned to me, whatever its
     status label.
 

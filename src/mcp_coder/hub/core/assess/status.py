@@ -27,6 +27,13 @@ TWO_LABELS_REASON = "2+ status labels"
 UNKNOWN_LABEL_REASON = "unknown status label"
 """Start of the attention reason for a status label not in the catalogue."""
 
+NO_STATUS_REASON = "no status label"
+"""Attention reason of an open issue without any status label (yellow).
+
+Must not start with ``TWO_LABELS_REASON`` or ``UNKNOWN_LABEL_REASON``: the
+Status cell shows ``—`` for it, not ``?``.
+"""
+
 
 def is_status_reason(reason: str) -> bool:
     """Return whether an attention reason comes from this contributor."""
@@ -61,6 +68,8 @@ class StatusContributor:
         red reason. An ``ignore_status`` label replaces the status: the
         ``IGNORED_STATUS`` cell is set and the ``status-*`` labels (pending
         label included) are not read, so every status-driven rule skips the row.
+        An open, non-context issue without any status label raises a yellow
+        ``NO_STATUS_REASON``.
         """
         issue = facts.issue.value
         if issue is None:
@@ -70,6 +79,12 @@ class StatusContributor:
             draft.set_cell(IGNORED_STATUS, ignored)
         else:
             self._resolve_status(issue["labels"], facts, ctx, draft)
+            if (
+                not draft.context
+                and issue["state"] == "open"
+                and not draft.status_labels
+            ):
+                draft.raise_attention(Attention.YELLOW, NO_STATUS_REASON)
         draft.assignment = assignment_of(issue["assignees"], ctx.me)
         draft.set_cell(ASSIGNEES, assignee_names(issue["assignees"], ctx.me))
         # The cached labels, not the pending label: the column and the label

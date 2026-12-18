@@ -9,7 +9,7 @@ import pytest
 from mcp_coder.config.label_config import IgnoreLabel
 from mcp_coder.hub.core.assess.epic import PROGRESS
 from mcp_coder.hub.core.assess.hold import BlockerHold, LabelHold
-from mcp_coder.hub.core.assess.status import IGNORED_STATUS
+from mcp_coder.hub.core.assess.status import IGNORED_STATUS, NO_STATUS_REASON
 from mcp_coder.hub.core.assess.work_order import WORK_ORDER, WorkOrderCell
 from mcp_coder.hub.core.columns import COLUMNS
 from mcp_coder.hub.core.columns.base import ColumnSpec
@@ -360,6 +360,33 @@ def test_status_text_question_mark_only_for_status_label_reasons(
     reasons: tuple[str, ...], expected: str
 ) -> None:
     row = make_row(status=None, attention=Attention.DARK_RED, attention_reasons=reasons)
+    assert STATUS_COLUMN.text(row) == expected
+
+
+@pytest.mark.parametrize(
+    ("row", "expected"),
+    [
+        (
+            make_row(
+                status=None,
+                attention=Attention.YELLOW,
+                attention_reasons=(NO_STATUS_REASON,),
+            ),
+            "—",
+        ),
+        (
+            make_row(
+                status=None,
+                attention=Attention.DARK_RED,
+                attention_reasons=(_TWO_LABELS,),
+            ),
+            "?",
+        ),
+        (make_row(status=None, kind="pr"), ""),
+    ],
+    ids=["no status label", "two labels", "PR row"],
+)
+def test_status_text_without_a_status(row: RowView, expected: str) -> None:
     assert STATUS_COLUMN.text(row) == expected
 
 

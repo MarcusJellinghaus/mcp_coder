@@ -11,7 +11,7 @@ from ..actions.refresh_issue import REFRESH_ISSUE
 from ..assess.epic import PROGRESS, progress_text
 from ..assess.hold import BlockerHold, LabelHold
 from ..assess.next_action import TURN_HOLD
-from ..assess.status import IGNORED_STATUS, is_status_reason
+from ..assess.status import IGNORED_STATUS, NO_STATUS_REASON, is_status_reason
 from ..assess.work_order import WORK_ORDER
 from ..model import ISSUE, HoldReason, RowView
 from ..pr_rows import FOR_ISSUES
@@ -49,6 +49,9 @@ LABEL_FAVOURITE_TIP = "pinned by GitHub label"
 
 STATUS_UNKNOWN = "?"
 """Status cell text of an unknown status or two or more status labels."""
+
+NO_STATUS = "—"
+"""Status cell text of an issue without a status label."""
 
 FOR_ISSUES_TIP = "for"
 """Prefix of the Title tooltip line naming the issues a PR row's PR is for."""
@@ -122,13 +125,16 @@ def _title_tip(row: RowView) -> str:
 def _status_text(row: RowView) -> str:
     """Return the status name without ``status-``, else the ignore_status label.
 
-    ``?`` only for unknown or 2+ status labels; other attention reasons on a
-    row without a status leave the cell empty.
+    ``—`` for an issue without a status label; ``?`` only for unknown or 2+
+    status labels; other attention reasons on a row without a status leave the
+    cell empty.
     """
     if row.status is not None:
         return row.status.name.removeprefix("status-")
     if (ignored := row.cells.get(IGNORED_STATUS)) is not None:
         return ignored.name
+    if NO_STATUS_REASON in row.attention_reasons:
+        return NO_STATUS
     return STATUS_UNKNOWN if any(map(is_status_reason, row.attention_reasons)) else ""
 
 

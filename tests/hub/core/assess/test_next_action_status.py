@@ -14,12 +14,14 @@ from mcp_coder.hub.core.assess.next_action import (
     CLOSE_EPIC,
     MERGE_FAILED_READY_WHY,
     NO_ACTION,
+    NO_STATUS_ACTION,
     PR_NOT_CHECKED_WHY,
     READY_TO_MERGE,
     REANALYSIS_WHY,
     REVIEW_FOLLOW_UP,
     WAITS_FOR_BOT_WHY,
 )
+from mcp_coder.hub.core.assess.status import NO_STATUS_REASON
 from mcp_coder.hub.core.assess.unowned import UNOWNED_REASON
 from mcp_coder.hub.core.columns.basic import NEXT_ACTION_COLUMN
 from mcp_coder.hub.core.cycles.interactive_launch import (
@@ -80,6 +82,16 @@ def test_fix_status_labels(labels: tuple[str, ...]) -> None:
     row = _row(_facts(labels))
     assert row.next_action == "fix status labels"
     assert row.attention is Attention.DARK_RED
+
+
+@pytest.mark.parametrize(
+    "labels", [(), ("bug",), ("wait",)], ids=["none", "other label", "held"]
+)
+def test_no_status_label(labels: tuple[str, ...]) -> None:
+    row = _row(_facts(labels))
+    assert row.next_action == NO_STATUS_ACTION
+    assert row.attention is Attention.YELLOW
+    assert NO_STATUS_REASON in row.attention_reasons
 
 
 def test_held_by_label() -> None:
@@ -379,14 +391,10 @@ def test_assign_to_a_human() -> None:
     assert row.next_action == "assign to a human"
     assert row.attention is Attention.YELLOW
     assert UNOWNED_REASON in row.attention_reasons
-    assert _row(_facts((), assignees=())).next_action == "assign to a human"
 
 
-@pytest.mark.parametrize(
-    ("labels", "text"), [((S04,), "your turn: /x"), ((), "your turn")]
-)
-def test_your_turn(labels: tuple[str, ...], text: str) -> None:
-    assert _row(_facts(labels)).next_action == text
+def test_your_turn() -> None:
+    assert _row(_facts((S04,))).next_action == "your turn: /x"
 
 
 def test_waiting_for_others() -> None:

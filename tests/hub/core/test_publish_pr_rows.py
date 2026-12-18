@@ -36,7 +36,13 @@ from mcp_coder.hub.core.sources.pr_health import (
 from mcp_coder.hub.core.state import StateView
 from mcp_coder.hub.core.view_modes import VIEW_MODES
 from mcp_coder.workflows.pr_health.assess import PrHealth
-from tests.hub.builders import NOW, issue_facts, make_registry, select_all
+from tests.hub.builders import (
+    NOW,
+    issue_facts,
+    make_issue,
+    make_registry,
+    select_all,
+)
 from tests.hub.core.sources.test_pr_health_open_prs import Env
 from tests.hub.core.sources.test_pr_health_open_prs import _pr as _open_pr
 from tests.hub.core.sources.test_pr_health_open_prs import fixture_env as fixture_env
@@ -48,6 +54,7 @@ KEY_B = ("owner/b", 2)
 PR_A7 = ("owner/a", 7)
 PR_A8 = ("owner/a", 8)
 PR_B9 = ("owner/b", 9)
+DEFAULT_STATUS = "status-01:created"
 
 HEALTH_7 = PrHealth(
     issue_number=1,
@@ -89,8 +96,12 @@ def _pr(key: IssueKey, selected_by: tuple[str, ...] = (UNLINKED_PRS,)) -> PrRowD
 def _state(
     prs: tuple[PrRowData, ...] | None,
     row_facts: dict[str, dict[Any, Fact[Any]]] | None = None,
+    labels: tuple[str, ...] = (),
 ) -> StateView:
-    issues = {**issue_facts(1, repo="owner/a"), **issue_facts(2, repo="owner/b")}
+    issues = {
+        KEY_A: Fact(make_issue(1, repo="owner/a", labels=list(labels)), NOW),
+        **issue_facts(2, repo="owner/b"),
+    }
     global_facts: dict[str, dict[Any, Fact[Any]]] = {}
     if prs is not None:
         global_facts["pr_health"] = {OPEN_PRS: Fact(OpenPrs(prs, {}), NOW)}
@@ -194,7 +205,8 @@ def test_displayed_row_not_picked_by_active_gets_its_pr_cell(
     ]
     settings: dict[str, Any] = {"view_mode": view_mode, "prs": {"unlinked": "all"}}
     registries = _registries([selector, *ROW_SELECTORS])
-    listed = _publish(_state(None), settings, registries)
+    # The default status keeps issue 1 out of the active selector.
+    listed = _publish(_state(None, labels=(DEFAULT_STATUS,)), settings, registries)
     result = PrHealthSource(clock=FakeClock()).poll(
         PollContext(
             repos=REGISTRY,
@@ -208,7 +220,9 @@ def test_displayed_row_not_picked_by_active_gets_its_pr_cell(
     assert isinstance(open_prs, OpenPrs)
 
     snapshot = _publish(
-        _state(open_prs.rows, {PR.name: dict(result.facts)}), settings, registries
+        _state(open_prs.rows, {PR.name: dict(result.facts)}, (DEFAULT_STATUS,)),
+        settings,
+        registries,
     )
 
     row = next(r for r in snapshot.scope_rows if r.key == KEY_A)

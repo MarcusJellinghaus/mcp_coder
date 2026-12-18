@@ -215,6 +215,10 @@ CASES = [
         id="fix status labels",
     ),
     pytest.param(
+        TurnCase(_facts(()), _ctx(), "no status label — add status-01", TURN_ME),
+        id="no status label",
+    ),
+    pytest.param(
         TurnCase(_facts(("Epic", S04)), _epic_ctx((5, 5)), "close the epic", TURN_ME),
         id="close the epic",
     ),
