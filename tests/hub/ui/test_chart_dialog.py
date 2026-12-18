@@ -527,6 +527,63 @@ def test_row_tooltip_adds_the_reason_on_a_second_line(qtbot: Any) -> None:
     assert row_tooltip(replace(item, reason="")) == "Two"
 
 
+# --- Show done ---
+
+
+def _done_keys(payload: ChartPayload) -> list[IssueKey]:
+    return [item.key for item in payload.items if item.done]
+
+
+def test_shown_payload_drops_exactly_the_done_items(qtbot: Any) -> None:
+    from mcp_coder.hub.ui.chart_dialog import shown_payload
+
+    del qtbot
+    payload = _done_chart()
+    assert _done_keys(payload) == [(R, 7)]
+
+    hidden = shown_payload(payload, False)
+
+    assert hidden.items == tuple(item for item in payload.items if not item.done)
+    assert hidden.members == payload.members
+    assert shown_payload(payload, True) == payload
+
+
+def test_show_done_checkbox_hides_and_restores_done_rows(qtbot: Any) -> None:
+    payload = _done_chart()
+    dialog = _dialog(qtbot, payload)
+    canvas = dialog.canvas
+
+    assert dialog.show_done.text() == "Show done"
+    assert dialog.show_done.isChecked()
+    assert _done_keys(canvas.payload) == [(R, 7)]
+
+    dialog.show_done.setChecked(False)
+
+    assert not _done_keys(canvas.payload)
+    assert canvas.chart_layout.done_header is None
+    assert dialog.payload == payload
+
+    dialog.show_done.setChecked(True)
+
+    assert _done_keys(canvas.payload) == [(R, 7)]
+    assert canvas.chart_layout.done_header is not None
+    assert dialog.payload == payload
+
+
+def test_new_payload_keeps_done_rows_hidden_while_show_done_is_off(
+    qtbot: Any,
+) -> None:
+    dialog = _dialog(qtbot, _chain())
+    dialog.show_done.setChecked(False)
+    payload = _done_chart()
+
+    dialog.set_payload(payload)
+
+    assert dialog.payload == payload
+    assert not _done_keys(dialog.canvas.payload)
+    assert dialog.canvas.chart_layout.done_header is None
+
+
 # --- handler, DIALOGS reuse, snapshot refresh and registration ---
 
 _CLOSED_NOTE = "group no longer open — not updating"

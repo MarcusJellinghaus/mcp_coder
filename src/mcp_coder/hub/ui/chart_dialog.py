@@ -16,6 +16,7 @@ would loop. Never imports ``extensions``: ``extensions`` imports this module.
 from __future__ import annotations
 
 import html
+from dataclasses import replace
 from functools import partial
 from typing import TYPE_CHECKING
 
@@ -36,6 +37,7 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import (
     QApplication,
+    QCheckBox,
     QDialog,
     QDialogButtonBox,
     QLabel,
@@ -87,6 +89,7 @@ __all__ = [
     "notes_html",
     "open_dependency_chart",
     "row_tooltip",
+    "shown_payload",
 ]
 
 CRITICAL_MARK = "◆ "
@@ -173,6 +176,16 @@ def row_tooltip(item: ChartItem) -> str:
     """
     title = item.title or item.ref
     return f"{title}\n{item.reason}" if item.reason else title
+
+
+def shown_payload(payload: ChartPayload, show_done: bool) -> ChartPayload:
+    """Return ``payload``, or a copy without done items when ``show_done`` is off.
+
+    The layout adds the Done lane only for done items, so the copy has none.
+    """
+    if show_done:
+        return payload
+    return replace(payload, items=tuple(i for i in payload.items if not i.done))
 
 
 def notes_html(payload: ChartPayload, dark: bool, closed: bool) -> str:
@@ -471,6 +484,10 @@ class ChartDialog(QDialog):
 
     With a ``ZoomController`` on the parent's (or any) window, the dialog
     font follows its level; the canvas relayouts on the font change.
+
+    ``payload`` is always the full payload; the canvas shows
+    ``shown_payload(payload, show_done)``. The Show done state is not
+    remembered across dialogs.
     """
 
     def __init__(self, payload: ChartPayload, parent: QWidget | None = None) -> None:
@@ -479,7 +496,10 @@ class ChartDialog(QDialog):
         self.closed = False
         self.setModal(False)
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
-        self.canvas = ChartCanvas(payload)
+        self.show_done = QCheckBox("Show done", self)
+        self.show_done.setChecked(True)
+        self.show_done.toggled.connect(self._on_show_done)  # pylint: disable=no-member
+        self.canvas = ChartCanvas(shown_payload(payload, True))
         scroll = QScrollArea(self)
         scroll.setWidget(self.canvas)
         self.notes = QLabel(self)
@@ -490,6 +510,7 @@ class ChartDialog(QDialog):
         layout = QVBoxLayout(self)
         layout.addWidget(scroll, 1)
         layout.addWidget(self.notes)
+        layout.addWidget(self.show_done)
         layout.addWidget(buttons)
         self._show(payload)
         self.resize(900, 600)
@@ -499,10 +520,14 @@ class ChartDialog(QDialog):
             zoom.changed.connect(self.apply_zoom)
 
     def set_payload(self, payload: ChartPayload) -> None:
-        """Show ``payload`` in the canvas and the notes."""
+        """Keep the full ``payload``; show it as Show done says, with the notes."""
         self.payload = payload
-        self.canvas.set_payload(payload)
+        self.canvas.set_payload(shown_payload(payload, self.show_done.isChecked()))
         self._show(payload)
+
+    def _on_show_done(self, checked: bool) -> None:
+        """Show or hide the done rows and the Done lane."""
+        self.canvas.set_payload(shown_payload(self.payload, checked))
 
     def _show(self, payload: ChartPayload) -> None:
         """Set the title and the notes for ``payload``."""
