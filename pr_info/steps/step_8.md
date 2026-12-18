@@ -32,8 +32,9 @@
   `shown_flags`, CI sources `N CI runs on the head: …`.
 - **PR-row attention**: red for conflict, CI failing, final alerts, trusted
   feedback; dark red for untrusted; `behind base` no tint; issue rows unchanged.
-- **Comments on PRs without an issue**: counted when newer than the handled
-  watermark, not by the PR author or `[bot]`; threads and changes requested
+- **Comments on PRs without an issue**: trusted comments counted when newer
+  than the handled watermark, not by the PR author or `[bot]`; untrusted
+  comments ignored, as before; threads and changes requested
   not filtered; right-click **Mark comments handled**; effect on the next
   `pr_health` run; Merge stays disabled while trusted feedback counts.
 - **Settings row** (`data-model.md` table and `hub-memory-and-settings.md`):

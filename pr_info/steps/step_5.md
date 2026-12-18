@@ -53,3 +53,8 @@ if problems := automated_problems(health) + review_problems(health):
 - Dark red for untrusted author / untrusted feedback as today; with both an
   untrusted reason and a problem the level is `max(DARK_RED, RED)` and the
   reasons list both.
+- Untrusted comment ignored end to end: a `PrRowData` whose health comes from
+  `assess_open_pr` (fake `pr_cache` as in `test_assess_open_pr.py`) on a
+  green PR with one untrusted conversation comment newer than `handled_at`
+  → `Attention.NONE`, no reasons, and the PR cell's flags contain neither
+  `untrusted feedback` nor `comments` (same result as without the comment).

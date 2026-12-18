@@ -37,8 +37,12 @@ def _counts_on_pr_row(login: str | None, pr_author: str | None) -> bool:
   `_with_pr(PrHealth(None, branch=pr["head_branch"], review_watermark=handled_at), pr)`.
   It is therefore kept on every path (untrusted author, failed checks).
 - `_check_review_comments` (no-issue path only; the issue path is unchanged):
-  - conversation comments are collected: not `is_marked`, and
-    `_counts_on_pr_row(c["author"], pr["user"])`;
+  - conversation comments are collected: not `is_marked`,
+    `_counts_on_pr_row(c["author"], pr["user"])` and trusted (`ok(c)`).
+    Untrusted conversation comments stay ignored on PRs without an issue, as
+    today: they never reach `untrusted_feedback` (no `untrusted feedback`
+    flag, no dark-red row from them). Untrusted threads and changes-requested
+    reviews go to `untrusted_feedback` as today;
   - the watermark is `health.review_watermark` (no label events read);
   - only comments are filtered by it; changes-requested reviews and threads
     stay standing;
@@ -49,17 +53,20 @@ def _counts_on_pr_row(login: str | None, pr_author: str | None) -> bool:
   **and** `issue_number is not None`; otherwise `_STANDING`.
 - Update the docstrings of `PrHealth` (`review_watermark`: on a PR without an
   issue, the handled watermark passed to `assess_open_pr`), `assess_open_pr`
-  and `_check_review_comments`.
+  and `_check_review_comments` (without an issue: trusted conversation
+  comments only; untrusted ones are ignored).
 
 ## ALGORITHM (`_check_review_comments`, no-issue branch)
 
 ```
 comments = [(c, c["created_at"]) for c in conv
-            if not is_marked(c["body"]) and _counts_on_pr_row(c["author"], pr["user"])]
+            if not is_marked(c["body"]) and _counts_on_pr_row(c["author"], pr["user"])
+            and ok(c)]                         # untrusted comments ignored, as today
 watermark = health.review_watermark            # issue is None
 new_reviews = [r for r, _ in reviews]          # never filtered without an issue
 new_comments = newer(comments)                 # ts is None or watermark is None or ts > watermark
 counts / untrusted / trusted_feedback as today from new_reviews + new_comments
+# new_comments holds trusted comments only, so untrusted = untrusted threads + reviews
 ```
 
 ## DATA
@@ -68,6 +75,8 @@ counts / untrusted / trusted_feedback as today from new_reviews + new_comments
   handled watermark (PR rows). Timestamps are compared as strings, as today.
 - `trusted_comments` on PR rows: trusted comments newer than the watermark,
   not by the PR author, not by `*[bot]`.
+- `untrusted_feedback` on PR rows: untrusted threads and changes-requested
+  reviews only, as today; never conversation comments.
 
 ## Tests (write first)
 
@@ -79,7 +88,9 @@ counts / untrusted / trusted_feedback as today from new_reviews + new_comments
 - `changes_requested` older than `handled_at` still counts;
 - comments by the PR author (`"owner"`, also different case) and by
   `"dependabot[bot]"` do not count;
-- an untrusted comment newer than `handled_at` goes to `untrusted_feedback`;
+- an untrusted comment newer than `handled_at` (and one without `handled_at`)
+  is ignored: `untrusted_feedback == ()`, `trusted_comments == 0`,
+  `trusted_feedback is False`;
 - `health.review_watermark == handled_at`, also for an untrusted PR author.
 
 `test_pr_cell.py`: PR-row health (`issue_number=None`, `review_watermark` set,

@@ -15,10 +15,11 @@ count on PRs without an issue, with a local "handled" watermark.
 3. Tooltip lists every flag with its count and source (as today).
 4. Red on PR rows without an issue for conflict, CI failing, final alerts and
    trusted feedback; dark red for untrusted as today; `behind base` no tint.
-5. PRs without an issue: conversation comments count when newer than a local
-   handled watermark (right-click **Mark comments handled**), never by the PR
-   author or a `[bot]` login. Threads and changes-requested reviews are not
-   filtered by the watermark.
+5. PRs without an issue: trusted conversation comments count when newer than a
+   local handled watermark (right-click **Mark comments handled**), never by
+   the PR author or a `[bot]` login; untrusted comments stay ignored, as
+   today. Threads and changes-requested reviews are not filtered by the
+   watermark.
 6. `blocked` / `unstable` shown whatever the CI state (not on drafts).
 7. New `review requested` flag from the open-PR list's `requested_reviewers`.
 8. CI tooltip describes the aggregate (`N CI runs on the head: …`).
@@ -71,9 +72,12 @@ count on PRs without an issue, with a local "handled" watermark.
   others, same noun for 1 and many).
 - **Mark comments handled** applies to every PR row (`row.kind == "pr"`).
 - With no watermark stored, every PR row without an issue that has trusted
-  comments turns red until marked handled (issue's rollout decision); the
-  watermark also filters untrusted comments, so an outside commenter's PR row
-  shows `untrusted feedback` (dark red) until marked handled.
+  comments turns red until marked handled (issue's rollout decision).
+- **Only trusted conversation comments count on PRs without an issue.**
+  Untrusted conversation comments stay ignored there, as today: they never
+  reach `untrusted_feedback`, so they add no `untrusted feedback` flag and no
+  dark-red tint. Untrusted threads and changes-requested reviews keep going to
+  `untrusted_feedback` as today.
 - `pr_health.py` is at 749 lines: step 6 moves the pure `_since` helper into
   `pr_health_rules.py` to make room.
 

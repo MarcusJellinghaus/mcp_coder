@@ -41,7 +41,11 @@ def prune_comments_handled(
 
 # pr_health_rules.py
 def watermark_changed(health: PrHealth | None, handled_at: str | None) -> bool:
-    """True when ``health`` was computed with another handled watermark."""
+    """True when ``health`` was computed with another handled watermark.
+
+    False when ``health`` is None (the first assessment failed): the entry
+    waits for its normal ``RECHECK`` instead of re-running every poll.
+    """
 
 def unchanged_since(old, old_since, new, now) -> datetime | None:  # moved from pr_health._since
 ```
@@ -73,6 +77,9 @@ def unchanged_since(old, old_since, new, now) -> datetime | None:  # moved from 
 ## ALGORITHM
 
 ```
+def watermark_changed(health, handled_at):
+    return health is not None and health.review_watermark != handled_at
+
 def prune_comments_handled(stored, open_prs):
     kept = {}
     for k, v in stored.items():
@@ -94,6 +101,11 @@ def prune_comments_handled(stored, open_prs):
   case-insensitive; mark stores seconds-precision UTC from an aware datetime
   with microseconds and a non-UTC offset; prune keeps entries of repos without
   a list and of open PRs, drops a missing number.
+- `watermark_changed` (parametrized): equal → False; different (also
+  `None` vs set) → True; `health is None` with a stored watermark → False.
+- source: a PR entry whose first assessment failed (`row.health is None`,
+  `next_due = now + RECHECK`) with a stored watermark is served from memory
+  before `next_due` (`assess_open_pr` not called) and re-assessed after it.
 - source (follow the setup of `test_pr_health_unknown_recheck.py`):
   `assess_open_pr` receives `handled_at` from the settings; a not-yet-due
   entry is re-assessed when the stored watermark differs from its health's
