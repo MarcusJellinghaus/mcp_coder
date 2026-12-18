@@ -48,3 +48,20 @@ tasks
 
 applied
 applied
+
+## Round 3 — 2026-12-18
+
+**Findings**:
+
+`pr_info/steps/step_10.md:34` — high — `_delete_reason` adds `status moved on` whenever `is_stale or is_ineligible` is set, even for a closed issue. In `assessment.py:476-479`, `is_ineligible` is computed from the status label without checking whether the issue is closed, so a merged issue with `status-99` has both `is_closed` and `is_ineligible` set. Its tooltip would then read `Decision: delete — issue closed, status moved on` instead of the issue's example `Decision: delete — issue closed`. The planned test at line 61 does not catch this: it builds the closed case with `is_ineligible=False`, a combination a merged issue does not have in production. Fix: add `status moved on` only when `state.is_open`, and change the closed-issue test to set `is_ineligible=True`.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_10.md around line 34, have `_delete_reason` add `status moved on` only when the issue is open (`state.is_open`) and `is_stale or is_ineligible` is set. A closed issue then reads `Decision: delete — issue closed`. Around line 61, change the closed-issue test case to set `is_ineligible=True`, as a merged issue with `status-99` has in production, and assert that the reason is only `issue closed`.
+
+**Changes**:
+
+applied
+applied
