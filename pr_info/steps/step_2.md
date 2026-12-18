@@ -69,11 +69,13 @@ return "other"
 
 - With a row, the inputs are `row.attention`, `row.status`, `row.held` and `row.assignment != "none"`.
 - Without a row:
-  - status = the single known status label's `StatusInfo`
-  - attention:
-    - `RED` for 2+ or unknown status labels, or for `info.attention` of `"red"` / `"dark_red"`
-    - `YELLOW` for `info.attention == "yellow"`
-    - else `NONE`
+  - With an ignore_status label (`catalogue.ignore_status_label(issue["labels"])` is set): status = `None`, and the attention comes from labels only. That gives `NONE`: an `IgnoreLabel` carries no attention level. The `status-*` labels are not read, the same as `_status_cell` and `assess/status.py`, so a status label beside it adds no status-driven state and no `RED` for 2+ or unknown status labels.
+  - Otherwise:
+    - status = the single known status label's `StatusInfo`
+    - attention:
+      - `RED` for 2+ or unknown status labels, or for `info.attention` of `"red"` / `"dark_red"`
+      - `YELLOW` for `info.attention == "yellow"`
+      - else `NONE`
   - held = `bool(links.open_blockers.get(key)) or has_open_blocker(issue) or bool(ignore_reasons(issue["labels"], False, catalogue.ignore_labels))`
   - assigned = `bool(issue["assignees"])`
 - Reason:
@@ -98,3 +100,4 @@ In `tests/hub/core/test_dependency_chart.py`:
 4. `_state` parametrised, one case per row of the precedence table, plus precedence pairs: red beats waiting, yellow beats in progress, waiting beats in progress.
 5. Reasons: an open blocker gives `waiting for #N`; a row with attention reasons gives the first reason; a human step assigned to me gives `your turn`.
 6. A parent with `links.progress` gets `progress == "(d/t)"`.
+7. A member without a row that carries an ignore_status label plus a status label (for example `Epic` plus a `bot_busy` or a red-attention status label): the Status cell is the ignore label's name and colour, and the state ignores the status label. It is not `"progress"` or `"error"`, and it is `"other"` unless the hold rules make it `"waiting"`.

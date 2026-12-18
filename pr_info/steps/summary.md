@@ -74,7 +74,7 @@ Created: none. No new modules or folders.
 1. Main-view row order and depth (core payload).
 2. Status cell, state, reason and progress per item (core payload).
 3. Done rows and `DONE_TITLES` (core payload).
-4. Fetching the done titles in the chart action.
+4. Fetching the done titles in the chart action; the dialog's `on_snapshot` passes `DONE_TITLES`.
 5. Layout: Status column and Done lane.
 6. Chart dialog: state colours (`colour_role` / `COLOURS`), critical-path outline with bold bar text, legend.
 7. Chart dialog: Status cell with chip, `◆` / `✓` glyphs, title elision, tooltips, greyed done rows.

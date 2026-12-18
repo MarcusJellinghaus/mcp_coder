@@ -30,10 +30,12 @@
   - new fields `status_chip`, `state`, `reason`, `progress`, `done`
 - `chart_payload(..., titles=None)` and `DONE_TITLES` (process lifetime, filled by the chart action).
 - `members` excludes done items.
+- In the §4.14 intro (line ~487), replace "never part of `HubSnapshot` and never cached" with "never part of `HubSnapshot`; the payload is never cached, but the titles of closed sub-issues live in the process-lifetime map `DONE_TITLES` (filled by the chart action, read by `chart_payload`)".
 
 **`work-groups.md`**: the dependency chart row.
 
 - Sources: `LinkIndex` + issues + `scope_rows` / `rows` of the current snapshot, plus on-demand sub-issue titles.
+- Storage: replace "memory, never cached" with "payload in memory, never cached; closed sub-issue titles in the process-lifetime map `DONE_TITLES`".
 - Requests: replace "0 requests" with "per chart open: per open epic of the group 1 issue fetch + at least 1 sub-issue page (30 per page; none while paused); per delivered snapshot: 0 requests".
 
 ## HOW

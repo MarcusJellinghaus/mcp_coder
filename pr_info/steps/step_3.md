@@ -28,7 +28,7 @@ def chart_payload(snapshot, anchors, catalogue,
 
 ## HOW
 
-- `titles` defaults to `{}`, so existing callers and tests are unchanged. The action and the dialog pass `DONE_TITLES` from step 4 (action) / step 7 (dialog `on_snapshot`) on.
+- `titles` defaults to `{}`, so existing callers and tests are unchanged. From step 4 on, both the action and the dialog's `on_snapshot` pass `DONE_TITLES`.
 - Open epics of the group: members in `links.is_parent`.
 - Done rows go into the order list from step 1 with `_insert_after_subtree(order, epic, child)`, after the open members are placed. A child listed under two epics goes under the first epic in row order only.
 - Done items stay out of `ChartPayload.members`, `edges`, `cycles`, `unplaced` and the step / slack / critical-path computation.

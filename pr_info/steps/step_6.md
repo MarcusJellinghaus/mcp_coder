@@ -48,7 +48,7 @@ def bar_font(item: ChartItem, font: QFont) -> QFont:
 - the fill from `colour_role`, plus `Qt.BrushStyle.BDiagPattern` stripes for "waiting"
 - critical-path items: outer 4 px pen `critical_outer`, then inner 2 px pen `critical_inner` (inset)
 - cycle items: the `cycle` outline
-- `item.reason` inside the bar, in `bar_font(item, self.font())`, only when `QFontMetrics(bar_font(...)).horizontalAdvance(reason) + padding <= bar width`
+- `item.reason` inside the bar, in `bar_font(item, self.font())`, only when `QFontMetrics(bar_font(...)).horizontalAdvance(reason) + padding <= bar width`. When it doesn't fit (the usual case for a one-step bar), the reason is elided: left out of the bar. The row tooltip (step 7, `row_tooltip`) is where the reason always appears.
 
 **Bold:** following the issue ("bold bar text"), only the text inside the bar is bold on the critical path; for now that text is the in-bar reason. The row label is **not** bolded: `◆` (step 7) marks the row in the label column.
 
