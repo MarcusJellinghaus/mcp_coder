@@ -67,6 +67,7 @@ def _feedback(
         "resolved_thread_count": 0,
         "commented_reviews": [],
         "changes_requested": changes_requested or [],
+        "commented_reviews": [],
         "conversation_comments": [],
         "alerts": [],
         "unavailable": unavailable or {},

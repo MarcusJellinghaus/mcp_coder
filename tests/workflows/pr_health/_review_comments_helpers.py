@@ -118,6 +118,7 @@ def _empty_pr_feedback(**overrides: Any) -> dict[str, Any]:
         "resolved_thread_count": 0,
         "commented_reviews": [],
         "changes_requested": [],
+        "commented_reviews": [],
         "conversation_comments": [],
         "alerts": [],
         "unavailable": {},

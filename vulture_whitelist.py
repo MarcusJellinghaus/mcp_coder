@@ -698,6 +698,10 @@ _.fixture_store
 # @pytest.fixture(name="folder"), injected by pytest.
 _.fixture_folder
 
+# tests/hub/core/sources/test_pr_health_comments_handled.py - fixture registered
+# via @pytest.fixture(name="script"), injected by pytest.
+_.fixture_script
+
 # tests/hub/conftest.py (shared) and core/cycles/test_launch_bot_records.py - hub
 # fixtures registered via @pytest.fixture(name=...), injected by pytest.
 _.fixture_catalogue, _.fixture_registry, _.fixture_snapshot_builder

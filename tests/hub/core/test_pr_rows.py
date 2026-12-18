@@ -32,6 +32,7 @@ from mcp_coder.hub.core.repos import RepoRef
 from mcp_coder.hub.core.rows.favourites import LOCAL_FAVOURITES
 from mcp_coder.hub.core.settings import Settings
 from mcp_coder.hub.core.sources.pr_health import UNLINKED_PRS, OpenPrs, PrRowData
+from mcp_coder.mcp_workspace_github import ConversationCommentData, OpenPullRequest
 from mcp_coder.workflows.pr_health.assess import PrHealth, assess_open_pr
 from tests.hub.builders import (
     DEFAULT_REPO,
@@ -39,13 +40,6 @@ from tests.hub.builders import (
     make_registry,
     make_repo_ref,
     make_row,
-)
-from tests.workflows.pr_health._review_comments_helpers import (
-    AFTER_WATERMARK,
-    BEFORE_WATERMARK,
-    PR,
-    _comment,
-    _empty_pr_feedback,
 )
 
 REF = make_repo_ref("repo")
@@ -360,6 +354,32 @@ def test_attention_untrusted_and_review_feedback() -> None:
     )
 
 
+HANDLED_AT = "2024-01-15T00:00:00+00:00"
+AFTER_HANDLED = "2024-07-01T00:00:00+00:00"
+
+OPEN_PR: OpenPullRequest = {
+    "number": 1,
+    "head_branch": "1-fix",
+    "head_sha": "abc123",
+    "head_label": "owner:1-fix",
+    "base_branch": "main",
+    "updated_at": None,
+    "user": "owner",
+    "author_association": "OWNER",
+    "draft": False,
+}
+
+
+def _untrusted_comment(created_at: str) -> ConversationCommentData:
+    return {
+        "author": "stranger",
+        "body": "y",
+        "id": 1,
+        "created_at": created_at,
+        "author_association": "NONE",
+    }
+
+
 def _assessed(comments: list[Any]) -> PrHealth:
     """Return the ``assess_open_pr`` health of a green PR with these comments."""
     pr_cache = MagicMock()
@@ -369,15 +389,23 @@ def _assessed(comments: list[Any]) -> PrHealth:
         "jobs": [],
     }
     pr_cache.alerts.return_value = {"alerts": [], "skipped": None, "final": True}
-    pr_cache.feedback.return_value = _empty_pr_feedback(conversation_comments=comments)
+    pr_cache.feedback.return_value = {
+        "unresolved_threads": [],
+        "resolved_thread_count": 0,
+        "changes_requested": [],
+        "commented_reviews": [],
+        "conversation_comments": comments,
+        "alerts": [],
+        "unavailable": {},
+    }
     return assess_open_pr(
-        PR, pr_cache=pr_cache, trusted=frozenset(), handled_at=BEFORE_WATERMARK
+        OPEN_PR, pr_cache=pr_cache, trusted=frozenset(), handled_at=HANDLED_AT
     )
 
 
 def test_untrusted_comment_ignored_end_to_end() -> None:
     """An untrusted comment newer than the handled mark changes neither tint nor flags."""
-    untrusted = _comment(AFTER_WATERMARK, author="stranger", association="NONE")
+    untrusted = _untrusted_comment(AFTER_HANDLED)
     rows = [
         _build(_data(1, author="owner", health=_assessed(comments)))[0]
         for comments in ([untrusted], [])
