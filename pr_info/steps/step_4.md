@@ -14,7 +14,8 @@ dialogs, Star an issue… and Chores. Tests first. One commit.
 - `src/mcp_coder/hub/ui/text_dialog.py` — `show_text_dialog`.
 - `src/mcp_coder/hub/ui/history_dialog.py` — `HistoryDialog`.
 - `src/mcp_coder/hub/ui/build_timeline_dialog.py` — `BuildTimelineDialog`.
-- Tests: `tests/hub/ui/test_zoom.py`, `tests/hub/ui/test_legend.py`, `tests/hub/ui/test_text_dialog.py`.
+- Tests: `tests/hub/ui/test_zoom.py`, `tests/hub/ui/test_legend.py`, `tests/hub/ui/test_text_dialog.py`,
+  `tests/hub/ui/test_history_dialog.py`, `tests/hub/ui/test_build_timeline_dialog.py`.
 
 ## WHAT
 ```python
@@ -61,4 +62,11 @@ Pattern: a parent `QWidget` (added to `qtbot`) owning a `ZoomController` (see `t
 3. `test_zoom.py`: no controller anywhere → `follow_zoom` leaves the font unchanged.
 4. `test_legend.py`: `show_legend_dialog(parent)` at 1.5 → dialog and `QTextBrowser` fonts are base × 1.5; `announce(1.0)` → base.
 5. `test_text_dialog.py`: `show_text_dialog("t", "x", parent)` at 1.5 → the `QPlainTextEdit` font point size = fixed font × 1.5.
+6. `test_zoom.py`: one test parametrized over a factory per remaining dialog — Label groups (`ExtraLabelsDialog`),
+   Star an issue… (`AddFavouriteDialog`), Chores (`show_chores_dialog`), History (`HistoryDialog`), Build timeline
+   (`BuildTimelineDialog`), each built with the minimal inputs its own test file already uses. At zoom 1.5 the
+   dialog's font = base × 1.5; after `announce(2.0)` → base × 2.0.
+7. `test_history_dialog.py` and `test_build_timeline_dialog.py`: with a payload shown (`set_payload` /
+   `set_phases`), `announce(2.0)` → each column's width equals `tree.sizeHintForColumn(column)` at the new font
+   (i.e. `_fit_columns` ran) and is wider than before the zoom change.
 Then implement until green; existing History / Build timeline / favourite / extra-labels / chores tests must still pass.

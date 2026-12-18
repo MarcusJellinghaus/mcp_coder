@@ -65,7 +65,7 @@ Core tests (`tests/hub/core/test_legend.py`):
 UI tests (`tests/hub/ui/test_legend.py`, both themes where cheap):
 4. `STATUSES_HEADING` appears once and before `SYMBOLS_HEADING`.
 5. Between the two headings, every status short name (`name.removeprefix("status-")`, escaped) appears, at increasing positions in `statuses_in_flow_order` order; every ignore label name and description appears.
-6. A red status (e.g. `status-91:pr-review-comments`) row contains `"red"`; a status without attention contains `"none"`.
+6. A red status (e.g. `status-91:pr-review-comments`) row's row-colour cell ends in `>red</td>` (not a bare `"red"` substring, which `"dark red"` also matches); a status without attention ends in `<td>none</td>`.
 7. Existing tests (swatches light/dark, Symbols last and numbered, glyph counts) still pass unchanged.
 
 Then implement core and UI until green.
