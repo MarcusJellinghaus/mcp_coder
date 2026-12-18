@@ -60,6 +60,14 @@ from mcp_workspace.github_operations.caching.pull_requests import (
     PullRequestCache,
 )
 
+# Caching: repo security alerts (caching/__init__.py is import-free)
+from mcp_workspace.github_operations.caching.repo_alerts import (
+    RepoAlertItem,
+    RepoAlertKind,
+    RepoAlerts,
+    get_repo_alerts,
+)
+
 # CI results submodule (TypedDicts + helpers)
 from mcp_workspace.github_operations.ci_results_manager import (
     JobData,
@@ -144,6 +152,11 @@ __all__: list[str] = [
     "BodyTrustResult",
     # Repository
     "RepoIdentifier",
+    # Repo security alerts
+    "RepoAlertItem",
+    "RepoAlertKind",
+    "RepoAlerts",
+    "get_repo_alerts",
     # Issues
     "IssueManager",
     "IssueBranchManager",

@@ -12,7 +12,16 @@ def test_all_exports_defined() -> None:
     """__all__ has expected count."""
     from mcp_coder.mcp_workspace_github import __all__
 
-    assert len(__all__) == 57
+    assert len(__all__) == 61
+
+
+def test_repo_alerts_api_importable() -> None:
+    """The repo security-alerts API is re-exported from the shim."""
+    from mcp_coder.mcp_workspace_github import __all__, get_repo_alerts
+
+    assert callable(get_repo_alerts)
+    for name in ("RepoAlertItem", "RepoAlertKind", "RepoAlerts", "get_repo_alerts"):
+        assert name in __all__
 
 
 def test_invalidate_branch_entry_importable() -> None:
