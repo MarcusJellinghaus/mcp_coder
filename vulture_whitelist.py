@@ -778,6 +778,9 @@ _.fixture_ignore_labels
 # tests/hub/core/actions/test_dependency_chart.py - autouse fixture patching
 # the label catalogue, injected by pytest.
 _._fixture_catalogue
+# Same file - autouse fixture replacing IssueManager with a fake and clearing
+# DONE_TITLES, injected by pytest.
+_._fake_github
 
 # =============================================================================
 # Hub core — slots for later steps
