@@ -17,8 +17,8 @@ from .base import RowDraft
 def rank_of(facts: RowFacts, ctx: AssessContext, draft: RowDraft) -> tuple[int, int]:
     """Return ``(rank, tie-break)``; the first matching rank wins.
 
-    1. A session-eligible, non-failure status assigned to me, not held and
-       without an ignore label.
+    1. An open issue with a session-eligible, non-failure status assigned
+       to me, not held and without an ignore label.
     2. A failure status.
     3. An open issue blocking others; more transitively blocked issues first
        (``blocks_count`` of its ``WorkOrder``, else the direct count).
@@ -31,7 +31,8 @@ def rank_of(facts: RowFacts, ctx: AssessContext, draft: RowDraft) -> tuple[int, 
     status, key = draft.status, facts.key
     no_ignore = not ignore_reasons(issue["labels"], False, ctx.labels.ignore_labels)
     if (
-        status is not None
+        issue["state"] == "open"
+        and status is not None
         and status.session_eligible
         and not status.failure
         and draft.assignment == "me"
