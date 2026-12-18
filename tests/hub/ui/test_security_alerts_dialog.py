@@ -215,6 +215,49 @@ def test_paused_refresh_shows_the_rate_limit_pause(qtbot: Any, tmp_path: Path) -
     assert dialog.status.text() == "refresh failed: rate-limit pause"
 
 
+def test_error_refresh_without_fact_error_shows_refresh_failed(
+    qtbot: Any, tmp_path: Path
+) -> None:
+    engine = _engine(tmp_path)
+    engine.refresh_future = resolved(RefreshOutcome.ERROR)
+    runs = _Runs()
+    dialog = _open(engine, _payload(rows=()), runs)
+
+    dialog.refresh_button.click()
+    qtbot.waitUntil(lambda: bool(runs.calls), timeout=2000)
+    _open(engine, _payload(rows=()), runs)
+
+    assert not dialog.status.isHidden()
+    assert dialog.status.text() == "refresh failed"
+
+
+def test_not_read_payload_shows_the_not_read_note(tmp_path: Path) -> None:
+    dialog = _open(
+        _engine(tmp_path),
+        SecurityAlertsPayload(rows=(), refresh_error=None, not_read=True),
+    )
+
+    assert dialog.table.rowCount() == 0
+    assert not dialog.status.isHidden()
+    assert dialog.status.text() == "alerts not read yet"
+
+
+def test_failed_first_read_shows_failure_and_not_read_note(
+    qtbot: Any, tmp_path: Path
+) -> None:
+    engine = _engine(tmp_path)
+    engine.refresh_future = resolved(RefreshOutcome.ERROR)
+    runs = _Runs()
+    not_read = SecurityAlertsPayload(rows=(), refresh_error=None, not_read=True)
+    dialog = _open(engine, not_read, runs)
+
+    dialog.refresh_button.click()
+    qtbot.waitUntil(lambda: bool(runs.calls), timeout=2000)
+    _open(engine, not_read, runs)
+
+    assert dialog.status.text() == "refresh failed; alerts not read yet"
+
+
 def test_payload_refresh_error_is_shown(tmp_path: Path) -> None:
     dialog = _open(_engine(tmp_path), _payload(refresh_error="GitHub: 502"))
 

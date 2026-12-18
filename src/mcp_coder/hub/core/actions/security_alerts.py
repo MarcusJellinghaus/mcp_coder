@@ -56,6 +56,8 @@ class SecurityAlertsPayload:
     rows: tuple[AlertRow, ...]
     refresh_error: str | None
     """``Fact.error`` of ``REPO_ALERTS``: the last refresh failed as a whole."""
+    not_read: bool = False
+    """No read succeeded yet: empty rows then do not mean "no alerts"."""
 
 
 def _row(
@@ -125,10 +127,11 @@ def security_alerts_payload(
     """Return the dialog's rows for the shown repos, in ``snapshot.repos`` order.
 
     Returns:
-        Empty rows when the source has not published yet.
+        Empty rows and ``not_read`` when the source has not published yet.
     """
     fact = snapshot.global_facts.get(REPO_ALERTS)
-    entries = fact.value if fact is not None and fact.value is not None else {}
+    not_read = fact is None or fact.value is None
+    entries = {} if fact is None or fact.value is None else fact.value
     rows: list[AlertRow] = []
     for name in snapshot.repos:
         entry = entries.get(name)
@@ -138,7 +141,9 @@ def security_alerts_payload(
         base = RepoIdentifier.from_repo_url(ref.repo_url).https_url if ref else ""
         rows.extend(repo_rows(name, base, entry))
     return SecurityAlertsPayload(
-        rows=tuple(rows), refresh_error=fact.error if fact is not None else None
+        rows=tuple(rows),
+        refresh_error=fact.error if fact is not None else None,
+        not_read=not_read,
     )
 
 

@@ -181,13 +181,23 @@ def test_payload_lists_shown_repos_with_their_checked_time() -> None:
     assert [row.repo for row in payload.rows] == [_checked()]
     assert payload.rows[0].url == f"{BASE}/a/0"
     assert payload.refresh_error == "rate limited"
+    assert payload.not_read is False
 
 
-def test_no_fact_gives_ok_result_with_empty_rows() -> None:
+def test_no_fact_gives_ok_result_marked_not_read() -> None:
     result = SECURITY_ALERTS_DIALOG.run(_ctx({}, ("repo",)), None)
     assert result == ActionResult(
-        ok=True, payload=SecurityAlertsPayload(rows=(), refresh_error=None)
+        ok=True,
+        payload=SecurityAlertsPayload(rows=(), refresh_error=None, not_read=True),
     )
+
+
+def test_read_without_alerts_is_not_marked_not_read() -> None:
+    entries = {RepoName("repo"): RepoAlertsEntry(_alerts())}
+    ctx = _ctx({REPO_ALERTS: Fact(entries, NOW)}, ("repo",))
+    payload = security_alerts_payload(ctx.snapshot, ctx.registry)
+    assert payload == SecurityAlertsPayload(rows=(), refresh_error=None)
+    assert payload.not_read is False
 
 
 def test_security_alerts_dialog_is_registered_after_extra_labels() -> None:

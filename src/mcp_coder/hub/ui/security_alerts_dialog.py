@@ -48,6 +48,9 @@ _URL_ROLE = Qt.ItemDataRole.UserRole
 
 REFRESHING = "refreshing…"
 
+NOT_READ = "alerts not read yet"
+"""Status while no read succeeded: an empty table then is not "no alerts"."""
+
 _DIALOG: SecurityAlertsDialog | None = None
 """The one open dialog; tests reset it."""
 
@@ -121,12 +124,11 @@ class SecurityAlertsDialog(QDialog):
                 self.table.setItem(index, column, item)
         self.table.setSortingEnabled(True)
         self._apply_filter(self.filter.text())
-        if self._outcome is RefreshOutcome.PAUSED:
-            self._set_status("refresh failed: rate-limit pause")
-        elif payload.refresh_error:
-            self._set_status(f"refresh failed: {payload.refresh_error}")
-        else:
-            self._set_status("")
+        notes = (
+            _refresh_failure(self._outcome, payload),
+            NOT_READ if payload.not_read else "",
+        )
+        self._set_status("; ".join(note for note in notes if note))
         self._outcome = None
         self.table.resizeColumnsToContents()
 
@@ -168,6 +170,23 @@ class SecurityAlertsDialog(QDialog):
         """Show the dialog at zoom ``level``; the columns fit the new font."""
         set_zoomed_font(self, level)
         self.table.resizeColumnsToContents()
+
+
+def _refresh_failure(
+    outcome: RefreshOutcome | None, payload: SecurityAlertsPayload
+) -> str:
+    """Return the ``refresh failed`` status text; ``""`` when nothing failed.
+
+    An ``ERROR`` outcome always reports a failure, also without a
+    ``Fact.error`` (no fact exists before the first successful read).
+    """
+    if outcome is RefreshOutcome.PAUSED:
+        return "refresh failed: rate-limit pause"
+    if payload.refresh_error:
+        return f"refresh failed: {payload.refresh_error}"
+    if outcome is RefreshOutcome.ERROR:
+        return "refresh failed"
+    return ""
 
 
 def _items(row: AlertRow) -> list[QTableWidgetItem]:
