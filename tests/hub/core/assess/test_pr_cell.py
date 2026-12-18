@@ -59,7 +59,7 @@ def test_contributor_spec() -> None:
     assert (contributor.name, contributor.order) == ("pr_cell", 110)
 
 
-CI_PASSED = PrFlag("CI passed", "latest CI run: success")
+CI_PASSED = PrFlag("CI passed", "CI runs on the head: success")
 CI_RUNNING = {"ci_status": "in_progress", "ci_conclusion": None}
 CI_FAILURE = {"ci_conclusion": "failure"}
 NEWER = "trusted, newer than the last review round"
@@ -86,12 +86,12 @@ def test_green_pr_has_only_ci_passed() -> None:
         (
             CI_FAILURE,
             (S10,),
-            (PrFlag("CI failing", "latest CI run: failure"),),
+            (PrFlag("CI failing", "CI runs on the head: failure"),),
         ),
         (
             CI_RUNNING,
             (S10,),
-            (PrFlag("CI running", "latest CI run not completed"),),
+            (PrFlag("CI running", "CI runs on the head: not all completed"),),
         ),
         (
             {"mergeable_state": "behind"},
@@ -240,11 +240,37 @@ def test_flag(
 
 @pytest.mark.parametrize("state", ["blocked", "unstable"])
 @pytest.mark.parametrize("ci", [CI_RUNNING, CI_FAILURE], ids=["running", "failing"])
-def test_blocked_and_unstable_hidden_while_ci_busy(
+def test_blocked_and_unstable_shown_while_ci_busy(
     state: str, ci: dict[str, Any]
 ) -> None:
     health = replace(GREEN, mergeable_state=state, **ci)
-    assert state not in [flag.text for flag in health_flags(health)]
+    assert state in [flag.text for flag in health_flags(health)]
+
+
+@pytest.mark.parametrize(
+    ("count", "runs"),
+    [
+        (1, "1 CI run on the head"),
+        (3, "3 CI runs on the head"),
+        (None, "CI runs on the head"),
+    ],
+    ids=["one", "three", "unknown"],
+)
+@pytest.mark.parametrize(
+    ("ci", "text", "verdict"),
+    [
+        ({}, "CI passed", "success"),
+        (CI_FAILURE, "CI failing", "failure"),
+        (CI_RUNNING, "CI running", "not all completed"),
+    ],
+    ids=["passed", "failing", "running"],
+)
+def test_ci_sources_count_the_runs(
+    count: int | None, runs: str, ci: dict[str, Any], text: str, verdict: str
+) -> None:
+    health = replace(GREEN, ci_run_count=count, **ci)
+    sources = {flag.text: flag.source for flag in health_flags(health)}
+    assert sources[text] == f"{runs}: {verdict}"
 
 
 @pytest.mark.parametrize(
@@ -419,7 +445,7 @@ def test_no_pr_ci_failing() -> None:
     )
     assert pr_cell_of(pr_row(health)) == PrCell(
         branch="1-feature",
-        flags=(PrFlag("CI failing", "latest CI run: failure"),),
+        flags=(PrFlag("CI failing", "CI runs on the head: failure"),),
         escalation_target="failing_ci",
     )
 
@@ -433,7 +459,7 @@ def test_no_pr_ci_running() -> None:
     )
     assert pr_cell_of(pr_row(health)) == PrCell(
         branch="1-feature",
-        flags=(PrFlag("CI running", "latest CI run not completed"),),
+        flags=(PrFlag("CI running", "CI runs on the head: not all completed"),),
     )
 
 

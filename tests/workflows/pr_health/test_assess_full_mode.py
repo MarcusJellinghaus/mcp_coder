@@ -214,7 +214,7 @@ RUN_URL = "https://github.com/owner/repo/actions/runs/42"
 
 
 class TestCiRunUrl:
-    """``ci_run_url`` is the latest run's ``url``, with a PR or for the branch."""
+    """``ci_run_url`` is the newest run's ``url``, with a PR or for the branch."""
 
     @pytest.mark.parametrize("pr_found", [True, False], ids=["pr", "branch"])
     def test_run_url_is_recorded(self, pr_found: bool) -> None:
@@ -245,6 +245,44 @@ class TestCiRunUrl:
         health = _assess_ci_alerts(pr_found=pr_found, run=run)
 
         assert health.ci_run_url is None
+        assert health.ci_status is not None
+
+
+class TestCiRunCount:
+    """``ci_run_count`` is the number of ``run_ids`` the aggregate covers."""
+
+    @pytest.mark.parametrize(
+        ("run_ids", "expected"),
+        [([7], 1), ([7, 8, 9], 3)],
+        ids=["one", "three"],
+    )
+    @pytest.mark.parametrize("pr_found", [True, False], ids=["pr", "branch"])
+    def test_count_from_run_ids(
+        self, run_ids: list[int], expected: int, pr_found: bool
+    ) -> None:
+        """The count is the length of ``run_ids``, with a PR and for branch CI."""
+        run = {"status": "completed", "conclusion": "failure", "run_ids": run_ids}
+
+        health = _assess_ci_alerts(pr_found=pr_found, run=run)
+
+        assert health.ci_run_count == expected
+
+    @pytest.mark.parametrize(
+        "run",
+        [
+            pytest.param(None, id="no-run"),
+            pytest.param({"status": "completed", "conclusion": "success"}, id="no-ids"),
+            pytest.param(
+                {"status": "completed", "conclusion": "success", "run_ids": []},
+                id="empty-ids",
+            ),
+        ],
+    )
+    def test_missing_run_ids_is_none(self, run: dict[str, Any] | None) -> None:
+        """No run, no ``run_ids`` or an empty list give None."""
+        health = _assess_ci_alerts(pr_found=True, run=run)
+
+        assert health.ci_run_count is None
         assert health.ci_status is not None
 
 

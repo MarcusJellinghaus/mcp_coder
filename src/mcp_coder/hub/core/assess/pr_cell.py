@@ -9,8 +9,8 @@ issue kept by ``kept_merged``), from a remembered PR number. A row with the
 A kept row ignores any leftover ``PR`` fact: the last fact may still show the
 PR as open, and a kept cell must never be merge-ready.
 
-Runs on context rows too. Rows without a PR, without a failing or running CI
-run and without a merged / merge-failed flag get no cell.
+Runs on context rows too. Rows without a PR, without failing or running CI
+and without a merged / merge-failed flag get no cell.
 """
 
 from __future__ import annotations
@@ -148,12 +148,20 @@ _HANDLED = "trusted, newer than marked handled"
 _STANDING = "trusted"
 
 
+def _ci_runs(health: PrHealth) -> str:
+    """Return "N CI run(s) on the head", or "CI runs on the head" without a count."""
+    count = health.ci_run_count
+    if not count:
+        return "CI runs on the head"
+    return f"{count} CI run{'' if count == 1 else 's'} on the head"
+
+
 def _ci_failing(health: PrHealth) -> PrFlag:
-    return PrFlag(CI_FAILING, f"latest CI run: {health.ci_conclusion}")
+    return PrFlag(CI_FAILING, f"{_ci_runs(health)}: {health.ci_conclusion}")
 
 
-def _ci_running() -> PrFlag:
-    return PrFlag(CI_RUNNING, "latest CI run not completed")
+def _ci_running(health: PrHealth) -> PrFlag:
+    return PrFlag(CI_RUNNING, f"{_ci_runs(health)}: not all completed")
 
 
 def _trust_flags(health: PrHealth) -> list[PrFlag]:
@@ -204,13 +212,11 @@ def _problem_flags(health: PrHealth) -> list[PrFlag]:
 def _state_flags(health: PrHealth) -> list[PrFlag]:
     """Return the mergeable-state, draft and running-CI flags.
 
-    ``behind base``, ``blocked`` and ``unstable`` never show on a draft;
-    ``blocked`` and ``unstable`` only while CI is neither running nor failing
-    (a running or failing check explains them already).
+    ``behind base``, ``blocked`` and ``unstable`` never show on a draft; on
+    any other PR they show whatever the CI state.
     """
     state = health.mergeable_state
     not_draft = health.draft is not True
-    ci_busy = bool(health.ci_running or health.ci_failed)
     flags: list[PrFlag] = []
     if not_draft and state == "behind":
         flags.append(
@@ -219,18 +225,18 @@ def _state_flags(health: PrHealth) -> list[PrFlag]:
                 "GitHub mergeable_state: behind — the head is out of date with the base",
             )
         )
-    if not_draft and not ci_busy and state == "blocked":
+    if not_draft and state == "blocked":
         flags.append(
             PrFlag(
                 "blocked", "branch protection: a required review or check is missing"
             )
         )
-    if not_draft and not ci_busy and state == "unstable":
+    if not_draft and state == "unstable":
         flags.append(PrFlag("unstable", "a non-required check is not passing"))
     if health.draft is True:
         flags.append(DRAFT_FLAG)
     if health.ci_running:
-        flags.append(_ci_running())
+        flags.append(_ci_running(health))
     if state == "unknown":
         flags.append(
             PrFlag("mergeability pending", "GitHub is still computing mergeability")
@@ -287,7 +293,7 @@ def _good_flags(health: PrHealth) -> list[PrFlag]:
     """Return the passed-CI and approved flags."""
     flags: list[PrFlag] = []
     if health.ci_status == "completed" and health.ci_conclusion == "success":
-        flags.append(PrFlag("CI passed", "latest CI run: success"))
+        flags.append(PrFlag("CI passed", f"{_ci_runs(health)}: success"))
     if health.approved is True:
         flags.append(PrFlag("approved", "approved by a trusted reviewer"))
     return flags
@@ -392,7 +398,7 @@ class PrCellContributor:
             if health.ci_failed:
                 flags.append(_ci_failing(health))
             if health.ci_running:
-                flags.append(_ci_running())
+                flags.append(_ci_running(health))
             if flags:
                 draft.set_cell(
                     PR_CELL,

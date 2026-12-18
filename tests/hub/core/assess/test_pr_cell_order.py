@@ -22,7 +22,7 @@ from tests.hub.core.assess.pr_cell_rows import (
     pr_row,
 )
 
-CI_PASSED = PrFlag("CI passed", "latest CI run: success")
+CI_PASSED = PrFlag("CI passed", "CI runs on the head: success")
 APPROVED = PrFlag("approved", "approved by a trusted reviewer")
 MERGED = PrFlag("merged", "label status-99:merged")
 RUNNING: dict[str, Any] = {"ci_status": "in_progress", "ci_conclusion": None}
@@ -77,6 +77,11 @@ def test_full_order_worst_first() -> None:
         ),
         ({"mergeable_state": "blocked"}, ["blocked", "CI passed"]),
         ({"mergeable_state": "unstable"}, ["unstable", "CI passed"]),
+        ({"mergeable_state": "blocked", **RUNNING}, ["blocked", "CI running"]),
+        (
+            {"mergeable_state": "unstable", "ci_conclusion": "failure"},
+            ["CI failing", "unstable"],
+        ),
         (
             {"mergeable_state": "unknown", "draft": True, **RUNNING},
             ["draft", "CI running", "mergeability pending"],
@@ -86,7 +91,15 @@ def test_full_order_worst_first() -> None:
             ["comments", "behind base", "CI passed", "approved"],
         ),
     ],
-    ids=["behind, running", "blocked", "unstable", "draft, running, pending", "tail"],
+    ids=[
+        "behind, running",
+        "blocked",
+        "unstable",
+        "blocked, running",
+        "unstable, failing",
+        "draft, running, pending",
+        "tail",
+    ],
 )
 def test_order_of_the_later_flags(changes: dict[str, Any], texts: list[str]) -> None:
     assert [flag.text for flag in health_flags(replace(GREEN, **changes))] == texts
@@ -154,7 +167,7 @@ def test_tooltip_and_filter_values_keep_every_flag() -> None:
     assert PR_COLUMN.text(row) == "#518 · conflict"
     tooltip = PR_COLUMN.tooltip(row)
     assert tooltip is not None
-    assert "CI passed: latest CI run: success" in tooltip.splitlines()
+    assert "CI passed: CI runs on the head: success" in tooltip.splitlines()
     assert "merge conflict: GitHub mergeable_state: dirty" in tooltip.splitlines()
     assert PR_COLUMN.filter_values is not None
     values = PR_COLUMN.filter_values(row)

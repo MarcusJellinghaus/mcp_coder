@@ -46,8 +46,10 @@ class PrHealth:
     trusted PR author, and only when mcp-workspace reports ``approvals``; a
     ``feedback`` cache slot written before that stays ``None`` for up to 6 h.
 
-    ``ci_run_url`` is the latest CI run's ``url`` (with a PR or for the
-    branch). ``alerts_skipped`` is ``AlertsResult.skipped`` (HTTP 403/404:
+    ``ci_status`` / ``ci_conclusion`` are the aggregate verdict of the CI
+    runs on the head (``ci_run_count`` of them; ``None`` = not checked or
+    unknown). ``ci_run_url`` is the newest run's ``url`` (with a PR or for
+    the branch). ``alerts_skipped`` is ``AlertsResult.skipped`` (HTTP 403/404:
     code scanning off or not accessible). ``trusted_threads``,
     ``trusted_changes_requested`` and ``trusted_comments`` count the trusted
     items behind ``trusted_feedback`` (same watermark filter, so
@@ -78,6 +80,8 @@ class PrHealth:
     untrusted_feedback: tuple[FeedbackItem, ...] | None = None
     approved: bool | None = None
     ci_run_url: str | None = None
+    ci_run_count: int | None = None
+    """Number of CI runs the aggregate CI verdict covers; None = unchecked or unknown."""
     alerts_skipped: int | None = None
     trusted_threads: int | None = None
     trusted_changes_requested: int | None = None
@@ -94,7 +98,7 @@ class PrHealth:
 
     @property
     def ci_failed(self) -> bool | None:
-        """True iff the latest CI run completed without success; None if not checked."""
+        """True iff the head's CI runs completed without success; None if unchecked."""
         if self.ci_status is None:
             return None
         return self.ci_status == "completed" and self.ci_conclusion != "success"
@@ -412,11 +416,13 @@ def _check_ci(
     pr_cache: PullRequestCache,
     log_level: int,
 ) -> PrHealth:
-    """Record the status and conclusion of the latest CI run.
+    """Record the aggregate status and conclusion of the CI runs on the head.
 
-    With an open PR the status comes from ``pr_cache.ci_status``; without one
-    (no PR, or the PR lookup failed) from ``pr_cache.branch_ci_status`` for
-    ``branch``. No CI runs is stored as ``"none"``.
+    ``ci_run_count`` is the number of runs the verdict covers (``run_ids``),
+    ``None`` when the status names none. With an open PR the status comes
+    from ``pr_cache.ci_status``; without one (no PR, or the PR lookup failed)
+    from ``pr_cache.branch_ci_status`` for ``branch``. No CI runs is stored
+    as ``"none"``.
 
     Never raises, except ``GitHubRateLimitError``: any other failure is
     logged and swallowed so one bad issue can't block the rest of the batch
@@ -438,6 +444,7 @@ def _check_ci(
             ci_status=run.get("status") or "none",
             ci_conclusion=run.get("conclusion"),
             ci_run_url=run.get("url") or None,
+            ci_run_count=len(run.get("run_ids") or []) or None,
         )
     except Exception as exc:  # pylint: disable=broad-exception-caught  # non-blocking by design
         return _failed(health, "ci", "check CI status", exc, log_level)

@@ -11,7 +11,7 @@ from tests.hub.builders import make_row
 
 PR_URL = "https://github.com/owner/repo/pull/518"
 CONFLICT = PrFlag("merge conflict", "GitHub mergeable_state: dirty")
-CI_FAILING = PrFlag("CI failing", "latest CI run: failure")
+CI_FAILING = PrFlag("CI failing", "3 CI runs on the head: failure")
 MERGED = PrFlag("merged", "label status-99:merged")
 
 
@@ -67,22 +67,23 @@ def test_text(row: RowView, expected: str) -> None:
             FULL,
             f"{PR_URL}\nbranch: 518-fix\n"
             "merge conflict: GitHub mergeable_state: dirty\n"
-            "CI failing: latest CI run: failure",
+            "CI failing: 3 CI runs on the head: failure",
         ),
         (NUMBER_ONLY, f"{PR_URL}\nbranch: 518-fix"),
-        (NO_PR, "branch: 7-fix\nCI failing: latest CI run: failure"),
+        (NO_PR, "branch: 7-fix\nCI failing: 3 CI runs on the head: failure"),
         (MERGED_ROW, "merged: label status-99:merged"),
         (NO_CELL, None),
         (
             WITH_RUN,
             f"{PR_URL}\nbranch: 518-fix\nCI run: {RUN_URL}\n"
-            "CI failing: latest CI run: failure\n"
+            "CI failing: 3 CI runs on the head: failure\n"
             "alerts not checked: code scanning off or not accessible (HTTP 403)\n"
             "unchanged since 2026-03-04 05:06",
         ),
         (
             NO_PR_WITH_RUN,
-            f"branch: 7-fix\nCI run: {RUN_URL}\nCI failing: latest CI run: failure",
+            f"branch: 7-fix\nCI run: {RUN_URL}\n"
+            "CI failing: 3 CI runs on the head: failure",
         ),
     ],
 )

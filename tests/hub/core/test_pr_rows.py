@@ -186,7 +186,7 @@ def test_pr_cell_with_health() -> None:
     assert cell.head_sha == "abc123"
     assert cell.base_branch == "main"
     assert cell.merge_ready is True
-    assert cell.flags == (PrFlag("CI passed", "latest CI run: success"),)
+    assert cell.flags == (PrFlag("CI passed", "CI runs on the head: success"),)
 
     (row,) = _build(_data(health=replace(CI_FAILED, draft=True), draft=True))
     cell = row.cells.get(PR_CELL)
