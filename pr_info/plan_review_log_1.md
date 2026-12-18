@@ -22,3 +22,23 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-18
+
+**Findings**:
+
+pr_info/steps/step_8.md:34 — high — Steps 7 and 8 together create an import cycle. Step 8's `footer/repo_alerts.py` imports `ACTION_ID` from `actions.security_alerts`, and step 7's `actions/security_alerts.py` imports `hhmm` from `footer.base` (`pr_info/steps/step_7.md:51`). `engine.py` imports `.actions.base` (line 23) before `.footer.base` (line 31), and `app.py` imports `.actions.labels`. So the hub loads the actions package first: `actions/__init__` → `security_alerts` → `footer.base` → `footer/__init__` → `footer/repo_alerts` → `actions.security_alerts`, which is still half-loaded and has no `ACTION_ID` yet → ImportError. Fix: define the action id where both modules can import it without a cycle (e.g. `sources/repo_alerts.py`), or keep `actions/security_alerts.py` from importing the `footer` package.
+pr_info/steps/step_3.md:72 — low — The signature pseudo-code `dict(sorted(sc))` sorts the dict's keys only, so `dict()` raises ValueError on a key like `"high"`. Use `dict(sorted(sc.items()))`, or `json.dumps(..., sort_keys=True)`.
+
+**Decisions**:
+
+tasks
+
+- Fix the import cycle between pr_info/steps/step_7.md and pr_info/steps/step_8.md. Define the security-alerts `ACTION_ID` in a module that both `actions/security_alerts.py` and `footer/repo_alerts.py` can import without loading the other package, e.g. `sources/repo_alerts.py`. Update step 7 to import `ACTION_ID` from there and step 8 (~line 34) to stop importing it from `actions.security_alerts`. As an alternative, make `actions/security_alerts.py` stop importing from the `footer` package. Either way, state the final import direction explicitly in both steps.
+- In pr_info/steps/step_3.md (~line 72), change the signature pseudo-code from `dict(sorted(sc))` to `dict(sorted(sc.items()))`. `dict()` of the sorted keys alone raises ValueError on a key like "high".
+
+**Changes**:
+
+applied
+applied
+applied
