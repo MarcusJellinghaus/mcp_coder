@@ -256,7 +256,7 @@ class GroupNode:
 class FooterItem:
     """One footer segment's text.
 
-    ``id`` and ``zone`` are copied from the rendering segment by
+    ``id``, ``zone`` and ``action`` are copied from the rendering segment by
     ``publish.build_snapshot``; renderers leave them at their defaults.
     """
 
@@ -265,6 +265,8 @@ class FooterItem:
     attention: Attention = Attention.NONE
     id: str = ""
     zone: FooterZone = "left"
+    action: str | None = None
+    """Registered action id a click on the item runs; ``None`` is display-only."""
 
 
 @dataclass(frozen=True)

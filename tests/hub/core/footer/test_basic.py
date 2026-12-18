@@ -262,8 +262,11 @@ def test_segment_orders_are_distinct_and_zones_as_listed() -> None:
 
 
 def test_segment_zone_defaults_to_left() -> None:
-    assert FooterSegment("probe", 5, lambda _s: None).zone == "left"
+    segment = FooterSegment("probe", 5, lambda _s: None)
+    assert segment.zone == "left"
+    assert segment.action is None
     assert FooterItem("text") == FooterItem("text", None, Attention.NONE, "", "left")
+    assert FooterItem("text").action is None
 
 
 def test_fake_segment_appears_in_snapshot_footer(

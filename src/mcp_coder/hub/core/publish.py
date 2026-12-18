@@ -443,7 +443,9 @@ def _with_footer(
 ) -> HubSnapshot:
     """Return ``snapshot`` with the footer its segments render from it."""
     footer = tuple(
-        dataclasses.replace(item, id=segment.id, zone=segment.zone)
+        dataclasses.replace(
+            item, id=segment.id, zone=segment.zone, action=segment.action
+        )
         for segment in sorted(segments, key=lambda s: s.order)
         if (item := segment.render(snapshot)) is not None
     )

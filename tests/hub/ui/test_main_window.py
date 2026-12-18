@@ -126,6 +126,24 @@ def test_footer_labels_show_text_tooltip_and_attention(
     assert window.footer.labels["fetch"].styleSheet() == ""
 
 
+def test_footer_click_runs_the_item_action_on_the_engine(
+    qtbot: Any, make_hub_window: Callable[..., Any], tmp_path: Path
+) -> None:
+    from PySide6.QtCore import Qt
+
+    snapshot = make_snapshot(
+        rows=[_row(1)],
+        footer=(FooterItem("alerts", id="alerts", action="open_alerts"),),
+    )
+    window = make_hub_window(_engine(tmp_path, snapshot))
+    _emit(qtbot, window, 1)
+
+    qtbot.mouseClick(window.footer.labels["alerts"], Qt.MouseButton.LeftButton)
+
+    qtbot.waitUntil(lambda: bool(window.engine.runner.calls), timeout=2000)
+    assert window.engine.runner.calls == [("open_alerts", None, None)]
+
+
 def test_column_chooser_lists_every_header_and_hides_columns(
     hub_window: Any,
 ) -> None:
