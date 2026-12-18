@@ -364,6 +364,169 @@ def test_canvas_paints_reasons_and_critical_outlines(qtbot: Any, reason: str) ->
     assert not image.isNull()
 
 
+# --- Status cell, glyphs, title elision, tooltips and done rows ---
+
+
+def _done_chart() -> ChartPayload:
+    """Epic 10 over the chain 1 -> 2 -> 3 plus the closed sub-issue 7."""
+    kids = [ref(R, 1), ref(R, 2), ref(R, 3), ref(R, 7, state="closed")]
+    return _chart(
+        issue(R, 10, sub_issues=kids),
+        issue(R, 1),
+        issue(R, 2, blocked_by=[ref(R, 1)]),
+        issue(R, 3, blocked_by=[ref(R, 2)]),
+    )
+
+
+def _without_status(payload: ChartPayload) -> ChartPayload:
+    from dataclasses import replace
+
+    items = tuple(replace(item, status="", status_chip=None) for item in payload.items)
+    return replace(payload, items=items)
+
+
+def test_label_text_marks_critical_and_done_items(qtbot: Any) -> None:
+    from dataclasses import replace
+
+    from mcp_coder.hub.ui.chart_dialog import CRITICAL_MARK, DONE_MARK, label_text
+
+    del qtbot
+    item = replace(
+        _chain().items[1],
+        title="Two",
+        status="04:plan-review",
+        on_critical_path=False,
+        done=False,
+        progress="",
+    )
+
+    assert label_text(item) == f"{item.ref} Two"
+    critical = label_text(replace(item, on_critical_path=True))
+    assert critical.startswith(CRITICAL_MARK)
+    assert critical == f"◆ {item.ref} Two"
+    assert label_text(replace(item, done=True)).startswith(DONE_MARK)
+    assert label_text(replace(item, done=True)).startswith("✓ ")
+    with_progress = label_text(replace(item, progress="(1/3)"))
+    assert with_progress == f"{item.ref} Two (1/3)"
+    assert "04:plan-review" not in label_text(item)
+    assert label_text(replace(item, in_cycle=True)).endswith("  (cycle)")
+
+
+def test_label_text_uses_the_given_title(qtbot: Any) -> None:
+    from dataclasses import replace
+
+    from mcp_coder.hub.ui.chart_dialog import label_text
+
+    del qtbot
+    item = replace(_chain().items[1], title="A long title", on_critical_path=False)
+
+    assert label_text(item, title="short…") == f"{item.ref} short…"
+
+
+def test_label_text_without_a_title_is_the_ref(qtbot: Any) -> None:
+    from dataclasses import replace
+
+    from mcp_coder.hub.ui.chart_dialog import label_text
+
+    del qtbot
+    item = replace(_chain().items[1], title="", on_critical_path=False)
+
+    assert label_text(item) == item.ref
+
+
+def test_canvas_grows_with_a_status_column(qtbot: Any) -> None:
+    from dataclasses import replace
+
+    from mcp_coder.hub.ui.chart_dialog import ChartCanvas
+
+    plain = _without_status(_chain())
+    items = list(plain.items)
+    items[1] = replace(items[1], status="04:plan-review", status_chip="#fbca04")
+    with_status = replace(plain, items=tuple(items))
+    without = ChartCanvas(plain)
+    qtbot.addWidget(without)
+    canvas = ChartCanvas(with_status)
+    qtbot.addWidget(canvas)
+
+    assert canvas.minimumSize().width() > without.minimumSize().width()
+    assert canvas.grab().isNull() is False
+
+
+def test_long_title_is_elided_and_the_tooltip_shows_it(
+    qtbot: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from dataclasses import replace
+
+    from PySide6.QtCore import QEvent, QPoint
+    from PySide6.QtGui import QHelpEvent
+    from PySide6.QtWidgets import QApplication
+
+    from mcp_coder.hub.ui import chart_dialog
+    from mcp_coder.hub.ui.chart_dialog import TITLE_CHARS, ChartCanvas
+
+    payload = _without_status(_chain())
+    items = list(payload.items)
+    items[1] = replace(items[1], title="a", reason="")
+    short = ChartCanvas(replace(payload, items=tuple(items)))
+    qtbot.addWidget(short)
+    long_title = "word " * 60
+    items[1] = replace(items[1], title=long_title)
+    canvas = ChartCanvas(replace(payload, items=tuple(items)))
+    qtbot.addWidget(canvas)
+    fm = canvas.fontMetrics()
+
+    room = TITLE_CHARS * fm.averageCharWidth() + fm.height()
+    assert canvas.minimumSize().width() <= short.minimumSize().width() + room
+    assert canvas.minimumSize().width() < (
+        short.minimumSize().width() + fm.horizontalAdvance(long_title)
+    )
+
+    shown: list[str] = []
+
+    class _FakeToolTip:
+        @staticmethod
+        def showText(pos: Any, text: str, widget: Any = None) -> None:
+            del pos, widget
+            shown.append(text)
+
+        @staticmethod
+        def hideText() -> None:
+            shown.append("<hidden>")
+
+    monkeypatch.setattr(chart_dialog, "QToolTip", _FakeToolTip)
+    box = canvas.chart_layout.boxes[1]
+    point = QPoint(int(box.label.x + 2), int(box.label.y + box.label.h / 2))
+
+    off = QPoint(2, 2)
+    for pos in (point, off):
+        QApplication.sendEvent(
+            canvas, QHelpEvent(QEvent.Type.ToolTip, pos, canvas.mapToGlobal(pos))
+        )
+
+    assert shown == [long_title, "<hidden>"]
+
+
+def test_canvas_with_done_items_has_a_done_lane_and_paints(qtbot: Any) -> None:
+    payload = _done_chart()
+    assert any(item.done for item in payload.items)
+    dialog = _dialog(qtbot, payload)
+
+    assert dialog.canvas.chart_layout.done_header is not None
+    assert not dialog.canvas.grab().isNull()
+
+
+def test_row_tooltip_adds_the_reason_on_a_second_line(qtbot: Any) -> None:
+    from dataclasses import replace
+
+    from mcp_coder.hub.ui.chart_dialog import row_tooltip
+
+    del qtbot
+    item = replace(_chain().items[2], title="Two", reason="waiting for #3")
+
+    assert row_tooltip(item) == "Two\nwaiting for #3"
+    assert row_tooltip(replace(item, reason="")) == "Two"
+
+
 # --- handler, DIALOGS reuse, snapshot refresh and registration ---
 
 _CLOSED_NOTE = "group no longer open — not updating"

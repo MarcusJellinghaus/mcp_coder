@@ -26,6 +26,7 @@ from PySide6.QtGui import (
     QDesktopServices,
     QFont,
     QFontMetrics,
+    QHelpEvent,
     QMouseEvent,
     QPainter,
     QPaintEvent,
@@ -39,6 +40,7 @@ from PySide6.QtWidgets import (
     QDialogButtonBox,
     QLabel,
     QScrollArea,
+    QToolTip,
     QVBoxLayout,
     QWidget,
 )
@@ -47,6 +49,7 @@ from ..core.chart_layout import (
     Arrow,
     ChartLayout,
     ChartMetrics,
+    ItemBox,
     colour_role,
     item_at,
     layout_chart,
@@ -71,15 +74,29 @@ if TYPE_CHECKING:
 
 __all__ = [
     "COLOURS",
+    "CRITICAL_MARK",
     "DIALOGS",
+    "DONE_MARK",
+    "TITLE_CHARS",
     "ChartCanvas",
     "ChartDialog",
     "bar_font",
     "colour",
     "install",
+    "label_text",
     "notes_html",
     "open_dependency_chart",
+    "row_tooltip",
 ]
+
+CRITICAL_MARK = "◆ "
+"""Label prefix of a critical-path row (a text glyph, not an emoji)."""
+
+DONE_MARK = "✓ "
+"""Label prefix of a done row (a text glyph, not an emoji)."""
+
+TITLE_CHARS = 60
+"""Title elision width in average character widths; the full title goes in the tooltip."""
 
 COLOURS: dict[str, tuple[str, str]] = {
     "progress": ("#4a90d9", "#5fa8f0"),
@@ -109,6 +126,13 @@ ROW_FACTOR = 1.6
 _HEAD = 0.25
 """Arrow head length as a share of the row height."""
 
+_CHIP_SCALE = 0.6
+"""Status chip side as a fraction of the font height, as ``CellDelegate`` draws it."""
+_CHIP_INSET = 3
+"""Space between the Status cell's left edge and the chip, in pixels."""
+_CHIP_GAP = 4
+"""Space between the chip and the Status text, in pixels."""
+
 _NO_LONGER_OPEN = "group no longer open — not updating"
 
 _SWATCH = '<span style="background:{}">&nbsp;&nbsp;&nbsp;</span>&nbsp;{}'
@@ -127,14 +151,28 @@ def bar_font(item: ChartItem, font: QFont) -> QFont:
     return result
 
 
-def label_text(item: ChartItem) -> str:
-    """Return the row label: ``{ref} {title}  {status}``, plus ``(cycle)``."""
-    parts = [f"{item.ref} {item.title}"]
-    if item.status:
-        parts.append(item.status)
+def label_text(item: ChartItem, title: str | None = None) -> str:
+    """Return ``[◆ |✓ ]{ref} {title}[ {progress}][  (cycle)]``; the status has its own column.
+
+    ``title`` replaces ``item.title`` (the canvas passes the elided title).
+    Without a title the label is the ref alone.
+    """
+    shown = item.title if title is None else title
+    mark = CRITICAL_MARK if item.on_critical_path else DONE_MARK if item.done else ""
+    text = mark + " ".join(part for part in (item.ref, shown, item.progress) if part)
     if item.in_cycle:
-        parts.append("(cycle)")
-    return "  ".join(parts)
+        text += "  (cycle)"
+    return text
+
+
+def row_tooltip(item: ChartItem) -> str:
+    """Return the full title, plus ``item.reason`` on a second line when set.
+
+    The tooltip always shows the reason: a one-step bar is usually too narrow
+    for it.
+    """
+    title = item.title or item.ref
+    return f"{title}\n{item.reason}" if item.reason else title
 
 
 def notes_html(payload: ChartPayload, dark: bool, closed: bool) -> str:
@@ -193,18 +231,51 @@ class ChartCanvas(QWidget):
         self.chart_layout = self._relayout()
         self.update()
 
+    def _label(self, item: ChartItem) -> str:
+        """Return the row label with the title elided to ``TITLE_CHARS``."""
+        fm = self.fontMetrics()
+        title = fm.elidedText(
+            item.title,
+            Qt.TextElideMode.ElideRight,
+            TITLE_CHARS * fm.averageCharWidth(),
+        )
+        return label_text(item, title)
+
+    def _chip_side(self) -> int:
+        """Return the Status chip's side for the current font."""
+        return round(self.fontMetrics().height() * _CHIP_SCALE)
+
     def _metrics(self) -> ChartMetrics:
-        """Return the grid sizes for the current font."""
+        """Return the grid sizes for the current font.
+
+        The Status column is as wide as its widest text plus the chip; 0
+        when no item has a status.
+        """
         fm = self.fontMetrics()
         line = fm.height()
         indent = float(fm.horizontalAdvance("    "))
         padding = float(line)
         label_width = max(
             (
-                item.depth * indent + fm.horizontalAdvance(label_text(item))
+                item.depth * indent + fm.horizontalAdvance(self._label(item))
                 for item in self.payload.items
             ),
             default=0.0,
+        )
+        status_text = max(
+            (
+                fm.horizontalAdvance(item.status)
+                for item in self.payload.items
+                if item.status
+            ),
+            default=None,
+        )
+        status_width = (
+            0.0
+            if status_text is None
+            else float(
+                _CHIP_INSET + self._chip_side() + _CHIP_GAP + status_text + padding
+            )
         )
         return ChartMetrics(
             row_height=float(round(line * ROW_FACTOR)),
@@ -212,6 +283,7 @@ class ChartCanvas(QWidget):
             label_width=label_width + padding,
             header_height=float(round(line * ROW_FACTOR)),
             indent=indent,
+            status_width=status_width,
         )
 
     def _relayout(self) -> ChartLayout:
@@ -232,10 +304,14 @@ class ChartCanvas(QWidget):
             self.update()
 
     def paintEvent(self, event: QPaintEvent) -> None:
-        """Paint headers, grid, labels, bars and arrows from the layout."""
+        """Paint headers, grid, labels, Status cells, bars and arrows from the layout.
+
+        Done rows draw their label and Status text in the greyed text colour.
+        """
         del event
         dark = is_dark(self.palette())
         text = self.palette().color(QPalette.ColorRole.WindowText)
+        grey = self.palette().color(QPalette.ColorRole.PlaceholderText)
         layout = self.chart_layout
         painter = QPainter(self)
         try:
@@ -246,20 +322,18 @@ class ChartCanvas(QWidget):
                     QPointF(cell.x, 0.0), QPointF(cell.x, float(layout.height))
                 )
             painter.setPen(text)
-            for index, cell in enumerate(layout.steps, start=1):
+            headers = [(cell, f"Step {i}") for i, cell in enumerate(layout.steps, 1)]
+            if layout.done_header is not None:
+                headers.append((layout.done_header, "Done"))
+            for cell, header in headers:
                 painter.drawText(
                     QRectF(cell.x, cell.y, cell.w, cell.h),
                     Qt.AlignmentFlag.AlignCenter,
-                    f"Step {index}",
+                    header,
                 )
             for item, box in zip(self.payload.items, layout.boxes, strict=True):
-                painter.setPen(text)
-                label = box.label
-                painter.drawText(
-                    QRectF(label.x, label.y, label.w, label.h),
-                    Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
-                    label_text(item),
-                )
+                row_text = grey if item.done else text
+                self._paint_cells(painter, item, box, row_text)
                 if box.bar is None:
                     continue
                 bar = QRectF(box.bar.x, box.bar.y, box.bar.w, box.bar.h)
@@ -269,6 +343,33 @@ class ChartCanvas(QWidget):
                 _paint_arrow(painter, arrow, colour("arrow", dark), head)
         finally:
             painter.end()
+
+    def _paint_cells(
+        self, painter: QPainter, item: ChartItem, box: ItemBox, text: QColor
+    ) -> None:
+        """Paint the row's label and its Status cell (chip, then text) in ``text``."""
+        align = Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
+        label = box.label
+        painter.setPen(text)
+        painter.drawText(
+            QRectF(label.x, label.y, label.w, label.h), align, self._label(item)
+        )
+        if not item.status:
+            return
+        cell = box.status
+        left = cell.x + _CHIP_INSET
+        if item.status_chip is not None:
+            side = self._chip_side()
+            chip = QColor(item.status_chip)
+            painter.setPen(chip.darker(130))
+            painter.setBrush(chip)
+            painter.drawRect(QRectF(left, cell.y + (cell.h - side) / 2, side, side))
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.setPen(text)
+            left += side + _CHIP_GAP
+        painter.drawText(
+            QRectF(left, cell.y, cell.x + cell.w - left, cell.h), align, item.status
+        )
 
     def _paint_bar(  # pylint: disable=too-many-arguments,too-many-positional-arguments
         self, painter: QPainter, item: ChartItem, bar: QRectF, dark: bool, text: QColor
@@ -310,11 +411,32 @@ class ChartCanvas(QWidget):
         boxes = self.chart_layout.boxes
         return boxes[0].label.h * _HEAD if boxes else 0.0
 
+    def _item_at(self, x: float, y: float) -> ChartItem | None:
+        """Return the item of the row at ``(x, y)``; ``None`` off the rows."""
+        key = item_at(self.chart_layout, x, y)
+        return next((i for i in self.payload.items if i.key == key), None)
+
+    def event(self, event: QEvent) -> bool:
+        """Show the row tooltip (full title and state reason) over a row.
+
+        Returns:
+            ``True`` for a tooltip event, else what ``QWidget.event`` returns.
+        """
+        if event.type() == QEvent.Type.ToolTip and isinstance(event, QHelpEvent):
+            position = event.pos()
+            item = self._item_at(position.x(), position.y())
+            if item is None:
+                QToolTip.hideText()
+                event.ignore()
+            else:
+                QToolTip.showText(event.globalPos(), row_tooltip(item), self)
+            return True
+        return super().event(event)
+
     def mouseDoubleClickEvent(self, event: QMouseEvent) -> None:
         """Open the url of the row under the cursor with the desktop's browser."""
         position = event.position()
-        key = item_at(self.chart_layout, position.x(), position.y())
-        item = next((i for i in self.payload.items if i.key == key), None)
+        item = self._item_at(position.x(), position.y())
         if item is None:
             super().mouseDoubleClickEvent(event)
             return
