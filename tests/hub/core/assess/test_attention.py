@@ -147,7 +147,7 @@ def test_contributor_spec() -> None:
 @pytest.mark.parametrize(
     ("label", "level", "reason"),
     [
-        (S71, Attention.YELLOW, f"{S71}: automation handles it"),
+        (S71, Attention.YELLOW, f"{S71}: the bot is fixing it"),
         (S91, Attention.RED, f"{S91}: needs you; a process covers it"),
         (S99F, Attention.DARK_RED, f"{S99F}: no process covers it; take a look"),
     ],
@@ -222,7 +222,7 @@ def test_label_level_follows_config() -> None:
             (S82, BLOCKED),
             Attention.RED,
             (
-                f"{S82}: automation handles it",
+                f"{S82}: the bot is fixing it",
                 "held: automation won't handle CI failing",
             ),
         ),

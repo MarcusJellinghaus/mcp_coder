@@ -98,7 +98,7 @@ The steps are the sub-issues of epic [#1561](https://github.com/MarcusJellinghau
 
 Levels come from the status label's `attention` field in `labels.json`, plus rules in code for PR health, label combinations and mismatches (D-22). The rules cover issue rows and PR rows (R-43).
 
-- **R-45** Yellow: a problem the automation handles itself (merge conflict → fix-conflict, failing CI → fix-ci). Only while Launch bot runs for the repo; with Launch bot off the same problem is red ("… — Launch bot is off"). Never on PR rows: no bot acts on a PR without an issue.
+- **R-45** Yellow: keep an eye on it. Either the bot is fixing something (status 71/72/81/82; on status-10 a merge conflict or failing CI that the coordinator escalates to fix-conflict / fix-ci — only while Launch bot runs for the repo; with Launch bot off the same problem is red, "… — Launch bot is off"), or something small needs a look (e.g. nobody assigned, local work in the session folder, untrusted issue body, sessions unknown, all sub-issues closed). Never on PR rows: no bot acts on a PR without an issue.
 - **R-46** Red: needs me, and a known process covers it, so an interactive session opens (review comments → `/pr_comment_triage`). Also a PR row with a merge conflict or failing CI, where no process covers the problem ("no issue, so no bot fixes it").
 - **R-47** Dark red: no process covers it, I have to look (label/Jenkins mismatch, several status labels, merge failed, stuck bot label, untrusted PR author or feedback, on issue rows and PR rows).
 

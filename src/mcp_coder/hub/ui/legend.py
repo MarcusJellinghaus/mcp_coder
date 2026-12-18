@@ -29,7 +29,11 @@ from .tree_model import ATTENTION_LEVELS, GREY
 __all__ = ["legend_html", "show_legend_dialog"]
 
 LEVEL_SENTENCES: dict[Attention, str] = {
-    Attention.YELLOW: "automation handles it",
+    Attention.YELLOW: (
+        "keep an eye on it. The bot is fixing something, or something small"
+        " needs a look (e.g. nobody assigned, untrusted issue body, sessions"
+        " unknown)"
+    ),
     Attention.RED: "needs you, a process exists",
     Attention.DARK_RED: "nothing covers it, look",
 }
