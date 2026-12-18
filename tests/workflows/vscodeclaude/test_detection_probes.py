@@ -1,5 +1,6 @@
 from unittest.mock import MagicMock, patch
 
+import psutil
 import pytest
 
 from mcp_coder.workflows.vscodeclaude import detection
@@ -88,20 +89,18 @@ class TestVSCodeProcessNameMatching:
         """_get_vscode_processes does not include processes with 'code' substring."""
         # Build mock process entries: one real VSCode, one with 'code' substring
         mock_vscode = MagicMock()
-        mock_vscode.info = {
-            "pid": 1001,
-            "name": "Code.exe",
-            "cmdline": [
-                r"C:\Program Files\VSCode\Code.exe",
-                "workspace.code-workspace",
-            ],
-        }
+        mock_vscode.info = {"pid": 1001, "name": "Code.exe"}
+        mock_vscode.cmdline.return_value = [
+            r"C:\Program Files\VSCode\Code.exe",
+            "workspace.code-workspace",
+        ]
         mock_checker = MagicMock()
-        mock_checker.info = {
-            "pid": 2002,
-            "name": "my-code-tool.exe",
-            "cmdline": [r"C:\tools\my-code-tool.exe", "--project", "my_repo_42"],
-        }
+        mock_checker.info = {"pid": 2002, "name": "my-code-tool.exe"}
+        mock_checker.cmdline.return_value = [
+            r"C:\tools\my-code-tool.exe",
+            "--project",
+            "my_repo_42",
+        ]
 
         clear_vscode_process_cache()
         with patch(
@@ -119,11 +118,10 @@ class TestVSCodeProcessNameMatching:
     ) -> None:
         """_get_vscode_processes does not include Code - Insiders.exe processes."""
         mock_insiders = MagicMock()
-        mock_insiders.info = {
-            "pid": 3003,
-            "name": "Code - Insiders.exe",
-            "cmdline": [r"C:\Program Files\VSCode Insiders\Code - Insiders.exe"],
-        }
+        mock_insiders.info = {"pid": 3003, "name": "Code - Insiders.exe"}
+        mock_insiders.cmdline.return_value = [
+            r"C:\Program Files\VSCode Insiders\Code - Insiders.exe"
+        ]
 
         clear_vscode_process_cache()
         with patch(
@@ -133,6 +131,54 @@ class TestVSCodeProcessNameMatching:
             processes = _get_vscode_processes(refresh=True)
 
         assert all(p["pid"] != 3003 for p in processes)
+
+    def test_get_vscode_processes_does_not_read_cmdline_of_non_vscode(
+        self,
+    ) -> None:
+        """cmdline() is read only for processes whose name is a VSCode name."""
+        mock_other = MagicMock()
+        mock_other.info = {"pid": 2002, "name": "my-code-tool.exe"}
+        mock_vscode = MagicMock()
+        mock_vscode.info = {"pid": 1001, "name": "Code.exe"}
+        mock_vscode.cmdline.return_value = [r"C:\...\Code.exe"]
+
+        clear_vscode_process_cache()
+        try:
+            with patch(
+                "mcp_coder.workflows.vscodeclaude.detection.psutil.process_iter",
+                return_value=[mock_other, mock_vscode],
+            ):
+                _get_vscode_processes(refresh=True)
+        finally:
+            clear_vscode_process_cache()
+
+        mock_other.cmdline.assert_not_called()
+        mock_vscode.cmdline.assert_called_once()
+
+    def test_get_vscode_processes_skips_vscode_with_access_denied_cmdline(
+        self,
+    ) -> None:
+        """A VSCode process whose cmdline raises AccessDenied is left out."""
+        mock_denied = MagicMock()
+        mock_denied.info = {"pid": 1001, "name": "Code.exe"}
+        mock_denied.cmdline.side_effect = psutil.AccessDenied(pid=1001)
+        ok_cmdline = [r"C:\...\Code.exe", r"C:\Work\My_Repo_42"]
+        mock_ok = MagicMock()
+        mock_ok.info = {"pid": 1002, "name": "Code.exe"}
+        mock_ok.cmdline.return_value = ok_cmdline
+
+        clear_vscode_process_cache()
+        try:
+            with patch(
+                "mcp_coder.workflows.vscodeclaude.detection.psutil.process_iter",
+                return_value=[mock_denied, mock_ok],
+            ):
+                processes = _get_vscode_processes(refresh=True)
+        finally:
+            clear_vscode_process_cache()
+
+        expected_cmdline = " ".join(arg.lower() for arg in ok_cmdline)
+        assert processes == [{"pid": 1002, "cmdline_lower": expected_cmdline}]
 
 
 class TestGetVSCodeWindowTitles:

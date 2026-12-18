@@ -111,7 +111,13 @@ _vscode_process_cache: dict[str, list[dict[str, Any]]] | None = None
 def _get_vscode_processes(refresh: bool = False) -> list[dict[str, Any]]:
     """Get list of VSCode processes with their command lines.
 
-    Caches results to avoid repeated slow process iteration.
+    Process names come from a name-only scan; ``cmdline()`` is read only for
+    processes whose name is in ``VSCODE_PROCESS_NAMES``, because reading the
+    cmdline of every process is slow on Windows (access-denied processes cost
+    tens of milliseconds each). A VSCode process whose cmdline cannot be read
+    (``AccessDenied``, ``NoSuchProcess``, ``ZombieProcess``) is left out.
+
+    Caches results to avoid repeated process iteration.
     Call with refresh=True at the start of operations to refresh the cache.
 
     Returns:
@@ -122,15 +128,15 @@ def _get_vscode_processes(refresh: bool = False) -> list[dict[str, Any]]:
     if _vscode_process_cache is not None and not refresh:
         return _vscode_process_cache.get("processes", [])
 
-    logger.debug("Scanning VSCode processes (this may be slow on Windows)...")
+    logger.debug("Scanning VSCode processes...")
     processes: list[dict[str, Any]] = []
-    for proc in psutil.process_iter(["pid", "name", "cmdline"]):
+    for proc in psutil.process_iter(["pid", "name"]):
         try:
             proc_name = proc.info.get("name", "") or ""
             if proc_name.lower() not in VSCODE_PROCESS_NAMES:
                 continue
 
-            cmdline = proc.info.get("cmdline") or []
+            cmdline = proc.cmdline()
             # Store lowercase cmdline for fast matching
             cmdline_lower = " ".join(str(arg).lower() for arg in cmdline)
             processes.append(
