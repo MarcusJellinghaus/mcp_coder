@@ -1,4 +1,4 @@
-"""View → Also show labels…: the checklist dialog and its UI-action handler."""
+"""View → Label groups…: the checklist dialog and its UI-action handler."""
 
 from __future__ import annotations
 
@@ -109,7 +109,7 @@ def test_items_follow_payload_order_and_saved_ones_are_checked(
 ) -> None:
     window, engine = _window(qtbot, make_hub_window, tmp_path)
     dialog = _open(window, engine, monkeypatch)
-    assert dialog.windowTitle() == "Also show labels"
+    assert dialog.windowTitle() == "Label groups"
     assert dialog.labels.objectName() == "labels"
     assert _items(dialog) == [("bug", False), ("docs", False), ("Hub", True)]
     assert dialog.ticked() == ["Hub"]
@@ -224,7 +224,7 @@ def test_view_menu_entry_opens_the_dialog(
     monkeypatch.setattr(QApplication, "activeWindow", staticmethod(lambda: window))
     assert extensions.UI_ACTIONS["extra_labels_dialog"] is open_extra_labels_dialog
     entry = next(
-        a for a in window.menu("View").actions() if a.text() == "Also show labels…"
+        a for a in window.menu("View").actions() if a.text() == "Label groups…"
     )
     entry.trigger()
     qtbot.waitUntil(

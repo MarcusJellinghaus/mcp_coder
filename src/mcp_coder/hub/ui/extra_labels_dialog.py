@@ -1,4 +1,4 @@
-"""View → Also show labels… (``extra_labels_dialog``): a checkable label list.
+"""View → Label groups… (``extra_labels_dialog``): a checkable label list.
 
 OK saves the ticked labels, in list order, through
 ``engine.set_extra_labels``; the engine's publish updates the tree. Never
@@ -30,7 +30,7 @@ if TYPE_CHECKING:
 
 __all__ = ["ExtraLabelsDialog", "open_extra_labels_dialog"]
 
-_TITLE = "Also show labels"
+_TITLE = "Label groups"
 
 
 class ExtraLabelsDialog(QDialog):
