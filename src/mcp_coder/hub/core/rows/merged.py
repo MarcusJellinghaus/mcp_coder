@@ -12,10 +12,9 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
-from mcp_coder.jenkins_operations.console_log import status_labels
 from mcp_coder.mcp_workspace_github import IssueData
 
-from ..assess.next_action import MERGED_ID
+from ..assess.next_action import is_merged_issue
 from ..model import AssessContext, IssueKey, RowFacts, RowView
 from .base import RowSelector
 
@@ -51,14 +50,7 @@ def select_kept_merged(
             continue
         if not memory.seen_active_open:
             continue
-        labels = status_labels(issue["labels"])
-        info = ctx.labels.status(labels[0]) if len(labels) == 1 else None
-        merged_label = (
-            ctx.labels.ignore_status_label(issue["labels"]) is None
-            and info is not None
-            and info.internal_id == MERGED_ID
-        )
-        if memory.last_pr_number is not None or merged_label:
+        if is_merged_issue(issue, memory, ctx.labels):
             picked.add(key)
     return picked
 

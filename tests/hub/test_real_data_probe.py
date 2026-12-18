@@ -66,7 +66,12 @@ ALLOWED_NEXT_ACTIONS: dict[str, tuple[str, ...]] = {
         "review follow-up needed",
         "behind base",
     ),
-    SessionAction.KEEP_ACTIVE: ("continue in VS Code",),
+    SessionAction.KEEP_ACTIVE: (
+        "continue in VS Code",
+        "merged —",
+        "closed —",
+        "status moved on —",
+    ),
     SessionAction.INVESTIGATE_ZOMBIE: ("close the stray VS Code window",),
     SessionAction.REMOVE_MISSING: ("entry is cleaned up automatically",),
     SessionAction.RESTART: _CLOSED_SESSION_TEXTS,

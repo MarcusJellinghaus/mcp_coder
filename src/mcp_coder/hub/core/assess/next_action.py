@@ -7,7 +7,9 @@ state; Next Action says what to do or what happens next (issue #1661 §2):
 
 - sessions unknown / error → ``retrying — see tooltip`` (yellow)
 - 2+ live sessions → ``close the extra sessions`` (dark red)
-- one live session → the session texts of ``_session_action``
+- one live session → the session texts of ``_session_action``; an active
+  session of a closed, merged or moved-on issue → ``merged — close VS Code``
+  / ``closed — …`` / ``status moved on — …`` plus what happens to the folder
 - unknown or 2+ status labels → ``fix status labels``; no status label →
   ``no status label — add status-01``
 - held → ``on hold: blocked by #N`` / ``on hold: label <name>``
@@ -34,10 +36,14 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
+from mcp_coder.jenkins_operations.console_log import status_labels
+from mcp_coder.mcp_workspace_github import IssueData
 from mcp_coder.workflows.vscodeclaude.assessment_layers import would_delete
 from mcp_coder.workflows.vscodeclaude.types import SessionAction, StatusRow
 
 from ..cycles.base import cycle_repos
+from ..labels import LabelCatalogue
+from ..memory import RowMemory
 from ..model import (
     AssessContext,
     Attention,
@@ -127,6 +133,11 @@ CLOSE_EPIC = "close the epic"
 NO_STATUS_ACTION = "no status label — add status-01"
 """Next action of an open issue without any status label."""
 
+SUPERSEDED_OFF_WHY = (
+    "Launch interactive is off — remove the folder by right-click after closing VS Code"
+)
+"""Why-line of an out-of-date active session whose folder the hub will not remove."""
+
 _SHOWN_BLOCKERS = 3
 """Blockers named in the hold text; the rest are counted as ``+K``."""
 
@@ -156,8 +167,88 @@ def _your_turn(step: str | None) -> str:
     return f"your turn: {step}" if step else "your turn"
 
 
+def is_merged_issue(
+    issue: IssueData, memory: RowMemory | None, catalogue: LabelCatalogue
+) -> bool:
+    """Return whether the issue counts as merged; its state is not checked.
+
+    Merged: a PR number is remembered for it, or its single status label is
+    the catalogue's ``merged`` status. The status label of an issue with an
+    ``ignore_status`` label is not counted.
+    """
+    if memory is not None and memory.last_pr_number is not None:
+        return True
+    if catalogue.ignore_status_label(issue["labels"]) is not None:
+        return False
+    labels = status_labels(issue["labels"])
+    info = catalogue.status(labels[0]) if len(labels) == 1 else None
+    return info is not None and info.internal_id == MERGED_ID
+
+
+def _superseded_action(
+    part: SessionPart,
+    cell: SessionCell | None,
+    draft: RowDraft,
+    facts: RowFacts,
+    ctx: AssessContext,
+) -> Next | None:
+    """Return the text of an active session whose issue closed, merged or moved on.
+
+    The tail says what happens to the folder once VS Code is closed: kept
+    (dirty), removed (Launch interactive on and clean or empty), else nothing
+    plus ``SUPERSEDED_OFF_WHY`` when Launch interactive is off.
+
+    Returns:
+        ``None`` when the issue facts are unknown or the session is up to date.
+    """
+    a = part.assessment
+    st = a.issue_state
+    issue = facts.issue.value
+    if st.unknown:
+        return None
+    if not st.is_open:
+        merged = issue is not None and is_merged_issue(
+            issue, ctx.memory.get(facts.key), ctx.labels
+        )
+        what = "merged" if merged else "closed"
+    elif st.is_stale or st.is_ineligible:
+        what = "status moved on"
+    else:
+        return None
+    on = cell is not None and cell.launch_interactive
+    if a.git_status == "Dirty":
+        tail = "; folder kept (local work)"
+    elif on and (a.git_status == "Clean" or a.signals.directory_empty):
+        tail = "; folder is then removed"
+    else:
+        tail = ""
+        if not on:
+            draft.why.append(SUPERSEDED_OFF_WHY)
+    return f"{what} — close VS Code{tail}", TURN_ME
+
+
+def _active_session_action(
+    part: SessionPart,
+    cell: SessionCell | None,
+    draft: RowDraft,
+    facts: RowFacts,
+    ctx: AssessContext,
+) -> Next:
+    """Return the text of the sole live, active session.
+
+    The out-of-date text when the issue closed, merged or moved on, else
+    ``continue in VS Code`` (👤).
+    """
+    superseded = _superseded_action(part, cell, draft, facts, ctx)
+    return superseded if superseded is not None else ("continue in VS Code", TURN_ME)
+
+
 def _session_action(  # pylint: disable=too-many-return-statements
-    part: SessionPart, cell: SessionCell | None, draft: RowDraft, key: IssueKey
+    part: SessionPart,
+    cell: SessionCell | None,
+    draft: RowDraft,
+    facts: RowFacts,
+    ctx: AssessContext,
 ) -> Next:
     """Return the text and turn of a row with exactly one live session.
 
@@ -173,14 +264,14 @@ def _session_action(  # pylint: disable=too-many-return-statements
         draft.raise_attention(Attention.RED, "stray VS Code window")
         return "close the stray VS Code window", TURN_ME
     if a.verdict.active:
-        return "continue in VS Code", TURN_ME
+        return _active_session_action(part, cell, draft, facts, ctx)
     if a.git_status == "Missing":
         draft.raise_attention(Attention.YELLOW, "session folder missing")
         if not on:
             draft.why.append(MISSING_OFF_WHY)
         return "entry is cleaned up automatically", TURN_DONE
     if st.dependency_blocked and st.is_eligible:
-        return _hold_text(key, draft.hold_reasons), TURN_HOLD
+        return _hold_text(facts.key, draft.hold_reasons), TURN_HOLD
     if a.git_status == "Dirty":
         if reopenable:
             return "double-click Session to reopen", TURN_ME
@@ -342,7 +433,7 @@ def _action(  # pylint: disable=too-many-arguments,too-many-positional-arguments
         draft.raise_attention(Attention.DARK_RED, "2+ sessions for this issue")
         return "close the extra sessions", TURN_ME
     if len(parts) == 1:
-        return _session_action(parts[0], cell, draft, facts.key)
+        return _session_action(parts[0], cell, draft, facts, ctx)
     if (problem := _label_problem(draft)) is not None:
         return problem
     status = draft.status

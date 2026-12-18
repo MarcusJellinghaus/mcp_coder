@@ -6,6 +6,7 @@ from typing import Any
 
 import pytest
 
+from mcp_coder.hub.core.assess.next_action import is_merged_issue
 from mcp_coder.hub.core.labels import catalogue_from_config
 from mcp_coder.hub.core.memory import RowMemory
 from mcp_coder.hub.core.model import AssessContext, IssueKey, Scope
@@ -122,6 +123,34 @@ def test_ignore_status_issue_is_merged_only_by_a_remembered_pr(
     issues = _issues(make_issue(1, labels=["Epic", S99], state="closed"))
     expected = {KEY} if picked else set()
     assert select_kept_merged(issues, {}, {}, _ctx(memory)) == expected
+
+
+@pytest.mark.parametrize(
+    ("labels", "memory", "merged"),
+    [
+        ([S99], None, True),
+        ([S04], RowMemory(last_pr_number=12), True),
+        ([S04], RowMemory(), False),
+        ([S04], None, False),
+        ([S04, S99], None, False),
+        (["Epic", S99], None, False),
+        (["Epic", S99], RowMemory(last_pr_number=12), True),
+    ],
+    ids=[
+        "merged_label",
+        "remembered_pr",
+        "neither",
+        "no_memory",
+        "two_status_labels",
+        "ignore_status_label",
+        "ignore_status_with_pr",
+    ],
+)
+def test_is_merged_issue(
+    labels: list[str], memory: RowMemory | None, merged: bool
+) -> None:
+    issue = make_issue(1, labels=labels, state="open")
+    assert is_merged_issue(issue, memory, catalogue_from_config(CONFIG)) is merged
 
 
 @pytest.mark.parametrize("scope", ["active", "groups", "all"])
