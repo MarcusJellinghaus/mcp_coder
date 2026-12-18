@@ -1,4 +1,4 @@
-"""Pure scheduling rules of the ``pr_health`` source: finality and next due time."""
+"""Pure rules of the ``pr_health`` source: finality, next due time, change tracking."""
 
 from __future__ import annotations
 
@@ -13,6 +13,8 @@ __all__ = [
     "UNKNOWN_RETRIES",
     "is_final",
     "next_due_at",
+    "unchanged_since",
+    "watermark_changed",
 ]
 
 RECHECK = timedelta(minutes=2)
@@ -57,3 +59,26 @@ def next_due_at(
     streak += 1
     delay = UNKNOWN_RECHECK if streak <= UNKNOWN_RETRIES else RECHECK
     return now + delay, streak
+
+
+def unchanged_since(
+    old: PrHealth | None,
+    old_since: datetime | None,
+    new: PrHealth | None,
+    now: datetime,
+) -> datetime | None:
+    """Return ``old_since`` while the health is unchanged, else ``now``; ``None`` without a health."""
+    if new is None:
+        return None
+    if old_since is not None and old == new:
+        return old_since
+    return now
+
+
+def watermark_changed(health: PrHealth | None, handled_at: str | None) -> bool:
+    """Return whether ``health`` was computed with another handled watermark.
+
+    ``False`` when ``health`` is ``None`` (the first assessment failed): the
+    entry waits for its normal ``RECHECK`` instead of re-running every poll.
+    """
+    return health is not None and health.review_watermark != handled_at

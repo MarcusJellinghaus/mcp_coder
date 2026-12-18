@@ -9,14 +9,23 @@ import inspect
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
+from datetime import UTC, datetime
+from typing import TYPE_CHECKING
 
 from mcp_coder.mcp_workspace_github import OpenPullRequest, PullRequestManager
 from mcp_coder.workflows.pr_health.assess import PrHealth
 
+from ..favourite_entries import parse_stored
 from ..model import IssueKey, PartKey
+
+if TYPE_CHECKING:
+    from ..settings import Settings
 
 UNLINKED_PRS = "unlinked_prs"
 """Selector name of the PR rows picked by the ``prs.unlinked`` setting."""
+
+COMMENTS_HANDLED_KEY = "prs.comments_handled"
+"""Settings path of the handled watermarks: casefolded ``owner/repo#N`` → UTC ISO time."""
 
 _BRANCH_ISSUE = re.compile(r"(?:^|/)(\d+)[-_]")
 
@@ -105,3 +114,64 @@ def closing_issue_numbers(manager: PullRequestManager, number: int) -> tuple[int
     """  # noqa: DOC502 - raised by the undecorated manager method
     method = inspect.unwrap(type(manager).get_closing_issue_numbers)
     return tuple(method(manager, number))
+
+
+def _stored_key(key: IssueKey) -> str:
+    """Return the casefolded stored form ``owner/repo#N`` of a PR key."""
+    return f"{key[0]}#{key[1]}".casefold()
+
+
+def clean_comments_handled(raw: object) -> dict[str, str]:
+    """Return the ``str`` → ``str`` entries of ``raw`` whose key parses as ``owner/repo#N``.
+
+    Anything but a dict reads as empty.
+    """
+    if not isinstance(raw, Mapping):
+        return {}
+    return {
+        k: v
+        for k, v in raw.items()
+        if isinstance(k, str) and isinstance(v, str) and parse_stored(k) is not None
+    }
+
+
+def comments_handled_at(settings: Settings, key: IssueKey) -> str | None:
+    """Return the stored handled watermark of PR ``key`` (casefolded lookup); None = none."""
+    stored = clean_comments_handled(settings.get(COMMENTS_HANDLED_KEY, {}))
+    wanted = _stored_key(key)
+    for k, v in stored.items():
+        if k.casefold() == wanted:
+            return v
+    return None
+
+
+def mark_comments_handled(old: object, key: IssueKey, now: datetime) -> dict[str, str]:
+    """Return the cleaned map with ``key`` set to ``now`` as UTC ISO, seconds precision.
+
+    Seconds precision matches GitHub's ``created_at``, so the watermark compares
+    with comment times as a string. Any other spelling of ``key`` is dropped.
+    """
+    stored = _stored_key(key)
+    kept = {
+        k: v for k, v in clean_comments_handled(old).items() if k.casefold() != stored
+    }
+    kept[stored] = now.astimezone(UTC).isoformat(timespec="seconds")
+    return kept
+
+
+def prune_comments_handled(
+    stored: Mapping[str, str], open_prs: Mapping[str, frozenset[int]]
+) -> dict[str, str]:
+    """Return the entries to keep: drop one only when its repo's open-PR list lacks the number.
+
+    ``open_prs`` maps a casefolded ``owner/repo`` to its open PR numbers, only
+    for repos whose list was fetched; without a list an entry is kept, as is a
+    malformed one.
+    """
+    kept: dict[str, str] = {}
+    for k, v in stored.items():
+        parsed = parse_stored(k)
+        numbers = open_prs.get(parsed[0].casefold()) if parsed is not None else None
+        if parsed is None or numbers is None or parsed[1] in numbers:
+            kept[k] = v
+    return kept

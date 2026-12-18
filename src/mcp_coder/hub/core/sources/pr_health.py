@@ -23,7 +23,8 @@ selected key on every run because its results replace the previous run's facts.
 ``OPEN_PRS``: the open PRs of the shown repos that no selected issue claims
 (``_Entry.last_pr``) and that ``prs.unlinked`` or a local favourite picks, with
 their ``assess_open_pr`` health (throttled like issues) and closing references
-(memoised per ``updated_at``), both kept in ``_pr_memory``.
+(memoised per ``updated_at``), both kept in ``_pr_memory``. PR rows get the
+handled watermark of ``prs.comments_handled``; a changed watermark makes the PR due.
 
 Errors are isolated per issue, per PR and per repo; only
 ``GitHubRateLimitError`` escapes ``poll``, so the engine pauses.
@@ -74,10 +75,18 @@ from .open_prs import (
     PrRowData,
     branch_issue_numbers,
     closing_issue_numbers,
+    comments_handled_at,
     is_mine,
     is_same_repo,
 )
-from .pr_health_rules import GRACE, RECHECK, UNKNOWN_RETRIES, next_due_at
+from .pr_health_rules import (
+    GRACE,
+    RECHECK,
+    UNKNOWN_RETRIES,
+    next_due_at,
+    unchanged_since,
+    watermark_changed,
+)
 
 __all__ = [
     "OPEN_PRS",
@@ -165,20 +174,6 @@ def is_assessed(
     return key in keys and issue["state"] == "open" and key not in parents
 
 
-def _since(
-    old: PrHealth | None,
-    old_since: datetime | None,
-    new: PrHealth | None,
-    now: datetime,
-) -> datetime | None:
-    """Return ``old_since`` while the health is unchanged, else ``now``; ``None`` without a health."""
-    if new is None:
-        return None
-    if old_since is not None and old == new:
-        return old_since
-    return now
-
-
 def _memory_update(pr_number: int | None, since: datetime | None) -> MemoryUpdate:
     """Return the update setting ``pr_unchanged_since`` and, with a number, ``last_pr_number``."""
 
@@ -197,7 +192,7 @@ class _Entry:
     """Last fact and row PR number of one issue; ``next_due`` None = final.
 
     ``unknown_streak``: consecutive assessments with an ``unknown`` mergeable
-    state. ``since``: when the value last changed (``_since``).
+    state. ``since``: when the value last changed (``unchanged_since``).
     """
 
     fact: Fact[PrHealth]
@@ -565,7 +560,7 @@ class PrHealthSource:
             error=error,
             same_repo=is_same_repo(pr, caches.ident.owner),
         )
-        since = _since(
+        since = unchanged_since(
             entry.row.health if entry else None,
             entry.since if entry else None,
             health,
@@ -586,13 +581,16 @@ class PrHealthSource:
     ) -> tuple[PrHealth | None, str | None, datetime | None, int]:
         """Return ``(health, error, next_due, unknown streak)`` of one PR.
 
-        Served from memory while not due; a failure resets the streak.
+        Served from memory while not due and the handled watermark is unchanged;
+        a failure resets the streak.
         """
+        handled = comments_handled_at(run.ctx.settings, key)
         if (
             entry is not None
             and key not in run.ctx.forced
             and entry.next_due
             and run.now < entry.next_due - GRACE
+            and not watermark_changed(entry.row.health, handled)
         ):
             return (
                 entry.row.health,
@@ -605,6 +603,7 @@ class PrHealthSource:
                 pr,
                 pr_cache=caches.pr_cache,
                 trusted=run.trusted,
+                handled_at=handled,
                 log_level=logging.INFO,
             )
         except Exception as exc:  # pylint: disable=broad-exception-caught  # isolated per PR
@@ -698,7 +697,7 @@ class PrHealthSource:
         last_pr = health.pr_number
         if last_pr is None and _LOST_PR_LOOKUPS.intersection(health.lookup_error):
             last_pr = prev.last_pr if prev else None
-        since = _since(
+        since = unchanged_since(
             prev.fact.value if prev else None,
             prev.since if prev else None,
             health,
