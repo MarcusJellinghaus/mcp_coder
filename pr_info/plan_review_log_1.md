@@ -31,3 +31,20 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-18
+
+**Findings**:
+
+`pr_info/steps/step_10.md:34` — medium — `_delete_reason` does not say that `is_ineligible` maps to `status moved on`. The issue defines "status moved on" as `is_stale or is_ineligible`. In `assessment.py:494-498`, `is_stale` is only computed when `not is_ineligible`. So the most common delete after a status change (the issue moved to a status that needs no session) has `is_stale=False, is_ineligible=True`. `_ineligibility_reasons` has no term for it, so the tooltip would read `Decision: delete — ineligible`. Fix: map `is_stale or is_ineligible` → `status moved on`, and add a test for an `is_ineligible`-only DELETE. The planned "stale + unassigned" case cannot happen in production, because `is_stale` is only set for assigned issues.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_10.md around line 34, have `_delete_reason` map `is_stale or is_ineligible` to `status moved on`, so a DELETE with only `is_ineligible` set never reads `Decision: delete — ineligible`. Add a test for a DELETE with `is_ineligible=True, is_stale=False` that expects `status moved on`. Replace the planned 'stale + unassigned' test case with one that can happen in production, since `is_stale` is only set for assigned issues.
+
+**Changes**:
+
+applied
+applied
