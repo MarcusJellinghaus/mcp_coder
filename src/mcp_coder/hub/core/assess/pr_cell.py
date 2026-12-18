@@ -210,7 +210,7 @@ def _problem_flags(health: PrHealth) -> list[PrFlag]:
 
 
 def _state_flags(health: PrHealth) -> list[PrFlag]:
-    """Return the mergeable-state, draft and running-CI flags.
+    """Return the mergeable-state, review-request, draft and running-CI flags.
 
     ``behind base``, ``blocked`` and ``unstable`` never show on a draft; on
     any other PR they show whatever the CI state.
@@ -233,6 +233,9 @@ def _state_flags(health: PrHealth) -> list[PrFlag]:
         )
     if not_draft and state == "unstable":
         flags.append(PrFlag("unstable", "a non-required check is not passing"))
+    if logins := health.requested_reviewers:
+        reviewers = ", ".join(f"@{login}" for login in logins)
+        flags.append(PrFlag("review requested", f"waiting for {reviewers}"))
     if health.draft is True:
         flags.append(DRAFT_FLAG)
     if health.ci_running:
@@ -303,7 +306,8 @@ def health_flags(health: PrHealth) -> list[PrFlag]:
     """Return the flags of an open PR, worst first (issue rows and PR rows).
 
     Order: trust, conflict / failing CI / alerts, review feedback, mergeable
-    state / draft / running CI / pending mergeability, then good news.
+    state / review requested / draft / running CI / pending mergeability,
+    then good news.
     Flag texts carry no counts (counts go into ``label`` and ``source``), so
     the PR column's filter values stay stable.
     """

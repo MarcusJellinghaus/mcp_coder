@@ -104,6 +104,19 @@ class TestAssessOpenPr:
         pr_cache.label_events.assert_not_called()
         pr_cache.branch_ci_status.assert_not_called()
 
+    def test_requested_reviewers_from_the_pr(self) -> None:
+        """Pending review requests of the open-PR list become a tuple."""
+        pr: OpenPullRequest = {**PR, "requested_reviewers": ["alice"]}
+        health, _ = _assess_open(pr=pr)
+
+        assert health.requested_reviewers == ("alice",)
+
+    def test_requested_reviewers_missing_key_is_empty(self) -> None:
+        """A PR without the ``requested_reviewers`` key gives an empty tuple."""
+        health, _ = _assess_open()
+
+        assert health.requested_reviewers == ()
+
     def test_merge_conflict_does_not_stop_the_checks(self) -> None:
         """Full mode: a dirty PR still gets CI, alerts and feedback checked."""
         health, pr_cache = _assess_open(mergeable_state="dirty")

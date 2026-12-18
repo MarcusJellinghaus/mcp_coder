@@ -87,6 +87,18 @@ def test_full_order_worst_first() -> None:
             ["draft", "CI running", "mergeability pending"],
         ),
         (
+            {
+                "mergeable_state": "unstable",
+                "requested_reviewers": ("alice",),
+                "draft": True,
+            },
+            ["review requested", "draft", "CI passed"],
+        ),
+        (
+            {"mergeable_state": "unstable", "requested_reviewers": ("alice",)},
+            ["unstable", "review requested", "CI passed"],
+        ),
+        (
             {"trusted_comments": 1, "mergeable_state": "behind", "approved": True},
             ["comments", "behind base", "CI passed", "approved"],
         ),
@@ -98,6 +110,8 @@ def test_full_order_worst_first() -> None:
         "blocked, running",
         "unstable, failing",
         "draft, running, pending",
+        "review requested, draft",
+        "unstable, review requested",
         "tail",
     ],
 )
@@ -160,6 +174,29 @@ def test_cell_text_counts_bad_news_and_hides_ci_passed() -> None:
 def test_cell_text_all_green_and_approved() -> None:
     row = pr_row(replace(GREEN, approved=True))
     assert PR_COLUMN.text(row) == "#518 · CI passed, approved"
+
+
+def test_review_requested_flag_source() -> None:
+    health = replace(GREEN, requested_reviewers=("alice", "bob"))
+    flag = health_flags(health)[0]
+    assert (flag.text, flag.source, flag.shown) == (
+        "review requested",
+        "waiting for @alice, @bob",
+        "review requested",
+    )
+
+
+def test_no_review_requested_flag_without_requests() -> None:
+    texts = [flag.text for flag in health_flags(replace(GREEN, requested_reviewers=()))]
+    assert "review requested" not in texts
+
+
+def test_cell_text_review_requested_hides_ci_passed() -> None:
+    row = pr_row(replace(GREEN, requested_reviewers=("alice",)))
+    assert PR_COLUMN.text(row) == "#518 · review requested"
+    tooltip = PR_COLUMN.tooltip(row)
+    assert tooltip is not None
+    assert "review requested: waiting for @alice" in tooltip.splitlines()
 
 
 def test_tooltip_and_filter_values_keep_every_flag() -> None:

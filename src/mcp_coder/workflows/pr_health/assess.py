@@ -87,6 +87,9 @@ class PrHealth:
     trusted_changes_requested: int | None = None
     trusted_comments: int | None = None
     review_watermark: str | None = None
+    requested_reviewers: tuple[str, ...] | None = None
+    """User logins with a pending review request (open-PR list); GitHub drops a
+    reviewer once they review. Team requests are not included. None = no PR."""
     lookup_error: tuple[str, ...] = ()
 
     @property
@@ -234,6 +237,7 @@ def _with_pr(health: PrHealth, pr: OpenPullRequest) -> PrHealth:
         head_sha=pr["head_sha"],
         draft=pr["draft"],
         base_branch=pr["base_branch"],
+        requested_reviewers=tuple(pr.get("requested_reviewers") or ()),
     )
 
 
