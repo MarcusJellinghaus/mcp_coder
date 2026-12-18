@@ -24,6 +24,8 @@ from PySide6.QtGui import (
     QBrush,
     QColor,
     QDesktopServices,
+    QFont,
+    QFontMetrics,
     QMouseEvent,
     QPainter,
     QPaintEvent,
@@ -72,6 +74,7 @@ __all__ = [
     "DIALOGS",
     "ChartCanvas",
     "ChartDialog",
+    "bar_font",
     "colour",
     "install",
     "notes_html",
@@ -79,15 +82,26 @@ __all__ = [
 ]
 
 COLOURS: dict[str, tuple[str, str]] = {
-    "critical": ("#d9534f", "#ef7a76"),
-    "slack": ("#5b9bd5", "#6cb4f0"),
-    "neutral": ("#9e9e9e", "#7a7a7a"),
+    "progress": ("#4a90d9", "#5fa8f0"),
+    "waiting": ("#b0b0b0", "#6e6e6e"),
+    "error": ("#d9534f", "#ef7a76"),
+    "attention": ("#f0c419", "#d4a72c"),
+    "done": ("#c8e6c9", "#4f6f52"),
+    "other": ("#9e9e9e", "#7a7a7a"),
     "summary": ("#424242", "#c8c8c8"),
+    "critical_inner": ("#222222", "#101010"),
+    "critical_outer": ("#e67e00", "#ffa040"),
     "arrow": ("#555555", "#d0d0d0"),
-    "cycle": ("#e69500", "#ffb74d"),
+    "cycle": ("#8e44ad", "#c39bd3"),
     "grid": ("#e0e0e0", "#454545"),
 }
-"""Role -> (light, dark) colour: "critical", "slack", "neutral", "summary", "arrow", "cycle", "grid"."""
+"""Role -> (light, dark) colour.
+
+Bar fills per ``colour_role`` (the six states and "summary"; "waiting" gets
+diagonal stripes on top), the critical-path double outline
+("critical_outer", "critical_inner"), "arrow", the "cycle" outline (not
+orange, so it never reads as the critical path) and "grid".
+"""
 
 ROW_FACTOR = 1.6
 """Row height as a multiple of the font's line height."""
@@ -104,6 +118,13 @@ def colour(role: str, dark: bool) -> QColor:
     """Return the ``QColor`` of ``role`` for a dark or light palette."""
     light, dark_colour = COLOURS[role]
     return QColor(dark_colour if dark else light)
+
+
+def bar_font(item: ChartItem, font: QFont) -> QFont:
+    """Return the font of the text inside ``item``'s bar: bold on the critical path."""
+    result = QFont(font)
+    result.setBold(item.on_critical_path)
+    return result
 
 
 def label_text(item: ChartItem) -> str:
@@ -125,10 +146,17 @@ def notes_html(payload: ChartPayload, dark: bool, closed: bool) -> str:
     """
     swatch = {role: COLOURS[role][1 if dark else 0] for role in COLOURS}
     legend = [
-        _SWATCH.format(swatch["critical"], "critical path"),
-        _SWATCH.format(swatch["slack"], "has slack"),
-        _SWATCH.format(swatch["neutral"], "no slack, off the critical path"),
+        _SWATCH.format(swatch["progress"], "in progress"),
+        _SWATCH.format(swatch["waiting"], "waiting (striped)"),
+        _SWATCH.format(swatch["error"], "error / needs action"),
+        _SWATCH.format(swatch["attention"], "needs attention"),
+        _SWATCH.format(swatch["done"], "done"),
+        _SWATCH.format(swatch["other"], "other"),
         _SWATCH.format(swatch["summary"], "summary span"),
+        _SWATCH.format(
+            swatch["critical_outer"],
+            "thick double outline, bold bar text, ◆ = critical path",
+        ),
         html.escape("arrow = blocks"),
         html.escape("dashed arrow = link to or from a parent (no effect on steps)"),
         html.escape("(cycle) = part of a blocking cycle, listed below, not drawn"),
@@ -235,16 +263,47 @@ class ChartCanvas(QWidget):
                 if box.bar is None:
                     continue
                 bar = QRectF(box.bar.x, box.bar.y, box.bar.w, box.bar.h)
-                painter.fillRect(bar, colour(colour_role(item), dark))
-                if item.in_cycle:
-                    painter.setPen(QPen(colour("cycle", dark), 2))
-                    painter.setBrush(Qt.BrushStyle.NoBrush)
-                    painter.drawRect(bar)
+                self._paint_bar(painter, item, bar, dark, text)
             head = self._head_size()
             for arrow in layout.arrows:
                 _paint_arrow(painter, arrow, colour("arrow", dark), head)
         finally:
             painter.end()
+
+    def _paint_bar(  # pylint: disable=too-many-arguments,too-many-positional-arguments
+        self, painter: QPainter, item: ChartItem, bar: QRectF, dark: bool, text: QColor
+    ) -> None:
+        """Paint one bar: state fill, outlines and, when it fits, the reason inside.
+
+        A reason wider than the bar is left out; the row tooltip shows it.
+        """
+        role = colour_role(item)
+        painter.fillRect(bar, colour(role, dark))
+        if role == "waiting":
+            stripes = QBrush(
+                colour("other", dark).darker(130), Qt.BrushStyle.BDiagPattern
+            )
+            painter.fillRect(bar, stripes)
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        if item.on_critical_path and not item.is_parent:
+            painter.setPen(QPen(colour("critical_outer", dark), 4))
+            painter.drawRect(bar)
+            painter.setPen(QPen(colour("critical_inner", dark), 2))
+            painter.drawRect(bar.adjusted(2, 2, -2, -2))
+        if item.in_cycle:
+            painter.setPen(QPen(colour("cycle", dark), 2))
+            painter.drawRect(bar)
+        if not item.reason:
+            return
+        font = bar_font(item, self.font())
+        metrics = QFontMetrics(font)
+        padding = metrics.horizontalAdvance("  ")
+        if metrics.horizontalAdvance(item.reason) + padding > bar.width():
+            return
+        painter.setFont(font)
+        painter.setPen(text)
+        painter.drawText(bar, Qt.AlignmentFlag.AlignCenter, item.reason)
+        painter.setFont(self.font())
 
     def _head_size(self) -> float:
         """Return the arrow head length for the current row height."""

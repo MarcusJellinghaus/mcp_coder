@@ -286,27 +286,24 @@ def node(**changes: object) -> ChartItem:
     return replace(base, **changes)  # type: ignore[arg-type]
 
 
-@pytest.mark.parametrize(
-    ("item", "role"),
-    [
-        (node(is_parent=True, on_critical_path=True), "summary"),
-        (node(on_critical_path=True), "critical"),
-        (node(on_critical_path=True, slack=2), "critical"),
-        (node(slack=2), "slack"),
-        (node(), "neutral"),
-        (node(in_cycle=True), "neutral"),
-    ],
-    ids=[
-        "parent",
-        "critical",
-        "critical-wins-over-slack",
-        "slack",
-        "independent",
-        "cycle-only",
-    ],
-)
-def test_colour_role(item: ChartItem, role: str) -> None:
-    assert colour_role(item) == role
+STATES = ("progress", "waiting", "error", "attention", "done", "other")
+
+
+@pytest.mark.parametrize("state", STATES)
+def test_colour_role_of_a_node_is_its_state(state: str) -> None:
+    assert colour_role(node(state=state)) == state
+
+
+@pytest.mark.parametrize("state", STATES)
+def test_colour_role_of_a_parent_is_summary(state: str) -> None:
+    assert colour_role(node(is_parent=True, state=state)) == "summary"
+
+
+@pytest.mark.parametrize("state", STATES)
+def test_critical_path_does_not_change_the_colour_role(state: str) -> None:
+    item = node(state=state)
+    assert colour_role(replace(item, on_critical_path=True, slack=2)) == state
+    assert colour_role(replace(item, in_cycle=True)) == state
 
 
 def test_colour_role_of_a_chain_epic() -> None:
@@ -314,10 +311,10 @@ def test_colour_role_of_a_chain_epic() -> None:
     roles = {item.key[1]: colour_role(item) for item in payload.items}
     assert roles == {
         10: "summary",
-        1: "critical",
-        2: "critical",
-        3: "critical",
-        4: "slack",
+        1: "other",
+        2: "waiting",
+        3: "waiting",
+        4: "other",
     }
 
 

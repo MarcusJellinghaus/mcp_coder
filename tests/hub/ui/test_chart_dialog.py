@@ -178,6 +178,9 @@ def test_double_click_off_the_rows_opens_nothing(
     assert not opened_urls
 
 
+_STATES = ("progress", "waiting", "error", "attention", "done", "other")
+
+
 def test_notes_list_the_legend(qtbot: Any) -> None:
     from mcp_coder.hub.ui.chart_dialog import COLOURS, notes_html
 
@@ -185,18 +188,35 @@ def test_notes_list_the_legend(qtbot: Any) -> None:
     html = notes_html(_chain(), dark=False, closed=False)
 
     for text in (
-        "critical path",
-        "has slack",
-        "no slack, off the critical path",
+        "in progress",
+        "waiting",
+        "error / needs action",
+        "needs attention",
+        "done",
+        "other",
         "summary span",
+        "thick double outline, bold bar text, ◆ = critical path",
         "blocks",
         "link to or from a parent (no effect on steps)",
         "(cycle)",
         "outline = bar in a dependency cycle",
     ):
         assert text in html
+    assert "slack" not in html
+    assert "neutral" not in html
     assert f"background:{COLOURS['cycle'][0]}" in html
     assert "group no longer open" not in html
+
+
+@pytest.mark.parametrize("dark", [False, True], ids=["light", "dark"])
+def test_notes_have_a_swatch_per_state(qtbot: Any, dark: bool) -> None:
+    from mcp_coder.hub.ui.chart_dialog import COLOURS, notes_html
+
+    del qtbot
+    html = notes_html(_chain(), dark=dark, closed=False)
+
+    for state in _STATES:
+        assert f"background:{COLOURS[state][1 if dark else 0]}" in html
 
 
 def test_notes_say_when_the_group_is_no_longer_open(qtbot: Any) -> None:
@@ -216,8 +236,8 @@ def test_notes_light_and_dark_use_different_swatches(qtbot: Any) -> None:
     dark = notes_html(_chain(), dark=True, closed=False)
 
     assert light != dark
-    assert COLOURS["critical"][0] in light
-    assert COLOURS["critical"][1] in dark
+    assert COLOURS["progress"][0] in light
+    assert COLOURS["progress"][1] in dark
 
 
 def test_notes_list_cycles_and_outside_blockers(qtbot: Any) -> None:
@@ -258,9 +278,52 @@ def test_colour_differs_between_light_and_dark(qtbot: Any) -> None:
     from mcp_coder.hub.ui.chart_dialog import COLOURS, colour
 
     del qtbot
-    for role in ("critical", "slack", "neutral", "summary", "arrow", "cycle", "grid"):
+    for role in (
+        *_STATES,
+        "summary",
+        "critical_inner",
+        "critical_outer",
+        "arrow",
+        "cycle",
+        "grid",
+    ):
         assert role in COLOURS
         assert colour(role, False) != colour(role, True)
+
+
+def test_every_colour_role_has_a_colour_and_cycle_is_not_critical(
+    qtbot: Any,
+) -> None:
+    from dataclasses import replace
+
+    from mcp_coder.hub.core.chart_layout import colour_role
+    from mcp_coder.hub.ui.chart_dialog import COLOURS
+
+    del qtbot
+    item = _chain().items[1]
+    for state in _STATES:
+        assert colour_role(replace(item, state=state)) in COLOURS  # type: ignore[arg-type]
+    assert colour_role(replace(item, is_parent=True)) in COLOURS
+    assert COLOURS["cycle"] != COLOURS["critical_outer"]
+
+
+@pytest.mark.parametrize("critical", [False, True], ids=["off", "on"])
+def test_bar_font_is_bold_on_the_critical_path_only(qtbot: Any, critical: bool) -> None:
+    from dataclasses import replace
+
+    from PySide6.QtGui import QFont
+
+    from mcp_coder.hub.ui.chart_dialog import bar_font
+
+    del qtbot
+    item = replace(_chain().items[1], on_critical_path=critical)
+    font = QFont()
+    font.setBold(False)
+
+    result = bar_font(item, font)
+
+    assert result.bold() is critical
+    assert font.bold() is False
 
 
 @pytest.mark.parametrize("dark", [False, True], ids=["light", "dark"])
@@ -283,6 +346,22 @@ def test_canvas_paints_in_both_palettes(qtbot: Any, dark: bool) -> None:
 
     assert not image.isNull()
     assert image.width() >= canvas.minimumSize().width()
+
+
+@pytest.mark.parametrize("reason", ["x", "a reason far too long to fit in one bar"])
+def test_canvas_paints_reasons_and_critical_outlines(qtbot: Any, reason: str) -> None:
+    from dataclasses import replace
+
+    payload = _chain()
+    items = tuple(
+        replace(item, reason=reason, on_critical_path=True, state="waiting")
+        for item in payload.items
+    )
+    dialog = _dialog(qtbot, replace(payload, items=items))
+
+    image = dialog.canvas.grab()
+
+    assert not image.isNull()
 
 
 # --- handler, DIALOGS reuse, snapshot refresh and registration ---

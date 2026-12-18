@@ -203,11 +203,8 @@ def item_at(layout: ChartLayout, x: float, y: float) -> IssueKey | None:
 
 
 def colour_role(item: ChartItem) -> str:
-    """Return the item's colour role: summary, critical, slack or neutral."""
-    if item.is_parent:
-        return "summary"
-    if item.on_critical_path:
-        return "critical"
-    if item.slack > 0:
-        return "slack"
-    return "neutral"
+    """Return "summary" for a parent, else the item's state.
+
+    The critical path and cycles are outlines on top of the fill, not roles.
+    """
+    return "summary" if item.is_parent else item.state
