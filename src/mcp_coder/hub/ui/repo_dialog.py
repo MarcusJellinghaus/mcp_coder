@@ -50,6 +50,7 @@ from .zoom import (
     WheelZoomFilter,
     ZoomController,
     find_zoom_controller,
+    follow_zoom,
     step_zoom,
     zoom_level,
     zoomed_font,
@@ -256,6 +257,7 @@ def show_chores_dialog(
     layout.addWidget(items)
     layout.addWidget(buttons)
     dialog.resize(480, 320)
+    follow_zoom(dialog)
     if parent is None:
         keep_until_finished(dialog)
     dialog.show()

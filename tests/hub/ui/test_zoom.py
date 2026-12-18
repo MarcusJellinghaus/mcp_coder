@@ -1,4 +1,4 @@
-"""Zoom: View menu shortcuts, Ctrl+wheel, base widths, persistence, Repos dialog."""
+"""Zoom: shortcuts, Ctrl+wheel, base widths, persistence, Repos and other dialogs."""
 
 from __future__ import annotations
 
@@ -419,3 +419,182 @@ def test_find_zoom_controller_from_a_widget_of_the_window(
     window = make_hub_window()
 
     assert find_zoom_controller(window.tree) is window.zoom_controller
+
+
+# ------------------------------------------------------------- follow_zoom
+
+
+def _zoom_parent(qtbot: Any) -> tuple[Any, Any]:
+    """Return a parent widget owning a ``ZoomController``, and the controller."""
+    from PySide6.QtWidgets import QWidget
+
+    from mcp_coder.hub.ui.zoom import ZoomController
+
+    parent = QWidget()
+    qtbot.addWidget(parent)
+    return parent, ZoomController(parent)
+
+
+def _closing_dialog(parent: Any) -> Any:
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QDialog
+
+    dialog = QDialog(parent)
+    dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+    return dialog
+
+
+def test_follow_zoom_applies_the_level_now_and_on_change(qtbot: Any) -> None:
+    from mcp_coder.hub.ui.zoom import follow_zoom
+
+    parent, zoom = _zoom_parent(qtbot)
+    zoom.announce(1.5)
+    dialog = _closing_dialog(parent)
+    base = _app_point_size()
+
+    follow_zoom(dialog)
+    assert dialog.font().pointSizeF() == pytest.approx(base * 1.5)
+
+    zoom.announce(2.0)
+    assert dialog.font().pointSizeF() == pytest.approx(base * 2.0)
+    dialog.close()
+
+
+def test_follow_zoom_calls_a_custom_apply_with_the_level(qtbot: Any) -> None:
+    from mcp_coder.hub.ui.zoom import follow_zoom
+
+    parent, zoom = _zoom_parent(qtbot)
+    zoom.announce(1.25)
+    dialog = _closing_dialog(parent)
+    levels: list[float] = []
+
+    follow_zoom(dialog, levels.append)
+    zoom.announce(0.9)
+
+    assert levels == [1.25, 0.9]
+    assert dialog.font().pointSizeF() == pytest.approx(_app_point_size())
+    dialog.close()
+
+
+def test_zoom_change_after_the_dialog_was_deleted_is_ignored(qtbot: Any) -> None:
+    from mcp_coder.hub.ui.zoom import follow_zoom
+
+    parent, zoom = _zoom_parent(qtbot)
+    dialog = _closing_dialog(parent)
+    follow_zoom(dialog)
+    destroyed: list[bool] = []
+    dialog.destroyed.connect(lambda *_args: destroyed.append(True))
+
+    dialog.show()
+    dialog.close()
+    qtbot.waitUntil(lambda: bool(destroyed), timeout=2000)
+
+    zoom.announce(1.25)  # must not raise "Internal C++ object already deleted"
+    assert zoom.level == 1.25
+
+
+def test_follow_zoom_without_a_controller_leaves_the_font(
+    qtbot: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QApplication, QWidget
+
+    from mcp_coder.hub.ui.zoom import follow_zoom
+
+    # Windows of other tests may still exist: search only this dialog's parent.
+    monkeypatch.setattr(QApplication, "topLevelWidgets", staticmethod(list))
+    parent = QWidget()
+    qtbot.addWidget(parent)
+    dialog = _closing_dialog(parent)
+
+    follow_zoom(dialog)
+
+    assert not dialog.testAttribute(Qt.WidgetAttribute.WA_SetFont)
+    assert dialog.font().pointSizeF() == pytest.approx(_app_point_size())
+    dialog.close()
+
+
+def _label_groups(qtbot: Any, window: Any) -> Any:
+    from mcp_coder.hub.core.actions.extra_labels import ExtraLabelsPayload
+    from mcp_coder.hub.ui.extra_labels_dialog import ExtraLabelsDialog
+
+    del qtbot
+    payload = ExtraLabelsPayload(labels=("bug", "docs"), chosen=("bug",))
+    return ExtraLabelsDialog(payload, window, window.engine)
+
+
+def _star_an_issue(qtbot: Any, window: Any) -> Any:
+    from mcp_coder.hub.core.actions.favourites import AddFavouritePayload
+    from mcp_coder.hub.ui.favourite_dialog import AddFavouriteDialog
+    from tests.hub.builders import make_repo_ref
+
+    del qtbot
+    payload = AddFavouritePayload(repos=(make_repo_ref("repo", 0),))
+    return AddFavouriteDialog(payload, window, window.engine)
+
+
+def _chores(qtbot: Any, parent: Any) -> Any:
+    from mcp_coder.hub.core.model import RepoName
+    from mcp_coder.hub.core.settings_ui import ChoreIssue
+    from mcp_coder.hub.ui.repo_dialog import show_chores_dialog
+
+    del qtbot
+    chore = ChoreIssue(1, "Sweep", "", "https://github.com/owner/a/issues/1")
+    return show_chores_dialog(RepoName("a"), (chore,), parent)
+
+
+def _history(qtbot: Any, parent: Any, tmp_path: Path) -> Any:
+    from mcp_coder.hub.ui.history_dialog import HistoryDialog
+    from tests.hub.builders import DEFAULT_REPO
+
+    dialog = HistoryDialog(
+        (DEFAULT_REPO, 1), FakeEngine(settings_path=tmp_path / "h.json"), parent
+    )
+    qtbot.addWidget(dialog)
+    return dialog
+
+
+def _build_timeline(qtbot: Any, parent: Any, tmp_path: Path) -> Any:
+    from mcp_coder.hub.ui.build_timeline_dialog import BuildTimelineDialog
+
+    dialog = BuildTimelineDialog(
+        ("Windows-Agents/Executor", 7),
+        FakeEngine(settings_path=tmp_path / "b.json"),
+        parent,
+    )
+    qtbot.addWidget(dialog)
+    return dialog
+
+
+@pytest.mark.parametrize(
+    "dialog_kind",
+    ["label_groups", "star_an_issue", "chores", "history", "build_timeline"],
+)
+def test_dialogs_follow_the_hub_zoom(
+    qtbot: Any, make_hub_window: Builder, tmp_path: Path, dialog_kind: str
+) -> None:
+    base = _app_point_size()
+    announce: Callable[[float], None]
+    if dialog_kind in ("label_groups", "star_an_issue"):
+        window = make_hub_window()
+        window.set_zoom(1.5)
+        factory = _label_groups if dialog_kind == "label_groups" else _star_an_issue
+        dialog = factory(qtbot, window)
+        announce = window.set_zoom
+    else:
+        parent, zoom = _zoom_parent(qtbot)
+        zoom.announce(1.5)
+        if dialog_kind == "chores":
+            dialog = _chores(qtbot, parent)
+        elif dialog_kind == "history":
+            dialog = _history(qtbot, parent, tmp_path)
+        else:
+            dialog = _build_timeline(qtbot, parent, tmp_path)
+        announce = zoom.announce
+
+    try:
+        assert dialog.font().pointSizeF() == pytest.approx(base * 1.5)
+        announce(2.0)
+        assert dialog.font().pointSizeF() == pytest.approx(base * 2.0)
+    finally:
+        dialog.close()

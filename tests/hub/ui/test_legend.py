@@ -204,3 +204,29 @@ def test_show_legend_dialog_without_parent(qtbot: Any) -> None:
         assert "Dark red" in browser.toPlainText()
     finally:
         dialog.close()
+
+
+def test_legend_dialog_follows_the_hub_zoom(qtbot: Any) -> None:
+    from PySide6.QtWidgets import QApplication, QTextBrowser, QWidget
+
+    from mcp_coder.hub.ui.legend import show_legend_dialog
+    from mcp_coder.hub.ui.zoom import ZoomController
+
+    parent = QWidget()
+    qtbot.addWidget(parent)
+    zoom = ZoomController(parent)
+    zoom.announce(1.5)
+    base = QApplication.font().pointSizeF()
+
+    dialog = show_legend_dialog(parent)
+    try:
+        browser = dialog.findChild(QTextBrowser)
+        assert dialog.font().pointSizeF() == pytest.approx(base * 1.5)
+        assert browser.font().pointSizeF() == pytest.approx(base * 1.5)
+
+        zoom.announce(1.0)
+
+        assert dialog.font().pointSizeF() == pytest.approx(base)
+        assert browser.font().pointSizeF() == pytest.approx(base)
+    finally:
+        dialog.close()

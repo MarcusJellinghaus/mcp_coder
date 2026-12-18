@@ -24,6 +24,7 @@ from mcp_coder.hub.core.results import ActionResult
 
 from .base import HubEngineLike, RunAction
 from .favourite_dialog import find_window
+from .zoom import follow_zoom
 
 if TYPE_CHECKING:
     from .main_window import HubMainWindow
@@ -72,6 +73,7 @@ class ExtraLabelsDialog(QDialog):
         layout = QVBoxLayout(self)
         layout.addWidget(self.labels)
         layout.addWidget(self.buttons)
+        follow_zoom(self)
 
     def ticked(self) -> list[str]:
         """Return the ticked labels in list order."""

@@ -28,6 +28,7 @@ from ..core.model import Attention
 from .keep_alive import keep_until_finished
 from .theme import background, is_dark
 from .tree_model import ATTENTION_LEVELS, GREY
+from .zoom import follow_zoom
 
 __all__ = ["legend_html", "show_legend_dialog"]
 
@@ -220,6 +221,7 @@ def show_legend_dialog(parent: QWidget | None) -> QDialog:
     layout.addWidget(browser)
     layout.addWidget(buttons)
     dialog.resize(640, 520)
+    follow_zoom(dialog)
     if parent is None:
         keep_until_finished(dialog)
     dialog.show()

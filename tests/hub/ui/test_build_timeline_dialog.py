@@ -307,3 +307,32 @@ def test_closed_dialog_is_forgotten(qtbot: Any, tmp_path: Path) -> None:
     _open(_engine(tmp_path, _phases())).close()
 
     qtbot.waitUntil(lambda: BUILD not in BUILD_DIALOGS, timeout=2000)
+
+
+def test_zoom_change_fits_the_columns_to_the_new_font(
+    qtbot: Any, tmp_path: Path
+) -> None:
+    from PySide6.QtWidgets import QWidget
+
+    from mcp_coder.hub.ui.build_timeline_dialog import BuildTimelineDialog
+    from mcp_coder.hub.ui.zoom import ZoomController
+
+    parent = QWidget()
+    qtbot.addWidget(parent)
+    zoom = ZoomController(parent)
+    dialog = BuildTimelineDialog(BUILD, _engine(tmp_path, None), parent)
+    qtbot.addWidget(dialog)
+    dialog.set_phases(_phases())
+    tree = dialog.tree
+    columns = range(tree.columnCount())
+    before = [tree.columnWidth(c) for c in columns]
+
+    zoom.announce(2.0)
+
+    after = [tree.columnWidth(c) for c in columns]
+    fitted = [
+        max(tree.sizeHintForColumn(c), tree.header().sectionSizeHint(c))
+        for c in columns
+    ]
+    assert after == fitted
+    assert all(new > old for new, old in zip(after, before, strict=True))

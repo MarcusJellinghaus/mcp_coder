@@ -1,4 +1,8 @@
-"""Zoom: one font size factor for the tree, the footer and the Repos dialog.
+"""Zoom: one font size factor for the hub window and the dialogs that follow it.
+
+The tree, the footer, the Repos dialog and every dialog that calls
+``follow_zoom`` show the main window's zoom level. Dialogs that call
+``follow_zoom`` follow only: they have no own zoom input.
 
 Column widths follow the zoom from stored base widths (pixels at zoom 1.0),
 never by rescaling the current widths, so zooming in and out again restores
@@ -8,6 +12,7 @@ the exact widths.
 from __future__ import annotations
 
 from collections.abc import Callable
+from functools import partial
 
 from PySide6.QtCore import QEvent, QObject, Qt, Signal
 from PySide6.QtGui import QFont, QWheelEvent
@@ -18,6 +23,8 @@ __all__ = [
     "WheelZoomFilter",
     "ZoomController",
     "find_zoom_controller",
+    "follow_zoom",
+    "set_zoomed_font",
     "step_zoom",
     "zoom_level",
     "zoomed_font",
@@ -136,3 +143,42 @@ def find_zoom_controller(widget: QWidget | None) -> ZoomController | None:
         if found is not None:
             return found
     return None
+
+
+def set_zoomed_font(widget: QWidget, level: float) -> None:
+    """Set ``widget``'s font to the application font × ``level``."""
+    widget.setFont(zoomed_font(QApplication.font(), level))
+
+
+class _ZoomFollower(QObject):
+    """Child of the followed widget; its bound slot is what ``changed`` connects to.
+
+    A bound slot of a ``QObject`` child, never a lambda: the follower dies
+    with the widget, so Qt drops the connection and a later ``changed`` never
+    reaches a deleted dialog.
+    """
+
+    def __init__(self, apply: Callable[[float], None], parent: QObject) -> None:
+        super().__init__(parent)
+        self._apply = apply
+
+    def on_changed(self, level: float) -> None:
+        """Apply ``level`` to the followed widget."""
+        self._apply(level)
+
+
+def follow_zoom(widget: QWidget, apply: Callable[[float], None] | None = None) -> None:
+    """Apply the hub zoom to ``widget`` now and on every change.
+
+    A no-op without a ``ZoomController``. ``apply`` receives the level; it
+    defaults to ``set_zoomed_font(widget, level)``. Call it once the widget's
+    children exist.
+    """
+    # A dialog is its own window: search from its parent first.
+    zoom = find_zoom_controller(widget.parentWidget() or widget)
+    if zoom is None:
+        return
+    apply_level = apply if apply is not None else partial(set_zoomed_font, widget)
+    follower = _ZoomFollower(apply_level, widget)
+    apply_level(zoom.level)
+    zoom.changed.connect(follower.on_changed)
