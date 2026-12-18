@@ -209,7 +209,7 @@ mcp-coder gh-tool define-labels            # Create/update status labels, create
 **3. Verify in GitHub:**
 
 - Go to your repository → Issues → Labels
-- Confirm status labels and the ignore labels (`Epic`, `Overview` (still accepted; use `Epic` for new epics), `blocked`, `wait`) exist
+- Confirm status labels and the ignore labels (`Epic`, `blocked`, `wait`) exist
 
 ### Label Source
 
@@ -519,7 +519,7 @@ jobs:
             const say = body => github.rest.issues.createComment({ owner, repo, issue_number: issue.number, body });
 
             // Labels whose issues' status label is ignored; compared ignoring case
-            const ignoreStatus = ["overview", "epic"];
+            const ignoreStatus = ["epic"];
             const replaced = labels.find(l => ignoreStatus.includes(l.toLowerCase()));
             if (replaced) {
               await say(`⚠️ Not promoted: label ${replaced} replaces the status`);

@@ -222,7 +222,6 @@ Removals only:
 
 - `mcp-coder vscodeclaude launch` / `status` and the `.bat` loop.
 - Possibly the scheduled `mcp-coder coordinator --all` job, once the hub's Launch bot carries all bot work; otherwise it stays as the fallback for when the hub is closed. No new mode (D-27). The logic stays in `workflows/coordinator`.
-- The `Overview` label, once every repo uses `Epic`.
 
 ## 10. Risks
 

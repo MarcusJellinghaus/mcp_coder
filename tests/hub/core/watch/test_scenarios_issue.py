@@ -533,12 +533,12 @@ def test_wc39_engine_side_unnamed_entry_at_a_human_label(
 
 
 def test_wc89_ignore_status_label_on_a_context_row(make_harness: MakeHarness) -> None:
-    harness = start_idle(make_harness, [REVIEW, "Overview"])
+    harness = start_idle(make_harness, [REVIEW, "Epic"])
 
     assert harness.run(LONG) == 0
     assert harness.lines() == [
         ts(f"label: {REVIEW}"),
-        ts(f"RESULT: your-turn {REVIEW} (Overview)"),
+        ts(f"RESULT: your-turn {REVIEW} (Epic)"),
     ]
 
 

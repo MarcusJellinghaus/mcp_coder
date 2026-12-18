@@ -65,8 +65,8 @@ If no issue number is provided:
    (a test keeps them equal); it is kept here because the skill runs in repos without that
    file.
 
-   - Issue carries `Epic` or `Overview` (any case) → don't promote; report
-     "not approved: label <name> replaces the status". These labels mirror
+   - Issue carries `Epic` (any case) → don't promote; report
+     "not approved: label <name> replaces the status". This label mirrors
      `"ignore_status": true` in mcp-coder's `labels.json` (a test keeps them equal).
    - More than one status label → don't promote; report "nothing to approve (multiple
      status labels: X, Y)".

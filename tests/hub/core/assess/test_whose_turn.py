@@ -193,8 +193,8 @@ def test_pr_fact_without_value_counts_as_none() -> None:
 
 def test_context_row_with_ignore_status_label() -> None:
     """WX-05: an ``ignore_status`` label empties the status, not the cell's labels."""
-    cell = _row_cell(_facts(["Overview", S10]), selected_by=("other",))
-    assert cell == WhoseTurn("your_turn", (S10,), ("Overview",))
+    cell = _row_cell(_facts(["Epic", S10]), selected_by=("other",))
+    assert cell == WhoseTurn("your_turn", (S10,), ("Epic",))
 
 
 def test_assigned_to_someone_else_does_not_change_the_cell() -> None:

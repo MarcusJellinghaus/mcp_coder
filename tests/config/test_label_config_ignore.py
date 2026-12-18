@@ -41,24 +41,19 @@ class TestBundledIgnoreLabels:
     """The bundled labels.json defines the ignore labels as full objects."""
 
     def test_names(self) -> None:
-        """Bundled ignore-label names are Overview, Epic, blocked and wait."""
+        """Bundled ignore-label names are Epic, blocked and wait."""
         config = load_labels_config(get_labels_config_path())
-        assert get_ignore_label_names(config) == [
-            "Overview",
-            "Epic",
-            "blocked",
-            "wait",
-        ]
+        assert get_ignore_label_names(config) == ["Epic", "blocked", "wait"]
 
     def test_epic_label_names(self) -> None:
-        """Overview and Epic are the bundled epic labels."""
+        """Epic is the only bundled epic label."""
         config = load_labels_config(get_labels_config_path())
-        assert get_epic_label_names(config) == ["Overview", "Epic"]
+        assert get_epic_label_names(config) == ["Epic"]
 
     def test_ignore_status_label_names(self) -> None:
-        """Overview and Epic replace the status; blocked and wait do not."""
+        """Epic replaces the status; blocked and wait do not."""
         config = load_labels_config(get_labels_config_path())
-        assert get_ignore_status_label_names(config) == ["Overview", "Epic"]
+        assert get_ignore_status_label_names(config) == ["Epic"]
         by_name = ignore_labels_by_name(config)
         assert by_name["blocked"].ignore_status is False
         assert by_name["wait"].ignore_status is False

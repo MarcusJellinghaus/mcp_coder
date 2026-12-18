@@ -492,7 +492,7 @@ class TestExecuteDefineLabelsIgnoreLabels:
         mock_manager.update_label.assert_not_called()
         mock_manager.delete_label.assert_not_called()
         assert (
-            "Create-only labels: Created=1, Unchanged=4, Differs=0"
+            "Create-only labels: Created=1, Unchanged=3, Differs=0"
             in capsys.readouterr().out
         )
 

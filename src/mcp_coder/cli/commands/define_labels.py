@@ -289,7 +289,7 @@ def configure_define_labels(parser: argparse.ArgumentParser) -> None:
     parser.epilog = """Operations (always):
   - Validate labels config (default label, promotes_to targets)
   - Create, update, and delete status-* label definitions from config
-  - Create missing ignore labels (Overview, Epic, blocked, wait); existing
+  - Create missing ignore labels (Epic, blocked, wait); existing
     ones are never overwritten
 
 With --init:

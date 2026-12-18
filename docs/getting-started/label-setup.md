@@ -40,7 +40,6 @@ fields of a label (`default`, `promotes_to`, `failure`, categories, timeouts), s
 
 | Label | Meaning |
 |-------|---------|
-| `Overview` | Groups other issues; cannot be implemented by itself (still accepted; use `Epic` for new epics). Its status label is ignored. |
 | `Epic` | Parent of sub-issues; cannot be implemented by itself. Its status label is ignored. |
 | `blocked` | Blocked, e.g. by another issue |
 | `wait` | Parked on purpose until the label is removed |
@@ -205,7 +204,7 @@ jobs:
             const say = body => github.rest.issues.createComment({ owner, repo, issue_number: issue.number, body });
 
             // Labels whose issues' status label is ignored; compared ignoring case
-            const ignoreStatus = ["overview", "epic"];
+            const ignoreStatus = ["epic"];
             const replaced = labels.find(l => ignoreStatus.includes(l.toLowerCase()));
             if (replaced) {
               await say(`⚠️ Not promoted: label ${replaced} replaces the status`);

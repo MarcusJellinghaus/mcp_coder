@@ -1,6 +1,6 @@
 """Acceptance tests: an ``ignore_status`` label through the real contributors.
 
-Uses the bundled ``labels.json``, where ``Overview`` and ``Epic`` carry
+Uses the bundled ``labels.json``, where ``Epic`` carries
 ``"ignore_status": true``.
 """
 
@@ -59,11 +59,6 @@ def test_epic_with_two_status_labels_is_not_dark_red() -> None:
     assert row.attention < Attention.DARK_RED
     assert not any("status label" in reason for reason in row.attention_reasons)
     assert row.next_action != "fix status labels"
-
-
-def test_first_ignore_status_label_in_labels_json_order() -> None:
-    row = _row(["Epic", "Overview", S10])
-    assert STATUS_COLUMN.text(row) == "Overview"
 
 
 def test_epic_parent_with_open_sub_issues_has_no_action() -> None:

@@ -146,7 +146,7 @@ def held_back() -> list[dict[str, Any]]:
     """Two bot-label sub-issues, one with an ignore label, one with an open blocker."""
     return [
         raw(EPIC, sub_issues=refs(10, 11)),
-        raw(10, IMPL, "Overview"),
+        raw(10, IMPL, "Epic"),
         raw(11, IMPL, blocked_by_open=1),
     ]
 
@@ -347,7 +347,7 @@ def test_a_status_change_of_a_left_candidates_build_does_not_rejoin_it(
     clock = list_clock()
     # 10 carries an ignore label: your-turn at start while #1 runs; it leaves at
     # the first poll's rebuild, then #1 (listed before) fails.
-    ignored = [raw(EPIC, sub_issues=refs(10)), raw(10, IMPL, "Overview")]
+    ignored = [raw(EPIC, sub_issues=refs(10)), raw(10, IMPL, "Epic")]
     client = client_listing(
         [sub(10, 1, "running")], [sub(10, 1, "running")], [sub(10, 1, "failure")]
     )
