@@ -19,7 +19,7 @@ Goal: Jenkins never needs to be opened. Its summary lives in the hub; the consol
 | Bot issue / human issue | Classified by the status label's `category` in `labels.json`: `bot_pickup` and `bot_busy` → bot; `human_action` → human. |
 | Unassigned issue | Past status 01 but with no assignee, e.g. driven by the Epic Runner. Shown on request; never gets an interactive session (as vscodeclaude today); bot dispatch is unchanged (the coordinator ignores assignees). |
 | Work group | Issues connected by sub-issue links (an epic) or native "blocked by" links, across repos. |
-| Epic | Parent issue with sub-issues, labelled `Epic` (today `Overview`, see R-90). |
+| Epic | Parent issue with sub-issues, labelled `Epic` (see R-90). |
 
 ## 3. What goes where
 
@@ -136,7 +136,7 @@ Levels come from the status label's `attention` field in `labels.json`, plus rul
 
 ### Labels
 
-- **R-90** New label `Epic`, an ignore label like `Overview`. Entries in `labels.json` carry `"epic": true` (`Epic` and `Overview`, D-20); the hub finds epics by that flag, and treats any issue with sub-issues as a parent too. An epic-flagged issue without sub-issues is an ordinary issue: no group, no progress.
+- **R-90** Label `Epic`, an ignore label; it replaced `Overview` (removed in Phase 2). Its `labels.json` entry carries `"epic": true` (D-20); the hub finds epics by that flag, and treats any issue with sub-issues as a parent too. An epic-flagged issue without sub-issues is an ordinary issue: no group, no progress.
 
 ### Background use and extras
 
@@ -147,7 +147,7 @@ Levels come from the status label's `attention` field in `labels.json`, plus rul
 - **R-103** "Verify" per repo: runs `mcp-coder verify` for that repo, in the repo's folder (D-19).
 - **R-104** "Open session" per repo without an issue, in the repo's folder (D-19). Without `local_path`: a session in a folder under `workspace_base`, prepared like an issue session. With `local_path`: only opens VS Code on the user's own clone.
 - **R-105** Tray icon and desktop notification when a row turns red or dark red, so the hub can run minimised. The tray counts the red and dark-red non-context rows the window lists (after the Show toggles and column filters; rows in collapsed groups included); the icon number is issues + PRs, the tooltip reads "N issues, M PRs need attention" (or "nothing needs attention") plus the top reasons. Label-only group headers show the worst level of their non-context rows as tint and "· k need attention" in the text, with one tooltip line per such row (at most 10, then "…and K more").
-- **R-106** Analysed, awaiting blocker: status `status-01b:analysed-awaiting-blocker` between 01 and 02 (D-23; `/approve` targets D-09). The status is about incoming code changes: an issue analysed while it has an open native "blocked by" link is parked there instead of going to 02, by `/issue_approve` / `/issue_analyse_supervisor` and the `/approve` comment, and by the dispatch filter for a natively blocked `status-02` issue. An ignore label (`blocked`, `wait`, `Overview`, `Epic`) keeps today's meaning: skipped, never parked, no re-analysis. While blocked: no bot run, no session. When the last open blocker closes, a session re-runs `/issue_analyse_supervisor` against the merged code and approves to 02. The hub shows parked issues as "on hold: blocked by #N", with the why-line "re-analysis once it closes".
+- **R-106** Analysed, awaiting blocker: status `status-01b:analysed-awaiting-blocker` between 01 and 02 (D-23; `/approve` targets D-09). The status is about incoming code changes: an issue analysed while it has an open native "blocked by" link is parked there instead of going to 02, by `/issue_approve` / `/issue_analyse_supervisor` and the `/approve` comment, and by the dispatch filter for a natively blocked `status-02` issue. An ignore label (`blocked`, `wait`, `Epic`) keeps today's meaning: skipped, never parked, no re-analysis. While blocked: no bot run, no session. When the last open blocker closes, a session re-runs `/issue_analyse_supervisor` against the merged code and approves to 02. The hub shows parked issues as "on hold: blocked by #N", with the why-line "re-analysis once it closes".
 - **R-108** Per-column Excel-like filters (custom header).
 - **R-109** GitHub rate-limit budget in the footer; poll intervals stretch when it runs low.
 

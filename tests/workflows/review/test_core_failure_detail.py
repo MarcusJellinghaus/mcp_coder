@@ -151,7 +151,7 @@ def test_exception_traceback_is_logged_once(
     records = [r for r in caplog.records if r.exc_info]
     assert len(records) == 1
     exc_info = records[0].exc_info
-    assert exc_info is not None
+    assert isinstance(exc_info, tuple)
     assert exc_info[1] is error
 
 

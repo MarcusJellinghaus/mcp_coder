@@ -579,7 +579,7 @@ git diff ${BASE_BRANCH}...HEAD
 
 ### gh-tool define-labels
 
-Sync the workflow status labels to the GitHub repository: validate the label config, then create, update and delete `status-*` label definitions. It also creates the missing ignore labels (`Epic`, `Overview` (still accepted; use `Epic` for new epics), `blocked`, `wait`) and hub labels (`pinned`) without overwriting existing ones. The optional operations are opt-in.
+Sync the workflow status labels to the GitHub repository: validate the label config, then create, update and delete `status-*` label definitions. It also creates the missing ignore labels (`Epic`, `blocked`, `wait`) and hub labels (`pinned`) without overwriting existing ones. The optional operations are opt-in.
 
 ```bash
 mcp-coder gh-tool define-labels [OPTIONS]

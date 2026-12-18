@@ -72,8 +72,8 @@ Issues with an open native GitHub "blocked by" link are skipped the same way.
 | `name` | string | yes | GitHub label name, unique ignoring case, ≤ 50 chars |
 | `color` | string | yes | Hex color without `#` |
 | `description` | string | yes | Human-readable description, ≤ 100 chars |
-| `epic` | bool | no | Marks an epic label (`Epic`, `Overview`). Does not change the hold. |
-| `ignore_status` | bool | no | The issue's status-* label is ignored: never shown, never acted on, never removed (Epic, Overview). |
+| `epic` | bool | no | Marks an epic label (`Epic`). Does not change the hold. |
+| `ignore_status` | bool | no | The issue's status-* label is ignored: never shown, never acted on, never removed (Epic). |
 
 ## Hub-label Fields
 

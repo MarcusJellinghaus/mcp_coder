@@ -330,7 +330,6 @@ def test_ignore_specs_empty_without_ignore_labels() -> None:
 def test_bundled_catalogue_flags() -> None:
     catalogue = load_label_catalogue()
     assert catalogue.ignore_specs["epic"].epic is True
-    assert catalogue.ignore_specs["overview"].epic is True
     merged = catalogue.status("status-99:merged")
     assert merged is not None
     assert merged.session_eligible is False

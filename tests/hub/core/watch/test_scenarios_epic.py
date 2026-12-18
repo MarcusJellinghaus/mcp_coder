@@ -471,7 +471,7 @@ def test_wc80_watch_only_decides_on_the_first_read_after_start(
 ) -> None:
     harness = make_harness(watch_only=True)
     set_epic(harness)
-    harness.cache.set_issue(43, [IMPL, "Overview"])
+    harness.cache.set_issue(43, [IMPL, "Epic"])
     harness.cache.set_issue(44, [IMPL], blocked_by_open=1)
     harness.start()
     harness.wait_for("watching", LONG)
@@ -482,7 +482,7 @@ def test_wc80_watch_only_decides_on_the_first_read_after_start(
         ts(f"43 label: {IMPL}"),
         ts(f"44 label: {IMPL}"),
         ts("watching 43,44; 0 builds known"),
-        event(f"your-turn 43 {IMPL} (Overview)"),
+        event(f"your-turn 43 {IMPL} (Epic)"),
         event(f"your-turn 44 {IMPL} (blocked by dependency)"),
     ]
 
@@ -492,7 +492,7 @@ def test_wc80_without_watch_only_events_follow_the_start(
 ) -> None:
     harness = make_harness()
     set_epic(harness)
-    harness.cache.set_issue(43, [IMPL, "Overview"])
+    harness.cache.set_issue(43, [IMPL, "Epic"])
     harness.cache.set_issue(44, [IMPL], blocked_by_open=1)
     harness.start()
     harness.wait_for("watching", LONG)
@@ -501,7 +501,7 @@ def test_wc80_without_watch_only_events_follow_the_start(
         ts(f"43 label: {IMPL}"),
         ts(f"44 label: {IMPL}"),
         ts("watching 43,44; 0 builds known"),
-        event(f"your-turn 43 {IMPL} (Overview)"),
+        event(f"your-turn 43 {IMPL} (Epic)"),
         event(f"your-turn 44 {IMPL} (blocked by dependency)"),
     ]
 
@@ -688,7 +688,7 @@ def test_wc87_merged_pr_is_your_turn_once(make_harness: MakeHarness) -> None:
 def test_wc88_problem_then_the_label_result(make_harness: MakeHarness) -> None:
     harness = make_harness()
     set_epic(harness, (K43,))
-    harness.cache.set_issue(43, [IMPL, "Overview"])
+    harness.cache.set_issue(43, [IMPL, "Epic"])
     harness.jenkins.builds = [make_build(1, status="running")]
     harness.start()
     harness.wait_for("watching", LONG)
@@ -705,5 +705,5 @@ def test_wc88_problem_then_the_label_result(make_harness: MakeHarness) -> None:
     assert lines[4].startswith(f"  log: {saved_name(harness.options.log_dir, 43, 1)} (")
     assert lines[-2:] == [
         event("problem 43"),
-        event(f"your-turn 43 {IMPL} (Overview)"),
+        event(f"your-turn 43 {IMPL} (Epic)"),
     ]
