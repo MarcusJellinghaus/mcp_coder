@@ -31,3 +31,29 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-18
+
+**Findings**:
+
+pr_info/steps/step_6.md:51 — medium — The in-bar reason, and the bold bar text that marks the critical path, will almost never be visible. A one-step bar is `0.8 × (horizontalAdvance("Step 00") + line)`, about 50 px at zoom 1.0. After padding, even "CI failing", "your turn" or "waiting for #N" won't fit, and no other surface shows the reason. Pick one fix: size `step_width` so a typical reason fits, or add `item.reason` to the row tooltip in step 7 (`step_7.md:36`) so the state reason can still be read.
+pr_info/steps/step_3.md:31 — low — `ChartDialog.on_snapshot` gets `DONE_TITLES` only in step 7. Every action's finish publishes a snapshot, so from step 4 to step 6 the titles the action loaded are dropped by the very next recompute. Move that one-line `on_snapshot` change into step 4 (or step 3), with step 7's test 6.
+pr_info/steps/step_2.md:72 — low — When a member has no row, `_row_state` reads the single status label's `StatusInfo` and attention even if the issue has an ignore_status label. `assess/status.py` skips the `status-*` labels in that case, so `_state`/`_row_state` can classify differently from the main view. Use `status=None` and label attention only when `catalogue.ignore_status_label(...)` is set, matching `_status_cell`.
+pr_info/steps/step_10.md:37 — low — Step 10 doesn't touch two doc cells that `DONE_TITLES` makes wrong: "memory, never cached" in the `work-groups.md` dependency-chart row, and "never cached" in data-model §4.14 (`data-model.md:487`). Both should name the process-lifetime title map.
+
+**Decisions**:
+
+tasks
+
+- pr_info/steps/step_7.md:36: add `item.reason` to the row tooltip, so the state reason can still be read when the in-bar text doesn't fit a one-step bar. Add a test that checks the tooltip contains the reason. In pr_info/steps/step_6.md:51, note that the in-bar reason is elided when it doesn't fit and that the tooltip is where the reason always appears.
+- pr_info/steps/step_3.md:31 and pr_info/steps/step_7.md: move the one-line `ChartDialog.on_snapshot` change that passes `DONE_TITLES` from step 7 into step 4. Move step 7's test 6 with it, so the titles the action loads survive the next recompute from step 4 onward.
+- pr_info/steps/step_2.md:72: in `_row_state`, for a member with no row, use `status=None` and label attention only when `catalogue.ignore_status_label(...)` is set. This matches `_status_cell` and `assess/status.py`. Add a test with an ignore_status-labelled issue that also carries a status label.
+- pr_info/steps/step_10.md:37: add updates for two doc cells. In the `work-groups.md` dependency-chart row, change 'memory, never cached'; in data-model.md:487 (§4.14), change 'never cached'. Both must name the process-lifetime `DONE_TITLES` title map.
+
+**Changes**:
+
+applied
+applied
+applied
+applied
+applied
