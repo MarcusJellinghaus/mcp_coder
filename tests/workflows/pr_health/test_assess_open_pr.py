@@ -9,7 +9,9 @@ import pytest
 from mcp_coder.mcp_workspace_github import OpenPullRequest
 from mcp_coder.workflows.pr_health.assess import PrHealth, assess_open_pr
 from tests.workflows.pr_health._review_comments_helpers import (
+    AFTER_WATERMARK,
     ASSESS,
+    BEFORE_WATERMARK,
     PR,
     _comment,
     _empty_pr_feedback,
@@ -18,6 +20,8 @@ from tests.workflows.pr_health._review_comments_helpers import (
     _thread,
     _warning_messages,
 )
+
+HANDLED_AT = "2024-06-01T00:00:00+00:00"
 
 
 def _approval(author: str = "reviewer", association: str = "MEMBER") -> dict[str, Any]:
@@ -34,10 +38,12 @@ def _assess_open(
     pr: OpenPullRequest | None = None,
     errors: dict[str, Exception] | None = None,
     mergeable_state: str = "clean",
+    handled_at: str | None = None,
 ) -> tuple[PrHealth, MagicMock]:
     """Run ``assess_open_pr`` against a clean ``PullRequestCache`` mock.
 
-    ``errors`` maps a ``pr_cache`` method name to the exception it raises.
+    ``errors`` maps a ``pr_cache`` method name to the exception it raises;
+    ``handled_at`` is passed through to ``assess_open_pr``.
 
     Returns:
         ``(health, pr_cache)``.
@@ -60,6 +66,7 @@ def _assess_open(
         PR if pr is None else pr,
         pr_cache=pr_cache,
         trusted=frozenset(),
+        handled_at=handled_at,
     )
     return health, pr_cache
 
@@ -123,22 +130,95 @@ class TestAssessOpenPr:
 
 
 class TestFeedbackWithoutIssue:
-    """Without an issue only threads and changes-requested reviews count."""
+    """Without an issue: threads, standing reviews and trusted comments count."""
 
-    def test_trusted_conversation_comment_does_not_count(self) -> None:
-        """Conversation comments are ignored, trusted or not."""
+    def test_trusted_comment_counts_without_handled_at(self) -> None:
+        """No handled watermark: every trusted conversation comment counts."""
+        health, pr_cache = _assess_open(
+            _empty_pr_feedback(conversation_comments=[_comment(AFTER_WATERMARK)])
+        )
+
+        assert health.trusted_comments == 1
+        assert health.trusted_feedback is True
+        assert health.review_watermark is None
+        pr_cache.label_events.assert_not_called()
+
+    def test_handled_at_filters_comments(self) -> None:
+        """A comment older than ``handled_at`` does not count, a newer one does."""
         health, pr_cache = _assess_open(
             _empty_pr_feedback(
                 conversation_comments=[
-                    _comment(None),
-                    _comment(None, author="stranger", association="NONE"),
+                    _comment(BEFORE_WATERMARK, comment_id=1),
+                    _comment(AFTER_WATERMARK, comment_id=2),
+                ]
+            ),
+            handled_at=HANDLED_AT,
+        )
+
+        assert health.trusted_comments == 1
+        assert health.trusted_feedback is True
+        assert health.review_watermark == HANDLED_AT
+        pr_cache.label_events.assert_not_called()
+
+    def test_handled_at_older_comment_only_is_clean(self) -> None:
+        """Only comments older than ``handled_at``: no trusted feedback."""
+        health, _ = _assess_open(
+            _empty_pr_feedback(conversation_comments=[_comment(BEFORE_WATERMARK)]),
+            handled_at=HANDLED_AT,
+        )
+
+        assert health.trusted_comments == 0
+        assert health.trusted_feedback is False
+
+    def test_handled_at_does_not_filter_changes_requested(self) -> None:
+        """A changes-requested review older than ``handled_at`` still counts."""
+        health, _ = _assess_open(
+            _empty_pr_feedback(changes_requested=[_review(BEFORE_WATERMARK)]),
+            handled_at=HANDLED_AT,
+        )
+
+        assert health.trusted_changes_requested == 1
+        assert health.trusted_feedback is True
+
+    @pytest.mark.parametrize("author", ["owner", "OWNER", "dependabot[bot]"])
+    def test_pr_author_and_bot_comments_do_not_count(self, author: str) -> None:
+        """Comments by the PR author (any case) or a ``[bot]`` login never count."""
+        health, _ = _assess_open(
+            _empty_pr_feedback(
+                conversation_comments=[
+                    _comment(AFTER_WATERMARK, author=author, association="OWNER")
                 ]
             )
         )
 
+        assert health.trusted_comments == 0
         assert health.trusted_feedback is False
+
+    @pytest.mark.parametrize("handled_at", [None, HANDLED_AT])
+    def test_untrusted_comment_is_ignored(self, handled_at: str | None) -> None:
+        """An untrusted conversation comment is neither trusted nor untrusted feedback."""
+        health, _ = _assess_open(
+            _empty_pr_feedback(
+                conversation_comments=[
+                    _comment(AFTER_WATERMARK, author="stranger", association="NONE")
+                ]
+            ),
+            handled_at=handled_at,
+        )
+
         assert health.untrusted_feedback == ()
-        pr_cache.label_events.assert_not_called()
+        assert health.trusted_comments == 0
+        assert health.trusted_feedback is False
+
+    def test_untrusted_pr_author_keeps_review_watermark(self) -> None:
+        """``review_watermark`` carries ``handled_at`` even when no feedback is read."""
+        health, pr_cache = _assess_open(
+            pr=_make_pr("stranger", "NONE"), handled_at=HANDLED_AT
+        )
+
+        assert health.author_trusted is False
+        assert health.review_watermark == HANDLED_AT
+        pr_cache.feedback.assert_not_called()
 
     def test_trusted_unresolved_thread_counts(self) -> None:
         """A trusted unresolved thread sets ``trusted_feedback``."""
@@ -163,7 +243,7 @@ class TestFeedbackWithoutIssue:
         pr_cache.label_events.assert_not_called()
 
     def test_counts_without_issue(self) -> None:
-        """Every standing trusted review counts; conversation comments never do."""
+        """Every standing trusted review counts, and every trusted comment."""
         health, _ = _assess_open(
             _empty_pr_feedback(
                 unresolved_threads=[_thread()],
@@ -178,7 +258,7 @@ class TestFeedbackWithoutIssue:
 
         assert health.trusted_threads == 1
         assert health.trusted_changes_requested == 2
-        assert health.trusted_comments == 0
+        assert health.trusted_comments == 1
         assert health.trusted_feedback is True
         assert health.review_watermark is None
 

@@ -119,6 +119,7 @@ CI_RUNNING = "CI running"
 DRAFT_FLAG = PrFlag("draft", "draft pull request")
 
 _NEWER = "trusted, newer than the last review round"
+_HANDLED = "trusted, newer than marked handled"
 _STANDING = "trusted"
 
 
@@ -191,7 +192,9 @@ def _review_flags(health: PrHealth) -> list[PrFlag]:
 
     Alerts count only once ``alerts_final`` is true. The changes-requested
     and comment counts say "newer than the last review round" only when a
-    review watermark filtered them.
+    review watermark filtered them. Without an issue the watermark is the
+    handled mark and filters the comments only: they say "newer than marked
+    handled", the changes-requested reviews stay standing.
     """
     flags: list[PrFlag] = []
     if health.alerts_final and health.alerts:
@@ -202,9 +205,14 @@ def _review_flags(health: PrHealth) -> list[PrFlag]:
             )
         )
     flags += _count_flag("unresolved threads", health.trusted_threads, _STANDING)
-    dated = _NEWER if health.review_watermark is not None else _STANDING
-    flags += _count_flag("changes requested", health.trusted_changes_requested, dated)
-    flags += _count_flag("comments", health.trusted_comments, dated)
+    has_issue = health.issue_number is not None
+    watermark = health.review_watermark is not None
+    reviews_dated = _NEWER if watermark and has_issue else _STANDING
+    comments_dated = _STANDING if not watermark else _NEWER if has_issue else _HANDLED
+    flags += _count_flag(
+        "changes requested", health.trusted_changes_requested, reviews_dated
+    )
+    flags += _count_flag("comments", health.trusted_comments, comments_dated)
     if logins := health.untrusted_logins:
         authors = ", ".join(f"@{login}" for login in logins)
         flags.append(PrFlag("untrusted feedback", f"from {authors} — review manually"))

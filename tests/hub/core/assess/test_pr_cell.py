@@ -283,6 +283,22 @@ def test_review_counts_split_into_three_flags(
     ]
 
 
+def test_pr_row_comments_say_newer_than_marked_handled() -> None:
+    """Without an issue the watermark is the handled mark; it filters comments only."""
+    health = replace(
+        GREEN,
+        issue_number=None,
+        trusted_feedback=True,
+        trusted_changes_requested=1,
+        trusted_comments=2,
+        review_watermark=WATERMARK,
+    )
+    assert health_flags(health)[1:] == [
+        PrFlag("changes requested", "1 trusted"),
+        PrFlag("comments", "2 trusted, newer than marked handled"),
+    ]
+
+
 @pytest.mark.parametrize("counts", [(0, 0, 0), (None, None, None)])
 def test_no_review_flags_without_counts(counts: tuple[int | None, ...]) -> None:
     threads, changes, comments = counts
