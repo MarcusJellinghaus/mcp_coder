@@ -8,7 +8,11 @@ from typing import Any
 
 import pytest
 
-from mcp_coder.hub.core.dependency_chart import ChartPayload, chart_payload
+from mcp_coder.hub.core.dependency_chart import (
+    DONE_TITLES,
+    ChartPayload,
+    chart_payload,
+)
 from mcp_coder.hub.core.links import build_links, build_work_groups
 from mcp_coder.hub.core.links_work_order import build_work_order
 from mcp_coder.hub.core.model import HubSnapshot, IssueKey
@@ -459,6 +463,28 @@ def test_identical_snapshot_keeps_the_payload_object(
     _refresh(_snapshot(*_epic_items()))
 
     assert dialog.payload is before
+
+
+def test_snapshot_keeps_the_done_titles_the_action_loaded(
+    qtbot: Any, tmp_path: Path
+) -> None:
+    from mcp_coder.hub.ui.chart_dialog import DIALOGS
+
+    del qtbot
+    kids = [ref(R, 1), ref(R, 2), ref(R, 3), ref(R, 7, state="closed")]
+    epic = issue(R, 10, sub_issues=kids)
+    _open(tmp_path, _epic_chart())
+    dialog = DIALOGS[0]
+    DONE_TITLES.clear()
+    DONE_TITLES[(R, 7)] = "Seven"
+    try:
+        _refresh(_snapshot(epic, *_epic_items()[1:]))
+    finally:
+        DONE_TITLES.clear()
+
+    (done,) = [item for item in dialog.payload.items if item.done]
+    assert done.key == (R, 7)
+    assert done.title == "Seven"
 
 
 def test_closed_anchor_follows_the_next_member(qtbot: Any, tmp_path: Path) -> None:

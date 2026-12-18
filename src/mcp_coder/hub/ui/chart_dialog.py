@@ -49,7 +49,12 @@ from ..core.chart_layout import (
     item_at,
     layout_chart,
 )
-from ..core.dependency_chart import ChartItem, ChartPayload, chart_payload
+from ..core.dependency_chart import (
+    DONE_TITLES,
+    ChartItem,
+    ChartPayload,
+    chart_payload,
+)
 from ..core.labels import LabelCatalogue, load_label_catalogue
 from ..core.model import GroupKey, HubSnapshot, IssueKey, RepoName
 from ..core.results import ActionResult
@@ -339,11 +344,15 @@ class ChartDialog(QDialog):
         The first open anchor (the chart's anchor, then its members) decides
         the group. Without a chartable group the dialog is ``closed``: it
         keeps the last chart, shows the note and ignores later snapshots.
+        ``DONE_TITLES`` keeps the done titles the chart action loaded.
         """
         if self.closed:
             return
         new = chart_payload(
-            snapshot, (self.payload.anchor, *self.payload.members), catalogue
+            snapshot,
+            (self.payload.anchor, *self.payload.members),
+            catalogue,
+            DONE_TITLES,
         )
         if new is None:
             self.closed = True
