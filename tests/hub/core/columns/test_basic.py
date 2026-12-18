@@ -24,7 +24,6 @@ from mcp_coder.hub.core.columns.basic import (
     REPO_COLUMN,
     STATUS_COLUMN,
     TITLE_COLUMN,
-    hold_markers,
 )
 from mcp_coder.hub.core.labels import (
     StatusInfo,
@@ -115,16 +114,16 @@ def _held_row(*reasons: HoldReason) -> RowView:
 
 
 @pytest.mark.parametrize(
-    ("reasons", "text", "tip_lines"),
+    ("reasons", "tip_lines"),
     [
-        ((), "#1", []),
-        ((_BLOCKER,), "#1", []),
-        ((_COUNT_ONLY,), "#1", []),
-        ((_WAIT,), "⏸ #1", [_HELD, _WAIT_LINE]),
-        ((_BARE_LABEL,), "⏸ #1", [_HELD, '  ⏸ label "Overview"']),
-        ((HoldReason("wait"),), "⏸ #1", [_HELD, '  ⏸ label "wait"']),
-        ((_BLOCKER, _WAIT), "⏸ #1", [_HELD, _WAIT_LINE]),
-        ((_WAIT, _COUNT_ONLY), "⏸ #1", [_HELD, _WAIT_LINE]),
+        ((), []),
+        ((_BLOCKER,), []),
+        ((_COUNT_ONLY,), []),
+        ((_WAIT,), [_HELD, _WAIT_LINE]),
+        ((_BARE_LABEL,), [_HELD, '  ⏸ label "Overview"']),
+        ((HoldReason("wait"),), [_HELD, '  ⏸ label "wait"']),
+        ((_BLOCKER, _WAIT), [_HELD, _WAIT_LINE]),
+        ((_WAIT, _COUNT_ONLY), [_HELD, _WAIT_LINE]),
     ],
     ids=[
         "not held",
@@ -137,12 +136,11 @@ def _held_row(*reasons: HoldReason) -> RowView:
         "label and count-only blocker",
     ],
 )
-def test_issue_column_hold_markers_and_tooltip(
-    reasons: tuple[HoldReason, ...], text: str, tip_lines: list[str]
+def test_issue_column_text_and_hold_tooltip(
+    reasons: tuple[HoldReason, ...], tip_lines: list[str]
 ) -> None:
     row = _held_row(*reasons)
-    assert ISSUE_COLUMN.text(row) == text
-    assert hold_markers(row) == text.removesuffix("#1")
+    assert ISSUE_COLUMN.text(row) == "#1"
     assert ISSUE_COLUMN.sort_key(row) == row.key
     assert ISSUE_COLUMN.tooltip(row) == "\n".join([*tip_lines, row.url])
 
@@ -470,11 +468,11 @@ def test_double_click_ids() -> None:
     assert NEXT_ACTION_COLUMN.double_click == ()
 
 
-def test_issue_link_is_the_number_without_hold_markers() -> None:
+def test_issue_link_is_the_cell_text() -> None:
     held = make_row(key=("owner/repo", 12), hold_reasons=(HoldReason("hold"),))
     assert ISSUE_COLUMN.link is not None
     assert ISSUE_COLUMN.link(KNOWN) == "#7"
-    assert ISSUE_COLUMN.text(held).startswith("⏸ ")
+    assert ISSUE_COLUMN.text(held) == "#12"
     assert ISSUE_COLUMN.link(held) == "#12"
 
 

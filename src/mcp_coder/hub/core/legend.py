@@ -19,9 +19,7 @@ from .assess.next_action import NO_ACTION
 from .columns.base import ColumnSpec
 from .columns.basic import (
     BLOCKER_MARKER,
-    ISSUE_COLUMN,
     LABEL_FAVOURITE_TIP,
-    LABEL_MARKER,
     LOCAL_FAVOURITE_MARKER,
     LOCAL_FAVOURITE_TIP,
     NEXT_ACTION_COLUMN,
@@ -32,6 +30,7 @@ from .columns.basic import (
 )
 from .columns.jenkins import FAILURE_MARK, JENKINS_COLUMN, SUCCESS_MARK
 from .columns.session import SESSION_COLUMN
+from .columns.turn import TURN_COLUMN, TURN_MEANINGS, TURN_ORDER
 from .columns.work_order import WORK_ORDER_COLUMN, order_text
 from .labels import LabelCatalogue, StatusInfo
 from .notify import ATTENTION_MARKER
@@ -84,11 +83,6 @@ class SymbolEntry:
 
 SYMBOLS: tuple[SymbolEntry, ...] = (
     SymbolEntry(
-        LABEL_MARKER.strip(),
-        ISSUE_COLUMN,
-        "held by an ignore label; the bot will not start it",
-    ),
-    SymbolEntry(
         BLOCKER_MARKER.strip(),
         TITLE_COLUMN,
         "has an open blocker; the Blocked by column names it",
@@ -122,6 +116,7 @@ SYMBOLS: tuple[SymbolEntry, ...] = (
     ),
     SymbolEntry(SESSION_OPEN, SESSION_COLUMN, "the issue's VS Code session is open"),
     SymbolEntry(SESSION_UNKNOWN, SESSION_COLUMN, "sessions unknown"),
+    *(SymbolEntry(glyph, TURN_COLUMN, TURN_MEANINGS[glyph]) for glyph in TURN_ORDER),
     SymbolEntry(
         ATTENTION_MARKER,
         NEXT_ACTION_COLUMN,
