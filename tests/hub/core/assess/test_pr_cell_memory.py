@@ -86,8 +86,8 @@ def test_open_merged_row_with_ci_failing_keeps_the_flag() -> None:
     assert cell is not None
     assert cell.number == 42
     assert cell.flags == (
-        PrFlag("CI failing", "latest CI run: failure"),
         MERGED_LABEL_FLAG,
+        PrFlag("CI failing", "latest CI run: failure"),
     )
 
 

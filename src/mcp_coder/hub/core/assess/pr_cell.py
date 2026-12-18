@@ -15,6 +15,7 @@ run and without a merged / merge-failed flag get no cell.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -31,10 +32,34 @@ from .kept_merged import is_kept_closed
 
 @dataclass(frozen=True)
 class PrFlag:
-    """One health flag; ``source`` names where it comes from (tooltip)."""
+    """One health flag; ``source`` names where it comes from (tooltip).
+
+    ``text`` is the stable filter value; ``label`` the cell text (with a count
+    or a short word), ``""`` when it is ``text``.
+    """
 
     text: str
     source: str
+    label: str = ""
+
+    @property
+    def shown(self) -> str:
+        """Return the cell text of the flag."""
+        return self.label or self.text
+
+
+GOOD_NEWS: frozenset[str] = frozenset({"CI passed", "approved"})
+"""Flag texts the cell text hides while any other flag except ``merged`` shows."""
+
+
+def shown_flags(flags: Sequence[PrFlag]) -> tuple[PrFlag, ...]:
+    """Drop GOOD_NEWS while any flag other than GOOD_NEWS and "merged" is present.
+
+    Returns:
+        The flags the PR column's cell text shows, in their order.
+    """
+    bad = any(flag.text not in GOOD_NEWS and flag.text != "merged" for flag in flags)
+    return tuple(flag for flag in flags if not (bad and flag.text in GOOD_NEWS))
 
 
 @dataclass(frozen=True)
@@ -131,22 +156,53 @@ def _ci_running() -> PrFlag:
     return PrFlag(CI_RUNNING, "latest CI run not completed")
 
 
-def _ci_flags(health: PrHealth) -> list[PrFlag]:
-    """Return the conflict and CI flags."""
+def _trust_flags(health: PrHealth) -> list[PrFlag]:
+    """Return the untrusted-author and untrusted-feedback flags."""
+    flags: list[PrFlag] = []
+    if health.author_trusted is False:
+        flags.append(
+            PrFlag(
+                "untrusted PR author",
+                f"@{health.pr_author}: alerts and review comments not checked",
+            )
+        )
+    if logins := health.untrusted_logins:
+        authors = ", ".join(f"@{login}" for login in logins)
+        flags.append(PrFlag("untrusted feedback", f"from {authors} — review manually"))
+    return flags
+
+
+def _counted(count: int, one: str, many: str) -> str:
+    """Return "<count> <one|many>"."""
+    return f"{count} {one if count == 1 else many}"
+
+
+def _problem_flags(health: PrHealth) -> list[PrFlag]:
+    """Return the conflict, failing-CI and alert flags.
+
+    Alerts count only once ``alerts_final`` is true.
+    """
     flags: list[PrFlag] = []
     if health.merge_conflict:
-        flags.append(PrFlag("merge conflict", "GitHub mergeable_state: dirty"))
+        flags.append(
+            PrFlag("merge conflict", "GitHub mergeable_state: dirty", "conflict")
+        )
     if health.ci_failed:
         flags.append(_ci_failing(health))
-    if health.ci_running:
-        flags.append(_ci_running())
-    if health.ci_status == "completed" and health.ci_conclusion == "success":
-        flags.append(PrFlag("CI passed", "latest CI run: success"))
+    if health.alerts_final and health.alerts:
+        count = len(health.alerts)
+        flags.append(
+            PrFlag(
+                "code-scanning alerts",
+                f"{count} open code-scanning alert(s)",
+                _counted(count, "alert", "alerts"),
+            )
+        )
     return flags
 
 
 def _state_flags(health: PrHealth) -> list[PrFlag]:
-    """Return the mergeable-state flags and the draft flag.
+    """Return the mergeable-state, draft and running-CI flags.
 
     ``behind base``, ``blocked`` and ``unstable`` never show on a draft;
     ``blocked`` and ``unstable`` only while CI is neither running nor failing
@@ -171,70 +227,87 @@ def _state_flags(health: PrHealth) -> list[PrFlag]:
         )
     if not_draft and not ci_busy and state == "unstable":
         flags.append(PrFlag("unstable", "a non-required check is not passing"))
+    if health.draft is True:
+        flags.append(DRAFT_FLAG)
+    if health.ci_running:
+        flags.append(_ci_running())
     if state == "unknown":
         flags.append(
             PrFlag("mergeability pending", "GitHub is still computing mergeability")
         )
-    if health.draft is True:
-        flags.append(DRAFT_FLAG)
     return flags
 
 
-def _count_flag(text: str, count: int | None, source: str) -> list[PrFlag]:
-    """Return ``[flag]`` with ``<count> <source>`` when ``count`` is positive."""
+def _count_flag(
+    text: str, count: int | None, source: str, one: str, many: str
+) -> list[PrFlag]:
+    """Return ``[flag]`` labelled ``<count> <one|many>`` when ``count`` is positive.
+
+    The tooltip source reads ``<count> <source>``.
+    """
     if count is None or count <= 0:
         return []
-    return [PrFlag(text, f"{count} {source}")]
+    return [PrFlag(text, f"{count} {source}", _counted(count, one, many))]
 
 
 def _review_flags(health: PrHealth) -> list[PrFlag]:
-    """Return the alert, review and trust flags.
+    """Return the changes-requested, thread and comment flags.
 
-    Alerts count only once ``alerts_final`` is true. The changes-requested
-    and comment counts say "newer than the last review round" only when a
-    review watermark filtered them. Without an issue the watermark is the
-    handled mark and filters the comments only: they say "newer than marked
-    handled", the changes-requested reviews stay standing.
+    The changes-requested and comment counts say "newer than the last review
+    round" only when a review watermark filtered them. Without an issue the
+    watermark is the handled mark and filters the comments only: they say
+    "newer than marked handled", the changes-requested reviews stay standing.
     """
-    flags: list[PrFlag] = []
-    if health.alerts_final and health.alerts:
-        flags.append(
-            PrFlag(
-                "code-scanning alerts",
-                f"{len(health.alerts)} open code-scanning alert(s)",
-            )
-        )
-    flags += _count_flag("unresolved threads", health.trusted_threads, _STANDING)
     has_issue = health.issue_number is not None
     watermark = health.review_watermark is not None
     reviews_dated = _NEWER if watermark and has_issue else _STANDING
     comments_dated = _STANDING if not watermark else _NEWER if has_issue else _HANDLED
-    flags += _count_flag(
-        "changes requested", health.trusted_changes_requested, reviews_dated
-    )
-    flags += _count_flag("comments", health.trusted_comments, comments_dated)
-    if logins := health.untrusted_logins:
-        authors = ", ".join(f"@{login}" for login in logins)
-        flags.append(PrFlag("untrusted feedback", f"from {authors} — review manually"))
-    if health.author_trusted is False:
-        flags.append(
-            PrFlag(
-                "untrusted PR author",
-                f"@{health.pr_author}: alerts and review comments not checked",
-            )
+    return (
+        _count_flag(
+            "changes requested",
+            health.trusted_changes_requested,
+            reviews_dated,
+            "changes requested",
+            "changes requested",
         )
+        + _count_flag(
+            "unresolved threads",
+            health.trusted_threads,
+            _STANDING,
+            "thread",
+            "threads",
+        )
+        + _count_flag(
+            "comments", health.trusted_comments, comments_dated, "comment", "comments"
+        )
+    )
+
+
+def _good_flags(health: PrHealth) -> list[PrFlag]:
+    """Return the passed-CI and approved flags."""
+    flags: list[PrFlag] = []
+    if health.ci_status == "completed" and health.ci_conclusion == "success":
+        flags.append(PrFlag("CI passed", "latest CI run: success"))
     if health.approved is True:
         flags.append(PrFlag("approved", "approved by a trusted reviewer"))
     return flags
 
 
 def health_flags(health: PrHealth) -> list[PrFlag]:
-    """Return the flags of an open PR, in display order (issue rows and PR rows).
+    """Return the flags of an open PR, worst first (issue rows and PR rows).
 
-    Flag texts carry no counts (counts go into ``source``), so the PR
-    column's filter values stay stable.
+    Order: trust, conflict / failing CI / alerts, review feedback, mergeable
+    state / draft / running CI / pending mergeability, then good news.
+    Flag texts carry no counts (counts go into ``label`` and ``source``), so
+    the PR column's filter values stay stable.
     """
-    return _ci_flags(health) + _state_flags(health) + _review_flags(health)
+    return (
+        _trust_flags(health)
+        + _problem_flags(health)
+        + _review_flags(health)
+        + _state_flags(health)
+        + _good_flags(health)
+    )
 
 
 def health_notes(health: PrHealth, since: datetime | None) -> tuple[str, ...]:
@@ -315,10 +388,11 @@ class PrCellContributor:
         if health.branch_status in ("not_found", "ambiguous") and in_pr_range(draft):
             draft.why.append(f"no PR: branch {health.branch_status}")
         if health.pr_number is None:
-            flags = [_ci_failing(health)] if health.ci_failed else []
+            flags = list(label_flags)
+            if health.ci_failed:
+                flags.append(_ci_failing(health))
             if health.ci_running:
                 flags.append(_ci_running())
-            flags += label_flags
             if flags:
                 draft.set_cell(
                     PR_CELL,
@@ -346,7 +420,7 @@ class PrCellContributor:
                 head_sha=health.head_sha,
                 base_branch=health.base_branch,
                 draft=health.draft,
-                flags=tuple(health_flags(health) + label_flags),
+                flags=tuple(label_flags + health_flags(health)),
                 merge_ready=merge_ready(health, is_held(facts, ctx)),
                 mergeable_state=health.mergeable_state,
                 escalation_target=escalation_target(health),
