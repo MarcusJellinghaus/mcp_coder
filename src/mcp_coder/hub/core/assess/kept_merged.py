@@ -32,11 +32,13 @@ def is_kept_closed(draft: RowDraft, facts: RowFacts) -> bool:
 
 
 def has_active_session(facts: RowFacts) -> bool:
-    """Return whether the row has exactly one live session, active and assessable.
+    """Return whether the row has exactly one live, active session of a closed issue.
 
     Live: not ``.to_be_deleted``. The session's folder exists (not the
-    stray-window case) and its issue facts are known: the same sessions
-    ``next_action._superseded_action`` can mark out of date.
+    stray-window case), its issue facts are known and say closed: the same
+    sessions ``next_action._superseded_action`` marks ``merged`` / ``closed``,
+    read from the same ``issue_state``, so a row still reading ``continue in
+    VS Code`` is never treated as kept.
     """
     fact = facts.get(SESSIONS)
     parts = fact.value if fact is not None else None
@@ -49,6 +51,7 @@ def has_active_session(facts: RowFacts) -> bool:
         and a.git_status != "Missing"
         and a.decision.action != SessionAction.INVESTIGATE_ZOMBIE
         and not a.issue_state.unknown
+        and not a.issue_state.is_open
     )
 
 

@@ -126,6 +126,7 @@ INACTIVE = _assessment(is_open=False, eligible=False)
             ),
             False,
         ),
+        ((_part(_assessment(active=True)),), False),
     ],
     ids=[
         "none",
@@ -135,6 +136,7 @@ INACTIVE = _assessment(is_open=False, eligible=False)
         "two live",
         "active, folder missing",
         "active, unknown issue facts",
+        "active, session facts still open",
     ],
 )
 def test_has_active_session(parts: tuple[SessionPart, ...], expected: bool) -> None:
@@ -163,6 +165,24 @@ def test_closed_row_with_stray_window_keeps_rank_and_attention() -> None:
     assert row.priority[:2] != KEPT_RANK
     assert row.attention is Attention.RED
     assert "stray VS Code window" in row.attention_reasons
+
+
+def test_closed_row_with_session_facts_still_open_keeps_rank_and_attention() -> None:
+    """The cache says closed, the session's issue facts still say open."""
+    issue = make_issue(1, labels=(S04, S06F), state="closed", assignees=("me",))
+    still_open = _assessment(active=True, action=SessionAction.KEEP_ACTIVE)
+    facts = make_row_facts(issue, parts={SESSIONS.name: _sessions(_part(still_open))})
+    row = assess_row(
+        facts,
+        make_context(labels=CATALOGUE, global_facts=SUMMARY_OK),
+        CONTRIBUTORS,
+        selected_by=("active",),
+        stale=frozenset(),
+    )
+    assert row.next_action == "continue in VS Code"
+    assert row.priority[:2] != KEPT_RANK
+    assert row.attention is Attention.DARK_RED
+    assert row.attention_reasons != ()
 
 
 def test_kept_row_sorts_after_rank_5() -> None:
