@@ -139,12 +139,13 @@ def _wrap(
         if original is None:
             continue
         key = f"{cls.__name__}.{name}"
+        method: Callable[..., Any] = original
 
         def wrapper(
             self: Any,
             *args: Any,
             _key: str = key,
-            _original: Callable[..., Any] = original,
+            _original: Callable[..., Any] = method,
         ) -> Any:
             counts[_key] += 1
             return _original(self, *args)

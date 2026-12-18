@@ -256,9 +256,10 @@ class MLflowLogger:
                     mlflow.end_run()
                     self.active_run_id = None
                 run = mlflow.start_run(run_id=self._session_run_map[session_id])
-                self.active_run_id = run.info.run_id
-                logger.debug(f"Resumed MLflow run: {self.active_run_id}")
-                return self.active_run_id
+                resumed_id: str = run.info.run_id
+                self.active_run_id = resumed_id
+                logger.debug(f"Resumed MLflow run: {resumed_id}")
+                return resumed_id
 
             # Generate run name if not provided
             if not run_name:
@@ -267,7 +268,8 @@ class MLflowLogger:
 
             # Start the run
             run = mlflow.start_run(run_name=run_name)
-            self.active_run_id = run.info.run_id
+            run_id: str = run.info.run_id
+            self.active_run_id = run_id
 
             # Add default tags
             default_tags = {
@@ -278,8 +280,8 @@ class MLflowLogger:
                 default_tags.update(tags)
 
             mlflow.set_tags(default_tags)
-            logger.debug(f"Started MLflow run: {self.active_run_id}")
-            return self.active_run_id
+            logger.debug(f"Started MLflow run: {run_id}")
+            return run_id
 
         except Exception as e:  # pylint: disable=broad-exception-caught  # mlflow graceful-degradation — optional dependency
             logger.warning(f"Failed to start MLflow run: {e}")
