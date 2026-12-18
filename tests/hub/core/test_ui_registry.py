@@ -81,6 +81,13 @@ def test_menu_entries_registered() -> None:
         ("View", "clear_merged", "Clear merged rows", 30, "clear_merged"),
         ("View", "add_favourite", "Star an issue…", 40, "add_favourite_dialog"),
         ("View", "extra_labels", "Label groups…", 45, "extra_labels_dialog"),
+        (
+            "View",
+            "security_alerts",
+            "Security alerts…",
+            47,
+            "security_alerts_dialog",
+        ),
         ("Settings", "repos", "Repos…", 10, "repos"),
         ("Settings", "open_config", "Open config", 20, "open_config"),
         ("Settings", "run_verify", "Run verify", 30, "run_verify"),
