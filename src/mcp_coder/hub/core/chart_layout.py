@@ -39,15 +39,19 @@ class ChartMetrics:
     """The ``Step N`` header row."""
     indent: float
     """Per sub-issue depth."""
+    status_width: float = 0.0
+    """The Status column between the label and the steps."""
 
 
 @dataclass(frozen=True)
 class ItemBox:
-    """The label and bar of one chart row."""
+    """The label, Status cell and bar of one chart row."""
 
     key: IssueKey
     label: Rect
     """Shifted right by ``depth * indent``."""
+    status: Rect
+    """The row's Status cell."""
     bar: Rect | None
     """``None``: parent without a span."""
     summary: bool
@@ -74,19 +78,38 @@ class ChartLayout:
     """In ``payload.items`` order."""
     arrows: tuple[Arrow, ...]
     """One per ``payload.edges`` entry whose ends both have a bar."""
+    done_header: Rect | None
+    """The Done lane's header cell; ``None`` without done items."""
 
 
-def _bar(item: ChartItem, row_top: float, metrics: ChartMetrics) -> Rect | None:
-    """Return the item's bar, thinner for a summary; ``None`` without a step."""
+def _bar(
+    item: ChartItem,
+    row_top: float,
+    metrics: ChartMetrics,
+    done_x: float,
+    steps_x: float,
+) -> Rect | None:
+    """Return the item's bar, thinner for a summary; ``None`` without a step.
+
+    A done item's bar lies in the Done lane at ``done_x``; step bars start
+    at ``steps_x``.
+    """
+    margin = metrics.row_height * BAR_MARGIN
+    if item.done:
+        return Rect(
+            done_x,
+            row_top + margin,
+            metrics.step_width * BAR_FRACTION,
+            metrics.row_height - 2 * margin,
+        )
     if item.step <= 0:
         return None
-    x = metrics.label_width + (item.step - 1) * metrics.step_width
+    x = steps_x + (item.step - 1) * metrics.step_width
     w = (item.last_step - item.step) * metrics.step_width
     w += metrics.step_width * BAR_FRACTION
     if item.is_parent:
         h = metrics.row_height / 2
         return Rect(x, row_top + metrics.row_height / 4, w, h)
-    margin = metrics.row_height * BAR_MARGIN
     return Rect(x, row_top + margin, w, metrics.row_height - 2 * margin)
 
 
@@ -111,14 +134,31 @@ def _elbow(source: Rect, target: Rect, metrics: ChartMetrics, dashed: bool) -> A
 
 
 def layout_chart(payload: ChartPayload, metrics: ChartMetrics) -> ChartLayout:
-    """Return the geometry of ``payload`` on the grid of ``metrics``."""
+    """Return the geometry of ``payload`` on the grid of ``metrics``.
+
+    Columns from the left: label, Status, the Done lane (one step wide, only
+    when the payload has done items), then the steps.
+    """
+    done_x = metrics.label_width + metrics.status_width
+    has_done = any(item.done for item in payload.items)
+    done_width = metrics.step_width if has_done else 0.0
+    steps_x = done_x + done_width
     boxes = []
     for index, item in enumerate(payload.items):
         row_top = metrics.header_height + index * metrics.row_height
         offset = item.depth * metrics.indent
         label = Rect(offset, row_top, metrics.label_width - offset, metrics.row_height)
+        status = Rect(
+            metrics.label_width, row_top, metrics.status_width, metrics.row_height
+        )
         boxes.append(
-            ItemBox(item.key, label, _bar(item, row_top, metrics), item.is_parent)
+            ItemBox(
+                item.key,
+                label,
+                status,
+                _bar(item, row_top, metrics, done_x, steps_x),
+                item.is_parent,
+            )
         )
     bar_of = {box.key: box.bar for box in boxes if box.bar is not None}
     arrows = tuple(
@@ -128,19 +168,23 @@ def layout_chart(payload: ChartPayload, metrics: ChartMetrics) -> ChartLayout:
     )
     steps = tuple(
         Rect(
-            metrics.label_width + index * metrics.step_width,
+            steps_x + index * metrics.step_width,
             0.0,
             metrics.step_width,
             metrics.header_height,
         )
         for index in range(payload.steps)
     )
+    done_header = (
+        Rect(done_x, 0.0, done_width, metrics.header_height) if has_done else None
+    )
     return ChartLayout(
-        width=metrics.label_width + payload.steps * metrics.step_width,
+        width=steps_x + payload.steps * metrics.step_width,
         height=metrics.header_height + len(payload.items) * metrics.row_height,
         steps=steps,
         boxes=tuple(boxes),
         arrows=arrows,
+        done_header=done_header,
     )
 
 

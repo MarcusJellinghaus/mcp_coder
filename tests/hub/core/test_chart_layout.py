@@ -342,6 +342,78 @@ def test_width_and_height_follow_steps_and_item_count() -> None:
     assert layout.steps[2] == Rect(400.0, 0.0, 100.0, 30.0)
 
 
+def test_status_column_shifts_steps_and_bars_right() -> None:
+    payload = chain_epic()
+    metrics = replace(METRICS, status_width=50.0)
+    layout = layout_chart(payload, metrics)
+    boxes = boxes_by_number(layout)
+    assert layout.steps[0] == Rect(250.0, 0.0, 100.0, 30.0)
+    assert bar(boxes[1]).x == 250.0
+    assert bar(boxes[3]).x == 450.0
+    assert bar(boxes[10]).x == 250.0
+    assert layout.width == 250.0 + 3 * 100.0
+    assert layout.done_header is None
+    for index, box in enumerate(layout.boxes):
+        assert box.status == Rect(200.0, 30.0 + index * 20.0, 50.0, 20.0)
+
+
+def test_status_cell_is_empty_with_the_default_width() -> None:
+    layout = layout_chart(chain_epic(), METRICS)
+    assert all(box.status.x == 200.0 and box.status.w == 0.0 for box in layout.boxes)
+
+
+def done_epic() -> ChartPayload:
+    """Chart epic 10 over the open chain 1 -> 2 plus the closed sub-issue 7."""
+    payload = chart(
+        issue(R, 10, sub_issues=[ref(R, 1), ref(R, 2), ref(R, 7, state="closed")]),
+        issue(R, 1),
+        issue(R, 2, blocked_by=[ref(R, 1)]),
+    )
+    assert any(item.done for item in payload.items)
+    return payload
+
+
+def test_done_lane_sits_between_status_and_steps() -> None:
+    metrics = replace(METRICS, status_width=50.0)
+    layout = layout_chart(done_epic(), metrics)
+    boxes = boxes_by_number(layout)
+    assert layout.done_header == Rect(250.0, 0.0, 100.0, 30.0)
+    done = bar(boxes[7])
+    assert 250.0 <= done.x < done.x + done.w <= 350.0
+    assert done.w == pytest.approx(100.0 * BAR_FRACTION)
+    assert not boxes[7].summary
+    assert layout.steps[0].x == 350.0
+    assert bar(boxes[1]).x == 350.0
+    assert bar(boxes[2]).x == 450.0
+    assert layout.width == 350.0 + 2 * 100.0
+
+
+def test_done_item_in_a_direct_payload_gets_a_lane_bar() -> None:
+    first = node()
+    done = node(key=(R, 2), ref="#2", step=0, last_step=0, done=True)
+    payload = ChartPayload(
+        anchor=(R, 1),
+        group=(R, 1),
+        members=((R, 1),),
+        items=(first, done),
+        edges=(),
+        cycles=(),
+        unplaced=(),
+        steps=1,
+    )
+    layout = layout_chart(payload, METRICS)
+    assert layout.done_header == Rect(200.0, 0.0, 100.0, 30.0)
+    assert bar(layout.boxes[1]).x == 200.0
+    assert bar(layout.boxes[0]).x == 300.0
+
+
+def test_without_done_items_steps_start_after_the_status_column() -> None:
+    metrics = replace(METRICS, status_width=40.0)
+    layout = layout_chart(chain_epic(), metrics)
+    assert layout.done_header is None
+    assert layout.steps[0].x == 240.0
+
+
 def test_direct_payload_without_edges_lays_out() -> None:
     first, second = node(), node(key=(R, 2), ref="#2", step=3, last_step=3)
     payload = ChartPayload(
