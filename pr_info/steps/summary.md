@@ -54,9 +54,11 @@ The `analyse-issue` command itself needs no change for a coordinator run.
 - `tests/workflow_utils/test_issue_helpers.py`
 - `tests/workflows/analyse_issue/test_comments.py`, `tests/workflows/analyse_issue/test_definition.py`
 - `tests/cli/commands/test_define_labels_actions.py`
+- `tests/cli/commands/test_define_labels.py` (only a `get_repo_flag` patch on the `--all` test)
 
 ### Created — tests
 - `tests/workflows/coordinator/test_cycle_issue_conversation.py`
+- `tests/cli/commands/test_define_labels_flag.py`
 
 ### Modified — docs
 - `docs/processes-prompts/processes/01-issue-discussion.md` (home of the explanation)

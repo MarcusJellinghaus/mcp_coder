@@ -19,7 +19,9 @@ this repository.
 - `src/mcp_coder/cli/commands/define_labels_actions.py`
 - `src/mcp_coder/cli/commands/define_labels.py`
 - Tests: `tests/workflows/analyse_issue/test_definition.py`,
-  `tests/cli/commands/test_define_labels_actions.py` (not `test_define_labels.py`: size gate)
+  `tests/cli/commands/test_define_labels_actions.py`, new
+  `tests/cli/commands/test_define_labels_flag.py` (no new tests in `test_define_labels.py`:
+  size gate; only the `get_repo_flag` patch below)
 
 ## WHAT
 
@@ -120,6 +122,16 @@ elif analyse.exists():
   the flag on; else `pytest.skip`. Do **not** add it to `_WORKFLOW_NAMES`.
 - The existing approve tests and the committed-file / doc consistency tests must pass unchanged
   (proves the header refactor is byte-identical).
+
+New `test_define_labels_flag.py`: run `execute_define_labels` with `--generate-github-actions`,
+patching `mcp_coder.cli.commands.define_labels.get_repo_flag` and `...define_labels.write_github_actions`
+(and the label sync, as the existing define-labels tests do). Parametrise the flag over
+`True` / `False` and assert `get_repo_flag` was called with `(project_dir, "issue_conversation")`
+and `write_github_actions` received `issue_conversation=<that value>`.
+
+`tests/cli/commands/test_define_labels.py`: the existing `--all` test (lines 554–607) must also
+patch `mcp_coder.cli.commands.define_labels.get_repo_flag` (one decorator), so it does not read the
+git remote or the user's `config.toml`.
 
 ## DATA
 

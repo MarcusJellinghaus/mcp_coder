@@ -62,8 +62,10 @@ pickup = [... existing filter ...
 - `test_repos.py`: `load_registry` reads `issue_conversation = true` as True; missing → False.
 - `test_launch_bot_warning.py`, next to `test_issue_skipped_on_purpose_never_counts_as_waiting`:
   a `status-11` issue in a repo with the flag off never raises the waiting warning after
-  > 10 minutes with idle executors; the same issue with the flag on does. Build the registry
-  with `make_registry` and a `RepoRef` carrying `issue_conversation=True` for the "on" case.
+  > 10 minutes with idle executors; the same issue with the flag on does. `make_registry(*names)`
+  only takes names, so for the "on" case build the registry with
+  `RepoRegistry(refs=(replace(make_repo_ref("a"), issue_conversation=True),))`
+  (`dataclasses.replace`; `make_repo_ref` from `tests/hub/builders.py`).
 
 ## DATA
 
