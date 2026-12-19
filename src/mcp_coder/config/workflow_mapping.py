@@ -7,8 +7,10 @@ This module defines the workflow state machine configuration:
   labels and workflow steps, derived from WORKFLOW_MAPPING
 
 The workflow mapping connects GitHub issue status labels to:
-- The workflow type to execute (create-plan, implement, create-pr)
-- The branch strategy (main for planning, from_issue for implementation)
+- The workflow type to execute (create-plan, implement, create-pr,
+  review-plan, review-implementation, fix-conflict, fix-ci, analyse-issue)
+- The branch strategy (main for planning and issue analysis, from_issue for
+  the workflows that run on the issue's branch)
 - The next status label to apply after dispatch
 
 Label names must match those defined in config/labels.json.
@@ -78,6 +80,11 @@ WORKFLOW_MAPPING: dict[str, WorkflowConfig] = {
         "workflow": "fix-ci",
         "branch_strategy": "from_issue",
         "next_label": "status-82:fixing-ci",
+    },
+    "status-11:issue-analysis-bot": {
+        "workflow": "analyse-issue",
+        "branch_strategy": "main",
+        "next_label": "status-11i:issue-analysing",
     },
 }
 

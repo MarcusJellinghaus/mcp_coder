@@ -1,6 +1,8 @@
 """Coordinator: issue eligibility, workflow dispatch and the dispatch cycle."""
 
 from .command_templates import (
+    ANALYSE_ISSUE_COMMAND_TEMPLATE,
+    ANALYSE_ISSUE_COMMAND_WINDOWS,
     CREATE_PLAN_COMMAND_TEMPLATE,
     CREATE_PLAN_COMMAND_WINDOWS,
     CREATE_PR_COMMAND_TEMPLATE,
@@ -53,6 +55,8 @@ __all__ = [
     "FIX_CONFLICT_COMMAND_WINDOWS",
     "FIX_CI_COMMAND_TEMPLATE",
     "FIX_CI_COMMAND_WINDOWS",
+    "ANALYSE_ISSUE_COMMAND_TEMPLATE",
+    "ANALYSE_ISSUE_COMMAND_WINDOWS",
     "WORKFLOW_TEMPLATES",
     "PRIORITY_ORDER",
 ]
