@@ -23,6 +23,7 @@ Automated stages, normally dispatched by the coordinator. See the [Development P
 
 | Command | Description |
 |---------|-------------|
+| [`analyse-issue`](#analyse-issue) | Analyse a GitHub issue and rewrite its body in the review layout |
 | [`create-plan`](#create-plan) | Generate implementation plan for a GitHub issue |
 | [`review-plan`](#review-plan) | Run automated review of an implementation plan |
 | [`implement`](#implement) | Execute implementation workflow |
@@ -156,6 +157,28 @@ mcp-coder verify [OPTIONS]
 ```
 
 Report sections, checks and options: [CLI command details](cli-details.md#verify).
+
+---
+
+### analyse-issue
+
+Analyse a GitHub issue, rewrite its body in the issue-conversation layout (upper part for you, original idea kept verbatim, lower part for the LLM) and set `status-11q:issue-your-turn` with the open questions. Run by hand; the coordinator does not dispatch it.
+
+```bash
+mcp-coder analyse-issue ISSUE_NUMBER [OPTIONS]
+```
+
+- **Accepted statuses**: the issue must be open and at `status-01:created`, `status-01b:analysed-awaiting-blocker`, `status-11:issue-analysis-bot`, `status-11i:issue-analysing`, `status-11q:issue-your-turn` or one of the `status-11f*` failure labels. The run sets `status-11i:issue-analysing` while it works.
+- **Config**: `update_issue_labels` and `post_issue_comments` must be on for the repository (`[coordinator.repos.*]` in `config.toml`); otherwise the command refuses to start. It has no flags to switch them on.
+- **Checkout**: a clean working tree is not required; the summary comment says when the checkout changed during the run.
+- **Exit codes**: `0` when the body was rewritten, and also when nothing was written because the body changed during the run (a "please run again" comment is posted), the issue was closed or its status changed. `1` for a refused start (wrong status, closed issue, config off) or a failed run (a `status-11f*` label and a comment).
+
+See [Automated issue analysis](processes-prompts/processes/11-automated-issue-analysis.md).
+
+```bash
+mcp-coder analyse-issue 123
+mcp-coder analyse-issue 123 --project-dir /path/to/project
+```
 
 ---
 

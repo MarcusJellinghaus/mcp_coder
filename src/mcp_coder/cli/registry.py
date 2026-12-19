@@ -147,6 +147,13 @@ COMMANDS: tuple[CommandEntry, ...] = (
         configure=f"{_CMD}.rebase:configure_rebase",
     ),
     CommandEntry(
+        "analyse-issue",
+        "Analyse a GitHub issue and rewrite its body in the review layout",
+        handler=f"{_CMD}.analyse_issue:execute_analyse_issue",
+        configure=f"{_CMD}.analyse_issue:configure_analyse_issue",
+        context="workflow",
+    ),
+    CommandEntry(
         "create-plan",
         "Generate implementation plan for a GitHub issue",
         handler=f"{_CMD}.create_plan:execute_create_plan",
@@ -385,6 +392,7 @@ HELP_CATEGORIES: tuple[tuple[str, tuple[str, ...]], ...] = (
     (
         "BACKGROUND DEVELOPMENT",
         (
+            "analyse-issue",
             "create-plan",
             "review-plan",
             "implement",
