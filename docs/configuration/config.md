@@ -720,7 +720,7 @@ executor_os = "windows"
 | `auto_review_plan` | boolean | Gate automated plan review (routes create-plan success to `status-14:plan-review-bot` for coordinator pickup). | No | `false` |
 | `auto_review_implementation` | boolean | Gate automated implementation review (routes implement success to `status-17:code-review-bot` for coordinator pickup). | No | `false` |
 | `auto_merge` | boolean | Squash-merge the PR after CI passes on its HEAD (`create-pr`, `fix-ci`, `fix-conflict`). See [Auto-merge](#auto-merge). | No | `false` |
-| `issue_conversation` | boolean | Turn on the [`/analyse` GitHub command](../processes-prompts/processes/11-automated-issue-analysis.md) and coordinator pickup of `status-11:issue-analysis-bot` (`analyse-issue`). Read where the coordinator/hub and `define-labels` run, not on the executor: if those are different machines, set it in both `config.toml` files. The executor still needs this repo section with `update_issue_labels` and `post_issue_comments` on. | No | `false` |
+| `issue_conversation` | boolean | Turn on the [`/analyse` and `/analyse_auto` GitHub commands](../processes-prompts/processes/11-automated-issue-analysis.md) and coordinator pickup of `status-11:issue-analysis-bot` (`analyse-issue`) and `status-11a:issue-analysis-auto-bot` (`analyse-issue-auto`). Read where the coordinator/hub and `define-labels` run, not on the executor: if those are different machines, set it in both `config.toml` files. The executor still needs this repo section with `update_issue_labels` and `post_issue_comments` on. | No | `false` |
 | `setup_commands_windows` | list | `vscodeclaude` only: shell commands run in the session's working folder after clone, before VSCode launches (Windows). Each must be on PATH; a failure aborts the launch. Not used by Jenkins executors. | No | — |
 | `setup_commands_linux` | list | Same as above, on Linux. Also the macOS fallback. | No | — |
 | `setup_commands_macos` | list | Same as above, on macOS. Falls back to `setup_commands_linux` if unset or empty. | No | — |
@@ -1052,7 +1052,7 @@ The templates don't probe `mcp-tools-py`: whether a repo needs it follows from i
 - Activates the project virtual environment if `.venv` exists (non-Python repos have none)
 - Re-verifies `mcp-coder`
 
-The Linux test template does not run `mcp-coder setup`; the Windows test template does. The Linux create-plan, implement, review-plan, review-implementation, fix-ci, fix-conflict and analyse-issue templates and all eight Windows workflow templates run it; Linux create-pr does not ([Project setup](setup.md)).
+The Linux test template does not run `mcp-coder setup`; the Windows test template does. The Linux create-plan, implement, review-plan, review-implementation, fix-ci, fix-conflict, analyse-issue and analyse-issue-auto templates and all nine Windows workflow templates run it; Linux create-pr does not ([Project setup](setup.md)).
 
 ### Test Command Script
 

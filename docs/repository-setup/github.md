@@ -268,13 +268,14 @@ Default timeouts:
 | status-06:implementing | 120 minutes |
 | status-09:pr-creating | 30 minutes |
 | status-11i:issue-analysing | 30 minutes |
+| status-11ai:issue-analysing-auto | 30 minutes |
 | status-14i:plan-reviewing | 30 minutes |
 | status-17i:code-reviewing | 120 minutes |
 | status-72:fixing-merge-conflict | 60 minutes (LLM rebase; two CI waits with `auto_merge`) |
 
 The `auto_merge` alert wait adds up to ≈ 10 minutes across two merge attempts, so `09` can take ≈ 45 minutes in the worst case and `72` can exceed its 30; the stale warning is accepted.
 
-The `status-11i` / `status-14i` / `status-17i` labels are the in-progress states for the optional automated workflows (enabled via `issue_conversation` / `auto_review_plan` / `auto_review_implementation`; `11i` also by `analyse-issue` run by hand).
+The `status-11i` / `11ai` / `14i` / `17i` labels are the in-progress states for the optional automated workflows (enabled via `issue_conversation` / `auto_review_plan` / `auto_review_implementation`; `11i` / `11ai` also by `analyse-issue` run by hand).
 
 ## Base Branch Support for Issues
 
@@ -600,7 +601,7 @@ jobs:
 
 ### Optional: `/analyse` Command
 
-With `issue_conversation = true` for the repo, `define-labels --generate-github-actions` also writes `analyse-command.yml`: a trusted `/analyse` comment moves the issue to `status-11:issue-analysis-bot` for coordinator pickup. See [Automated issue analysis](../processes-prompts/processes/11-automated-issue-analysis.md).
+With `issue_conversation = true` for the repo, `define-labels --generate-github-actions` also writes `analyse-command.yml`: a trusted `/analyse` comment moves the issue to `status-11:issue-analysis-bot` for coordinator pickup, `/analyse_auto` to `status-11a:issue-analysis-auto-bot`. Repositories that already have the Action: re-run `define-labels --generate-github-actions` and deploy the new labels. See [Automated issue analysis](../processes-prompts/processes/11-automated-issue-analysis.md).
 
 ### Label-Changing Workflows Must Gate on Author Trust
 

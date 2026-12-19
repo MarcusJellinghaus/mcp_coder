@@ -82,9 +82,9 @@ See [step_8.md](./steps/step_8.md)
 ### Step 9: Documentation
 See [step_9.md](./steps/step_9.md)
 
-- [ ] Implementation (docs only; no file above 750 lines)
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (docs only; no file above 750 lines)
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ## Pull Request
 
