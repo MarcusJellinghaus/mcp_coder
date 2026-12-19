@@ -34,6 +34,8 @@ ANALYSE_ISSUE = WorkflowDefinition(display_name="Issue analysis",
     step_texts={})            # abort_report_guard is set in step 6
 
 # steps.py
+__all__ = [..., "IssueData"]   # explicit re-export for core.py (mypy strict:
+                               # no_implicit_reexport); list every public name
 MAX_LINKED_ISSUES = 5
 
 @dataclass(frozen=True)

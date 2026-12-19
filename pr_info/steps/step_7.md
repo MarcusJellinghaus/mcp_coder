@@ -29,8 +29,11 @@ def run_analyse_issue_workflow(issue_number: int, project_dir: Path, provider: s
 
 `IssueData` is needed only as a type. The `workflow_scripts` contract counts
 `TYPE_CHECKING` imports too, so `core.py` must not import it from
-`mcp_coder.mcp_workspace_github`. Import it from `.steps` instead (which imports
-it anyway): `from .steps import IssueData` — a direct import of `.steps` only.
+`mcp_coder.mcp_workspace_github`. Import it from `.steps` instead:
+`from .steps import IssueData` — a direct import of `.steps` only. mypy runs
+with `strict = true` (`no_implicit_reexport`), so `steps.py` must re-export
+`IssueData` explicitly (step 5: `"IssueData"` in its `__all__`); a plain
+import in `steps.py` is not enough.
 
 ## HOW
 

@@ -49,11 +49,16 @@ def issue_refs(body: str) -> list[int]
 
 ## ALGORITHM
 
-- `run_kind`: count each marker line; exactly one start and one end, start
-  before end → `LATER`; no markers and `not has_summary_comment` → `FIRST`;
-  anything else → `INVALID`.
-- `original_idea`: the text strictly between the two marker lines, unchanged
-  (no strip of inner text, no line-ending change). Only called for `LATER`.
+- `run_kind`: a line counts as a marker only when the whole line, after
+  `strip()`, equals `ORIGINAL_START` or `ORIGINAL_END`; a line that merely
+  contains a marker (e.g. an inline mention in backticks) does not count.
+  Exactly one start and one end, start before end → `LATER`; no markers and
+  `not has_summary_comment` → `FIRST`; anything else → `INVALID`.
+- `original_idea`: the slice of `body` from just after the line break that
+  ends the start-marker line up to the line break (`\n` or `\r\n`, excluded)
+  that precedes the end-marker line, unchanged (no strip, no line-ending
+  change). Only called for `LATER`. This is the exact inverse of how
+  `compose_body` inserts `original`.
 - `split_first_run`: walk lines, toggling an "in code fence" flag on lines
   starting with ```` ``` ````; a line equal to one of `LOWER_HEADINGS` (after
   `rstrip`) outside a fence opens a recognised section. `### Base Branch` ends
@@ -69,8 +74,9 @@ def issue_refs(body: str) -> list[int]
   lower.strip() + "\n"`, where `base_branch_section` is
   `"### Base Branch\n\n<value>\n\n"` or `""`. Note the blank line before `---`.
 - `limit_problems` (fixed English texts, one per problem): draft missing; a
-  required upper heading missing; draft contains `## Original idea`, a marker
-  or `### Base Branch`; Summary has more than 3 sentences (count of
+  required upper heading missing; draft contains `## Original idea`, a marker,
+  `### Base Branch`, a `---` separator line (whole line after `strip()`) or
+  `NOTES_HEADING` (`compose_body` adds the last two itself); Summary has more than 3 sentences (count of
   `[.!?](\s|$)` in the section) or is empty; more than 5 question lines
   (`^\d+\. ` in the Open questions section); a question line not followed by a
   `**Answer:**` line.
@@ -86,7 +92,10 @@ def issue_refs(body: str) -> list[int]
 ## Tests (write first)
 
 - `run_kind`: first run; later run with and without a summary comment; markers
-  reversed, duplicated, only one, markers missing but summary comment → `INVALID`.
+  reversed, duplicated, only one, markers missing but summary comment → `INVALID`;
+  a body that mentions both markers inline (e.g. "use `<!-- original idea: start -->`
+  and `<!-- original idea: end -->`", as #1933 does) without marker lines →
+  `FIRST`, not `INVALID`.
 - `original_idea` keeps `##` headings and CRLF line endings untouched.
 - `split_first_run`: each of the five headings moves; a `## Decisions` line
   inside a code fence stays in the original; Base Branch is dropped; unknown
@@ -94,9 +103,16 @@ def issue_refs(body: str) -> list[int]
 - `compose_body`: original inserted byte for byte (CRLF kept); blank line before
   `---`; Base Branch written when given, absent when `None`;
   `base_branch_matches(compose_body(...), "feature/x")` is True.
+- Round trip (parametrized): `original_idea(compose_body(draft, original, base))
+  == original` for an `original` with LF, with CRLF line endings, and with
+  leading and trailing newlines; applying compose → extract twice in a row
+  still returns `original` unchanged (repeated runs never alter the section).
 - `base_branch_matches`: a `### Base Branch` inside the original idea that
   differs from the expected value → False; malformed section → False.
 - `limit_problems`: 4 sentences, 6 questions, missing Answer line, forbidden
-  heading, missing draft — each gives one problem; a valid draft gives `[]`.
+  heading, missing draft, a `---` separator line, the `NOTES_HEADING` — each
+  gives one problem; a draft copied from an old-layout body like #1933 (with
+  `---` and `# Implementation notes (written by the LLM)`) is rejected; a
+  valid draft gives `[]`.
 - `issue_refs`: ignores `owner/repo#5` and `abc#5`, keeps order, de-duplicates.
 - Smoke test: count 62, `parse_base_branch` in `__all__`.
