@@ -14,8 +14,11 @@ from mcp_coder.config.label_config import (
 from mcp_coder.workflow_utils.runtime import RunContext
 from mcp_coder.workflows.analyse_issue import definition
 from mcp_coder.workflows.analyse_issue.definition import (
+    ACCEPTED_LABEL_IDS,
     ANALYSE_ISSUE,
     BUSY_LABEL_ID,
+    COMMAND_SOURCE_LABEL_IDS,
+    QUEUED_LABEL_ID,
     busy_label_name,
     still_busy,
 )
@@ -55,6 +58,21 @@ def _issue(state: str, label_id: str) -> dict[str, Any]:
 
 def test_busy_label_name() -> None:
     assert busy_label_name() == ID_TO_NAME[BUSY_LABEL_ID]
+
+
+class TestCommandSourceLabelIds:
+    def test_accepted_without_queued_and_busy(self) -> None:
+        expected = tuple(
+            i
+            for i in ACCEPTED_LABEL_IDS
+            if i not in ("issue_analysis_bot", "issue_analysing")
+        )
+        assert QUEUED_LABEL_ID in ACCEPTED_LABEL_IDS
+        assert expected == COMMAND_SOURCE_LABEL_IDS
+
+    def test_ids_exist_in_bundled_labels(self) -> None:
+        for label_id in (*COMMAND_SOURCE_LABEL_IDS, QUEUED_LABEL_ID):
+            assert label_id in ID_TO_NAME
 
 
 class TestStillBusy:

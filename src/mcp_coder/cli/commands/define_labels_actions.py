@@ -1,7 +1,8 @@
 """GitHub Action workflow file generation for define-labels.
 
 This module handles generating and writing GitHub Action workflow files
-(label-new-issues.yml and approve-command.yml) based on labels config.
+(label-new-issues.yml and approve-command.yml, plus analyse-command.yml when
+issue_conversation is on for the repository) based on labels config.
 """
 
 import json
@@ -12,10 +13,16 @@ from pathlib import Path
 from typing import Any
 
 from mcp_coder.config.label_config import (
+    build_label_lookups,
     get_ignore_status_label_names,
     get_promotions,
 )
+from mcp_coder.utils.log_utils import OUTPUT
 from mcp_coder.utils.text_io import write_repo_text
+from mcp_coder.workflows.analyse_issue.definition import (
+    COMMAND_SOURCE_LABEL_IDS,
+    QUEUED_LABEL_ID,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -117,6 +124,51 @@ if (openBlockers > 0) {
 }
 """
 
+# Plain JavaScript for the /analyse github-script step. __SOURCES__ is replaced
+# with a one-line JSON list of accepted status names, __TARGET__ with the JSON
+# string of the queued status, __IGNORE_STATUS__ with a one-line JSON list of
+# lower-cased label names; raw string so JS escapes pass through.
+_ANALYSE_SCRIPT = r"""// The job pre-filter also matches e.g. /analyse_auto; act on exactly /analyse
+if (context.payload.comment.body.trim() !== '/analyse') {
+  return;
+}
+
+const { owner, repo } = context.repo;
+const issueNumber = context.payload.issue.number;
+
+// Statuses /analyse accepts, and the status that queues the analysis
+const sources = __SOURCES__;
+const target = __TARGET__;
+
+const say = body => github.rest.issues.createComment({ owner, repo, issue_number: issueNumber, body });
+
+// Read the labels fresh; the event copy can be stale and leave two status labels
+const { data } = await github.rest.issues.get({ owner, repo, issue_number: issueNumber });
+const labels = data.labels.map(l => (typeof l === 'string' ? l : l.name));
+
+// Labels whose issues' status label is ignored; compared ignoring case
+const ignoreStatus = __IGNORE_STATUS__;
+const replaced = labels.find(l => ignoreStatus.includes(l.toLowerCase()));
+if (replaced) {
+  await say(`⚠️ Not started: label ${replaced} replaces the status`);
+  return;
+}
+
+const current = sources.find(status => labels.includes(status));
+if (!current) {
+  const allowed = sources.map(status => `- \`${status}\``).join('\n');
+  const statuses = labels.filter(l => l.startsWith('status-')).join(', ') || 'none';
+  await say(`⚠️ Cannot start the analysis. The issue must have one of these statuses:\n${allowed}\n\nCurrent labels: ${statuses}`);
+  return;
+}
+
+await github.rest.issues.removeLabel({ owner, repo, issue_number: issueNumber, name: current })
+  .catch(() => {}); // Ignore errors if label doesn't exist
+await github.rest.issues.addLabels({ owner, repo, issue_number: issueNumber, labels: [target] });
+
+await say(`✅ Status set to \`${target}\` (from \`${current}\`): the bot starts the analysis.`);
+"""
+
 
 def generate_label_new_issues_yml(default_label_name: str) -> str:
     """Return the YAML content for label-new-issues.yml.
@@ -179,8 +231,66 @@ def generate_approve_command_yml(
     script = _APPROVE_SCRIPT.replace("__PROMOTIONS__", promotions_json).replace(
         "__IGNORE_STATUS__", ignore_status_json
     )
+    return _command_yml(
+        "Approve Command",
+        "handle-approve",
+        "/approve",
+        "Handle approve command",
+        script,
+    )
 
-    header = f"""name: Approve Command
+
+def generate_analyse_command_yml(
+    sources: Sequence[str],
+    target: str,
+    ignore_status_labels: Sequence[str] = (),
+) -> str:
+    """Return the YAML content for analyse-command.yml.
+
+    Args:
+        sources: Status label names /analyse accepts, in order.
+        target: Status label name that queues the issue for the analysis bot.
+        ignore_status_labels: Names of labels whose issues' status label is
+            ignored; /analyse refuses such an issue.
+
+    Returns:
+        Complete YAML file content as string.
+    """
+    script = (
+        _ANALYSE_SCRIPT.replace("__SOURCES__", json.dumps(list(sources)))
+        .replace("__TARGET__", json.dumps(target))
+        .replace(
+            "__IGNORE_STATUS__",
+            json.dumps([name.lower() for name in ignore_status_labels]),
+        )
+    )
+    return _command_yml(
+        "Analyse Command",
+        "handle-analyse",
+        "/analyse",
+        "Handle analyse command",
+        script,
+    )
+
+
+def _command_yml(name: str, job: str, command: str, step: str, script: str) -> str:
+    """Return a comment-command workflow: header (trigger, gate) plus script.
+
+    The job runs only on issues (not PRs), when the comment contains
+    ``command``, and only for OWNER/MEMBER/COLLABORATOR commenters; the
+    script itself must check for the exact command.
+
+    Args:
+        name: Workflow name.
+        job: Job id.
+        command: Comment command, e.g. ``/approve``.
+        step: Name of the github-script step.
+        script: JavaScript source of the step.
+
+    Returns:
+        Complete YAML file content as string.
+    """
+    header = f"""name: {name}
 
 on:
   issue_comment:
@@ -189,14 +299,14 @@ on:
 permissions: {{}}
 
 jobs:
-  handle-approve:
+  {job}:
     runs-on: ubuntu-latest
-    # Only run on issues (not PRs), when comment contains /approve, and only for trusted commenters (OWNER/MEMBER/COLLABORATOR); untrusted -> skipped silently
-    if: github.event.issue.pull_request == null && contains(github.event.comment.body, '/approve') && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)
+    # Only run on issues (not PRs), when comment contains {command}, and only for trusted commenters (OWNER/MEMBER/COLLABORATOR); untrusted -> skipped silently
+    if: github.event.issue.pull_request == null && contains(github.event.comment.body, '{command}') && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)
     permissions:
       issues: write
     steps:
-      - name: Handle approve command
+      - name: {step}
         uses: {_GITHUB_SCRIPT_REF}
         with:
           script: |
@@ -222,13 +332,20 @@ def write_github_actions(
     project_dir: Path,
     labels_config: dict[str, Any],
     dry_run: bool = False,
+    issue_conversation: bool = False,
 ) -> list[str]:
     """Write GitHub Action workflow files.
+
+    analyse-command.yml is written only with ``issue_conversation``; the
+    Action can't read the user config, so the generator decides. With the
+    flag off, an existing analyse-command.yml is left alone and a note is
+    logged.
 
     Args:
         project_dir: Project root directory.
         labels_config: Loaded labels config.
         dry_run: If True, log what would be written without writing.
+        issue_conversation: Whether issue_conversation is on for the repo.
 
     Returns:
         List of file paths that were (or would be) written.
@@ -249,6 +366,22 @@ def write_github_actions(
             promotions, get_ignore_status_label_names(labels_config)
         ),
     }
+
+    analyse = workflows_dir / "analyse-command.yml"
+    if issue_conversation:
+        id_to_name = build_label_lookups(labels_config)["id_to_name"]
+        files_to_write[analyse] = generate_analyse_command_yml(
+            [id_to_name[i] for i in COMMAND_SOURCE_LABEL_IDS],
+            id_to_name[QUEUED_LABEL_ID],
+            get_ignore_status_label_names(labels_config),
+        )
+    elif analyse.exists():
+        logger.log(
+            OUTPUT,
+            "%s left unchanged: issue_conversation is not on for this repository "
+            "in this machine's config. Delete it if you switched the feature off.",
+            analyse,
+        )
 
     if dry_run:
         for path in files_to_write:
