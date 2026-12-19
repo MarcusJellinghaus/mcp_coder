@@ -34,7 +34,11 @@ from mcp_coder.workflows.analyse_issue.definition import (
     ANALYSE_ISSUE,
     BUSY_LABEL_ID,
 )
-from mcp_coder.workflows.analyse_issue.llm import AnalysisError, AnalysisResult
+from mcp_coder.workflows.analyse_issue.llm import (
+    AnalysisError,
+    AnalysisFailure,
+    AnalysisResult,
+)
 
 ISSUE_NUMBER = 42
 FULL_NAME = "Owner/Repo"
@@ -535,6 +539,28 @@ class TestReadLinkedIssues:
         assert linked.unreadable == [5, 6]
         assert all(SECRET not in text for text in linked.texts)
 
+    def test_pull_request_reference_skipped_and_reported(
+        self, run: RunContext, manager: MagicMock, trust: MagicMock
+    ) -> None:
+        issue = _issue(body="#5 #6")
+        manager.get_issue_or_raise.side_effect = _linked_reader(
+            {
+                5: _issue(
+                    number=5,
+                    title="PR",
+                    body=SECRET,
+                    url=f"https://github.com/{FULL_NAME}/pull/5",
+                ),
+                6: _issue(number=6, title="T6", body="B6"),
+            }
+        )
+
+        linked = steps.read_linked_issues(run, issue)
+
+        assert linked.texts == ["#6 T6\nB6"]
+        assert linked.unreadable == [5]
+        assert all(SECRET not in text for text in linked.texts)
+
     def test_untrusted_author_title_withheld(
         self, run: RunContext, manager: MagicMock, trust: MagicMock
     ) -> None:
@@ -628,17 +654,36 @@ class TestAnalyseWithLlm:
         )
         assert info.value.message == "The LLM session failed"
 
-    def test_analysis_error(self, run: RunContext, analyse: MagicMock) -> None:
-        analyse.side_effect = AnalysisError(SECRET)
+    @pytest.mark.parametrize(
+        ("cause", "message"),
+        [
+            (
+                AnalysisFailure.LAYOUT,
+                "The draft did not meet the layout rules after the repairs",
+            ),
+            (
+                AnalysisFailure.VERDICT,
+                "The supervisor gave no valid verdict after the repairs",
+            ),
+            (AnalysisFailure.SESSION, "An LLM turn left no session to resume"),
+        ],
+    )
+    def test_analysis_error_message_per_cause(
+        self,
+        run: RunContext,
+        analyse: MagicMock,
+        cause: AnalysisFailure,
+        message: str,
+    ) -> None:
+        analyse.side_effect = AnalysisError(SECRET, cause)
 
         with pytest.raises(WorkflowAbort) as info:
             steps.analyse_with_llm(run, _issue(), RunKind.LATER, [], NO_LINKS)
 
         assert info.value.reason == "general"
         assert info.value.stage == "Analysis"
-        assert info.value.message == (
-            "The draft did not meet the layout rules after the repairs"
-        )
+        assert info.value.message == message
+        assert SECRET not in info.value.message
 
     def test_logs_progress(
         self,

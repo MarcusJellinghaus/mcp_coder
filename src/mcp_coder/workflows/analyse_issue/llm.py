@@ -10,6 +10,7 @@ the issue from GitHub. LLM exceptions propagate unchanged.
 
 import logging
 from dataclasses import dataclass
+from enum import Enum
 from pathlib import Path
 
 from mcp_coder.constants import PROMPTS_FILE_PATH
@@ -69,8 +70,24 @@ _LAYOUT_RULES = (
 )
 
 
+class AnalysisFailure(Enum):
+    """Why the analysis gave up; picks the fixed failure-comment text."""
+
+    LAYOUT = "layout"
+    VERDICT = "verdict"
+    SESSION = "session"
+
+
 class AnalysisError(Exception):
-    """Draft or verdict unusable after the repairs."""
+    """Draft or verdict unusable after the repairs, or no session to resume.
+
+    Attributes:
+        cause: Which of the three failures happened.
+    """
+
+    def __init__(self, message: str, cause: AnalysisFailure) -> None:
+        super().__init__(message)
+        self.cause = cause
 
 
 @dataclass(frozen=True)
@@ -206,7 +223,8 @@ def _turn(
     if new_sid is None:
         raise AnalysisError(
             f"{step_name}: the LLM turn left no session to resume "
-            f"(provider '{llm.provider}')"
+            f"(provider '{llm.provider}')",
+            AnalysisFailure.SESSION,
         )
     return response["text"], new_sid
 
@@ -240,7 +258,8 @@ def _repair(llm: _Llm, reply: str, session_id: str, step_name: str) -> tuple[str
     if problems:
         raise AnalysisError(
             f"the draft breaks the layout rules after {LIMIT_REPAIRS} repairs: "
-            + "; ".join(problems)
+            + "; ".join(problems),
+            AnalysisFailure.LAYOUT,
         )
     return draft, session_id
 
@@ -269,7 +288,8 @@ def _verdict(
     verdict = parse_verdict(reply)
     if verdict is None:
         raise AnalysisError(
-            f"round {round_number}: no valid verdict after {VERDICT_REPAIRS} repairs"
+            f"round {round_number}: no valid verdict after {VERDICT_REPAIRS} repairs",
+            AnalysisFailure.VERDICT,
         )
     return verdict, session_id
 

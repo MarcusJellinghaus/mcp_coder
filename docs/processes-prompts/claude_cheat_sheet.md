@@ -125,7 +125,7 @@ Restart with `mcp-coder analyse-issue <N>`.
 
 | Failure label | Reason |
 |---------------|--------|
-| `status-11f:issue-analysis-failed` | Generic error, untrusted body or layout problem |
+| `status-11f:issue-analysis-failed` | Generic error, untrusted body, layout problem, no valid supervisor verdict or no LLM session to resume |
 | `status-11f-timeout:issue-analysis-llm-timeout` | LLM API timeout |
 | `status-11f-mcp:issue-analysis-mcp-unavailable` | MCP server unavailable |
 

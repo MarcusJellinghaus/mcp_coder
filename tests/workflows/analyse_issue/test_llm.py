@@ -15,6 +15,7 @@ from mcp_coder.workflows.analyse_issue.llm import (
     MAX_REVIEW_ROUNDS,
     VERDICT_REPAIRS,
     AnalysisError,
+    AnalysisFailure,
     AnalysisInput,
     analyse,
     extract_draft,
@@ -259,9 +260,10 @@ def test_limit_problem_fixed_on_second_repair(mock_llm: MagicMock) -> None:
 def test_limit_problem_after_all_repairs_raises(mock_llm: MagicMock) -> None:
     mock_llm.side_effect = [_resp("no delimiters", "d1")] * (LIMIT_REPAIRS + 1)
 
-    with pytest.raises(AnalysisError):
+    with pytest.raises(AnalysisError) as info:
         _run()
 
+    assert info.value.cause is AnalysisFailure.LAYOUT
     assert mock_llm.call_count == LIMIT_REPAIRS + 1
 
 
@@ -270,9 +272,10 @@ def test_unparseable_verdict_after_repairs_raises(mock_llm: MagicMock) -> None:
         VERDICT_REPAIRS + 1
     )
 
-    with pytest.raises(AnalysisError):
+    with pytest.raises(AnalysisError) as info:
         _run()
 
+    assert info.value.cause is AnalysisFailure.VERDICT
     assert mock_llm.call_count == VERDICT_REPAIRS + 2
     assert _sid(mock_llm, 2) == "s1"
 
@@ -280,8 +283,10 @@ def test_unparseable_verdict_after_repairs_raises(mock_llm: MagicMock) -> None:
 def test_turn_without_any_session_id_raises(mock_llm: MagicMock) -> None:
     mock_llm.side_effect = [_draft(DRAFT, session_id=None)]
 
-    with pytest.raises(AnalysisError):
+    with pytest.raises(AnalysisError) as info:
         _run()
+
+    assert info.value.cause is AnalysisFailure.SESSION
 
 
 def test_llm_exception_propagates_unchanged(mock_llm: MagicMock) -> None:

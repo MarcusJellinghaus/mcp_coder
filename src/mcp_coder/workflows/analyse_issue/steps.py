@@ -47,7 +47,13 @@ from .body import (
     split_first_run,
 )
 from .definition import ACCEPTED_LABEL_IDS, BUSY_LABEL_ID
-from .llm import AnalysisError, AnalysisInput, AnalysisResult, analyse
+from .llm import (
+    AnalysisError,
+    AnalysisFailure,
+    AnalysisInput,
+    AnalysisResult,
+    analyse,
+)
 
 __all__ = [
     "MAX_LINKED_ISSUES",
@@ -76,6 +82,13 @@ TITLE_WITHHELD = "(title withheld)"
 
 LAYOUT_MESSAGE = "The Original idea markers are missing or broken"
 
+ANALYSIS_MESSAGES: dict[AnalysisFailure, str] = {
+    AnalysisFailure.LAYOUT: "The draft did not meet the layout rules after the repairs",
+    AnalysisFailure.VERDICT: "The supervisor gave no valid verdict after the repairs",
+    AnalysisFailure.SESSION: "An LLM turn left no session to resume",
+}
+"""Fixed failure-comment text for each :class:`AnalysisFailure`."""
+
 
 @dataclass(frozen=True)
 class LinkedIssues:
@@ -83,7 +96,8 @@ class LinkedIssues:
 
     Attributes:
         texts: ``"#N <title>\\n<body>"`` of the trusted linked issues read.
-        unreadable: Linked issues that failed to read or are not trusted.
+        unreadable: Linked issues that failed to read, are not trusted or are
+            pull requests.
         unlisted: Linked issues over :data:`MAX_LINKED_ISSUES`, not read.
         blockers_unreadable: The list of blockers could not be read.
     """
@@ -291,12 +305,22 @@ def _title(issue: IssueData, trusted: frozenset[str]) -> str:
     return TITLE_WITHHELD
 
 
+def _is_pull_request(issue: IssueData) -> bool:
+    """Return True when ``issue`` is a pull request (its web URL is ``/pull/N``).
+
+    ``get_issue_or_raise`` accepts pull request numbers and drops the payload's
+    ``pull_request`` field, so the web URL is the only sign left.
+    """
+    return "/pull/" in (issue.get("url") or "")
+
+
 def read_linked_issues(run: RunContext, issue: IssueData) -> LinkedIssues:
     """Read the parent, the blockers and the ``#N`` issues the body names.
 
     Only issues of this repository count. The first :data:`MAX_LINKED_ISSUES`
-    are read; an issue that fails to read or whose body is not trusted is
-    listed as unreadable. A failed blocker lookup only sets a flag.
+    are read; an issue that fails to read, whose body is not trusted, or that
+    is a pull request is listed as unreadable and its text is not passed on.
+    A failed blocker lookup only sets a flag.
 
     Returns:
         The linked issue texts and the issues left out.
@@ -331,7 +355,7 @@ def read_linked_issues(run: RunContext, issue: IssueData) -> LinkedIssues:
     for linked_number in unique[:MAX_LINKED_ISSUES]:
         try:
             linked = manager.get_issue_or_raise(linked_number)
-            trusted_body = (
+            trusted_body = not _is_pull_request(linked) and (
                 evaluate_body_trust(manager, linked).status is BodyTrust.TRUSTED
             )
         except Exception:  # pylint: disable=broad-exception-caught
@@ -422,9 +446,7 @@ def analyse_with_llm(
         )
     except AnalysisError as exc:
         raise WorkflowAbort(
-            "general",
-            "Analysis",
-            "The draft did not meet the layout rules after the repairs",
+            "general", "Analysis", ANALYSIS_MESSAGES[exc.cause]
         ) from exc
     except Exception as exc:  # pylint: disable=broad-exception-caught
         raise WorkflowAbort.from_llm_error(

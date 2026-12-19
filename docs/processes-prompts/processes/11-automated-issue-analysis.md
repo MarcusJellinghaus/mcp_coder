@@ -28,7 +28,7 @@ Tier: automated, started by hand. The command runs only when `update_issue_label
 ### How a run works
 
 1. **Start.** The issue must be open and at `status-01`, `01b`, `11`, `11i`, `11q` or a `11f*` label. Otherwise the command refuses with exit 1: no label, no comment. Then it sets `status-11i`.
-2. **Input.** Python reads the body, the comments and the linked issues (parent, native blockers, `#N` references in the body; same repo, at most 5) and passes only trusted text to the LLM. An issue body from an untrusted author ends at `status-11f` with a short comment; nothing is rewritten.
+2. **Input.** Python reads the body, the comments and the linked issues (parent, native blockers, `#N` references in the body; same repo, at most 5) and passes only trusted text to the LLM. A reference to a pull request is not read; the summary lists it with the linked issues that could not be read. An issue body from an untrusted author ends at `status-11f` with a short comment; nothing is rewritten.
 3. **LLM.** A drafter session writes the draft; a supervisor session reviews it and returns a verdict. At most 3 review rounds; points still open after that become questions. If the upper part breaks its limits (3 sentences, 5 questions), the drafter gets two repair attempts, then the run ends at `status-11f`.
 4. **Write.** Python, not the LLM, builds and writes the body: your original text goes in unchanged between the "Original idea" markers, and Python writes `### Base Branch` itself.
 5. **Summary.** One comment per run: which answers were used, how many questions are left, which linked issues could not be read. A hidden marker in it records the last comment read; the next run reads only the comments after it. Then `status-11q`.
@@ -57,7 +57,7 @@ Answer by editing the body, by commenting, or both, then run the command again. 
 
 | Label | Cause | Recovery |
 |---|---|---|
-| `status-11f:issue-analysis-failed` | Generic error, untrusted body, or layout problem (markers, base branch, limits after repairs, failed write check) | `mcp-coder analyse-issue <N>` |
+| `status-11f:issue-analysis-failed` | Generic error, untrusted body, layout problem (markers, base branch, limits after repairs, failed write check), no valid supervisor verdict after repairs, or an LLM turn that left no session to resume | `mcp-coder analyse-issue <N>` |
 | `status-11f-timeout:issue-analysis-llm-timeout` | LLM API timeout during issue analysis | `mcp-coder analyse-issue <N>` |
 | `status-11f-mcp:issue-analysis-mcp-unavailable` | MCP server unavailable during issue analysis | `mcp-coder analyse-issue <N>` |
 
