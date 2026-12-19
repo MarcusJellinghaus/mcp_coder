@@ -1,10 +1,20 @@
-"""Definition and label constants of the analyse-issue workflow.
+"""Definition, label constants and abort guard of the analyse-issue workflow.
 
 Kept apart from the steps so ``steps.py`` and ``finish.py`` can import the
 constants without an import cycle.
 """
 
-from mcp_coder.workflow_utils.runtime import WorkflowDefinition
+import logging
+
+from mcp_coder.config.label_config import (
+    build_label_lookups,
+    get_labels_config_path,
+    load_labels_config,
+)
+from mcp_coder.mcp_workspace_github import IssueManager
+from mcp_coder.workflow_utils.runtime import RunContext, WorkflowDefinition
+
+logger = logging.getLogger(__name__)
 
 BUSY_LABEL_ID = "issue_analysing"
 SUCCESS_LABEL_ID = "issue_your_turn"
@@ -21,6 +31,39 @@ ACCEPTED_LABEL_IDS: tuple[str, ...] = (
 )
 """Status label IDs a run may start from."""
 
+
+def busy_label_name() -> str:
+    """Return the GitHub label name of :data:`BUSY_LABEL_ID` from labels.json."""
+    lookups = build_label_lookups(load_labels_config(get_labels_config_path()))
+    return lookups["id_to_name"][BUSY_LABEL_ID]
+
+
+def still_busy(run: RunContext) -> bool:
+    """Return True while the issue is open and still carries the busy label.
+
+    Used as the abort report guard: an issue that was closed or moved to
+    another status in the meantime gets no failure label and no comment. A
+    failed read returns True, so the abort is reported as usual.
+
+    Args:
+        run: The run context.
+
+    Returns:
+        False only when the issue was read and is closed or not busy.
+    """
+    try:
+        if run.issue_number is None:
+            return True
+        issue = IssueManager(run.project_dir).get_issue_or_raise(run.issue_number)
+        return issue["state"] == "open" and busy_label_name() in issue["labels"]
+    except Exception:  # pylint: disable=broad-exception-caught
+        logger.warning(
+            "Issue #%s could not be read before reporting the abort",
+            run.issue_number,
+        )
+        return True
+
+
 ANALYSE_ISSUE = WorkflowDefinition(
     display_name="Issue analysis",
     busy_label_id=BUSY_LABEL_ID,
@@ -30,4 +73,5 @@ ANALYSE_ISSUE = WorkflowDefinition(
         "mcp_unavailable": "issue_analysis_mcp",
     },
     step_texts={},
+    abort_report_guard=still_busy,
 )
