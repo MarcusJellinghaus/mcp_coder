@@ -31,3 +31,32 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-19
+
+**Findings**:
+
+pr_info/steps/step_1.md:76 — medium — `limit_problems` checks only that the upper headings exist, not their order. If the LLM puts `## Decisions` (or any lower heading) before `## Summary`, `## Open questions` or `## Decided`, `compose_body` splits at that first lower heading. The upper sections then land below the `---` rule and the bad layout is written. Add a problem "upper sections must come before the first lower heading" and a test for it.
+pr_info/steps/step_5.md:114 — medium — The tests leave out `checkout_snapshot`, `require_valid_base_branch` and `require_known_layout`. For `checkout_snapshot`: a failed git read gives None for that part and the function never raises; this backs the required "checkout changed or could not be checked" line. For `require_valid_base_branch`: a set `base_branch_error` aborts with the fixed text and never quotes the body. For `require_known_layout`: `INVALID` aborts. Step 7 patches all three, so nothing tests them directly. Add tests.
+pr_info/steps/step_5.md:64 — low — `evaluate_body_trust` sits in this list with the `mcp_coder.mcp_workspace_github` imports, but it lives in `mcp_coder.workflow_utils.issue_trust`. The issue allows `parse_base_branch` as the only new shim export. Name the right module so nobody adds a second export.
+pr_info/steps/step_6.md:17 — low — The tests for `still_busy` and for `ANALYSE_ISSUE.abort_report_guard` go into `test_finish.py`, but both live in `definition.py`. The knowledge base wants test files to mirror source files, so they belong in `tests/workflows/analyse_issue/test_definition.py`. Add that file to the summary's file list.
+pr_info/steps/step_7.md:93 — low — "guard patched True" won't work by patching `definition.still_busy`: the frozen `ANALYSE_ISSUE` keeps its own reference to the function from import time. Say how to do it instead: patch `IssueManager` where `definition.py` looks it up, or build a `RunContext` whose definition is `dataclasses.replace(ANALYSE_ISSUE, abort_report_guard=lambda _r: True)`.
+
+**Decisions**:
+
+tasks
+
+- pr_info/steps/step_1.md:76 — Extend `limit_problems` to check heading order. Every upper heading (`## Summary`, `## Open questions`, `## Decided`) must come before the first lower heading, such as `## Decisions`; otherwise report the problem "upper sections must come before the first lower heading". Add a planned test where a lower heading comes before an upper one.
+- pr_info/steps/step_5.md:114 — Add planned direct tests for three functions. `checkout_snapshot`: when a git read fails, that part is None and nothing is raised. `require_valid_base_branch`: when `base_branch_error` is set, it aborts with the fixed text and never quotes the body. `require_known_layout`: an `INVALID` layout aborts.
+- pr_info/steps/step_5.md:64 — Move `evaluate_body_trust` out of the `mcp_coder.mcp_workspace_github` import list and import it from `mcp_coder.workflow_utils.issue_trust`. Keep `parse_base_branch` as the only new shim export.
+- pr_info/steps/step_6.md:17 — Move the planned tests for `still_busy` and `ANALYSE_ISSUE.abort_report_guard` from `test_finish.py` to `tests/workflows/analyse_issue/test_definition.py`, and add that file to the summary's file list.
+- pr_info/steps/step_7.md:93 — Patching `definition.still_busy` has no effect, because the frozen `ANALYSE_ISSUE` holds its own reference. Replace "guard patched True" with a working approach: build the `RunContext` with `dataclasses.replace(ANALYSE_ISSUE, abort_report_guard=lambda _r: True)`, or patch `IssueManager` where `definition.py` looks it up.
+
+**Changes**:
+
+applied
+applied
+applied
+applied
+applied
+applied
