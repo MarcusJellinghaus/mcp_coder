@@ -40,10 +40,19 @@ def _run(tmp_path: Path, launcher: str, setup_rc: int) -> tuple[int, str]:
     shutil.copyfile(REPO_ROOT / launcher, script)
 
     claude_stub = tmp_path / "claude"
-    _write_exe(claude_stub, "echo CLAUDE_STUB")
+    _write_exe(claude_stub, 'echo CLAUDE_STUB "$@"; echo "USERPROFILE=$USERPROFILE"')
 
-    env: dict[str, str] = {"TERM": "dumb", "CLAUDE_BIN": str(claude_stub)}
-    env_remove: list[str] = []
+    for name in (".mcp.macos.json", ".mcp.linux.json"):
+        (proj / name).write_text("{}", encoding="utf-8")
+    home = tmp_path / "home"
+    home.mkdir(exist_ok=True)
+
+    env: dict[str, str] = {
+        "TERM": "dumb",
+        "CLAUDE_BIN": str(claude_stub),
+        "HOME": str(home),
+    }
+    env_remove: list[str] = ["CLAUDE_CONFIG_DIR", "USERPROFILE"]
     if launcher == "claude.sh":
         # External tool env, no project .venv.
         tool = tmp_path / "tool"
@@ -118,3 +127,31 @@ def test_unknown_code_pauses_in_claude_local_sh(tmp_path: Path) -> None:
     assert "setup check could not run (exit 2)" in stdout
     assert "Press Enter" in stdout
     assert "CLAUDE_STUB" in stdout
+
+
+@pytest.mark.parametrize("launcher", LAUNCHERS)
+@pytest.mark.parametrize(
+    ("user_config", "passed"),
+    [('{"mcpServers": {}}', True), ("{}", False), (None, False)],
+)
+def test_user_config_passed_in_strict_mode(
+    tmp_path: Path, launcher: str, user_config: str | None, passed: bool
+) -> None:
+    """The user config is a second MCP config only when it has ``mcpServers``."""
+    config_file = tmp_path / "home" / ".claude.json"
+    config_file.parent.mkdir()
+    if user_config is not None:
+        config_file.write_text(user_config, encoding="utf-8")
+
+    _, stdout = _run(tmp_path, launcher, 0)
+
+    assert "--strict-mcp-config" in stdout
+    assert (str(config_file) in stdout) is passed
+
+
+@pytest.mark.parametrize("launcher", LAUNCHERS)
+def test_userprofile_falls_back_to_home(tmp_path: Path, launcher: str) -> None:
+    """``USERPROFILE``, used in ``.mcp.json``, is set to the home directory."""
+    _, stdout = _run(tmp_path, launcher, 0)
+
+    assert f"USERPROFILE={tmp_path / 'home'}" in stdout
