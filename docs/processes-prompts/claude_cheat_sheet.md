@@ -130,7 +130,7 @@ Restart with `mcp-coder gh-tool set-status status-14:plan-review-bot`.
 
 ### Automated issue analysis
 
-Restart with `/analyse` (comment) or `mcp-coder gh-tool set-status status-11:issue-analysis-bot` when `issue_conversation` is on; otherwise `mcp-coder analyse-issue <N>`.
+Restart with `/analyse` (comment) or `mcp-coder gh-tool set-status status-11:issue-analysis-bot --issue <N>` when `issue_conversation` is on; otherwise `mcp-coder analyse-issue <N>`.
 
 | Failure label | Reason |
 |---------------|--------|

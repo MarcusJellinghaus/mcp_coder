@@ -52,10 +52,15 @@ class TestDropIssueConversation:
         assert len(warnings) == 1
         message = warnings[0]
         assert "repo_a" in message
-        assert "#1, #3" in message
         assert ANALYSIS in message
         assert "issue_conversation" in message
-        assert "set-status status-01:created" in message
+        assert "#1: `mcp-coder gh-tool set-status status-01:created --issue 1`" in (
+            message
+        )
+        assert "#3: `mcp-coder gh-tool set-status status-01:created --issue 3`" in (
+            message
+        )
+        assert "run in that repo's checkout" in message
 
     def test_disabled_does_not_mutate_input(self) -> None:
         issues = [_issue(1, ANALYSIS), _issue(2, PLAN_READY)]

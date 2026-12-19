@@ -4,7 +4,7 @@
 
 Comment `/analyse` on the issue (repository owner, member or collaborator; the whole comment, nothing else) to start it. The GitHub Action accepts it from `status-01`, `01b`, `11q` and the `11f*` labels and sets `status-11:issue-analysis-bot`; the coordinator then runs `analyse-issue` on Jenkins. Any other status gets a short reply. `Epic` is refused; `blocked` / `wait` get the label and wait. This needs `issue_conversation = true` in `[coordinator.repos.<name>]` (default off), read where the coordinator or hub and `define-labels` run, not on the executor ([Configuration Guide](../../configuration/config.md)). GitHub commands vs. slash commands: [Issue Discussion](01-issue-discussion.md#github-commands).
 
-**Run again:** flag on → comment `/analyse` or `mcp-coder gh-tool set-status status-11:issue-analysis-bot`; flag off → `mcp-coder analyse-issue <N>`.
+**Run again:** flag on → comment `/analyse` or `mcp-coder gh-tool set-status status-11:issue-analysis-bot --issue <N>`; flag off → `mcp-coder analyse-issue <N>`.
 
 ## Labels
 
@@ -50,9 +50,9 @@ Answer by editing the body, by commenting, or both, then run again (see **Run ag
 - **"Label is stuck" in the hub:** applies to runs by hand. Such a run sets `status-11i` without a Jenkins build, so the hub reports the label as stuck after a few minutes. Ignore it while the command is running.
 - **mcp-workspace version:** the command needs an up-to-date mcp-workspace in the tool environment. An old one fails with `AttributeError`.
 - **Connection down:** an abort cannot report itself and the issue stays at `status-11i`. Run again once the connection is back (see **Run again** above).
-- **Stuck at `status-11i`:** `/analyse` refuses it, since a second run could start next to a live one. Use `mcp-coder gh-tool set-status status-11:issue-analysis-bot` (flag on) or `mcp-coder analyse-issue <N>`.
+- **Stuck at `status-11i`:** `/analyse` refuses it, since a second run could start next to a live one. Use `mcp-coder gh-tool set-status status-11:issue-analysis-bot --issue <N>` (flag on) or `mcp-coder analyse-issue <N>`.
 - **`status-11f` without a comment:** a refused start (missing repo section, `update_issue_labels` or `post_issue_comments` off, failed issue read) or a dead job. Look in the Jenkins log.
-- **Flag off, issue at `status-11`:** the coordinator skips it and logs a warning. Move it back with `mcp-coder gh-tool set-status status-01:created`, or run `mcp-coder analyse-issue <N>`.
+- **Flag off, issue at `status-11`:** the coordinator skips it and logs a warning. Move it back with `mcp-coder gh-tool set-status status-01:created --issue <N>`, or run `mcp-coder analyse-issue <N>`.
 - **Native blockers:** issues at `status-11` / `11i` are analysed despite open blockers; approval afterwards still goes to `01b`. Ignore labels still skip.
 - **Strangers' issues:** an issue from an untrusted author stays ignored after `/analyse` until the token user or a login in `trusted_commenters` edits the body. Coordinator and executor can use different tokens: list the maintainer in `trusted_commenters` on both.
 - **Token switch:** switching between a run by hand and a Jenkins run with another token makes the job read earlier comments again (harmless).

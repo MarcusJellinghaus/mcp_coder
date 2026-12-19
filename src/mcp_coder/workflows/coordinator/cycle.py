@@ -158,12 +158,15 @@ def _drop_issue_conversation(
     if held:
         logger.warning(
             "Skipped %d issue(s) in %s at %s: issue_conversation is off for this"
-            " repo (enable it, or move them on with"
-            " `mcp-coder gh-tool set-status status-01:created`): %s",
+            " repo. Enable it, or move them on, run in that repo's checkout: %s",
             len(held),
             repo_name,
             label,
-            ", ".join(f"#{number}" for number in held),
+            "; ".join(
+                f"#{number}: `mcp-coder gh-tool set-status status-01:created"
+                f" --issue {number}`"
+                for number in held
+            ),
         )
     return [issue for issue in issues if label not in issue["labels"]]
 
