@@ -12,6 +12,7 @@
 - `src/mcp_coder/workflows/vscodeclaude/config.py`
 - `src/mcp_coder/workflows/vscodeclaude/status.py`
 - `tests/workflows/vscodeclaude/test_status_rows.py`
+- `tests/workflows/vscodeclaude/test_config.py`
 - `tests/workflows/vscodeclaude/test_issues_eligibility.py`
 
 ## WHAT
@@ -51,12 +52,12 @@ The row kind stays `awaiting_merge`.
   `status-11q:issue-your-turn` and expect
   `(n, "awaiting_merge", "(your turn: answer or approve on GitHub)")`; the
   `status-10` row still reads `(awaiting merge)`.
-- `tests/workflows/vscodeclaude/test_issues_eligibility.py` (already tests
-  `get_vscodeclaude_config` against the bundled labels):
-  - `get_status_internal_id("status-11q:issue-your-turn") == "issue_your_turn"`,
-    unknown name → `None`.
-  - `is_status_eligible_for_session("status-11q:issue-your-turn") is False`
-    (an issue handed back to the author opens no VS Code session).
+- `tests/workflows/vscodeclaude/test_config.py` (mirrors `vscodeclaude/config.py`):
+  `get_status_internal_id("status-11q:issue-your-turn") == "issue_your_turn"`,
+  unknown name → `None`.
+- `tests/workflows/vscodeclaude/test_issues_eligibility.py`:
+  `is_status_eligible_for_session("status-11q:issue-your-turn") is False`
+  (an issue handed back to the author opens no VS Code session).
 
 ## DATA
 

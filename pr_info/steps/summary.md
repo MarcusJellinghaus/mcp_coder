@@ -34,7 +34,8 @@ Flows 22 and 24 stay free for #1935.
   "session eligible" and opens a VS Code session for an assigned issue. `11q`
   must not. So the hub rules that normally depend on `session_eligible` get an
   explicit `11q` case instead:
-  - `next_action._action`: `11q` → `your turn: answer or approve` (👤) when
+  - `next_action._action`, via a new helper `_issue_your_turn_action`
+    (returns `Next | None`, like `_merge_failed_action`): `11q` → `your turn: answer or approve` (👤) when
     assigned to me or nobody, `waiting for @x` (👥) when assigned only to
     others. Placed after the label-problem check and before the hold check;
     applies when the row is not held or held only by blockers. Sessions and
@@ -96,6 +97,7 @@ Flows 22 and 24 stay free for #1935.
 - `src/mcp_coder/workflows/vscodeclaude/config.py` (modified: `get_status_internal_id`)
 - `src/mcp_coder/workflows/vscodeclaude/status.py` (modified)
 - `tests/workflows/vscodeclaude/test_status_rows.py` (modified)
+- `tests/workflows/vscodeclaude/test_config.py` (modified: `get_status_internal_id`)
 - `tests/workflows/vscodeclaude/test_issues_eligibility.py` (modified)
 
 ## Out of scope

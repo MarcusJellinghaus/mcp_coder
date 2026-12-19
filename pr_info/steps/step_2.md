@@ -40,6 +40,13 @@ ANSWER_OR_APPROVE = "your turn: answer or approve"
 def _waiting_for(facts: RowFacts) -> str:
     """Return ``waiting for @a, @b`` from the issue's assignees."""
 
+def _issue_your_turn_action(facts: RowFacts, draft: RowDraft) -> Next | None:
+    """Return the text and turn of a ``status-11q`` row not held, or held only by blockers.
+
+    Returns:
+        ``None`` for any other status or hold, so ``_action`` falls through.
+    """
+
 # hub/core/assess/unowned.py
 YOUR_TURN_UNOWNED_REASON = "nobody assigned — answer or approve on GitHub"
 ```
@@ -51,20 +58,32 @@ YOUR_TURN_UNOWNED_REASON = "nobody assigned — answer or approve on GitHub"
   there) and `only_blocker_holds` from `.hold`.
 - `priority.py` imports `ISSUE_YOUR_TURN_ID` the same way.
 - `_waiting_for` is the existing tail of `_action` (`"waiting for " + ...`)
-  moved into a function; `_action` calls it at the end as before.
+  moved into a function; `_action` calls it at the end as before, and
+  `_issue_your_turn_action` uses it for the `other` case.
+- The `11q` logic lives in `_issue_your_turn_action`, not inline, so the
+  complexity-baselined `_action` (`# noqa: C901`, #1893) gains one branch only.
 - Update the docstring lists in `next_action.py` (module), `priority.rank_of`
   and `UnownedContributor.contribute` for the new `11q` case.
 
 ## ALGORITHM
 
-`next_action._action`, inserted right after the `_label_problem` check, before
-`if draft.held:`:
+`next_action._issue_your_turn_action` (modelled on `_merge_failed_action`):
 ```
-your_turn = status is not None and status.internal_id == ISSUE_YOUR_TURN_ID
-if your_turn and only_blocker_holds(draft.hold_reasons):
-    if draft.assignment == "other":
-        return _waiting_for(facts), TURN_OTHERS
-    return ANSWER_OR_APPROVE, TURN_ME
+status = draft.status
+if status is None or status.internal_id != ISSUE_YOUR_TURN_ID:
+    return None
+if not only_blocker_holds(draft.hold_reasons):
+    return None
+if draft.assignment == "other":
+    return _waiting_for(facts), TURN_OTHERS
+return ANSWER_OR_APPROVE, TURN_ME
+```
+
+`next_action._action` calls it right after the `_label_problem` check, before
+`if draft.held:` — one new branch in `_action`:
+```
+if (your_turn := _issue_your_turn_action(facts, draft)) is not None:
+    return your_turn
 ```
 
 `priority.rank_of`, rank-1 condition: replace
@@ -90,7 +109,9 @@ raise YELLOW with YOUR_TURN_UNOWNED_REASON if your_turn else UNOWNED_REASON
   `tests/hub/catalogue_config.py` (its label set is pinned in
   `tests/hub/core/test_labels.py`).
 - `test_next_action_status.py` / `test_next_action_turn.py`, one parametrised
-  table over `(assignees, blocked_by_open, extra label) → (text, turn)`:
+  table over `(assignees, blocked_by_open, extra label) → (text, turn)`,
+  run through the contributor so `_action` and `_issue_your_turn_action` are
+  both covered:
   - me → `ANSWER_OR_APPROVE`, 👤
   - nobody → `ANSWER_OR_APPROVE`, 👤
   - other only → `waiting for @x`, 👥
