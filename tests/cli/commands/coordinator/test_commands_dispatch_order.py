@@ -29,6 +29,7 @@ FAILING_CI = "status-81:failing-ci"
 READY_PR = "status-08:ready-pr"
 PLAN_READY = "status-05:plan-ready"
 AWAITING_PLANNING = "status-02:awaiting-planning"
+ISSUE_ANALYSIS = "status-11:issue-analysis-bot"
 
 _EVENTS_LOGGER = logging.getLogger("tests.dispatch_order.events")
 
@@ -300,6 +301,24 @@ class TestCollectWork:
         mocks["get_eligible"].assert_called_once_with(
             mocks["issue_mgr_cls"].return_value, parked=[]
         )
+
+    @pytest.mark.parametrize(
+        ("extra", "expected"),
+        [({}, [2]), ({"issue_conversation": True}, [1, 2])],
+        ids=["flag_missing", "flag_on"],
+    )
+    def test_issue_conversation_flag_gates_analysis_issues(
+        self, mocks: _Mocks, extra: dict[str, Any], expected: list[int]
+    ) -> None:
+        mocks.issues["repo_a"] = [_issue(1, ISSUE_ANALYSIS), _issue(2, PLAN_READY)]
+
+        with patch(
+            f"{_CYCLE}.load_repo_config",
+            side_effect=lambda name: {**_repo_config(name), **extra},
+        ):
+            work = _collect_work(["repo_a"], False, mocks["jenkins"], blocked=set())
+
+        assert [issue["number"] for issue, _ in work] == expected
 
     def test_invalid_repo_config_propagates(self, mocks: _Mocks) -> None:
         mocks["validate"].side_effect = ValueError("value for field missing")

@@ -64,6 +64,7 @@ _CONFIG_SCHEMA: dict[str, dict[str, FieldDef]] = {
         "auto_review_plan": FieldDef(bool),
         "auto_review_implementation": FieldDef(bool),
         "auto_merge": FieldDef(bool),
+        "issue_conversation": FieldDef(bool),
         "setup_commands_windows": FieldDef(list),
         "setup_commands_linux": FieldDef(list),
         "setup_commands_macos": FieldDef(list),
