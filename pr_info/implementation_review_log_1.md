@@ -22,3 +22,20 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-19
+
+**Findings**:
+
+`docs/repository-setup/README.md:112` — low — The shared-files row names `mcp-coder define-labels --generate-github-actions`, but the real command is `mcp-coder gh-tool define-labels --generate-github-actions` (as in `docs/cli-reference.md` and `label-setup.md`). Copied as written, it fails.
+
+**Decisions**:
+
+tasks
+
+- In docs/repository-setup/README.md:112, change `mcp-coder define-labels --generate-github-actions` to `mcp-coder gh-tool define-labels --generate-github-actions` so it matches docs/cli-reference.md and label-setup.md.
+
+**Changes**:
+
+applied
+applied
