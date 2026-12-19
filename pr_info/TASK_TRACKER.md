@@ -47,9 +47,9 @@ See [step_3.md](./steps/step_3.md)
 ### Step 4: Pure approval decision and the approval line
 See [step_4.md](./steps/step_4.md)
 
-- [ ] Implementation (tests + production code)
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code)
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 5: End-sequence plumbing — read-back issue, final-label target, summary line
 See [step_5.md](./steps/step_5.md)
