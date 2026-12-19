@@ -104,7 +104,7 @@ def steps_fixture() -> Iterator[MagicMock]:
             "return_value": AnalysisResult(draft=DRAFT, questions_left_out=2)
         },
         "build_body": {"return_value": "NEW BODY"},
-        "write_body": {"return_value": WriteOutcome.WRITTEN},
+        "write_body": {"return_value": (WriteOutcome.WRITTEN, _issue())},
         "finish": {"return_value": 0},
     }
     patchers = [
@@ -176,7 +176,7 @@ class TestAnalyseIssue:
         )
 
     def test_body_changed_posts_notice_and_finishes(self, steps: MagicMock) -> None:
-        steps.write_body.return_value = WriteOutcome.BODY_CHANGED
+        steps.write_body.return_value = (WriteOutcome.BODY_CHANGED, _issue())
         steps.finish.return_value = 1
 
         assert _run() == 1
@@ -185,7 +185,7 @@ class TestAnalyseIssue:
         steps.post_summary.assert_not_called()
 
     def test_closed_or_moved_returns_zero(self, steps: MagicMock) -> None:
-        steps.write_body.return_value = WriteOutcome.CLOSED_OR_MOVED
+        steps.write_body.return_value = (WriteOutcome.CLOSED_OR_MOVED, _issue())
 
         assert _run() == 0
 

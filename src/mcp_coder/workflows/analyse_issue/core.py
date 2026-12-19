@@ -89,7 +89,9 @@ def analyse_issue(run: RunContext, *, start: IssueData) -> int:
     result = analyse_with_llm(run, start, kind, answers, linked)
     after = checkout_snapshot(run)
 
-    outcome = write_body(run, start, build_body(run, start, kind, result.draft))
+    outcome, _written = write_body(
+        run, start, build_body(run, start, kind, result.draft)
+    )
     if outcome is WriteOutcome.CLOSED_OR_MOVED:
         return 0
     if outcome is WriteOutcome.BODY_CHANGED:

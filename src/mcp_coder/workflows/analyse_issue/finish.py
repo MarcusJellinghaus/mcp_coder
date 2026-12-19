@@ -65,7 +65,9 @@ def _number(run: RunContext) -> int:
     return run.issue_number
 
 
-def write_body(run: RunContext, start: IssueData, new_body: str) -> WriteOutcome:
+def write_body(
+    run: RunContext, start: IssueData, new_body: str
+) -> tuple[WriteOutcome, IssueData]:
     """Write ``new_body`` when the issue is unchanged since ``start``.
 
     Args:
@@ -74,10 +76,12 @@ def write_body(run: RunContext, start: IssueData, new_body: str) -> WriteOutcome
         new_body: The complete body to write.
 
     Returns:
-        :attr:`WriteOutcome.CLOSED_OR_MOVED` when the issue is closed or no
-        longer busy, :attr:`WriteOutcome.BODY_CHANGED` when its body changed
-        (raw comparison), else :attr:`WriteOutcome.WRITTEN` after a verified
-        write.
+        The outcome and the issue as last read: the read-back after a
+        verified write (:attr:`WriteOutcome.WRITTEN`), else the read before
+        writing. The outcome is :attr:`WriteOutcome.CLOSED_OR_MOVED` when the
+        issue is closed or no longer busy, :attr:`WriteOutcome.BODY_CHANGED`
+        when its body changed (raw comparison), else
+        :attr:`WriteOutcome.WRITTEN`.
 
     Raises:
         WorkflowAbort: If a read fails, the body is no longer trusted, or the
@@ -93,10 +97,10 @@ def write_body(run: RunContext, start: IssueData, new_body: str) -> WriteOutcome
     busy_name = busy_label_name(run.definition.busy_label_id)
     if fresh["state"] != "open" or busy_name not in fresh["labels"]:
         logger.log(OUTPUT, "Issue #%d was closed or moved on; nothing written", number)
-        return WriteOutcome.CLOSED_OR_MOVED
+        return WriteOutcome.CLOSED_OR_MOVED, fresh
     if fresh["body"] != start["body"]:
         logger.log(OUTPUT, "Issue #%d: the body changed during the run", number)
-        return WriteOutcome.BODY_CHANGED
+        return WriteOutcome.BODY_CHANGED, fresh
 
     try:
         trust = evaluate_body_trust(manager, fresh)
@@ -115,7 +119,7 @@ def write_body(run: RunContext, start: IssueData, new_body: str) -> WriteOutcome
         raise WorkflowAbort("general", WRITE_STAGE, AFTER_WRITE_MESSAGE)
 
     logger.log(OUTPUT, "Issue #%d: body written", number)
-    return WriteOutcome.WRITTEN
+    return WriteOutcome.WRITTEN, check
 
 
 def post_summary(run: RunContext, summary: RunSummary) -> None:
@@ -155,8 +159,13 @@ def post_rerun_notice(run: RunContext) -> None:
     logger.log(OUTPUT, "Issue #%d: rerun notice posted", number)
 
 
-def finish(run: RunContext) -> int:
-    """Hand the issue back to the user with the success label.
+def finish(run: RunContext, label_id: str = SUCCESS_LABEL_ID) -> int:
+    """Replace the run's busy label with ``label_id``.
+
+    Args:
+        run: The run context.
+        label_id: Internal ID of the final label; the success label
+            (back to the user) by default.
 
     Returns:
         0 when the label was set, 1 when both attempts failed.
@@ -164,6 +173,6 @@ def finish(run: RunContext) -> int:
     return apply_final_label(
         run.project_dir,
         run.definition.busy_label_id,
-        SUCCESS_LABEL_ID,
+        label_id,
         run.issue_number,
     )

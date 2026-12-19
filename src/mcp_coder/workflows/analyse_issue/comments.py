@@ -40,6 +40,8 @@ class RunSummary:
         checkout_changed: The checkout changed, or could not be checked.
         other_base_branch: The issue's base branch when it differs from the
             checkout, else None.
+        approval_line: Auto mode only: whether the issue was approved and
+            why; None leaves the line out.
     """
 
     answer_urls: list[str]
@@ -52,6 +54,7 @@ class RunSummary:
     blockers_unreadable: bool
     checkout_changed: bool
     other_base_branch: str | None
+    approval_line: str | None = None
 
 
 def summary_marker(last_read_id: int | None) -> str:
@@ -188,6 +191,8 @@ def summary_comment(summary: RunSummary) -> str:
             f"The issue sets base branch `{summary.other_base_branch}`; "
             "the analysis read the current checkout."
         )
+    if summary.approval_line is not None:
+        lines.append(summary.approval_line)
     lines.extend(["", summary_marker(summary.last_read_id)])
     return "\n".join(lines)
 
