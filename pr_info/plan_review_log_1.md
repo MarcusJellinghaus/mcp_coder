@@ -20,3 +20,23 @@ tasks
 applied
 applied
 applied
+
+## Round 2 — 2026-12-19
+
+**Findings**:
+
+`pr_info/steps/step_7.md:15` — high — Step 7 leaves a failing test that the step doesn't list. `tests/workflows/coordinator/test_core_dispatch.py::TestDispatchWorkflowSilentFallthroughGuard::test_each_workflow_dispatches_its_verb` runs once per `WORKFLOW_MAPPING` entry and asserts that the command contains `mcp-coder --log-level INFO {workflow} `. For `analyse-issue-auto` the command is `analyse-issue {issue_number} --auto-approve`, so the assert fails. Add the file to WHERE and Tests first, and adapt the assert (the CLI command can differ from the workflow name), keeping the check that the build label ends with `analyse-issue-auto`.
+`pr_info/steps/step_6.md:55` — medium — `is_epic` lowercases only the issue's labels, then looks them up in `get_epic_label_names(config)`. That list has the name as written (`"Epic"`), so a real Epic would pass and get approved. Lowercase both sides, or use `ignore_labels_by_name(config)[label.lower()].epic`; the test at line 100 would otherwise fail against this spec.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_7.md, add tests/workflows/coordinator/test_core_dispatch.py to WHERE and to the Tests-first list: adapt TestDispatchWorkflowSilentFallthroughGuard::test_each_workflow_dispatches_its_verb so it accepts a CLI verb that differs from the workflow name (e.g. `analyse-issue {issue_number} --auto-approve` for `analyse-issue-auto`), and keep the check that the build label ends with `analyse-issue-auto`.
+- In pr_info/steps/step_6.md (around line 55), make the `is_epic` check case-insensitive on both sides: lowercase the configured epic label names from `get_epic_label_names(config)` as well as the issue's labels, or use `ignore_labels_by_name(config)[label.lower()].epic`. A label written `"Epic"` must then be detected, so the test at line 100 passes against the spec.
+
+**Changes**:
+
+applied
+applied
+applied
