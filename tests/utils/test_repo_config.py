@@ -38,6 +38,7 @@ class TestLoadRepoConfig:
             ("coordinator.repos.mcp_coder", "executor_os"): None,
             ("coordinator.repos.mcp_coder", "update_issue_labels"): None,
             ("coordinator.repos.mcp_coder", "post_issue_comments"): None,
+            ("coordinator.repos.mcp_coder", "issue_conversation"): None,
         }
 
         result = load_repo_config("mcp_coder")
@@ -58,6 +59,7 @@ class TestLoadRepoConfig:
             ("coordinator.repos.nonexistent_repo", "executor_os"): None,
             ("coordinator.repos.nonexistent_repo", "update_issue_labels"): None,
             ("coordinator.repos.nonexistent_repo", "post_issue_comments"): None,
+            ("coordinator.repos.nonexistent_repo", "issue_conversation"): None,
         }
 
         result = load_repo_config("nonexistent_repo")
@@ -83,6 +85,7 @@ class TestLoadRepoConfig:
             ("coordinator.repos.test_repo", "executor_os"): None,  # Not in config
             ("coordinator.repos.test_repo", "update_issue_labels"): None,
             ("coordinator.repos.test_repo", "post_issue_comments"): None,
+            ("coordinator.repos.test_repo", "issue_conversation"): None,
         }
 
         config = load_repo_config("test_repo")
@@ -104,6 +107,7 @@ class TestLoadRepoConfig:
             ("coordinator.repos.test_repo", "executor_os"): "Windows",  # Mixed case
             ("coordinator.repos.test_repo", "update_issue_labels"): None,
             ("coordinator.repos.test_repo", "post_issue_comments"): None,
+            ("coordinator.repos.test_repo", "issue_conversation"): None,
         }
 
         config = load_repo_config("test_repo")
@@ -123,6 +127,7 @@ class TestLoadRepoConfig:
             (section, "executor_os"): "linux",
             (section, "update_issue_labels"): True,
             (section, "post_issue_comments"): True,
+            (section, "issue_conversation"): None,
         }
 
         config = load_repo_config("test_repo")
@@ -143,6 +148,7 @@ class TestLoadRepoConfig:
             (section, "executor_os"): None,
             (section, "update_issue_labels"): None,
             (section, "post_issue_comments"): None,
+            (section, "issue_conversation"): None,
         }
 
         config = load_repo_config("test_repo")
@@ -163,12 +169,53 @@ class TestLoadRepoConfig:
             (section, "executor_os"): None,
             (section, "update_issue_labels"): False,
             (section, "post_issue_comments"): False,
+            (section, "issue_conversation"): None,
         }
 
         config = load_repo_config("test_repo")
 
         assert config["update_issue_labels"] is False
         assert config["post_issue_comments"] is False
+
+    @patch(_GET_CONFIG_VALUES)
+    def test_load_repo_config_issue_conversation_true_when_set(
+        self, mock_get_config: MagicMock
+    ) -> None:
+        """issue_conversation is True when the section sets it to true."""
+        section = "coordinator.repos.test_repo"
+        mock_get_config.return_value = {
+            (section, "repo_url"): "https://github.com/test/repo.git",
+            (section, "executor_job_path"): "Tests/test",
+            (section, "github_credentials_id"): "cred-id",
+            (section, "executor_os"): None,
+            (section, "update_issue_labels"): None,
+            (section, "post_issue_comments"): None,
+            (section, "issue_conversation"): True,
+        }
+
+        config = load_repo_config("test_repo")
+
+        assert config["issue_conversation"] is True
+
+    @patch(_GET_CONFIG_VALUES)
+    def test_load_repo_config_issue_conversation_false_when_missing(
+        self, mock_get_config: MagicMock
+    ) -> None:
+        """issue_conversation defaults to False when the section omits it."""
+        section = "coordinator.repos.test_repo"
+        mock_get_config.return_value = {
+            (section, "repo_url"): "https://github.com/test/repo.git",
+            (section, "executor_job_path"): "Tests/test",
+            (section, "github_credentials_id"): "cred-id",
+            (section, "executor_os"): None,
+            (section, "update_issue_labels"): None,
+            (section, "post_issue_comments"): None,
+            (section, "issue_conversation"): None,
+        }
+
+        config = load_repo_config("test_repo")
+
+        assert config["issue_conversation"] is False
 
 
 class TestValidateRepoConfig:

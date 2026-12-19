@@ -551,6 +551,7 @@ class TestFlagGating:
         assert result == 0
         mock_issue_manager.assert_called_once_with(project_dir)
 
+    @patch("mcp_coder.cli.commands.define_labels.get_repo_flag", return_value=False)
     @patch("mcp_coder.cli.commands.define_labels.write_github_actions")
     @patch("mcp_coder.cli.commands.define_labels.validate_labels_config")
     @patch("mcp_coder.cli.commands.define_labels.IssueManager")
@@ -567,6 +568,7 @@ class TestFlagGating:
         mock_issue_manager: MagicMock,
         mock_validate_config: MagicMock,
         mock_write_actions: MagicMock,
+        _mock_get_repo_flag: MagicMock,
         tmp_path: Path,
     ) -> None:
         """--all enables init, validate, and generate_github_actions."""

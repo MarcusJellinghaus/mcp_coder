@@ -18,6 +18,9 @@ SUMMARY_MARKER_PREFIX = "<!-- analyse-issue:summary last-read="
 RERUN_MARKER = "<!-- analyse-issue:rerun -->"
 SUMMARY_HEADING = "## 🤖 Issue analysis"
 
+GITHUB_COMMANDS: frozenset[str] = frozenset({"/analyse", "/approve"})
+"""Comments that are exactly one of these are commands, never answers."""
+
 _SUMMARY_MARKER_RE = re.compile(re.escape(SUMMARY_MARKER_PREFIX) + r"(\d+|none) -->")
 
 
@@ -125,14 +128,16 @@ def new_answers(
         trusted: Lowercased allowlist from ``get_trusted_commenters``.
 
     Returns:
-        Comments with a higher id, by a trusted author and not written by the
-        workflow itself, in API order.
+        Comments with a higher id, by a trusted author, not written by the
+        workflow itself and not a GitHub command (a body that is exactly one
+        of ``GITHUB_COMMANDS`` after stripping whitespace), in API order.
     """
     return [
         c
         for c in unread(comments, last_read_id)
         if is_trusted_author(c["user"], c["author_association"], trusted)
         and not is_bot_comment(c["body"])
+        and c["body"].strip() not in GITHUB_COMMANDS
     ]
 
 
@@ -190,6 +195,9 @@ def summary_comment(summary: RunSummary) -> str:
 def rerun_comment(issue_number: int) -> str:
     """Build the "please run again" comment for a body changed mid-run.
 
+    Names both ways to run again: the executor cannot read whether the
+    ``/analyse`` GitHub command is switched on for the repository.
+
     Args:
         issue_number: Issue to name in the command line.
 
@@ -198,6 +206,7 @@ def rerun_comment(issue_number: int) -> str:
     """
     return (
         "The issue body changed while the analysis ran. Nothing was written. "
-        f"Please run `mcp-coder analyse-issue {issue_number}` again.\n\n"
+        "Please run it again: comment `/analyse` if it is switched on for this "
+        f"repository, or run `mcp-coder analyse-issue {issue_number}`.\n\n"
         f"{RERUN_MARKER}"
     )

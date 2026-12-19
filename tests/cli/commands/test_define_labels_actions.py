@@ -4,6 +4,7 @@ Tests cover:
 - build_promotions() function
 - generate_label_new_issues_yml() function
 - generate_approve_command_yml() function
+- generate_analyse_command_yml() function
 - write_github_actions() function
 """
 
@@ -18,14 +19,20 @@ import yaml
 
 from mcp_coder.cli.commands.define_labels_actions import (
     build_promotions,
+    generate_analyse_command_yml,
     generate_approve_command_yml,
     generate_label_new_issues_yml,
     write_github_actions,
 )
 from mcp_coder.config.label_config import (
+    build_label_lookups,
     get_ignore_status_label_names,
     get_labels_config_path,
     load_labels_config,
+)
+from mcp_coder.workflows.analyse_issue.definition import (
+    COMMAND_SOURCE_LABEL_IDS,
+    QUEUED_LABEL_ID,
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -71,6 +78,17 @@ def _promotions_object(content: str) -> dict[str, Any]:
     return result
 
 
+_ANALYSE_SOURCES = ["status-01:created", "status-11q:issue-your-turn"]
+_ANALYSE_TARGET = "status-11:issue-analysis-bot"
+
+
+def _analyse_script(content: str) -> str:
+    """Return the github-script source of the analyse workflow."""
+    parsed = yaml.safe_load(content)
+    script: str = parsed["jobs"]["handle-analyse"]["steps"][0]["with"]["script"]
+    return script
+
+
 def _generated_workflows() -> dict[str, str]:
     """Return generated workflow YAML text keyed by file name."""
     return {
@@ -78,7 +96,21 @@ def _generated_workflows() -> dict[str, str]:
         "approve-command.yml": generate_approve_command_yml(
             [("status-01:created", "status-02:awaiting-planning", None)]
         ),
+        "analyse-command.yml": generate_analyse_command_yml(
+            _ANALYSE_SOURCES, _ANALYSE_TARGET
+        ),
     }
+
+
+def _bundled_analyse_yml() -> str:
+    """Return the analyse workflow generated from the bundled labels config."""
+    config = load_labels_config(get_labels_config_path())
+    id_to_name = build_label_lookups(config)["id_to_name"]
+    return generate_analyse_command_yml(
+        [id_to_name[i] for i in COMMAND_SOURCE_LABEL_IDS],
+        id_to_name[QUEUED_LABEL_ID],
+        get_ignore_status_label_names(config),
+    )
 
 
 class TestBuildPromotions:
@@ -347,16 +379,111 @@ class TestGenerateApproveCommandYml:
         assert "The bot can now pick up" not in content
 
 
-class TestGeneratedWorkflowHardening:
-    """Test hardening shared by both generated workflows."""
+class TestGenerateAnalyseCommandYml:
+    """Test generate_analyse_command_yml() function."""
 
-    @pytest.mark.parametrize("name", ["label-new-issues.yml", "approve-command.yml"])
+    def test_valid_yaml_structure(self) -> None:
+        """Valid YAML with name, trigger and permissions."""
+        parsed = yaml.safe_load(
+            generate_analyse_command_yml(_ANALYSE_SOURCES, _ANALYSE_TARGET)
+        )
+        assert parsed["name"] == "Analyse Command"
+        # YAML parses 'on' as boolean True
+        assert "issue_comment" in parsed[True]
+        assert parsed["permissions"] == {}
+        assert parsed["jobs"]["handle-analyse"]["permissions"] == {"issues": "write"}
+
+    def test_job_gated_on_command_and_author_association(self) -> None:
+        """Job runs only for /analyse comments by OWNER/MEMBER/COLLABORATOR."""
+        parsed = yaml.safe_load(
+            generate_analyse_command_yml(_ANALYSE_SOURCES, _ANALYSE_TARGET)
+        )
+        cond = parsed["jobs"]["handle-analyse"]["if"]
+        assert "contains(github.event.comment.body, '/analyse')" in cond
+        assert "github.event.issue.pull_request == null" in cond
+        assert "github.event.comment.author_association" in cond
+        assert 'fromJSON(\'["OWNER","MEMBER","COLLABORATOR"]\')' in cond
+
+    def test_exact_match(self) -> None:
+        """The script ignores comments other than exactly /analyse."""
+        script = _analyse_script(
+            generate_analyse_command_yml(_ANALYSE_SOURCES, _ANALYSE_TARGET)
+        )
+        assert "context.payload.comment.body.trim() !== '/analyse'" in script
+
+    def test_reads_issue_before_status_lookup(self) -> None:
+        """Labels come from a fresh issue read, not the event copy."""
+        script = _analyse_script(
+            generate_analyse_command_yml(_ANALYSE_SOURCES, _ANALYSE_TARGET)
+        )
+        assert script.index("github.rest.issues.get(") < script.index("const current =")
+        assert "context.payload.issue.labels" not in script
+
+    def test_sources_target_and_ignore_list_embedded(self) -> None:
+        """Sources, target and the lower-cased ignore list are embedded as JSON."""
+        script = _analyse_script(
+            generate_analyse_command_yml(
+                _ANALYSE_SOURCES, _ANALYSE_TARGET, ["Overview", "Epic"]
+            )
+        )
+        assert f"const sources = {json.dumps(_ANALYSE_SOURCES)};" in script
+        assert f"const target = {json.dumps(_ANALYSE_TARGET)};" in script
+        assert 'const ignoreStatus = ["overview", "epic"];' in script
+
+    def test_ignore_status_default_is_empty(self) -> None:
+        """Without ignore_status names the list is empty."""
+        script = _analyse_script(
+            generate_analyse_command_yml(_ANALYSE_SOURCES, _ANALYSE_TARGET)
+        )
+        assert "const ignoreStatus = [];" in script
+
+    @pytest.mark.parametrize(
+        "fragment",
+        [
+            "⚠️ Not started: label ${replaced} replaces the status",
+            "⚠️ Cannot start the analysis. The issue must have one of these statuses:",
+            "Current labels: ${statuses}",
+            "✅ Status set to \\`${target}\\` (from \\`${current}\\`):"
+            " the bot starts the analysis.",
+            "labels: [target]",
+        ],
+    )
+    def test_script_contains(self, fragment: str) -> None:
+        """The script carries the refusal and success texts."""
+        script = _analyse_script(
+            generate_analyse_command_yml(_ANALYSE_SOURCES, _ANALYSE_TARGET)
+        )
+        assert fragment in script
+
+    def test_ignore_status_guard_before_status_lookup(self) -> None:
+        """An ignore_status issue is refused before its status is looked up."""
+        script = _analyse_script(
+            generate_analyse_command_yml(_ANALYSE_SOURCES, _ANALYSE_TARGET, ["Epic"])
+        )
+        assert script.index("replaces the status") < script.index("const current =")
+
+    def test_script_has_no_expression_syntax(self) -> None:
+        """The script contains no GitHub expression syntax."""
+        script = _analyse_script(
+            generate_analyse_command_yml(_ANALYSE_SOURCES, _ANALYSE_TARGET)
+        )
+        assert "${{" not in script
+
+
+class TestGeneratedWorkflowHardening:
+    """Test hardening shared by all generated workflows."""
+
+    @pytest.mark.parametrize(
+        "name", ["label-new-issues.yml", "approve-command.yml", "analyse-command.yml"]
+    )
     def test_top_level_permissions_empty(self, name: str) -> None:
         """Top-level permissions grant nothing by default."""
         parsed = yaml.safe_load(_generated_workflows()[name])
         assert parsed["permissions"] == {}
 
-    @pytest.mark.parametrize("name", ["label-new-issues.yml", "approve-command.yml"])
+    @pytest.mark.parametrize(
+        "name", ["label-new-issues.yml", "approve-command.yml", "analyse-command.yml"]
+    )
     def test_uses_sha_pinned(self, name: str) -> None:
         """Every uses: line is pinned to a 40-hex SHA with a version comment."""
         content = _generated_workflows()[name]
@@ -455,6 +582,81 @@ class TestWriteGithubActions:
             assert b"\r" not in (workflows_dir / name).read_bytes()
 
 
+class TestWriteGithubActionsIssueConversation:
+    """write_github_actions() writes analyse-command.yml only with the flag."""
+
+    @pytest.fixture
+    def config(self) -> dict[str, Any]:
+        """Return the bundled labels config."""
+        return load_labels_config(get_labels_config_path())
+
+    def test_default_has_no_analyse_file(
+        self, tmp_path: Path, config: dict[str, Any]
+    ) -> None:
+        """Without the flag only the two base workflows are written."""
+        result = write_github_actions(tmp_path, config)
+
+        assert len(result) == 2
+        assert not any("analyse-command.yml" in p for p in result)
+        assert not (tmp_path / ".github" / "workflows" / "analyse-command.yml").exists()
+
+    def test_flag_writes_analyse_file(
+        self, tmp_path: Path, config: dict[str, Any]
+    ) -> None:
+        """With the flag the analyse workflow uses the bundled label names."""
+        result = write_github_actions(tmp_path, config, issue_conversation=True)
+
+        assert len(result) == 3
+        path = tmp_path / ".github" / "workflows" / "analyse-command.yml"
+        assert str(path) in result
+        content = path.read_text(encoding="utf-8")
+        assert content == _bundled_analyse_yml()
+        script = _analyse_script(content)
+        sources_line = next(
+            line for line in script.splitlines() if line.startswith("const sources = ")
+        )
+        sources = json.loads(
+            sources_line.removeprefix("const sources = ").removesuffix(";")
+        )
+        assert sources[0] == "status-01:created"
+        assert sources[-1].startswith("status-11f-mcp:")
+        assert "status-11:issue-analysis-bot" not in sources
+        assert "status-11i:issue-analysing" not in sources
+        assert 'const target = "status-11:issue-analysis-bot";' in script
+        assert b"\r" not in path.read_bytes()
+
+    def test_flag_off_leaves_existing_file(
+        self,
+        tmp_path: Path,
+        config: dict[str, Any],
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        """Flag off and the file present: file unchanged, one note logged."""
+        workflows_dir = tmp_path / ".github" / "workflows"
+        workflows_dir.mkdir(parents=True)
+        path = workflows_dir / "analyse-command.yml"
+        path.write_text("old content", encoding="utf-8")
+
+        with caplog.at_level(logging.DEBUG):
+            result = write_github_actions(tmp_path, config)
+
+        assert len(result) == 2
+        assert path.read_text(encoding="utf-8") == "old content"
+        notes = [r for r in caplog.records if "left unchanged" in r.getMessage()]
+        assert len(notes) == 1
+        assert "issue_conversation is not on" in notes[0].getMessage()
+
+    def test_dry_run_with_flag(self, tmp_path: Path, config: dict[str, Any]) -> None:
+        """Dry run with the flag lists the analyse path and writes nothing."""
+        result = write_github_actions(
+            tmp_path, config, dry_run=True, issue_conversation=True
+        )
+
+        assert len(result) == 3
+        assert any("analyse-command.yml" in p for p in result)
+        assert not (tmp_path / ".github").exists()
+
+
 class TestGeneratedWorkflowsConsistency:
     """Committed workflows and doc snippets match the generator output."""
 
@@ -478,6 +680,13 @@ class TestGeneratedWorkflowsConsistency:
             encoding="utf-8"
         )
         assert committed == generated[name]
+
+    def test_committed_analyse_workflow_matches_generator(self) -> None:
+        """A committed analyse workflow equals the generator output with the flag."""
+        path = REPO_ROOT / ".github" / "workflows" / "analyse-command.yml"
+        if not path.exists():
+            pytest.skip("analyse-command.yml is not committed in this repository")
+        assert path.read_text(encoding="utf-8") == _bundled_analyse_yml()
 
     @pytest.mark.parametrize("doc", _DOC_FILES)
     @pytest.mark.parametrize("name", _WORKFLOW_NAMES)

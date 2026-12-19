@@ -16,20 +16,26 @@ from mcp_coder.workflow_utils.runtime import RunContext, WorkflowDefinition
 
 logger = logging.getLogger(__name__)
 
+QUEUED_LABEL_ID = "issue_analysis_bot"
 BUSY_LABEL_ID = "issue_analysing"
 SUCCESS_LABEL_ID = "issue_your_turn"
 
 ACCEPTED_LABEL_IDS: tuple[str, ...] = (
     "created",
     "analysed_awaiting_blocker",
-    "issue_analysis_bot",
-    "issue_analysing",
+    QUEUED_LABEL_ID,
+    BUSY_LABEL_ID,
     "issue_your_turn",
     "issue_analysis_failed",
     "issue_analysis_timeout",
     "issue_analysis_mcp",
 )
 """Status label IDs a run may start from."""
+
+COMMAND_SOURCE_LABEL_IDS: tuple[str, ...] = tuple(
+    i for i in ACCEPTED_LABEL_IDS if i not in (QUEUED_LABEL_ID, BUSY_LABEL_ID)
+)
+"""Status label IDs `/analyse` accepts: start statuses except queued and running."""
 
 
 def busy_label_name() -> str:

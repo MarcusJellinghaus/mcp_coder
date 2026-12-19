@@ -20,6 +20,17 @@ def test_step_tables_from_workflow_mapping() -> None:
     assert CODE_REVIEW not in STEP_OF_LABEL
 
 
+def test_analyse_issue_entry() -> None:
+    assert WORKFLOW_MAPPING["status-11:issue-analysis-bot"] == {
+        "workflow": "analyse-issue",
+        "branch_strategy": "main",
+        "next_label": "status-11i:issue-analysing",
+    }
+    assert DISPATCH_OF_STEP["analyse-issue"] == "status-11:issue-analysis-bot"
+    assert BUSY_OF_STEP["analyse-issue"] == "status-11i:issue-analysing"
+    assert STEP_OF_LABEL["status-11i:issue-analysing"] == "analyse-issue"
+
+
 def test_every_mapping_label_maps_to_its_step() -> None:
     for label, config in WORKFLOW_MAPPING.items():
         step = config["workflow"]

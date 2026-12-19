@@ -83,7 +83,7 @@ The checklist is in [Repository Setup](docs/repository-setup/README.md); every p
 ### Work with it
 
 1. **Write an issue.** It gets `status-01:created` automatically.
-2. **Assign it to yourself and refine it.** `mcp-coder vscodeclaude launch` opens a VS Code Claude session for every issue that is assigned to you (the GitHub user of your token) and has a status that needs a human. It starts the right slash command: `/issue_analyse` then `/discuss` for a new issue. Approve in the session (`/issue_approve`) or comment `/approve` on GitHub.
+2. **Assign it to yourself and refine it.** `mcp-coder vscodeclaude launch` opens a VS Code Claude session for every issue that is assigned to you (the GitHub user of your token) and has a status that needs a human. It starts the right slash command: `/issue_analyse` then `/discuss` for a new issue. Approve in the session (`/issue_approve`) or comment `/approve` on GitHub. When switched on for the repository ([`issue_conversation`](docs/configuration/config.md)), comment `/analyse` to let the bot analyse the issue first.
 3. **Let the coordinator run the next stage.** `mcp-coder coordinator --all` dispatches planning, implementation and PR creation as the label advances.
 4. **Review the plan and the code.** `vscodeclaude` opens sessions again for `status-04:plan-review` and `status-07:code-review`, again only for issues assigned to you. Use `/plan_review` and `/implementation_review`, or the `_supervisor` variants that run the review through subagents, then approve.
 5. **Merge.** Conflicts, failing CI, code-scanning alerts and review comments come back as labelled issues.

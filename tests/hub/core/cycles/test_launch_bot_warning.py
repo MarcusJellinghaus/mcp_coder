@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import threading
 from collections.abc import Mapping
+from dataclasses import replace
 from datetime import timedelta
 from typing import Any
 
@@ -26,6 +27,7 @@ from mcp_coder.hub.core.model import (
     RepoName,
 )
 from mcp_coder.hub.core.options import HubOptions
+from mcp_coder.hub.core.repos import RepoRegistry
 from mcp_coder.hub.core.results import CycleResult
 from mcp_coder.hub.core.settings import Settings
 from mcp_coder.hub.core.sources.jenkins import EXECUTORS, JenkinsExecutors
@@ -33,7 +35,12 @@ from mcp_coder.jenkins_operations.models import ExecutorSummary
 from mcp_coder.mcp_workspace_github import IssueData
 from mcp_coder.workflows.coordinator.cycle import DispatchCycleResult
 from mcp_coder.workflows.coordinator.dispatch_lock import LockHolder
-from tests.hub.builders import make_issue, make_registry, make_snapshot
+from tests.hub.builders import (
+    make_issue,
+    make_registry,
+    make_repo_ref,
+    make_snapshot,
+)
 from tests.hub.core.cycles.conftest import (
     START,
     Clock,
@@ -44,6 +51,7 @@ from tests.hub.core.cycles.conftest import (
 
 S05 = "status-05:plan-ready"
 S06 = "status-06:implementing"
+S11 = "status-11:issue-analysis-bot"
 IDLE = ExecutorSummary(busy=1, total=2, queued=0)
 CLEARED = (logging.INFO, "Launch bot warning cleared")
 
@@ -69,6 +77,7 @@ def _ctx(
     requested: bool = False,
     executors: ExecutorSummary | None = None,
     capacity: int | None = None,
+    registry: RepoRegistry | None = None,
 ) -> CycleContext:
     """Run over repo ``a``; a timer run unless ``requested``."""
     facts: dict[Any, Fact[Any]] = {}
@@ -78,7 +87,7 @@ def _ctx(
         facts[EXECUTORS] = Fact(JenkinsExecutors(executors, None, capacity), START)
     return CycleContext(
         repos=(RepoName("a"),),
-        registry=make_registry("a"),
+        registry=registry if registry is not None else make_registry("a"),
         options=HubOptions(),
         settings=Settings({}),
         snapshot=make_snapshot(issues=dict(issues), global_facts=facts),
@@ -296,3 +305,28 @@ def test_issue_skipped_on_purpose_never_counts_as_waiting(
     item = render_launch_bot(snapshot)
     assert item is not None
     assert item.attention is Attention.NONE
+
+
+@pytest.mark.usefixtures("config_errors", "ignore_labels")
+@pytest.mark.parametrize(
+    ("issue_conversation", "warns"),
+    [(False, False), (True, True)],
+    ids=["flag-off", "flag-on"],
+)
+def test_analyse_issue_pickup_waits_only_with_issue_conversation_on(
+    clock: Clock,
+    bot_log: pytest.LogCaptureFixture,
+    issue_conversation: bool,
+    warns: bool,
+) -> None:
+    issues = {_key(1): _issue(1, S11)}
+    registry = RepoRegistry(
+        refs=(replace(make_repo_ref("a"), issue_conversation=issue_conversation),)
+    )
+    cycle = LaunchBotCycle(FakeDispatch(), FakeClientFactory())
+    cycle.run(_ctx(issues, requested=True, executors=IDLE, registry=registry))
+    clock.now = START + timedelta(minutes=11)
+    result = cycle.run(_ctx(issues, requested=True, executors=IDLE, registry=registry))
+    expected = _waiting_warning("owner/a#1") if warns else None
+    assert _summary(result).warning == expected
+    assert _warnings(bot_log) == ([expected] if expected else [])

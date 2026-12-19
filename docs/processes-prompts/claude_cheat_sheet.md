@@ -42,6 +42,15 @@ For a complete overview of the process, see [development-process.md](development
 
 All commands except `/issue_analyse`, `/plan_review`, `/plan_update`, `/implementation_review`, `/check_branch_status` and `/jenkins_watch` are user-only (`disable-model-invocation`), including every command that changes status, commits or edits issues: type them yourself.
 
+### GitHub commands
+
+Comments on the GitHub issue, not skills ([details](processes/01-issue-discussion.md#github-commands)):
+
+| Command | Description |
+|---------|-------------|
+| `/approve` | Approve the issue (→ 02, or → 01b with an open native blocker); skill counterpart `/issue_approve` |
+| `/analyse` | Let the bot analyse the issue (→ 11); only with `issue_conversation = true` for the repository; skill counterpart `/issue_analyse` |
+
 ---
 
 ## Happy Path
@@ -121,7 +130,7 @@ Restart with `mcp-coder gh-tool set-status status-14:plan-review-bot`.
 
 ### Automated issue analysis
 
-Restart with `mcp-coder analyse-issue <N>`.
+Restart with `/analyse` (comment) or `mcp-coder gh-tool set-status status-11:issue-analysis-bot --issue <N>` when `issue_conversation` is on; otherwise `mcp-coder analyse-issue <N>`.
 
 | Failure label | Reason |
 |---------------|--------|

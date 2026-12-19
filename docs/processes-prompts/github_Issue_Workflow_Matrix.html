@@ -877,9 +877,9 @@
         </div>
 
         <!-- Row 8b: Automated issue analysis (11 → 11i → 11q / 11f*) -->
-        <div class="row-label">Automated issue analysis — analyse-issue (optional, run by hand)</div>
+        <div class="row-label">Automated issue analysis — analyse-issue (optional, switched on per repo via <code>issue_conversation</code>, started by <code>/analyse</code>)</div>
         <div style="color: #718096; font-size: 0.9rem; line-height: 1.4; margin: 0 0 12px;">
-            11i → 11q success; error → 11f*. Run by hand with <code>mcp-coder analyse-issue &lt;N&gt;</code>; automatic pickup comes with #1934.
+            11i → 11q success; error → 11f*. Comment <code>/analyse</code> on the issue → 11; the coordinator picks up 11 and runs <code>analyse-issue</code> on Jenkins. Flag off: run by hand with <code>mcp-coder analyse-issue &lt;N&gt;</code>.
         </div>
         <div class="workflow-row">
             <div class="label-card highlight-blue status-issue-your-turn">
@@ -913,6 +913,7 @@
                     <div class="label-description">Automated issue analysis failed</div>
                     <div class="label-commands">
                         <div class="auto-command">&#x25b6; Auto: <code>/check_branch_status</code></div>
+                        <div>&#x270b; Manual / exit: fix → <code>/analyse</code> or <code>set-status status-11:issue-analysis-bot --issue &lt;N&gt;</code> (flag on); <code>mcp-coder analyse-issue &lt;N&gt;</code> (flag off)</div>
                     </div>
                     <div class="status-badge badge-failed">Failed</div>
                 </div>
@@ -922,6 +923,7 @@
                     <div class="label-description">LLM timed out during automated issue analysis</div>
                     <div class="label-commands">
                         <div class="auto-command">&#x25b6; Auto: <code>/check_branch_status</code></div>
+                        <div>&#x270b; Manual / exit: fix → <code>/analyse</code> or <code>set-status status-11:issue-analysis-bot --issue &lt;N&gt;</code> (flag on); <code>mcp-coder analyse-issue &lt;N&gt;</code> (flag off)</div>
                     </div>
                     <div class="status-badge badge-failed">Timeout</div>
                 </div>
@@ -931,6 +933,7 @@
                     <div class="label-description">MCP server(s) failed to connect during automated issue analysis</div>
                     <div class="label-commands">
                         <div class="auto-command">&#x25b6; Auto: <code>/check_branch_status</code></div>
+                        <div>&#x270b; Manual / exit: fix → <code>/analyse</code> or <code>set-status status-11:issue-analysis-bot --issue &lt;N&gt;</code> (flag on); <code>mcp-coder analyse-issue &lt;N&gt;</code> (flag off)</div>
                     </div>
                     <div class="status-badge badge-failed">MCP Failed</div>
                 </div>

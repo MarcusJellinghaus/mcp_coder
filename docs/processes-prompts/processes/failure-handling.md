@@ -57,4 +57,4 @@ General recovery, for every label above:
 3. Last, `mcp-coder gh-tool set-status <retry label>` (the retry label is listed in the owner doc).
 4. The bot picks the issue up on its next poll, possibly within seconds.
 
-Exception until #1934: for the `11f` labels, step 3 is `mcp-coder analyse-issue <N>`; nothing picks up `status-11` yet.
+For the `11f` labels, step 3 depends on the repository's `issue_conversation` flag: on → comment `/analyse` or `set-status status-11:issue-analysis-bot --issue <N>`; off → `mcp-coder analyse-issue <N>` ([11-automated-issue-analysis.md](11-automated-issue-analysis.md#failure-exits)).

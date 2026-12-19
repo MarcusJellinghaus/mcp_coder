@@ -10,7 +10,7 @@ import threading
 from time import sleep  # module-level name so tests patch cycle.sleep only
 from typing import Literal, NamedTuple
 
-from mcp_coder.config.workflow_mapping import WORKFLOW_MAPPING
+from mcp_coder.config.workflow_mapping import DISPATCH_OF_STEP, WORKFLOW_MAPPING
 
 from ...config.label_config import get_labels_config_path, load_labels_config
 from ...jenkins_operations.client import JenkinsClient
@@ -132,6 +132,45 @@ def _log_multiple_status_labels(repo_name: str, issues: list[IssueData]) -> None
             )
 
 
+def _drop_issue_conversation(
+    repo_name: str, issues: list[IssueData], enabled: bool
+) -> list[IssueData]:
+    """Drop the issues at the analyse-issue label unless ``enabled``.
+
+    Anyone with triage rights can set the analyse-issue label by hand, so the
+    coordinator checks the repo's ``issue_conversation`` flag itself. Held
+    issues are logged in one WARNING per call with the recovery command; the
+    warning repeats on every run until the label is changed.
+
+    Args:
+        repo_name: Repository name used in the message.
+        issues: Eligible issues of the repository.
+        enabled: The repo's ``issue_conversation`` flag.
+
+    Returns:
+        ``issues`` itself when ``enabled``; else a new list of the other
+        issues in input order. The issue dicts are never copied or mutated.
+    """
+    if enabled:
+        return issues
+    label = DISPATCH_OF_STEP["analyse-issue"]
+    held = [issue["number"] for issue in issues if label in issue["labels"]]
+    if held:
+        logger.warning(
+            "Skipped %d issue(s) in %s at %s: issue_conversation is off for this"
+            " repo. Enable it, or move them on, run in that repo's checkout: %s",
+            len(held),
+            repo_name,
+            label,
+            "; ".join(
+                f"#{number}: `mcp-coder gh-tool set-status status-01:created"
+                f" --issue {number}`"
+                for number in held
+            ),
+        )
+    return [issue for issue in issues if label not in issue["labels"]]
+
+
 def _apply_escalations(
     issues: list[IssueData], escalated: dict[int, str]
 ) -> list[IssueData]:
@@ -196,7 +235,8 @@ def _collect_work(
     changed (only with ``check_repo_alerts``). A cache failure falls back to a
     direct fetch of the eligible issues, which also collects the park
     candidates; the label check, PR-health and the alerts check are skipped
-    there.
+    there. A repo without ``issue_conversation`` gets its analyse-issue issues
+    dropped from every source (see ``_drop_issue_conversation``).
 
     Park candidates (blocked issues at a promotion target) are moved to their
     blocked target label before the repo's work is added; one ``"park"`` record
@@ -301,6 +341,11 @@ def _collect_work(
                 force=force_refresh,
                 enabled=check_repo_alerts,
             )
+
+        # After every source of eligible issues (cache, PR-health, direct fetch).
+        eligible_issues = _drop_issue_conversation(
+            repo_name, eligible_issues, repo_config.get("issue_conversation") is True
+        )
 
         for number in park_issues(
             repo_name, repo_identifier, issue_manager, to_park, labels_config

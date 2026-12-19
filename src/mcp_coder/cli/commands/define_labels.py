@@ -16,6 +16,7 @@ from ...config.label_config import (
     validate_labels_config,
 )
 from ...mcp_workspace_github import IssueManager
+from ...utils.repo_config import get_repo_flag
 from ...workflows.utils import resolve_project_dir
 from ..shared_args import add_project_dir_arg
 from .define_labels_actions import write_github_actions
@@ -242,7 +243,12 @@ def execute_define_labels(args: argparse.Namespace) -> int:
 
         # Generate GitHub Action workflow files if requested
         if gen_actions:
-            written = write_github_actions(project_dir, labels_config, dry_run=dry_run)
+            written = write_github_actions(
+                project_dir,
+                labels_config,
+                dry_run=dry_run,
+                issue_conversation=get_repo_flag(project_dir, "issue_conversation"),
+            )
             for path in written:
                 logger.info("Wrote workflow: %s", path)
 
@@ -302,6 +308,8 @@ With --validate:
 With --generate-github-actions:
   - Write label-new-issues.yml and approve-command.yml
     to {project_dir}/.github/workflows/
+  - Also write analyse-command.yml when issue_conversation is on
+    for the repository in config.toml
 
 With --all:
   - Run all optional operations (--init --validate --generate-github-actions)"""
@@ -324,7 +332,11 @@ With --all:
     parser.add_argument(
         "--generate-github-actions",
         action="store_true",
-        help="Write label-new-issues.yml and approve-command.yml to .github/workflows/",
+        help=(
+            "Write label-new-issues.yml and approve-command.yml to "
+            ".github/workflows/; also analyse-command.yml when issue_conversation "
+            "is on for the repository"
+        ),
     )
     parser.add_argument(
         "--all",

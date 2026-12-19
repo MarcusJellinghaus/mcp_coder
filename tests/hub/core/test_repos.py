@@ -119,6 +119,23 @@ def test_load_registry_reads_sections_in_order(config_path: Path) -> None:
     )
 
 
+def test_load_registry_reads_issue_conversation_default_false(
+    config_path: Path,
+) -> None:
+    config_path.write_text(
+        GOOD_CONFIG.replace(
+            "post_issue_comments = false\n",
+            "post_issue_comments = false\nissue_conversation = true\n",
+        ),
+        encoding="utf-8",
+    )
+    registry = load_registry()
+    coder = registry.by_name("coder")
+    utils = registry.by_name("utils")
+    assert coder is not None and coder.issue_conversation is True
+    assert utils is not None and utils.issue_conversation is False
+
+
 def test_section_without_repo_url_is_an_error(config_path: Path) -> None:
     config_path.write_text(
         GOOD_CONFIG + '\n[coordinator.repos.broken]\nexecutor_job_path = "x"\n',

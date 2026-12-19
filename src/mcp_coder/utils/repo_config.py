@@ -59,10 +59,12 @@ def load_repo_config(repo_name: str) -> dict[str, str | bool | int | list[str] |
         repo_name: Name of repository to load (e.g., "mcp_coder")
 
     Returns:
-        Dictionary with repo_url, executor_job_path, github_credentials_id, executor_os
-        Values may be None except executor_os which defaults to "linux" (normalized to lowercase)
-        and update_issue_labels / post_issue_comments, which default to True unless
-        the section sets them to false.
+        Dictionary with repo_url, executor_job_path, github_credentials_id, executor_os,
+        update_issue_labels, post_issue_comments and issue_conversation.
+        Values may be None except executor_os which defaults to "linux" (normalized to lowercase),
+        update_issue_labels / post_issue_comments, which default to True unless
+        the section sets them to false, and issue_conversation, which defaults to
+        False unless the section sets it to true.
     """
     section = f"coordinator.repos.{repo_name}"
 
@@ -75,6 +77,7 @@ def load_repo_config(repo_name: str) -> dict[str, str | bool | int | list[str] |
             (section, "executor_os", None),
             (section, "update_issue_labels", None),
             (section, "post_issue_comments", None),
+            (section, "issue_conversation", None),
         ]
     )
 
@@ -97,6 +100,7 @@ def load_repo_config(repo_name: str) -> dict[str, str | bool | int | list[str] |
         "executor_os": executor_os,
         "update_issue_labels": config[(section, "update_issue_labels")] is not False,
         "post_issue_comments": config[(section, "post_issue_comments")] is not False,
+        "issue_conversation": config[(section, "issue_conversation")] is True,
     }
 
 

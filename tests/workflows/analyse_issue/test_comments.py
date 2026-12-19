@@ -153,6 +153,16 @@ class TestNewAnswers:
         result = new_answers(comments, None, TRUSTED)
         assert [c["id"] for c in result] == [1, 3]
 
+    @pytest.mark.parametrize("body", ["/analyse", " /approve\n"])
+    def test_drops_github_command(self, body: str) -> None:
+        comments = [_comment(1, body), _comment(2, "answer")]
+        assert [c["id"] for c in new_answers(comments, None, TRUSTED)] == [2]
+
+    @pytest.mark.parametrize("body", ["/analyse please", "/analysed"])
+    def test_keeps_text_beyond_command(self, body: str) -> None:
+        comments = [_comment(1, body)]
+        assert [c["id"] for c in new_answers(comments, None, TRUSTED)] == [1]
+
     def test_keeps_api_order(self) -> None:
         comments = [_comment(9, "b"), _comment(8, "a")]
         assert [c["id"] for c in new_answers(comments, None, TRUSTED)] == [9, 8]
@@ -234,4 +244,6 @@ class TestRerunComment:
         assert RERUN_MARKER in text
         assert SUMMARY_MARKER_PREFIX not in text
         assert "`mcp-coder analyse-issue 1933`" in text
+        assert "`/analyse`" in text
         assert "Nothing was written." in text
+        assert text.endswith(RERUN_MARKER)

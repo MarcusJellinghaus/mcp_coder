@@ -1,12 +1,14 @@
 """Issue helpers shared by workflows.
 
-Topics: status label, ignore reasons (ignore labels and open native blockers),
+Topics: status label, ignore reasons (ignore labels and open native blockers;
+issues at an analyse-issue status are exempt from the blocker reason),
 comment marker, linked branch.
 """
 
 import logging
 from collections.abc import Iterable
 
+from mcp_coder.config.workflow_mapping import BUSY_OF_STEP, DISPATCH_OF_STEP
 from mcp_coder.mcp_workspace_github import (
     BranchLookup,
     BranchLookupCache,
@@ -30,6 +32,11 @@ __all__ = [
 
 BLOCKED_BY_DEPENDENCY = "blocked by dependency"
 """Ignore reason for an issue with an open native "blocked by" link."""
+
+_BLOCKER_EXEMPT: frozenset[str] = frozenset(
+    {DISPATCH_OF_STEP["analyse-issue"], BUSY_OF_STEP["analyse-issue"]}
+)
+"""Statuses whose issues are processed despite an open native blocker."""
 
 
 def get_issue_status(issue: IssueData) -> str:
@@ -65,7 +72,8 @@ def has_open_blocker(issue: IssueData) -> bool:
 def ignore_reason(issue: IssueData, ignore_labels: Iterable[str]) -> str | None:
     """Return why the issue is ignored, or None if it is not.
 
-    A matching ignore label wins over an open native blocker.
+    A matching ignore label wins over an open native blocker. An issue at an
+    analyse-issue status is not ignored for an open native blocker.
 
     Args:
         issue: Issue data dict
@@ -73,7 +81,8 @@ def ignore_reason(issue: IssueData, ignore_labels: Iterable[str]) -> str | None:
 
     Returns:
         The matching label as written on the issue, else
-        ``BLOCKED_BY_DEPENDENCY`` for an open native blocker, else None
+        ``BLOCKED_BY_DEPENDENCY`` for an open native blocker (not at an
+        analyse-issue status), else None
     """
     reasons = ignore_reasons(issue["labels"], has_open_blocker(issue), ignore_labels)
     return reasons[0] if reasons else None
@@ -84,6 +93,10 @@ def ignore_reasons(
 ) -> list[str]:
     """Return every reason an issue is ignored; empty if it is not.
 
+    An open native blocker is not a reason for an issue at an analyse-issue
+    status (``status-11`` / ``status-11i``): analysing a blocked issue is
+    allowed. Ignore labels count on every status.
+
     Args:
         label_names: Label names on the issue
         blocked: Whether the issue has an open native blocker
@@ -91,11 +104,13 @@ def ignore_reasons(
 
     Returns:
         The matching labels as written on the issue, in issue order, then
-        ``BLOCKED_BY_DEPENDENCY`` for an open native blocker
+        ``BLOCKED_BY_DEPENDENCY`` for an open native blocker unless the
+        issue is at an analyse-issue status
     """
+    names = list(label_names)
     ignore = {name.lower() for name in ignore_labels}
-    reasons = [name for name in label_names if name.lower() in ignore]
-    if blocked:
+    reasons = [name for name in names if name.lower() in ignore]
+    if blocked and not any(name in _BLOCKER_EXEMPT for name in names):
         reasons.append(BLOCKED_BY_DEPENDENCY)
     return reasons
 

@@ -25,6 +25,7 @@ _REPO_KEYS = (
     "update_issue_labels",
     "post_issue_comments",
     "local_path",
+    "issue_conversation",
 )
 
 
@@ -41,6 +42,7 @@ class RepoRef:
     update_issue_labels: bool
     post_issue_comments: bool
     local_path: Path | None = None
+    issue_conversation: bool = False
 
 
 @dataclass(frozen=True)
@@ -102,6 +104,7 @@ def _load_ref(name: str, order: int) -> RepoRef:
         local_path=Path(raw_local)
         if isinstance(raw_local, str) and raw_local
         else None,
+        issue_conversation=values[(section, "issue_conversation")] is True,
     )
 
 
