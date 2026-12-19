@@ -105,6 +105,38 @@ class TestIgnoreReasons:
     def test_blocker_alone(self) -> None:
         assert ignore_reasons([], True, []) == [BLOCKED_BY_DEPENDENCY]
 
+    @pytest.mark.parametrize(
+        "status", ["status-11:issue-analysis-bot", "status-11i:issue-analysing"]
+    )
+    def test_analyse_statuses_exempt_from_blocker(self, status: str) -> None:
+        assert ignore_reasons([status], True, []) == []
+
+    def test_your_turn_status_not_exempt(self) -> None:
+        assert ignore_reasons(["status-11q:issue-your-turn"], True, []) == [
+            BLOCKED_BY_DEPENDENCY
+        ]
+
+    def test_ignore_label_still_counts_on_exempt_status(self) -> None:
+        reasons = ignore_reasons(
+            ["status-11:issue-analysis-bot", "Wait"], True, ["wait"]
+        )
+        assert reasons == ["Wait"]
+
+    def test_ignore_reason_none_for_blocked_analyse_issue(self) -> None:
+        issue = make_issue_data(
+            labels=["status-11:issue-analysis-bot"], blocked_by_open=1
+        )
+        assert ignore_reason(issue, []) is None
+
+    def test_accepts_generator_label_names(self) -> None:
+        names = (name for name in ["status-11:issue-analysis-bot", "Wait"])
+        assert ignore_reasons(names, True, ["wait"]) == ["Wait"]
+        blocked = (name for name in ["status-01:created", "Wait"])
+        assert ignore_reasons(blocked, True, ["wait"]) == [
+            "Wait",
+            BLOCKED_BY_DEPENDENCY,
+        ]
+
 
 class TestIssueStatus:
     """Test issue status extraction."""
