@@ -37,6 +37,23 @@ Tier: interactive LLM session — you, or a supervisor skill.
 | [`/issue_approve`](../../../.claude/skills/issue_approve/SKILL.md) | Approve the issue | `status-02:awaiting-planning`, or `status-01b` with an open native blocker |
 | [`/issue_analyse_supervisor`](../../../.claude/skills/issue_analyse_supervisor/SKILL.md) | Run the analysis through the `issue-analyst` agent, then approve through the `issue-approver` agent | `status-02:awaiting-planning`, or `status-01b` with an open native blocker |
 
+## GitHub commands
+
+A GitHub command is a comment on the GitHub issue; a slash command is a skill you type in a Claude Code session.
+
+| | GitHub command | Slash command (skill) |
+|---|---|---|
+| Typed in | a comment on the GitHub issue | a Claude Code session |
+| Run by | a GitHub Action that changes the status; the coordinator then starts the bot | Claude, in your session |
+| Analyse, you decide | `/analyse` | `/issue_analyse` |
+| Approve | `/approve` | `/issue_approve` |
+
+The comment must be the command alone, from the repository owner, a member or a collaborator. `define-labels --generate-github-actions` writes the Actions ([Label Setup](../../getting-started/label-setup.md)).
+
+`/analyse` sets `status-11:issue-analysis-bot` and works only when `issue_conversation = true` is set for the repository ([Configuration Guide](../../configuration/config.md)); details in [Automated Issue Analysis](11-automated-issue-analysis.md).
+
+Naming rule: skill counterparts of GitHub commands start with `/issue_`; GitHub commands don't.
+
 ## Failure exits
 
 None — human stage.

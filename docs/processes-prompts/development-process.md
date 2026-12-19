@@ -32,6 +32,9 @@ flowchart TD
     H7(["review and merge"])
     M(["Merged"])
 
+    S11["11 issue-analysis-bot"]
+    A10(["analyse-issue"])
+    S11Q["11q issue-your-turn"]
     S14["14 plan-review-bot"]
     A8(["review-plan"])
     S17["17 code-review-bot"]
@@ -45,6 +48,7 @@ flowchart TD
     F3(["/pr_comment_triage"])
 
     S01 --> H1 --> S02 --> A2
+    S01 -.->|"/analyse (issue_conversation)"| S11 --> A10 --> S11Q --> H1
 
     A2 -->|"manual review"| S04 --> H3 --> S05
     A2 -.->|"auto_review_plan"| S14 --> A8 --> S05
@@ -66,10 +70,10 @@ flowchart TD
     classDef actHuman fill:#f87171,stroke:#b91c1c,color:#111,font-size:13px
     classDef actSupervisor fill:#fbbf24,stroke:#b45309,color:#111,font-size:13px
     classDef actAuto fill:#4ade80,stroke:#15803d,color:#111,font-size:13px
-    class S01,S02,S04,S05,S07,S08,S10,S14,S17,S71,S81,S91,M,L4 state
+    class S01,S02,S04,S05,S07,S08,S10,S11,S11Q,S14,S17,S71,S81,S91,M,L4 state
     class H7,L1 actHuman
     class H1,H3,H5,F3,L2 actSupervisor
-    class A2,A4,A6,A8,A9,F1,F2,L3 actAuto
+    class A2,A4,A6,A8,A9,A10,F1,F2,L3 actAuto
 ```
 
 After `create-plan` and `implement`, the review runs in one of two ways:
@@ -103,6 +107,7 @@ Full state machine incl. failure labels: [workflow matrix](https://htmlpreview.g
 | PR creation | `status-08:ready-pr` | Automated (`create-pr`) | none | [pr-creation](processes/08-pr-creation.md) |
 | PR merge | `status-10:pr-created` | GitHub UI; automated with [`auto_merge`](../configuration/config.md#auto-merge) (→ `status-99`) or by `/epic_run` through [`gh-tool merge-pr`](../cli-reference.md#gh-tool-merge-pr) when merging is on for the run (`[epic_run] merge`) | `/check_branch_status` | [pr-merge](processes/10-pr-merge.md) |
 | PR follow-up | `status-71`, `status-81`, `status-91` | Automated (71, 81); interactive LLM session (91) | `/pr_comment_triage`, `/check_branch_status`, `/rebase` | [pr-follow-up](processes/71-pr-follow-up.md) |
+| Automated issue analysis | `status-11` (with `issue_conversation`; started by `/analyse`) | Automated (`analyse-issue`) | `/check_branch_status`, `/issue_approve` | [automated-issue-analysis](processes/11-automated-issue-analysis.md) |
 | Automated plan review | `status-14` (with `auto_review_plan`) | Automated (`review-plan`) | `/check_branch_status` | [automated-plan-review](processes/14-automated-plan-review.md) |
 | Automated code review | `status-17` (with `auto_review_implementation`) | Automated (`review-implementation`) | `/check_branch_status`, `/implementation_finalise` | [automated-code-review](processes/17-automated-code-review.md) |
 | Failure handling | any failure label | Interactive LLM session | `/check_branch_status` | [failure-handling](processes/failure-handling.md) |

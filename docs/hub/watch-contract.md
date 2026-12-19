@@ -101,7 +101,7 @@ Status: **accepted** — the line or behaviour changes on purpose; **engine chan
 
 | ID | Old watcher | New watch | Why | Status |
 |---|---|---|---|---|
-| WX-01 | Blocked issue (open native blocker) or ignore label → `your-turn <labels\|none> (<ignore labels>)` | Same line. The hub shows "on hold: …"; the whose-turn cell classifies the row as your-turn and carries the ignore labels | Findings b; label-based like the old `decide` | engine change in #1876 |
+| WX-01 | Blocked issue (open native blocker) or ignore label → `your-turn <labels\|none> (<ignore labels>)` | Same line. The hub shows "on hold: …"; the whose-turn cell classifies the row as your-turn and carries the ignore labels. Issues at `status-11` / `status-11i` are not held by open native blockers | Findings b; label-based like the old `decide` | engine change in #1876 |
 | WX-02 | Two or more status labels → `your-turn <l1>,<l2>` | Same line. The hub shows "fix status labels" | Findings b | engine change in #1876 |
 | WX-03 | No status label on two reads → `your-turn none` | Same line. The issue is outside `select_active`; the whose-turn cell covers context rows | Findings b; issue decision 5 | engine change in #1876 |
 | WX-04 | Unknown status label → `your-turn <label>` | Same line. The hub shows "fix status labels" | Findings b | engine change in #1876 |
