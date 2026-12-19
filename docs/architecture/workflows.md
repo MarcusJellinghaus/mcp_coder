@@ -4,7 +4,7 @@ Paths are relative to `src/mcp_coder/`.
 
 ## Purpose
 
-A workflow script reads like the process it runs: the step order and the business decisions, nothing else. Failure reporting, labels, end lines and the safety net live one layer down, in the workflow runtime. `create_plan`, `review` (`workflows/review/`), `implement`, `fix_ci`, `fix_conflict` and `create_pr` are built this way.
+A workflow script reads like the process it runs: the step order and the business decisions, nothing else. Failure reporting, labels, end lines and the safety net live one layer down, in the workflow runtime. `create_plan`, `review` (`workflows/review/`), `implement`, `fix_ci`, `fix_conflict`, `create_pr` and `analyse_issue` are built this way.
 
 ## Layers
 

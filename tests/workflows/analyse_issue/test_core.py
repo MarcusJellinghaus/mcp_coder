@@ -1,0 +1,287 @@
+"""Tests for the analyse-issue workflow script and entry point."""
+
+import dataclasses
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any, cast
+from unittest.mock import MagicMock, patch
+
+import pytest
+
+from mcp_coder.mcp_workspace_github import CommentData, IssueData
+from mcp_coder.workflow_utils.failure_handling import WorkflowAbort
+from mcp_coder.workflows.analyse_issue import core, run_analyse_issue_workflow
+from mcp_coder.workflows.analyse_issue.body import RunKind
+from mcp_coder.workflows.analyse_issue.comments import RunSummary
+from mcp_coder.workflows.analyse_issue.definition import ANALYSE_ISSUE
+from mcp_coder.workflows.analyse_issue.finish import WriteOutcome
+from mcp_coder.workflows.analyse_issue.llm import AnalysisResult
+from mcp_coder.workflows.analyse_issue.steps import LinkedIssues, Snapshot
+
+CORE = "mcp_coder.workflows.analyse_issue.core"
+HANDLE_FAILURE = "mcp_coder.workflow_utils.failure_handling.handle_workflow_failure"
+BRANCH_HEAD = "mcp_coder.workflow_utils.failure_handling._branch_head"
+PROJECT_DIR = Path("/fake/project")
+ISSUE_NUMBER = 42
+DRAFT = "## Open questions\n\n1. Which one?\n"
+
+STEP_NAMES = [
+    "require_trusted_body",
+    "require_valid_base_branch",
+    "read_comments",
+    "token_user",
+    "require_known_layout",
+    "trusted_logins",
+    "read_linked_issues",
+    "checkout_snapshot",
+    "analyse_with_llm",
+    "build_body",
+    "write_body",
+    "post_rerun_notice",
+    "post_summary",
+    "finish",
+]
+
+
+def _issue(**overrides: Any) -> IssueData:
+    data: dict[str, Any] = {
+        "number": ISSUE_NUMBER,
+        "title": "Issue title",
+        "body": "Just an idea",
+        "state": "open",
+        "labels": [],
+        "assignees": [],
+        "user": "alice",
+        "created_at": None,
+        "updated_at": None,
+        "url": f"https://github.com/owner/repo/issues/{ISSUE_NUMBER}",
+        "locked": False,
+        "author_association": "OWNER",
+    }
+    data.update(overrides)
+    return cast(IssueData, data)
+
+
+def _comment(
+    comment_id: int, user: str = "alice", association: str = "OWNER"
+) -> CommentData:
+    return CommentData(
+        id=comment_id,
+        body="answer",
+        user=user,
+        created_at=None,
+        updated_at=None,
+        url=f"https://github.com/owner/repo/issues/{ISSUE_NUMBER}#c{comment_id}",
+        author_association=association,
+    )
+
+
+SNAPSHOT = Snapshot(branch="main", head="abc", status=([], [], []))
+LINKED = LinkedIssues(
+    texts=["#7 Parent\nbody"], unreadable=[8], unlisted=[9], blockers_unreadable=True
+)
+COMMENTS = [
+    _comment(10),
+    _comment(11, user="mallory", association="NONE"),
+    _comment(12),
+]
+
+
+@pytest.fixture(name="steps")
+def steps_fixture() -> Iterator[MagicMock]:
+    """Patch every step where ``core`` looks it up; record the call order."""
+    manager = MagicMock()
+    defaults: dict[str, dict[str, Any]] = {
+        "read_comments": {"return_value": COMMENTS},
+        "token_user": {"return_value": "bot"},
+        "trusted_logins": {"return_value": frozenset({"alice"})},
+        "read_linked_issues": {"return_value": LINKED},
+        "checkout_snapshot": {"side_effect": [SNAPSHOT, SNAPSHOT]},
+        "analyse_with_llm": {
+            "return_value": AnalysisResult(draft=DRAFT, questions_left_out=2)
+        },
+        "build_body": {"return_value": "NEW BODY"},
+        "write_body": {"return_value": WriteOutcome.WRITTEN},
+        "finish": {"return_value": 0},
+    }
+    patchers = [
+        patch(f"{CORE}.{name}", **defaults.get(name, {})) for name in STEP_NAMES
+    ]
+    for name, patcher in zip(STEP_NAMES, patchers, strict=True):
+        manager.attach_mock(patcher.start(), name)
+    try:
+        yield manager
+    finally:
+        for patcher in patchers:
+            patcher.stop()
+
+
+def _names(manager: MagicMock) -> list[str]:
+    return [c[0] for c in manager.mock_calls]
+
+
+def _run(start: IssueData | None = None) -> int:
+    run = MagicMock(name="run")
+    return core.analyse_issue(run, start=start or _issue())
+
+
+def _summary(steps: MagicMock) -> RunSummary:
+    summary = steps.post_summary.call_args[0][1]
+    assert isinstance(summary, RunSummary)
+    return summary
+
+
+class TestAnalyseIssue:
+    """The script's step order and end branches."""
+
+    def test_happy_path_order_and_summary(self, steps: MagicMock) -> None:
+        steps.finish.return_value = 7
+
+        assert _run() == 7
+
+        assert _names(steps) == [
+            "require_trusted_body",
+            "require_valid_base_branch",
+            "read_comments",
+            "token_user",
+            "require_known_layout",
+            "trusted_logins",
+            "read_linked_issues",
+            "checkout_snapshot",
+            "analyse_with_llm",
+            "checkout_snapshot",
+            "build_body",
+            "write_body",
+            "post_summary",
+            "finish",
+        ]
+        assert steps.require_known_layout.call_args[0][1] is RunKind.FIRST
+        answers = steps.analyse_with_llm.call_args[0][3]
+        assert [a["id"] for a in answers] == [10, 12]
+        assert steps.write_body.call_args[0][2] == "NEW BODY"
+        assert _summary(steps) == RunSummary(
+            answer_urls=[COMMENTS[0]["url"], COMMENTS[2]["url"]],
+            comments_read=3,
+            last_read_id=12,
+            open_questions=1,
+            questions_left_out=2,
+            unreadable_links=[8],
+            unlisted_links=[9],
+            blockers_unreadable=True,
+            checkout_changed=False,
+            other_base_branch=None,
+        )
+
+    def test_body_changed_posts_notice_and_finishes(self, steps: MagicMock) -> None:
+        steps.write_body.return_value = WriteOutcome.BODY_CHANGED
+        steps.finish.return_value = 1
+
+        assert _run() == 1
+
+        assert _names(steps)[-3:] == ["write_body", "post_rerun_notice", "finish"]
+        steps.post_summary.assert_not_called()
+
+    def test_closed_or_moved_returns_zero(self, steps: MagicMock) -> None:
+        steps.write_body.return_value = WriteOutcome.CLOSED_OR_MOVED
+
+        assert _run() == 0
+
+        assert _names(steps)[-1] == "write_body"
+        steps.post_rerun_notice.assert_not_called()
+        steps.post_summary.assert_not_called()
+        steps.finish.assert_not_called()
+
+    @pytest.mark.parametrize(
+        "after",
+        [
+            Snapshot(branch="main", head="def", status=([], [], [])),
+            Snapshot(branch="main", head="abc", status=([], ["a.py"], [])),
+            Snapshot(branch="main", head="abc", status=None),
+        ],
+    )
+    def test_checkout_changed(self, steps: MagicMock, after: Snapshot) -> None:
+        steps.checkout_snapshot.side_effect = [SNAPSHOT, after]
+
+        _run()
+
+        assert _summary(steps).checkout_changed is True
+
+    def test_status_unread_before_counts_as_changed(self, steps: MagicMock) -> None:
+        unread = Snapshot(branch="main", head="abc", status=None)
+        steps.checkout_snapshot.side_effect = [unread, unread]
+
+        _run()
+
+        assert _summary(steps).checkout_changed is True
+
+    @pytest.mark.parametrize(
+        ("base_branch", "expected"),
+        [("main", None), ("develop", "develop"), (None, None)],
+    )
+    def test_other_base_branch(
+        self, steps: MagicMock, base_branch: str | None, expected: str | None
+    ) -> None:
+        _run(_issue(base_branch=base_branch))
+
+        assert _summary(steps).other_base_branch == expected
+
+
+class TestRunAnalyseIssueWorkflow:
+    """The entry point: claim, then the runtime."""
+
+    def test_refused_start_returns_one(self) -> None:
+        with (
+            patch(f"{CORE}.claim_issue", return_value=None) as mock_claim,
+            patch(f"{CORE}.run_workflow") as mock_run,
+        ):
+            assert run_analyse_issue_workflow(ISSUE_NUMBER, PROJECT_DIR, "claude") == 1
+
+        mock_claim.assert_called_once_with(PROJECT_DIR, ISSUE_NUMBER)
+        mock_run.assert_not_called()
+
+    def test_run_context_and_script(self) -> None:
+        start = _issue()
+        with (
+            patch(f"{CORE}.claim_issue", return_value=start),
+            patch(f"{CORE}.run_workflow", return_value=5) as mock_run,
+        ):
+            rc = run_analyse_issue_workflow(
+                ISSUE_NUMBER, PROJECT_DIR, "claude", "mcp.json", "settings.json"
+            )
+
+        assert rc == 5
+        run, script = mock_run.call_args[0]
+        assert run.project_dir == PROJECT_DIR
+        assert run.issue_number == ISSUE_NUMBER
+        assert run.provider == "claude"
+        assert run.mcp_config == "mcp.json"
+        assert run.settings_file == "settings.json"
+        assert run.update_issue_labels is True
+        assert run.post_issue_comments is True
+        assert run.definition is ANALYSE_ISSUE
+        assert script.func is core.analyse_issue
+        assert script.keywords == {"start": start}
+
+    def test_abort_is_reported_without_llm_call(self) -> None:
+        definition = dataclasses.replace(
+            ANALYSE_ISSUE, abort_report_guard=lambda _run: True
+        )
+        abort = WorkflowAbort("general", "Trust check", "not trusted")
+        with (
+            patch(f"{CORE}.ANALYSE_ISSUE", definition),
+            patch(f"{CORE}.claim_issue", return_value=_issue()),
+            patch(f"{CORE}.require_trusted_body", side_effect=abort),
+            patch(f"{CORE}.analyse_with_llm") as mock_llm,
+            patch(HANDLE_FAILURE) as mock_handle,
+            patch(BRANCH_HEAD, return_value=(None, None)),
+        ):
+            rc = run_analyse_issue_workflow(ISSUE_NUMBER, PROJECT_DIR, "claude")
+
+        assert rc == 1
+        mock_llm.assert_not_called()
+        mock_handle.assert_called_once()
+        failure = mock_handle.call_args[0][0]
+        assert failure.category == "issue_analysis_failed"
+        assert failure.stage == "Trust check"
+        assert mock_handle.call_args[1]["from_label_id"] == "issue_analysing"
+        assert mock_handle.call_args[1]["issue_number"] == ISSUE_NUMBER
