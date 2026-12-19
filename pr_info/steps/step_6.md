@@ -111,7 +111,11 @@ elif analyse.exists():
 - Script: exact match `!== '/analyse'`; `issues.get` before `const current`; sources, target and
   lower-cased ignore list embedded as JSON; refusal and success texts; no `${{`.
 - Add `analyse-command.yml` (generated with sample sources) to the parametrised hardening tests
-  (empty top-level permissions, SHA-pinned `uses:`), via `_generated_workflows()`.
+  (empty top-level permissions, SHA-pinned `uses:`): add it to `_generated_workflows()` **and**
+  to the hard-coded `@pytest.mark.parametrize("name", [...])` lists of
+  `test_top_level_permissions_empty` and `test_uses_sha_pinned` (around lines 353 and 359).
+  Those lists don't read the helper's keys, so updating only `_generated_workflows()` adds no
+  coverage.
 - `write_github_actions`: default writes 2 files, no `analyse-command.yml`;
   `issue_conversation=True` writes 3, with the bundled label names
   (`status-01:created` … `status-11f-mcp:…`; target `status-11:issue-analysis-bot`);
