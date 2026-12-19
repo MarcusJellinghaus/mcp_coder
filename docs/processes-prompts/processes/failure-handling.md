@@ -28,6 +28,9 @@ Index of every failure label. Recovery steps live in the owner doc, not here.
 | `status-14f:plan-review-failed` | Automated plan review | [14-automated-plan-review.md](14-automated-plan-review.md#failure-exits) |
 | `status-14f-timeout:plan-review-llm-timeout` | Automated plan review | [14-automated-plan-review.md](14-automated-plan-review.md#failure-exits) |
 | `status-14f-mcp:plan-review-mcp-unavailable` | Automated plan review | [14-automated-plan-review.md](14-automated-plan-review.md#failure-exits) |
+| `status-11f:issue-analysis-failed` | Automated issue analysis | [11-automated-issue-analysis.md](11-automated-issue-analysis.md#failure-exits) |
+| `status-11f-timeout:issue-analysis-llm-timeout` | Automated issue analysis | [11-automated-issue-analysis.md](11-automated-issue-analysis.md#failure-exits) |
+| `status-11f-mcp:issue-analysis-mcp-unavailable` | Automated issue analysis | [11-automated-issue-analysis.md](11-automated-issue-analysis.md#failure-exits) |
 | `status-17f:code-review-failed` | Automated code review | [17-automated-code-review.md](17-automated-code-review.md#failure-exits) |
 | `status-17f-ci:code-review-ci-fix-needed` | Automated code review | [17-automated-code-review.md](17-automated-code-review.md#failure-exits) |
 | `status-17f-timeout:code-review-llm-timeout` | Automated code review | [17-automated-code-review.md](17-automated-code-review.md#failure-exits) |
@@ -53,3 +56,5 @@ General recovery, for every label above:
 2. Fix the cause; commit and push every fix.
 3. Last, `mcp-coder gh-tool set-status <retry label>` (the retry label is listed in the owner doc).
 4. The bot picks the issue up on its next poll, possibly within seconds.
+
+Exception until #1934: for the `11f` labels, step 3 is `mcp-coder analyse-issue <N>`; nothing picks up `status-11` yet.

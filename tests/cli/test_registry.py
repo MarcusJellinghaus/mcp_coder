@@ -84,6 +84,7 @@ class TestTargets:
             if entry.context:
                 assert entry.kind == "leaf", entry.name
         for name in (
+            "analyse-issue",
             "create-plan",
             "implement",
             "review-plan",

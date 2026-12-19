@@ -119,6 +119,16 @@ Restart with `mcp-coder gh-tool set-status status-14:plan-review-bot`.
 | `status-14f-timeout:plan-review-llm-timeout` | LLM API timeout |
 | `status-14f-mcp:plan-review-mcp-unavailable` | MCP server unavailable |
 
+### Automated issue analysis
+
+Restart with `mcp-coder analyse-issue <N>`.
+
+| Failure label | Reason |
+|---------------|--------|
+| `status-11f:issue-analysis-failed` | Generic error, untrusted body, layout problem, no valid supervisor verdict or no LLM session to resume |
+| `status-11f-timeout:issue-analysis-llm-timeout` | LLM API timeout |
+| `status-11f-mcp:issue-analysis-mcp-unavailable` | MCP server unavailable |
+
 ### Implementation
 
 Restart with `mcp-coder gh-tool set-status status-05:plan-ready`.

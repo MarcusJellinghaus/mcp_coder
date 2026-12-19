@@ -52,6 +52,7 @@ def test_help_categories_contains_all_commands() -> None:
         "install",
         "setup",
         "verify",
+        "analyse-issue",
         "create-plan",
         "review-plan",
         "implement",
@@ -80,7 +81,7 @@ def test_help_categories_contains_all_commands() -> None:
         "config get",
         "issue-timeline",
     ]
-    assert len(all_command_names) == 31
+    assert len(all_command_names) == 32
     for cmd in expected_commands:
         assert cmd in all_command_names, f"Missing command: {cmd}"
 

@@ -486,6 +486,52 @@ class TestCrash:
         assert mock_handle.call_args.args[0].category == category
 
 
+class TestAbortReportGuard:
+    """``abort_report_guard`` decides whether an abort is reported."""
+
+    def test_guard_false_only_logs(
+        self, mock_handle: MagicMock, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        guard = MagicMock(return_value=False)
+        run = _run(_definition(abort_report_guard=guard))
+
+        with caplog.at_level(logging.ERROR, logger=RUNTIME):
+            rc = run_workflow(run, _raising(WorkflowAbort("prereq", "Stage X", "m")))
+
+        assert rc == 1
+        guard.assert_called_once_with(run)
+        mock_handle.assert_not_called()
+        messages = [r.getMessage() for r in caplog.records if r.name == RUNTIME]
+        assert any("Stage X" in m and "#7" in m for m in messages)
+
+    def test_guard_true_reports(self, mock_handle: MagicMock) -> None:
+        guard = MagicMock(return_value=True)
+        run = _run(_definition(abort_report_guard=guard))
+
+        rc = run_workflow(run, _raising(WorkflowAbort("prereq", "S", "m")))
+
+        assert rc == 1
+        guard.assert_called_once_with(run)
+        mock_handle.assert_called_once()
+        failure, comment = mock_handle.call_args.args[:2]
+        assert failure.category == "g_prereq"
+        assert "**Stage:** S" in comment
+
+    def test_guard_defaults_to_none(self) -> None:
+        assert _definition().abort_report_guard is None
+
+    def test_crash_not_guarded(self, mock_handle: MagicMock) -> None:
+        guard = MagicMock(return_value=False)
+        run = _run(_definition(abort_report_guard=guard))
+
+        rc = run_workflow(run, _raising(RuntimeError("boom")))
+
+        assert rc == 1
+        guard.assert_not_called()
+        mock_handle.assert_called_once()
+        assert mock_handle.call_args.args[1].startswith("## ❌ Test Crashed")
+
+
 class TestRunWorkflowResult:
     """``run_workflow_result`` returns the exit code and the script's result."""
 

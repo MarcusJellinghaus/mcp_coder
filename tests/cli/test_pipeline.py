@@ -290,6 +290,7 @@ class TestWorkflowBoundary:
     @pytest.mark.parametrize(
         ("name", "handler", "auto_merge"),
         [
+            ("analyse-issue", "analyse_issue.execute_analyse_issue", False),
             ("implement", "implement.execute_implement", False),
             ("review-plan", "review.execute_review_plan", False),
             (

@@ -880,3 +880,11 @@ _.fixture_run
 # and @pytest.fixture(name="make_harness"), injected by pytest.
 _.fixture_scripted
 _.fixture_make_harness
+
+# tests/workflows/analyse_issue - fixtures registered via
+# @pytest.fixture(name=...), injected by pytest.
+_.steps_fixture
+_.fixture_trust
+_.fixture_label_update
+_.fixture_trusted
+_.fixture_analyse
