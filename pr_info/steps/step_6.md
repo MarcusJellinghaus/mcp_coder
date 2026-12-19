@@ -35,8 +35,9 @@ def open_blockers(run: RunContext, count: int) -> str:
     list fails or is empty. Never raises."""
 
 # core.py
-def analyse_issue(run: RunContext, *, start: IssueData, auto_approve: bool = False) -> int: ...
-# run_analyse_issue_workflow: partial(analyse_issue, start=start, auto_approve=auto_approve)
+def analyse_issue(run: RunContext, *, start: IssueData) -> int: ...   # signature unchanged
+# auto mode: run.definition is ANALYSE_ISSUE_AUTO (the definition step 2 picks from --auto-approve);
+# no separate flag, so the mode has one source of truth
 ```
 
 ## ALGORITHM
@@ -44,7 +45,9 @@ def analyse_issue(run: RunContext, *, start: IssueData, auto_approve: bool = Fal
 `check_approval`:
 
 ```
-comments = manager.get_comments_or_raise(number)  (exception -> None, log a warning)
+try: comments = IssueManager(run.project_dir).get_comments_or_raise(number)
+except Exception: comments = None, log a warning   # one guard for the manager and the read
+                                                   # -> 11q, never an abort to 11f
 again = None if comments is None else _keys(new_answers(comments, last_read_id, trusted)) == _keys(answers)
 facts = ApprovalFacts(status_unchanged=written open and its status labels == [busy name of run.definition],
         dismissed=result.dismissed, no_open_questions=open_questions_none(result.draft),
@@ -70,7 +73,7 @@ format `#N` for the same repo (compared ignoring case), `owner/repo#N` otherwise
 trusted = trusted_logins(run)                    # computed once, before new_answers
 checkout_changed = _checkout_changed(before, after); other = _other_base_branch(start, before)
 label_id, line = SUCCESS_LABEL_ID, None
-if auto_approve:
+if run.definition is ANALYSE_ISSUE_AUTO:
     label_id, line = check_approval(run, start=start, written=written, answers=answers,
         last_read_id=last_id, trusted=trusted, result=result,
         checkout_changed=checkout_changed, other_base_branch=other is not None)
@@ -89,6 +92,7 @@ The order is: write → recheck and decide → summary → label. In `/analyse` 
 - `blocked_by_open=2` → the `01b` ID; the line names `#3, other/repo#5`; closed refs are left out.
 - `list_dependencies` raises → the line says `2 issue(s)`.
 - A failed comment read → `11q` with the "could not be read again" reason.
+- A raising `IssueManager` constructor during the second read → `11q` with the same reason, no abort.
 - A new trusted comment, and an edited answer body → `11q`.
 - A new untrusted comment or a `/analyse_auto` comment doesn't block approval. The latter needs step 8's
   `GITHUB_COMMANDS`; until then, test only the untrusted case.
@@ -100,12 +104,11 @@ The order is: write → recheck and decide → summary → label. In `/analyse` 
 `test_core.py`:
 
 - Add `check_approval` to the patched steps.
-- With `auto_approve=True`, the call order is write_body → check_approval → post_summary → finish, and `finish`
+- With an `ANALYSE_ISSUE_AUTO` run, the call order is write_body → check_approval → post_summary → finish, and `finish`
   receives the returned ID.
 - `RunSummary.approval_line` is set.
 - `(None, None)` → summary posted, `finish` not called, return 0.
-- Without auto, `check_approval` is not called.
-- `run_analyse_issue_workflow(..., auto_approve=True)` passes `auto_approve=True` in the partial.
+- With an `ANALYSE_ISSUE` run, `check_approval` is not called.
 
 ## DATA
 
