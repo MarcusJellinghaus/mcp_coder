@@ -258,6 +258,10 @@ class LaunchCycleResult(NamedTuple):
     no_repos_configured: bool = False
 
 
+ISSUE_YOUR_TURN_ID = "issue_your_turn"
+"""``internal_id`` of ``status-11q``: handed back to the author; no session starts."""
+
+
 # Action kinds of status rows for eligible issues that have no session.
 StatusRowKind = Literal["create", "create_untrusted", "needs_branch", "awaiting_merge"]
 

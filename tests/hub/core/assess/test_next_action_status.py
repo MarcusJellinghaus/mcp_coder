@@ -11,6 +11,7 @@ from mcp_coder.hub.core.assess.jenkins_mismatch import (
     LAUNCH_BOT_OFF,
 )
 from mcp_coder.hub.core.assess.next_action import (
+    ANSWER_OR_APPROVE,
     CLOSE_EPIC,
     MERGE_FAILED_READY_WHY,
     NO_ACTION,
@@ -19,6 +20,10 @@ from mcp_coder.hub.core.assess.next_action import (
     READY_TO_MERGE,
     REANALYSIS_WHY,
     REVIEW_FOLLOW_UP,
+    TURN_CELL,
+    TURN_HOLD,
+    TURN_ME,
+    TURN_OTHERS,
     WAITS_FOR_BOT_WHY,
 )
 from mcp_coder.hub.core.assess.status import NO_STATUS_REASON
@@ -62,6 +67,7 @@ from tests.hub.core.assess.next_action_rows import (
     S03,
     S04,
     S10,
+    S11Q,
     S71,
     S81,
     S99,
@@ -146,6 +152,38 @@ def test_awaiting_blocker_held_by_label_only_has_no_reanalysis_why() -> None:
     row = _row(_facts((S01B, "wait")))
     assert row.next_action == "on hold: label wait"
     assert REANALYSIS_WHY not in row.why
+
+
+@pytest.mark.parametrize(
+    ("assignees", "blocked_by_open", "extra", "text", "turn"),
+    [
+        (("me",), 0, (), ANSWER_OR_APPROVE, TURN_ME),
+        ((), 0, (), ANSWER_OR_APPROVE, TURN_ME),
+        (("alice",), 0, (), "waiting for @alice", TURN_OTHERS),
+        (("me",), 1, (), ANSWER_OR_APPROVE, TURN_ME),
+        (("me",), 0, ("wait",), "on hold: label wait", TURN_HOLD),
+        (("me",), 1, ("wait",), "on hold: blocked by #2", TURN_HOLD),
+    ],
+    ids=["me", "nobody", "other", "me, open blocker", "wait", "wait and blocker"],
+)
+def test_issue_your_turn(
+    assignees: tuple[str, ...],
+    blocked_by_open: int,
+    extra: tuple[str, ...],
+    text: str,
+    turn: str,
+) -> None:
+    row = _row(
+        _facts((S11Q, *extra), assignees=assignees, blocked_by_open=blocked_by_open),
+        _ctx(blockers=(BLOCKER,) if blocked_by_open else ()),
+    )
+    assert row.next_action == text
+    assert row.cells.get(TURN_CELL) == turn
+
+
+def test_issue_your_turn_with_one_live_session_keeps_session_text() -> None:
+    row = _row(_facts((S11Q,), sessions=_sessions(_part())))
+    assert row.next_action == "continue in VS Code"
 
 
 def test_merged() -> None:

@@ -60,6 +60,7 @@ If no issue number is provided:
    | `status-01b:analysed-awaiting-blocker` | `status-02:awaiting-planning` | `status-01b:analysed-awaiting-blocker` |
    | `status-04:plan-review` | `status-05:plan-ready` | — |
    | `status-07:code-review` | `status-08:ready-pr` | — |
+   | `status-11q:issue-your-turn` | `status-02:awaiting-planning` | `status-01b:analysed-awaiting-blocker` |
 
    The table mirrors `promotes_to` / `promotes_to_when_blocked` in mcp-coder's `labels.json`
    (a test keeps them equal); it is kept here because the skill runs in repos without that

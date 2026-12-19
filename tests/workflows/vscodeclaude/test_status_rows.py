@@ -154,6 +154,7 @@ class TestNoSessionRows:
             ("owner/repo", _issue(2, "status-10:pr-created")),
             ("owner/repo", _issue(3, "status-07:code-review")),
             ("owner/repo", _issue(4, "status-07:code-review")),
+            ("owner/repo", _issue(5, "status-11q:issue-your-turn")),
         ]
 
         rows = _rows(
@@ -171,6 +172,7 @@ class TestNoSessionRows:
                 "create_untrusted",
                 "-> Create and start (untrusted body: review-only)",
             ),
+            (5, "awaiting_merge", "(your turn: answer or approve on GitHub)"),
         ]
         for row in rows:
             assert row.folder is None

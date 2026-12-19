@@ -57,6 +57,7 @@ S02 = "status-02:awaiting-planning"
 S03 = "status-03:planning"
 S04 = "status-04:plan-review"
 S10 = "status-10:pr-created"
+S11Q = "status-11q:issue-your-turn"
 S71 = "status-71:merge-conflict"
 S81 = "status-81:failing-ci"
 S99 = "status-99:merged"
@@ -92,10 +93,18 @@ PR_GREEN = PrHealth(
 
 
 def _catalogue() -> LabelCatalogue:
-    """Fixture catalogue plus merged, merge-failed, ``status-10`` and bot statuses."""
+    """Fixture catalogue plus statuses 10, 11q, 99, 99f and bot statuses."""
     config = copy.deepcopy(CATALOGUE_CONFIG)
     config["workflow_labels"].extend(
         [
+            {
+                "internal_id": "issue_your_turn",
+                "name": S11Q,
+                "color": "34d399",
+                "description": "Issue analysed: the author's turn",
+                "category": "human_action",
+                "vscodeclaude": {"emoji": "🙋", "display_name": "ISSUE YOUR TURN"},
+            },
             {
                 "internal_id": "pr_created",
                 "name": S10,

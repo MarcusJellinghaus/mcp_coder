@@ -40,6 +40,7 @@ from tests.hub.core.assess.next_action_rows import (
     S03,
     S04,
     S10,
+    S11Q,
     S99,
     S99F,
     SUMMARY_OK,
@@ -295,6 +296,19 @@ CASES = [
             TURN_DONE,
         ),
         id="waiting for merge",
+    ),
+    pytest.param(
+        TurnCase(_facts((S11Q,)), _ctx(), "your turn: answer or approve", TURN_ME),
+        id="issue your turn",
+    ),
+    pytest.param(
+        TurnCase(
+            _facts((S11Q,), assignees=("alice",)),
+            _ctx(),
+            "waiting for @alice",
+            TURN_OTHERS,
+        ),
+        id="issue your turn, other",
     ),
     pytest.param(
         TurnCase(_facts((S99,), assignees=("other",)), _ctx(), "merged", TURN_DONE),

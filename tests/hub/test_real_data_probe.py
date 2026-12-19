@@ -65,6 +65,9 @@ ALLOWED_NEXT_ACTIONS: dict[str, tuple[str, ...]] = {
         "fix failing CI",
         "review follow-up needed",
         "behind base",
+        "your turn: answer or approve",
+        "waiting for @",
+        "on hold",
     ),
     SessionAction.KEEP_ACTIVE: (
         "continue in VS Code",

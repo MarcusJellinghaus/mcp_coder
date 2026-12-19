@@ -6,5 +6,6 @@
 .importlinter
 docs/configuration/config.md
 docs/processes-prompts/github_Issue_Workflow_Matrix.html
+src/mcp_coder/config/labels.json
 tools/safe_delete_folder.py
 vulture_whitelist.py

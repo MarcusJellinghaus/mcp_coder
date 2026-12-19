@@ -9,6 +9,7 @@ Runs on context rows too, so groups sort by every member. Must run after
 from __future__ import annotations
 
 from mcp_coder.workflow_utils.issue_helpers import ignore_reasons
+from mcp_coder.workflows.vscodeclaude.types import ISSUE_YOUR_TURN_ID
 
 from ..model import AssessContext, RowFacts
 from .base import RowDraft
@@ -18,7 +19,8 @@ def rank_of(facts: RowFacts, ctx: AssessContext, draft: RowDraft) -> tuple[int, 
     """Return ``(rank, tie-break)``; the first matching rank wins.
 
     1. An open issue with a session-eligible, non-failure status assigned
-       to me, not held and without an ignore label.
+       to me, not held and without an ignore label; also ``status-11q``
+       assigned to me without an ignore label, even when blockers hold it.
     2. A failure status.
     3. An open issue blocking others; more transitively blocked issues first
        (``blocks_count`` of its ``WorkOrder``, else the direct count).
@@ -33,10 +35,12 @@ def rank_of(facts: RowFacts, ctx: AssessContext, draft: RowDraft) -> tuple[int, 
     if (
         issue["state"] == "open"
         and status is not None
-        and status.session_eligible
+        and (
+            (status.session_eligible and not draft.held)
+            or status.internal_id == ISSUE_YOUR_TURN_ID
+        )
         and not status.failure
         and draft.assignment == "me"
-        and not draft.held
         and no_ignore
     ):
         return (1, 0)

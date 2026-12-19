@@ -11,8 +11,14 @@ from mcp_coder.workflows.vscodeclaude.issues import (
     get_cached_eligible_vscodeclaude_issues,
     get_eligible_vscodeclaude_issues,
     get_human_action_labels,
+    is_status_eligible_for_session,
 )
 from tests.github_factories import BLOCKER_CASES, make_issue_data
+
+
+def test_issue_your_turn_opens_no_session() -> None:
+    """An issue handed back to its author (11q) opens no VS Code session."""
+    assert is_status_eligible_for_session("status-11q:issue-your-turn") is False
 
 
 @pytest.mark.parametrize(("extra_labels", "fields", "reason"), BLOCKER_CASES)

@@ -275,7 +275,7 @@ class TestLabelsJsonVscodeclaudeMetadata:
             if label["category"] == "human_action"
         ]
 
-        assert len(human_action_labels) == 35
+        assert len(human_action_labels) == 39
 
         base_fields = {"emoji", "display_name", "stage_short"}
 
