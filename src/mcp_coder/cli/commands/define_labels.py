@@ -308,8 +308,8 @@ With --validate:
 With --generate-github-actions:
   - Write label-new-issues.yml and approve-command.yml
     to {project_dir}/.github/workflows/
-  - Also write analyse-command.yml when issue_conversation is on
-    for the repository in config.toml
+  - Also write analyse-command.yml (/analyse and /analyse_auto)
+    when issue_conversation is on for the repository in config.toml
 
 With --all:
   - Run all optional operations (--init --validate --generate-github-actions)"""
@@ -334,8 +334,8 @@ With --all:
         action="store_true",
         help=(
             "Write label-new-issues.yml and approve-command.yml to "
-            ".github/workflows/; also analyse-command.yml when issue_conversation "
-            "is on for the repository"
+            ".github/workflows/; also analyse-command.yml (/analyse and "
+            "/analyse_auto) when issue_conversation is on for the repository"
         ),
     )
     parser.add_argument(

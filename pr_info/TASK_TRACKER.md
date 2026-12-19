@@ -75,9 +75,9 @@ See [step_7.md](./steps/step_7.md)
 ### Step 8: `/analyse_auto` GitHub command — Action table and comment filter
 See [step_8.md](./steps/step_8.md)
 
-- [ ] Implementation (tests + production code)
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code)
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 9: Documentation
 See [step_9.md](./steps/step_9.md)

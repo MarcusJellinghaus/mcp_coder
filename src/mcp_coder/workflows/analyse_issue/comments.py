@@ -13,12 +13,13 @@ from dataclasses import dataclass
 
 from ...mcp_workspace_github import CommentData, is_trusted_author
 from ...workflow_utils.failure_handling import parse_failure_comment
+from .definition import COMMAND_TARGET_LABEL_IDS
 
 SUMMARY_MARKER_PREFIX = "<!-- analyse-issue:summary last-read="
 RERUN_MARKER = "<!-- analyse-issue:rerun -->"
 SUMMARY_HEADING = "## 🤖 Issue analysis"
 
-GITHUB_COMMANDS: frozenset[str] = frozenset({"/analyse", "/approve"})
+GITHUB_COMMANDS: frozenset[str] = frozenset({"/approve", *COMMAND_TARGET_LABEL_IDS})
 """Comments that are exactly one of these are commands, never answers."""
 
 _SUMMARY_MARKER_RE = re.compile(re.escape(SUMMARY_MARKER_PREFIX) + r"(\d+|none) -->")

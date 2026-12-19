@@ -153,12 +153,14 @@ class TestNewAnswers:
         result = new_answers(comments, None, TRUSTED)
         assert [c["id"] for c in result] == [1, 3]
 
-    @pytest.mark.parametrize("body", ["/analyse", " /approve\n"])
+    @pytest.mark.parametrize("body", ["/analyse", " /approve\n", "  /analyse_auto \n"])
     def test_drops_github_command(self, body: str) -> None:
         comments = [_comment(1, body), _comment(2, "answer")]
         assert [c["id"] for c in new_answers(comments, None, TRUSTED)] == [2]
 
-    @pytest.mark.parametrize("body", ["/analyse please", "/analysed"])
+    @pytest.mark.parametrize(
+        "body", ["/analyse please", "/analysed", "/analyse_auto please"]
+    )
     def test_keeps_text_beyond_command(self, body: str) -> None:
         comments = [_comment(1, body)]
         assert [c["id"] for c in new_answers(comments, None, TRUSTED)] == [1]

@@ -49,6 +49,12 @@ COMMAND_SOURCE_LABEL_IDS: tuple[str, ...] = tuple(
 )
 """Status label IDs both commands accept: start statuses except queued and running."""
 
+COMMAND_TARGET_LABEL_IDS: dict[str, str] = {
+    "/analyse": QUEUED_LABEL_ID,
+    "/analyse_auto": QUEUED_AUTO_LABEL_ID,
+}
+"""GitHub command -> status label ID it sets."""
+
 
 def busy_label_name(label_id: str) -> str:
     """Return the GitHub label name of the busy label ``label_id`` from labels.json."""

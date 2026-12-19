@@ -1,14 +1,15 @@
 """GitHub Action workflow file generation for define-labels.
 
 This module handles generating and writing GitHub Action workflow files
-(label-new-issues.yml and approve-command.yml, plus analyse-command.yml when
-issue_conversation is on for the repository) based on labels config.
+(label-new-issues.yml and approve-command.yml, plus analyse-command.yml for
+the /analyse and /analyse_auto commands when issue_conversation is on for the
+repository) based on labels config.
 """
 
 import json
 import logging
 import textwrap
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -21,7 +22,7 @@ from mcp_coder.utils.log_utils import OUTPUT
 from mcp_coder.utils.text_io import write_repo_text
 from mcp_coder.workflows.analyse_issue.definition import (
     COMMAND_SOURCE_LABEL_IDS,
-    QUEUED_LABEL_ID,
+    COMMAND_TARGET_LABEL_IDS,
 )
 
 logger = logging.getLogger(__name__)
@@ -124,21 +125,24 @@ if (openBlockers > 0) {
 }
 """
 
-# Plain JavaScript for the /analyse github-script step. __SOURCES__ is replaced
-# with a one-line JSON list of accepted status names, __TARGET__ with the JSON
-# string of the queued status, __IGNORE_STATUS__ with a one-line JSON list of
+# Plain JavaScript for the /analyse and /analyse_auto github-script step.
+# __TARGETS__ is replaced with a one-line JSON object mapping each command to
+# the status that queues its analysis, __SOURCES__ with a one-line JSON list of
+# accepted status names, __IGNORE_STATUS__ with a one-line JSON list of
 # lower-cased label names; raw string so JS escapes pass through.
-_ANALYSE_SCRIPT = r"""// The job pre-filter also matches e.g. /analyse_auto; act on exactly /analyse
-if (context.payload.comment.body.trim() !== '/analyse') {
+_ANALYSE_SCRIPT = r"""// The job pre-filter matches any comment containing /analyse; act only on an exact command
+const targets = __TARGETS__;
+const command = context.payload.comment.body.trim();
+if (!Object.hasOwn(targets, command)) {
   return;
 }
+const target = targets[command];
 
 const { owner, repo } = context.repo;
 const issueNumber = context.payload.issue.number;
 
-// Statuses /analyse accepts, and the status that queues the analysis
+// Statuses both commands accept
 const sources = __SOURCES__;
-const target = __TARGET__;
 
 const say = body => github.rest.issues.createComment({ owner, repo, issue_number: issueNumber, body });
 
@@ -242,23 +246,27 @@ def generate_approve_command_yml(
 
 def generate_analyse_command_yml(
     sources: Sequence[str],
-    target: str,
+    targets: Mapping[str, str],
     ignore_status_labels: Sequence[str] = (),
 ) -> str:
     """Return the YAML content for analyse-command.yml.
 
+    One Action handles every command in ``targets``; the script acts only on
+    a comment that is exactly one of its keys.
+
     Args:
-        sources: Status label names /analyse accepts, in order.
-        target: Status label name that queues the issue for the analysis bot.
+        sources: Status label names the commands accept, in order.
+        targets: Command -> status label name that queues the issue for the
+            analysis bot.
         ignore_status_labels: Names of labels whose issues' status label is
-            ignored; /analyse refuses such an issue.
+            ignored; the commands refuse such an issue.
 
     Returns:
         Complete YAML file content as string.
     """
     script = (
-        _ANALYSE_SCRIPT.replace("__SOURCES__", json.dumps(list(sources)))
-        .replace("__TARGET__", json.dumps(target))
+        _ANALYSE_SCRIPT.replace("__TARGETS__", json.dumps(dict(targets)))
+        .replace("__SOURCES__", json.dumps(list(sources)))
         .replace(
             "__IGNORE_STATUS__",
             json.dumps([name.lower() for name in ignore_status_labels]),
@@ -372,7 +380,7 @@ def write_github_actions(
         id_to_name = build_label_lookups(labels_config)["id_to_name"]
         files_to_write[analyse] = generate_analyse_command_yml(
             [id_to_name[i] for i in COMMAND_SOURCE_LABEL_IDS],
-            id_to_name[QUEUED_LABEL_ID],
+            {cmd: id_to_name[i] for cmd, i in COMMAND_TARGET_LABEL_IDS.items()},
             get_ignore_status_label_names(labels_config),
         )
     elif analyse.exists():

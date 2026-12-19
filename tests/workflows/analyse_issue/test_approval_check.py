@@ -242,6 +242,18 @@ class TestCheckApproval:
 
         assert label_id == "awaiting_planning"
 
+    def test_new_analyse_auto_command_does_not_block(
+        self, run: RunContext, manager: MagicMock
+    ) -> None:
+        manager.get_comments_or_raise.return_value = [
+            *COMMENTS,
+            _comment(13, body=" /analyse_auto\n"),
+        ]
+
+        label_id, _ = _check(run)
+
+        assert label_id == "awaiting_planning"
+
     def test_changed_title_is_not_approved(
         self, run: RunContext, manager: MagicMock
     ) -> None:
