@@ -885,6 +885,7 @@ _.fixture_make_harness
 # @pytest.fixture(name=...), injected by pytest.
 _.steps_fixture
 _.fixture_trust
+_.fixture_auto_run
 _.fixture_label_update
 _.fixture_trusted
 _.fixture_analyse
