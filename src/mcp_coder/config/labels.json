@@ -686,6 +686,90 @@
       }
     },
     {
+      "internal_id": "issue_analysis_bot",
+      "name": "status-11:issue-analysis-bot",
+      "color": "6ee7b7",
+      "description": "Issue queued for automated issue analysis",
+      "category": "bot_pickup",
+      "flow": 21
+    },
+    {
+      "internal_id": "issue_analysing",
+      "name": "status-11i:issue-analysing",
+      "color": "a7f3d0",
+      "description": "Issue being analysed (auto/in-progress)",
+      "category": "bot_busy",
+      "flow": 23,
+      "stale_timeout_minutes": 30
+    },
+    {
+      "internal_id": "issue_your_turn",
+      "name": "status-11q:issue-your-turn",
+      "color": "34d399",
+      "description": "Issue analysed: open questions or a draft await the author",
+      "category": "human_action",
+      "flow": 25,
+      "promotes_to": "status-02:awaiting-planning",
+      "promotes_to_when_blocked": "status-01b:analysed-awaiting-blocker",
+      "vscodeclaude": {
+        "emoji": "🙋",
+        "display_name": "ISSUE YOUR TURN",
+        "stage_short": "issue-your-turn",
+        "color": "green"
+      }
+    },
+    {
+      "internal_id": "issue_analysis_failed",
+      "name": "status-11f:issue-analysis-failed",
+      "color": "b60205",
+      "description": "Automated issue analysis failed",
+      "category": "human_action",
+      "flow": 27,
+      "failure": true,
+      "attention": "red",
+      "vscodeclaude": {
+        "emoji": "❌",
+        "display_name": "ISSUE ANALYSIS FAILED",
+        "stage_short": "issue-analysis-fail",
+        "commands": ["/check_branch_status"],
+        "color": "red"
+      }
+    },
+    {
+      "internal_id": "issue_analysis_timeout",
+      "name": "status-11f-timeout:issue-analysis-llm-timeout",
+      "color": "e99695",
+      "description": "LLM timed out during automated issue analysis",
+      "category": "human_action",
+      "flow": 27,
+      "failure": true,
+      "attention": "red",
+      "vscodeclaude": {
+        "emoji": "⏱️",
+        "display_name": "ISSUE ANALYSIS LLM TIMEOUT",
+        "stage_short": "issue-analysis-timeout",
+        "commands": ["/check_branch_status"],
+        "color": "red"
+      }
+    },
+    {
+      "internal_id": "issue_analysis_mcp",
+      "name": "status-11f-mcp:issue-analysis-mcp-unavailable",
+      "color": "e99695",
+      "description": "MCP server(s) failed to connect during automated issue analysis",
+      "category": "human_action",
+      "flow": 27,
+      "failure": true,
+      "attention": "red",
+      "vscodeclaude": {
+        "emoji": "🔌",
+        "display_name": "ISSUE ANALYSIS MCP UNAVAILABLE",
+        "stage_short": "issue-analysis-mcp-fail",
+        "commands": ["/check_branch_status"],
+        "color": "red"
+      }
+    },
+    {
       "internal_id": "merged",
       "name": "status-99:merged",
       "color": "0e8a16",

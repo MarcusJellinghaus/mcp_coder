@@ -1,5 +1,7 @@
 """Tests for the content of the bundled labels.json."""
 
+from typing import Any
+
 import pytest
 
 from mcp_coder.config.label_config import (
@@ -283,6 +285,94 @@ def test_open_tasks_label_recovery_command() -> None:
     )
     assert label["failure"] is True
     assert label["vscodeclaude"]["commands"] == ["/implementation_finalise"]
+
+
+ISSUE_ANALYSIS_LABELS = [
+    ("issue_analysis_bot", "status-11:issue-analysis-bot", "bot_pickup"),
+    ("issue_analysing", "status-11i:issue-analysing", "bot_busy"),
+    ("issue_your_turn", "status-11q:issue-your-turn", "human_action"),
+    ("issue_analysis_failed", "status-11f:issue-analysis-failed", "human_action"),
+    (
+        "issue_analysis_timeout",
+        "status-11f-timeout:issue-analysis-llm-timeout",
+        "human_action",
+    ),
+    (
+        "issue_analysis_mcp",
+        "status-11f-mcp:issue-analysis-mcp-unavailable",
+        "human_action",
+    ),
+]
+
+ISSUE_ANALYSIS_FAILURE_IDS = [
+    "issue_analysis_failed",
+    "issue_analysis_timeout",
+    "issue_analysis_mcp",
+]
+
+
+def _bundled_label(internal_id: str) -> dict[str, Any]:
+    """Return the bundled label entry with the given internal_id."""
+    config = load_labels_config(get_labels_config_path())
+    label: dict[str, Any] = next(
+        entry
+        for entry in config["workflow_labels"]
+        if entry["internal_id"] == internal_id
+    )
+    return label
+
+
+@pytest.mark.parametrize("internal_id,name,category", ISSUE_ANALYSIS_LABELS)
+def test_issue_analysis_labels_present(
+    internal_id: str, name: str, category: str
+) -> None:
+    """Each of the six issue-analysis labels exists with its name and category."""
+    config = load_labels_config(get_labels_config_path())
+    label = next(
+        (
+            entry
+            for entry in config["workflow_labels"]
+            if entry["internal_id"] == internal_id
+        ),
+        None,
+    )
+    assert label is not None, f"Missing issue-analysis label: {internal_id}"
+    assert label["name"] == name
+    assert label["category"] == category
+
+
+def test_issue_analysis_labels_mapped_by_lookups() -> None:
+    """build_label_lookups maps every issue-analysis label id to its name."""
+    config = load_labels_config(get_labels_config_path())
+    lookups = build_label_lookups(config)
+    for internal_id, name, _category in ISSUE_ANALYSIS_LABELS:
+        assert lookups["id_to_name"][internal_id] == name
+        assert name in lookups["all_names"]
+        assert lookups["name_to_id"][name] == internal_id
+
+
+def test_issue_analysing_has_stale_timeout() -> None:
+    """status-11i is reset as stale after 30 minutes."""
+    assert _bundled_label("issue_analysing")["stale_timeout_minutes"] == 30
+
+
+@pytest.mark.parametrize("internal_id", ISSUE_ANALYSIS_FAILURE_IDS)
+def test_issue_analysis_failure_labels_shape(internal_id: str) -> None:
+    """The 11f* labels are red failures that launch /check_branch_status."""
+    label = _bundled_label(internal_id)
+    assert label["failure"] is True
+    assert label["attention"] == "red"
+    assert label["vscodeclaude"]["commands"] == ["/check_branch_status"]
+    assert "requires_branch" not in label["vscodeclaude"]
+
+
+def test_issue_your_turn_label_shape() -> None:
+    """status-11q opens no session and promotes like status-01 on approval."""
+    label = _bundled_label("issue_your_turn")
+    assert "vscodeclaude" in label
+    assert "commands" not in label["vscodeclaude"]
+    assert label["promotes_to"] == "status-02:awaiting-planning"
+    assert label["promotes_to_when_blocked"] == "status-01b:analysed-awaiting-blocker"
 
 
 def test_review_labels_config_validates() -> None:

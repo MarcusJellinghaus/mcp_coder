@@ -238,6 +238,14 @@
         .status-code-review-mcp { --label-color: #e99695; }
         .status-code-review-tasks { --label-color: #d93f0b; }
         .status-code-review-ci-unknown { --label-color: #d93f0b; }
+
+        /* Optional automated issue-analysis lane */
+        .status-issue-analysis-bot { --label-color: #6ee7b7; }
+        .status-issue-analysing { --label-color: #a7f3d0; }
+        .status-issue-your-turn { --label-color: #34d399; }
+        .status-issue-analysis-failed { --label-color: #b60205; }
+        .status-issue-analysis-timeout { --label-color: #e99695; }
+        .status-issue-analysis-mcp { --label-color: #e99695; }
         
         /* PR follow-up lanes */
         .status-merge-conflict { --label-color: #fda4af; }
@@ -868,6 +876,67 @@
             </div>
         </div>
 
+        <!-- Row 8b: Automated issue analysis (11 → 11i → 11q / 11f*) -->
+        <div class="row-label">Automated issue analysis — analyse-issue (optional, not active yet)</div>
+        <div style="color: #718096; font-size: 0.9rem; line-height: 1.4; margin: 0 0 12px;">
+            11i → 11q success; error → 11f*. Nothing sets these labels yet, and there is no <code>set-status status-11</code> command.
+        </div>
+        <div class="workflow-row">
+            <div class="label-card highlight-blue status-issue-your-turn">
+                <div class="step-number">11q</div>
+                <div class="label-name">status-11q:issue-your-turn</div>
+                <div class="label-description">Issue analysed: open questions or a draft await the author</div>
+                <div class="label-commands">
+                    <div>&#x270b; Manual / exit: answer on GitHub, or <code>/issue_approve</code> → 02 / 01b (open native blocker)</div>
+                </div>
+                <div class="status-badge badge-human">Your turn</div>
+            </div>
+
+            <div class="label-card status-issue-analysis-bot">
+                <div class="step-number">11</div>
+                <div class="label-name">status-11:issue-analysis-bot</div>
+                <div class="label-description">Issue queued for automated issue analysis</div>
+                <div class="status-badge badge-pickup">Waiting</div>
+            </div>
+
+            <div class="label-card status-issue-analysing">
+                <div class="step-number">11i</div>
+                <div class="label-name">status-11i:issue-analysing</div>
+                <div class="label-description">Issue being analysed (auto/in-progress)</div>
+                <div class="status-badge badge-busy">Working</div>
+            </div>
+
+            <div class="failed-stack">
+                <div class="label-card highlight-red status-issue-analysis-failed">
+                    <div class="step-number">11f</div>
+                    <div class="label-name">status-11f:issue-analysis-failed</div>
+                    <div class="label-description">Automated issue analysis failed</div>
+                    <div class="label-commands">
+                        <div class="auto-command">&#x25b6; Auto: <code>/check_branch_status</code></div>
+                    </div>
+                    <div class="status-badge badge-failed">Failed</div>
+                </div>
+                <div class="label-card highlight-red status-issue-analysis-timeout">
+                    <div class="step-number">11f-timeout</div>
+                    <div class="label-name">status-11f-timeout:issue-analysis-llm-timeout</div>
+                    <div class="label-description">LLM timed out during automated issue analysis</div>
+                    <div class="label-commands">
+                        <div class="auto-command">&#x25b6; Auto: <code>/check_branch_status</code></div>
+                    </div>
+                    <div class="status-badge badge-failed">Timeout</div>
+                </div>
+                <div class="label-card highlight-red status-issue-analysis-mcp">
+                    <div class="step-number">11f-mcp</div>
+                    <div class="label-name">status-11f-mcp:issue-analysis-mcp-unavailable</div>
+                    <div class="label-description">MCP server(s) failed to connect during automated issue analysis</div>
+                    <div class="label-commands">
+                        <div class="auto-command">&#x25b6; Auto: <code>/check_branch_status</code></div>
+                    </div>
+                    <div class="status-badge badge-failed">MCP Failed</div>
+                </div>
+            </div>
+        </div>
+
         <!-- Arrow row -->
         <div class="row-arrow">
             <div class="arrow-down">&#x2193;</div>
@@ -976,14 +1045,14 @@
                 <div class="color-item">
                     <div class="color-swatch" style="background-color: #6ee7b7;"></div>
                     <div class="color-info">
-                        <div class="color-name">02 awaiting-planning</div>
+                        <div class="color-name">02 awaiting-planning, 11 issue-analysis-bot</div>
                         <div class="color-hex">#6ee7b7</div>
                     </div>
                 </div>
                 <div class="color-item">
                     <div class="color-swatch" style="background-color: #a7f3d0;"></div>
                     <div class="color-info">
-                        <div class="color-name">03 planning</div>
+                        <div class="color-name">03 planning, 11i issue-analysing</div>
                         <div class="color-hex">#a7f3d0</div>
                     </div>
                 </div>
@@ -1053,14 +1122,14 @@
                 <div class="color-item">
                     <div class="color-swatch" style="background-color: #e99695;"></div>
                     <div class="color-info">
-                        <div class="color-name">Timeout / MCP / crash: 03f-timeout, 03f-mcp, 06f-timeout, 06f-mcp, 09f-timeout, 09f-mcp, 14f-timeout, 14f-mcp, 17f-timeout, 17f-mcp, 73, 83</div>
+                        <div class="color-name">Timeout / MCP / crash: 03f-timeout, 03f-mcp, 06f-timeout, 06f-mcp, 09f-timeout, 09f-mcp, 11f-timeout, 11f-mcp, 14f-timeout, 14f-mcp, 17f-timeout, 17f-mcp, 73, 83</div>
                         <div class="color-hex">#e99695</div>
                     </div>
                 </div>
                 <div class="color-item">
                     <div class="color-swatch" style="background-color: #b60205;"></div>
                     <div class="color-info">
-                        <div class="color-name">Failed (general): 03f, 03f-prereq, 06f, 06f-prep, 09f, 14f, 17f, 74, 84, 91</div>
+                        <div class="color-name">Failed (general): 03f, 03f-prereq, 06f, 06f-prep, 09f, 11f, 14f, 17f, 74, 84, 91</div>
                         <div class="color-hex">#b60205</div>
                     </div>
                 </div>

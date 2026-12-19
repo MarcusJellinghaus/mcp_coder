@@ -267,6 +267,7 @@ Default timeouts:
 | status-03:planning | 15 minutes |
 | status-06:implementing | 120 minutes |
 | status-09:pr-creating | 30 minutes |
+| status-11i:issue-analysing | 30 minutes |
 | status-14i:plan-reviewing | 30 minutes |
 | status-17i:code-reviewing | 120 minutes |
 | status-72:fixing-merge-conflict | 60 minutes (LLM rebase; two CI waits with `auto_merge`) |
@@ -514,7 +515,7 @@ jobs:
             const labels = issue.labels.map(l => l.name);
 
             // current status -> { to: promotes_to, whenBlocked: promotes_to_when_blocked }
-            const promotions = {"status-01:created": {"to": "status-02:awaiting-planning", "whenBlocked": "status-01b:analysed-awaiting-blocker"}, "status-01b:analysed-awaiting-blocker": {"to": "status-02:awaiting-planning", "whenBlocked": "status-01b:analysed-awaiting-blocker"}, "status-04:plan-review": {"to": "status-05:plan-ready", "whenBlocked": null}, "status-07:code-review": {"to": "status-08:ready-pr", "whenBlocked": null}};
+            const promotions = {"status-01:created": {"to": "status-02:awaiting-planning", "whenBlocked": "status-01b:analysed-awaiting-blocker"}, "status-01b:analysed-awaiting-blocker": {"to": "status-02:awaiting-planning", "whenBlocked": "status-01b:analysed-awaiting-blocker"}, "status-04:plan-review": {"to": "status-05:plan-ready", "whenBlocked": null}, "status-07:code-review": {"to": "status-08:ready-pr", "whenBlocked": null}, "status-11q:issue-your-turn": {"to": "status-02:awaiting-planning", "whenBlocked": "status-01b:analysed-awaiting-blocker"}};
 
             const say = body => github.rest.issues.createComment({ owner, repo, issue_number: issue.number, body });
 

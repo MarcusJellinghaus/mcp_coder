@@ -32,7 +32,7 @@ If a Jenkins call fails, run `mcp-coder verify` (JENKINS sections) first.
 1. **List builds:** `tools/jenkins_builds.sh --limit N`, with `N ≈ 30 × days`. Count them per status and group them by issue in time order.
 2. **Classify each issue** by its last build and current label (`github_issue_view`; `reference_name` for other repos). See [Outcomes](#outcomes).
 3. **Cross-check open issues** for the ones nothing has run for. Search each repo with one OR query, e.g. `github_search('is:open label:"status-02:awaiting-planning","status-05:plan-ready",...', reference_name=...)`. Label categories are in `labels.json`:
-   - `bot_busy` (`03`, `06`, `09`, `14i`, `17i`, `72`, `82`) → a build must be running, otherwise the label is stuck
+   - `bot_busy` (`03`, `06`, `09`, `11i`, `14i`, `17i`, `72`, `82`) → a build must be running, otherwise the label is stuck
    - `bot_pickup` (`02`, `05`, `08`, `14`, `17`) → a build starts on the next poll, unless `blocked` / `wait` is set; then check the blocker
    - `status-01`, `Epic` and human-action labels → not expected to run. `71` / `81` come from the coordinator's PR checks, not from a build
 4. **Find the cause** for every issue that needs action. Read the failure comment on the issue first (Category / Stage / Error). If that doesn't settle it, download the logs:

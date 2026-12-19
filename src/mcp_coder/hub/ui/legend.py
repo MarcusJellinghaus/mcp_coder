@@ -49,7 +49,7 @@ LEVEL_EXAMPLES: dict[Attention, str] = {
         'status 71/72/81/82; nobody assigned; no status label; "all sub-issues closed"'
     ),
     Attention.RED: (
-        "failed steps (03f/06f/09f/14f/17f, 73/74/83/84); status-91 review"
+        "failed steps (03f/06f/09f/11f/14f/17f, 73/74/83/84); status-91 review"
         ' comments; review feedback not yet escalated; "PR #N: behind base";'
         " PR row without issue: conflict, CI failing, alerts, review feedback"
     ),
