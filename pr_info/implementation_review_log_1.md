@@ -32,3 +32,23 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-19
+
+**Findings**:
+
+src/mcp_coder/workflows/analyse_issue/steps.py:423 — low — Every `AnalysisError` becomes the fixed text "The draft did not meet the layout rules after the repairs", including an unparseable supervisor verdict and a turn that leaves no session ID (`llm.py` `_verdict` / `_turn`). The failure comment, and the "layout problem" cause listed in the docs, then point the user at the wrong thing. Use a separate fixed text for each cause, or a neutral one.
+src/mcp_coder/workflows/analyse_issue/steps.py:333 — low — `get_issue_or_raise` also accepts pull request numbers, so a `#N` in the body that names a PR is read and its body is passed to the LLM as a "linked issue". The issue limits linked items to issues. Skip PRs and list them as not read, e.g. by using a read that rejects PRs or by checking the PR field.
+
+**Decisions**:
+
+tasks
+
+- In src/mcp_coder/workflows/analyse_issue/steps.py:423, stop mapping every `AnalysisError` to 'The draft did not meet the layout rules after the repairs'. Give each cause its own fixed text: layout repairs exhausted, an unparseable supervisor verdict (`llm.py` `_verdict`), and a turn that left no session ID (`llm.py` `_turn`). Carry the cause on the exception, e.g. as an attribute or subclass, and pick the comment text from it. Update the docs' cause list to match. Add a test for each cause's failure comment.
+- In src/mcp_coder/workflows/analyse_issue/steps.py:333, skip `#N` references that resolve to pull requests: check the PR field on the result of `get_issue_or_raise`, or use a read that rejects PRs. Do not pass PR bodies to the LLM as linked issues, and list skipped PRs as not read. Add a test where a body reference names a PR and is skipped and reported.
+
+**Changes**:
+
+applied
+applied
+applied
