@@ -289,7 +289,13 @@ def test_open_tasks_label_recovery_command() -> None:
 
 ISSUE_ANALYSIS_LABELS = [
     ("issue_analysis_bot", "status-11:issue-analysis-bot", "bot_pickup"),
+    (
+        "issue_analysis_auto_bot",
+        "status-11a:issue-analysis-auto-bot",
+        "bot_pickup",
+    ),
     ("issue_analysing", "status-11i:issue-analysing", "bot_busy"),
+    ("issue_analysing_auto", "status-11ai:issue-analysing-auto", "bot_busy"),
     ("issue_your_turn", "status-11q:issue-your-turn", "human_action"),
     ("issue_analysis_failed", "status-11f:issue-analysis-failed", "human_action"),
     (
@@ -326,7 +332,7 @@ def _bundled_label(internal_id: str) -> dict[str, Any]:
 def test_issue_analysis_labels_present(
     internal_id: str, name: str, category: str
 ) -> None:
-    """Each of the six issue-analysis labels exists with its name and category."""
+    """Each issue-analysis label exists with its name and category."""
     config = load_labels_config(get_labels_config_path())
     label = next(
         (
@@ -354,6 +360,11 @@ def test_issue_analysis_labels_mapped_by_lookups() -> None:
 def test_issue_analysing_has_stale_timeout() -> None:
     """status-11i is reset as stale after 30 minutes."""
     assert _bundled_label("issue_analysing")["stale_timeout_minutes"] == 30
+
+
+def test_issue_analysing_auto_has_stale_timeout() -> None:
+    """status-11ai is reset as stale after 30 minutes."""
+    assert _bundled_label("issue_analysing_auto")["stale_timeout_minutes"] == 30
 
 
 @pytest.mark.parametrize("internal_id", ISSUE_ANALYSIS_FAILURE_IDS)

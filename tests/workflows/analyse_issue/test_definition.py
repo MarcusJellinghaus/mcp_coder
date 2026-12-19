@@ -16,8 +16,10 @@ from mcp_coder.workflows.analyse_issue import definition
 from mcp_coder.workflows.analyse_issue.definition import (
     ACCEPTED_LABEL_IDS,
     ANALYSE_ISSUE,
+    BUSY_AUTO_LABEL_ID,
     BUSY_LABEL_ID,
     COMMAND_SOURCE_LABEL_IDS,
+    QUEUED_AUTO_LABEL_ID,
     QUEUED_LABEL_ID,
     busy_label_name,
     still_busy,
@@ -62,16 +64,35 @@ def test_busy_label_name() -> None:
 
 class TestCommandSourceLabelIds:
     def test_accepted_without_queued_and_busy(self) -> None:
-        expected = tuple(
-            i
-            for i in ACCEPTED_LABEL_IDS
-            if i not in ("issue_analysis_bot", "issue_analysing")
+        bot_ids = (
+            "issue_analysis_bot",
+            "issue_analysing",
+            "issue_analysis_auto_bot",
+            "issue_analysing_auto",
         )
+        expected = tuple(i for i in ACCEPTED_LABEL_IDS if i not in bot_ids)
         assert QUEUED_LABEL_ID in ACCEPTED_LABEL_IDS
         assert expected == COMMAND_SOURCE_LABEL_IDS
+        assert COMMAND_SOURCE_LABEL_IDS == (
+            "created",
+            "analysed_awaiting_blocker",
+            "issue_your_turn",
+            "issue_analysis_failed",
+            "issue_analysis_timeout",
+            "issue_analysis_mcp",
+        )
+
+    def test_auto_ids_accepted(self) -> None:
+        assert QUEUED_AUTO_LABEL_ID in ACCEPTED_LABEL_IDS
+        assert BUSY_AUTO_LABEL_ID in ACCEPTED_LABEL_IDS
 
     def test_ids_exist_in_bundled_labels(self) -> None:
-        for label_id in (*COMMAND_SOURCE_LABEL_IDS, QUEUED_LABEL_ID):
+        for label_id in (
+            *COMMAND_SOURCE_LABEL_IDS,
+            QUEUED_LABEL_ID,
+            QUEUED_AUTO_LABEL_ID,
+            BUSY_AUTO_LABEL_ID,
+        ):
             assert label_id in ID_TO_NAME
 
 

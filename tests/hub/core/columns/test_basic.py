@@ -410,7 +410,7 @@ def test_status_sort_follows_the_workflow_descending() -> None:
         "06f-timeout", "06f-prep", "06f-nochange", "06f-mcp", "06f-ci", "06f-blocked", "06f", "06", "05",
         "14f-timeout", "14f-mcp", "14f", "14i", "14", "04",
         "03f-timeout", "03f-prereq", "03f-mcp", "03f", "03", "02",
-        "11f-timeout", "11f-mcp", "11f", "11q", "11i", "11", "01b", "01",
+        "11f-timeout", "11f-mcp", "11f", "11q", "11ai", "11i", "11a", "11", "01b", "01",
     ]  # fmt: skip
     assert len(ordered) == len(rows)
 
