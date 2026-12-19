@@ -94,6 +94,7 @@ from mcp_workspace.github_operations.issues import (
     refresh_issue_in_cache,
     update_issue_labels_in_cache,
 )
+from mcp_workspace.github_operations.issues.base import parse_base_branch
 from mcp_workspace.github_operations.issues.linked_branches_mixin import ClosingPRRef
 
 # PR submodule (TypedDicts)
@@ -183,6 +184,7 @@ __all__: list[str] = [
     # Base branch detection
     "detect_base_branch",
     "detect_base_branch_with_source",
+    "parse_base_branch",
     # Token resolver (sourced from mcp_workspace.config)
     "get_github_token",
     # Traffic log context (sourced from mcp_workspace.traffic_log)

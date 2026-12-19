@@ -12,7 +12,16 @@ def test_all_exports_defined() -> None:
     """__all__ has expected count."""
     from mcp_coder.mcp_workspace_github import __all__
 
-    assert len(__all__) == 61
+    assert len(__all__) == 62
+
+
+def test_parse_base_branch_importable() -> None:
+    """parse_base_branch is re-exported from the shim and callable."""
+    from mcp_coder.mcp_workspace_github import __all__, parse_base_branch
+
+    assert callable(parse_base_branch)
+    assert "parse_base_branch" in __all__
+    assert parse_base_branch("### Base Branch\n\nfeature/x\n") == "feature/x"
 
 
 def test_repo_alerts_api_importable() -> None:
