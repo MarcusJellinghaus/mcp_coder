@@ -42,7 +42,9 @@ HEADING_ORDER_PROBLEM = "upper sections must come before the first lower heading
 
 _HEADING_RE = re.compile(r"^ {0,3}(#{1,6})(?:\s|$)")
 _SENTENCE_END_RE = re.compile(r"[.!?](?:\s|$)")
-_QUESTION_RE = re.compile(r"^\d+\. ")
+# Abbreviations whose final period does not end a sentence.
+_ABBREVIATION_RE = re.compile(r"\b(?:e\.g|i\.e|cf|vs)\.", re.IGNORECASE)
+_LIST_ITEM_RE = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+(.*)$")
 _ANSWER_PREFIX = "**Answer:**"
 _ISSUE_REF_RE = re.compile(r"(?<![\w/])#(\d+)\b")
 
@@ -223,8 +225,19 @@ def _section_lines(lines: list[str], heading: str) -> list[str] | None:
     return None
 
 
+def _is_answer_line(line: str) -> bool:
+    """Return True for an ``**Answer:**`` line, with or without a list marker."""
+    item = _LIST_ITEM_RE.match(line)
+    text = item.group(1) if item else line
+    return text.strip().startswith(_ANSWER_PREFIX)
+
+
 def _question_lines(lines: list[str]) -> list[int]:
-    """Return indices (into ``lines``) of question lines in Open questions."""
+    """Return indices (into ``lines``) of question lines in Open questions.
+
+    Every list item counts (``-``, ``*``, ``+``, ``N.`` or ``N)``, indented or
+    not), except ``**Answer:**`` lines.
+    """
     for index, line in enumerate(lines):
         if line.rstrip() == "## Open questions":
             found: list[int] = []
@@ -232,14 +245,14 @@ def _question_lines(lines: list[str]) -> list[int]:
                 level = _heading_level(following)
                 if level is not None and level <= 2:
                     break
-                if _QUESTION_RE.match(following):
+                if _LIST_ITEM_RE.match(following) and not _is_answer_line(following):
                     found.append(offset)
             return found
     return []
 
 
 def open_question_count(draft: str) -> int:
-    """Return the number of numbered question lines in ``## Open questions``."""
+    """Return the number of question list items in ``## Open questions``."""
     return len(_question_lines(draft.split("\n")))
 
 
@@ -250,9 +263,17 @@ def _questions_without_answer(lines: list[str], questions: list[int]) -> bool:
             (line for line in lines[index + 1 :] if line.strip()),
             "",
         )
-        if not following.strip().startswith(_ANSWER_PREFIX):
+        if not _is_answer_line(following):
             return True
     return False
+
+
+def _sentence_count(text: str) -> int:
+    """Return the number of sentence ends in ``text``.
+
+    The periods of abbreviations such as ``e.g.`` and ``i.e.`` do not count.
+    """
+    return len(_SENTENCE_END_RE.findall(_ABBREVIATION_RE.sub("", text)))
 
 
 def limit_problems(draft: str) -> list[str]:
@@ -291,7 +312,7 @@ def limit_problems(draft: str) -> list[str]:
         summary_text = "\n".join(summary).strip()
         if not summary_text:
             problems.append("the Summary section is empty")
-        elif len(_SENTENCE_END_RE.findall(summary_text)) > MAX_SUMMARY_SENTENCES:
+        elif _sentence_count(summary_text) > MAX_SUMMARY_SENTENCES:
             problems.append(
                 f"the Summary section has more than {MAX_SUMMARY_SENTENCES} sentences"
             )

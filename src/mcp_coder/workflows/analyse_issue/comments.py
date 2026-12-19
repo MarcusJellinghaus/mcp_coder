@@ -27,7 +27,7 @@ class RunSummary:
 
     Attributes:
         answer_urls: URLs of the trusted new comments passed to the LLM.
-        comments_read: Number of comments fetched this run.
+        comments_read: Number of comments after the last-read marker.
         last_read_id: Highest id of the fetched comments, None if none.
         open_questions: Open questions left in the body.
         questions_left_out: Remaining points not turned into questions.
@@ -99,6 +99,19 @@ def is_bot_comment(body: str) -> bool:
     )
 
 
+def unread(comments: list[CommentData], last_read_id: int | None) -> list[CommentData]:
+    """Return the comments after the last-read marker, in API order.
+
+    Args:
+        comments: Issue comments in API order.
+        last_read_id: Highest id the last run read; None keeps all ids.
+
+    Returns:
+        Comments with an id above ``last_read_id``.
+    """
+    return [c for c in comments if last_read_id is None or c["id"] > last_read_id]
+
+
 def new_answers(
     comments: list[CommentData],
     last_read_id: int | None,
@@ -117,9 +130,8 @@ def new_answers(
     """
     return [
         c
-        for c in comments
-        if (last_read_id is None or c["id"] > last_read_id)
-        and is_trusted_author(c["user"], c["author_association"], trusted)
+        for c in unread(comments, last_read_id)
+        if is_trusted_author(c["user"], c["author_association"], trusted)
         and not is_bot_comment(c["body"])
     ]
 

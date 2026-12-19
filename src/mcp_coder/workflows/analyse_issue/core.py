@@ -14,7 +14,7 @@ from pathlib import Path
 from mcp_coder.workflow_utils.runtime import RunContext, run_workflow
 
 from .body import open_question_count, run_kind
-from .comments import RunSummary, find_last_read, last_read, new_answers
+from .comments import RunSummary, find_last_read, last_read, new_answers, unread
 from .definition import ANALYSE_ISSUE
 from .finish import (
     WriteOutcome,
@@ -44,9 +44,14 @@ __all__ = ["analyse_issue", "run_analyse_issue_workflow"]
 logger = logging.getLogger(__name__)
 
 
+def _fully_read(snapshot: Snapshot) -> bool:
+    """Return True when branch, HEAD and status were all read."""
+    return None not in (snapshot.branch, snapshot.head, snapshot.status)
+
+
 def _checkout_changed(before: Snapshot, after: Snapshot) -> bool:
-    """Return True when the checkout changed or its status could not be read."""
-    return before != after or before.status is None or after.status is None
+    """Return True when the checkout changed or a part could not be read."""
+    return before != after or not (_fully_read(before) and _fully_read(after))
 
 
 def _other_base_branch(issue: IssueData, before: Snapshot) -> str | None:
@@ -95,7 +100,7 @@ def analyse_issue(run: RunContext, *, start: IssueData) -> int:
         run,
         RunSummary(
             answer_urls=[answer["url"] for answer in answers],
-            comments_read=len(comments),
+            comments_read=len(unread(comments, last_id)),
             last_read_id=last_read(comments),
             open_questions=open_question_count(result.draft),
             questions_left_out=result.questions_left_out,

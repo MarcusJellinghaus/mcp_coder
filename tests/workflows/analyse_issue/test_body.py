@@ -304,13 +304,45 @@ def test_limit_problems_six_questions() -> None:
     assert len(limit_problems(draft)) == 1
 
 
+def test_limit_problems_six_bullet_questions() -> None:
+    questions = "".join(f"- Question {i}?\n  **Answer:**\n" for i in range(1, 7))
+    draft = f"## Summary\n\nA.\n\n## Open questions\n\n{questions}\n## Decided\n\n- x\n"
+    assert open_question_count(draft) == 6
+    assert limit_problems(draft) == [
+        "the Open questions section has more than 5 questions"
+    ]
+
+
+@pytest.mark.parametrize(
+    "questions",
+    [
+        "  1. First?\n     **Answer:**\n  2. Second?\n     **Answer:**\n",
+        "1) First?\n   **Answer:**\n2) Second?\n   **Answer:**\n",
+        "* First?\n  - **Answer:**\n* Second?\n  - **Answer:** yes\n",
+    ],
+)
+def test_open_question_count_list_styles(questions: str) -> None:
+    draft = f"## Summary\n\nA.\n\n## Open questions\n\n{questions}\n## Decided\n\n- x\n"
+    assert open_question_count(draft) == 2
+    assert not limit_problems(draft)
+
+
+def test_limit_problems_abbreviations_are_not_sentence_ends() -> None:
+    draft = VALID_DRAFT.replace(
+        "Adds a command. It analyses an issue.",
+        "Adds a command, e.g. for triage. It runs by hand, i.e. not on a timer. "
+        "It posts one comment.",
+    )
+    assert not limit_problems(draft)
+
+
 def test_limit_problems_missing_answer_line() -> None:
     draft = VALID_DRAFT.replace("   **Answer:** yes\n", "")
     assert len(limit_problems(draft)) == 1
 
 
 def test_limit_problems_missing_required_heading() -> None:
-    draft = VALID_DRAFT.replace("## Decided\n", "")
+    draft = VALID_DRAFT.replace("## Decided\n\n- Runs by hand.\n", "")
     assert len(limit_problems(draft)) == 1
 
 

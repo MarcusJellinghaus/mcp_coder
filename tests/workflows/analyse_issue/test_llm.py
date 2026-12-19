@@ -55,6 +55,13 @@ Add a thing.
 
 - Use X."""
 
+DRAFT_5Q = DRAFT_3Q.replace(
+    "3. Third? (default: c)\n   **Answer:**",
+    "3. Third? (default: c)\n   **Answer:**\n"
+    "4. Fourth? (default: d)\n   **Answer:**\n"
+    "5. Fifth? (default: e)\n   **Answer:**",
+)
+
 DATA = AnalysisInput(
     issue_number=42,
     first_run=True,
@@ -163,21 +170,36 @@ def test_rounds_cap_turns_first_five_points_into_questions(
     assert result.questions_left_out == 2
 
 
-def test_rounds_cap_counts_only_free_question_slots(mock_llm: MagicMock) -> None:
-    tasks = {"decision": "tasks", "tasks": ["A", "B", "C", "D"]}
-    mock_llm.side_effect = [
-        _draft(DRAFT_3Q),
+def _rounds_cap(points: list[str], draft: str, final: str) -> list[dict[str, Any]]:
+    tasks = {"decision": "tasks", "tasks": points}
+    return [
+        _draft(draft),
         _verdict(tasks),
-        _draft(DRAFT_3Q),
+        _draft(draft),
         _verdict(tasks),
-        _draft(DRAFT_3Q),
+        _draft(draft),
         _verdict(tasks),
-        _draft(DRAFT_3Q),
+        _draft(final),
     ]
+
+
+def test_rounds_cap_full_draft_counts_points_without_slot(
+    mock_llm: MagicMock,
+) -> None:
+    mock_llm.side_effect = _rounds_cap(["A", "B", "C", "D"], DRAFT_3Q, DRAFT_5Q)
 
     result = _run()
 
     assert result.questions_left_out == 2
+
+
+def test_rounds_cap_duplicate_points_are_not_left_out(mock_llm: MagicMock) -> None:
+    # The drafter merged every point into the 3 existing questions; slots are free.
+    mock_llm.side_effect = _rounds_cap(["A", "B", "C", "D"], DRAFT_3Q, DRAFT_3Q)
+
+    result = _run()
+
+    assert result.questions_left_out == 0
 
 
 def test_supervisor_first_prompt_carries_data_rules_and_draft(

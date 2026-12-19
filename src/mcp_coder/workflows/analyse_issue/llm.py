@@ -352,15 +352,40 @@ def analyse(
         draft, drafter_sid = _repair(llm, reply, drafter_sid, step_name)
 
     existing = open_question_count(draft)
+    offered = points[:MAX_OPEN_QUESTIONS]
     prompt = (
         "The review ended with these points still open, most important first. "
         "Add them to `## Open questions` as questions with a default and an "
         f"`**Answer:**` line, at most {MAX_OPEN_QUESTIONS} questions in total; "
-        "keep existing questions and leave out the least important points that "
-        f"do not fit:\n{_bullets(points[:MAX_OPEN_QUESTIONS])}\n\n"
+        f"keep the {MAX_OPEN_QUESTIONS} most important questions and leave out "
+        f"the rest:\n{_bullets(offered)}\n\n"
         f"{_REPLY_WITH_DRAFT}"
     )
     reply, drafter_sid = _turn(llm, prompt, drafter_sid, "analyse_drafter_final")
     draft, _ = _repair(llm, reply, drafter_sid, "analyse_drafter_final")
-    left_out = max(0, existing + len(points) - MAX_OPEN_QUESTIONS)
-    return AnalysisResult(draft, left_out)
+    return AnalysisResult(
+        draft, _left_out(points, existing, open_question_count(draft))
+    )
+
+
+def _left_out(points: list[str], existing: int, final: int) -> int:
+    """Return the number of questions or points the final draft has no slot for.
+
+    Points beyond :data:`MAX_OPEN_QUESTIONS` are never offered to the drafter.
+    Of the offered points and the existing questions, something was left out
+    only when the final draft is full; a draft with a free slot merged
+    duplicates instead.
+
+    Args:
+        points: The remaining points, most important first.
+        existing: Open questions in the draft before the final turn.
+        final: Open questions in the final draft.
+
+    Returns:
+        The number of questions or points left out.
+    """
+    not_offered = max(0, len(points) - MAX_OPEN_QUESTIONS)
+    if final < MAX_OPEN_QUESTIONS:
+        return not_offered
+    offered = min(len(points), MAX_OPEN_QUESTIONS)
+    return not_offered + max(0, existing + offered - final)

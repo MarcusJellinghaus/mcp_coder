@@ -12,7 +12,7 @@ from mcp_coder.mcp_workspace_github import CommentData, IssueData
 from mcp_coder.workflow_utils.failure_handling import WorkflowAbort
 from mcp_coder.workflows.analyse_issue import core, run_analyse_issue_workflow
 from mcp_coder.workflows.analyse_issue.body import RunKind
-from mcp_coder.workflows.analyse_issue.comments import RunSummary
+from mcp_coder.workflows.analyse_issue.comments import RunSummary, summary_marker
 from mcp_coder.workflows.analyse_issue.definition import ANALYSE_ISSUE
 from mcp_coder.workflows.analyse_issue.finish import WriteOutcome
 from mcp_coder.workflows.analyse_issue.llm import AnalysisResult
@@ -213,6 +213,44 @@ class TestAnalyseIssue:
         _run()
 
         assert _summary(steps).checkout_changed is True
+
+    @pytest.mark.parametrize(
+        "unread",
+        [
+            Snapshot(branch=None, head="abc", status=([], [], [])),
+            Snapshot(branch="main", head=None, status=([], [], [])),
+            Snapshot(branch=None, head=None, status=([], [], [])),
+        ],
+    )
+    def test_branch_or_head_unread_both_times_counts_as_changed(
+        self, steps: MagicMock, unread: Snapshot
+    ) -> None:
+        steps.checkout_snapshot.side_effect = [unread, unread]
+
+        _run()
+
+        assert _summary(steps).checkout_changed is True
+
+    def test_comments_read_counts_only_comments_after_marker(
+        self, steps: MagicMock
+    ) -> None:
+        summary = _comment(11, user="bot")
+        summary["body"] = summary_marker(10)
+        steps.read_comments.return_value = [
+            _comment(9),
+            _comment(10),
+            summary,
+            _comment(12),
+        ]
+
+        _run()
+
+        result = _summary(steps)
+        assert result.comments_read == 2
+        assert result.last_read_id == 12
+        assert result.answer_urls == [
+            f"https://github.com/owner/repo/issues/{ISSUE_NUMBER}#c12"
+        ]
 
     @pytest.mark.parametrize(
         ("base_branch", "expected"),
