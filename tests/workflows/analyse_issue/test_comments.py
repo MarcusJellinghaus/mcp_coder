@@ -153,12 +153,14 @@ class TestNewAnswers:
         result = new_answers(comments, None, TRUSTED)
         assert [c["id"] for c in result] == [1, 3]
 
-    @pytest.mark.parametrize("body", ["/analyse", " /approve\n"])
+    @pytest.mark.parametrize("body", ["/analyse", " /approve\n", "  /analyse_auto \n"])
     def test_drops_github_command(self, body: str) -> None:
         comments = [_comment(1, body), _comment(2, "answer")]
         assert [c["id"] for c in new_answers(comments, None, TRUSTED)] == [2]
 
-    @pytest.mark.parametrize("body", ["/analyse please", "/analysed"])
+    @pytest.mark.parametrize(
+        "body", ["/analyse please", "/analysed", "/analyse_auto please"]
+    )
     def test_keeps_text_beyond_command(self, body: str) -> None:
         comments = [_comment(1, body)]
         assert [c["id"] for c in new_answers(comments, None, TRUSTED)] == [1]
@@ -234,6 +236,18 @@ class TestSummaryComment:
             last_read_id=answer["id"],
         )
         assert secret not in summary_comment(summary)
+
+    def test_approval_line_before_marker(self) -> None:
+        line = "Approved: status-02:awaiting-planning."
+        summary = replace(EMPTY_SUMMARY, last_read_id=5, approval_line=line)
+        lines = summary_comment(summary).splitlines()
+        assert lines[-3:] == [line, "", summary_marker(5)]
+
+    def test_no_approval_line_leaves_comment_unchanged(self) -> None:
+        assert summary_comment(replace(EMPTY_SUMMARY, approval_line=None)) == (
+            "## 🤖 Issue analysis\n\nComments read: 0.\nOpen questions left: 0.\n\n"
+            f"{summary_marker(None)}"
+        )
 
 
 class TestRerunComment:

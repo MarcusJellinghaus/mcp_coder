@@ -46,7 +46,7 @@ from .body import (
     original_idea,
     split_first_run,
 )
-from .definition import ACCEPTED_LABEL_IDS, BUSY_LABEL_ID
+from .definition import ACCEPTED_LABEL_IDS
 from .llm import (
     AnalysisError,
     AnalysisFailure,
@@ -149,7 +149,9 @@ def _manager(run: RunContext, stage: str, message: str) -> IssueManager:
         raise WorkflowAbort("general", stage, message) from exc
 
 
-def claim_issue(project_dir: Path, issue_number: int) -> IssueData | None:
+def claim_issue(
+    project_dir: Path, issue_number: int, busy_label_id: str
+) -> IssueData | None:
     """Read the issue and set the busy label when the run may start.
 
     The issue must be open and carry exactly one workflow status label, one
@@ -158,6 +160,7 @@ def claim_issue(project_dir: Path, issue_number: int) -> IssueData | None:
     Args:
         project_dir: Project git repository.
         issue_number: Issue to analyse.
+        busy_label_id: Label ID of the run's busy label.
 
     Returns:
         The issue as read before the label change, or None when it cannot be
@@ -189,7 +192,7 @@ def claim_issue(project_dir: Path, issue_number: int) -> IssueData | None:
         claimed = update_workflow_label(
             manager,
             from_label_id=status_ids[0],
-            to_label_id=BUSY_LABEL_ID,
+            to_label_id=busy_label_id,
             validated_issue_number=issue_number,
             log_level=OUTPUT,
         )

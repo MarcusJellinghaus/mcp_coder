@@ -29,7 +29,8 @@ class TestStageIndex:
             ("status-05:plan-ready", 4),
             ("status-14:plan-review-bot", 5),
             ("status-02:awaiting-planning", 6),
-            ("status-11:issue-analysis-bot", 7),
+            ("status-11a:issue-analysis-auto-bot", 7),
+            ("status-11:issue-analysis-bot", 8),
         ],
     )
     def test_stage_label_maps_to_position(self, label: str, expected: int) -> None:
@@ -41,6 +42,9 @@ class TestStageIndex:
         assert PRIORITY_ORDER.index(
             "status-11:issue-analysis-bot"
         ) > PRIORITY_ORDER.index("status-02:awaiting-planning")
+
+    def test_analyse_issue_auto_comes_directly_before_analyse_issue(self) -> None:
+        assert PRIORITY_ORDER[-2] == "status-11a:issue-analysis-auto-bot"
 
     def test_issue_without_stage_label_sorts_last(self) -> None:
         issue = make_issue_data(labels=["bug", "status-01:created"])

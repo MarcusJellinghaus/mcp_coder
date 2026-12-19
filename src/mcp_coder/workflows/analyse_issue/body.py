@@ -256,6 +256,18 @@ def open_question_count(draft: str) -> int:
     return len(_question_lines(draft.split("\n")))
 
 
+def open_questions_none(draft: str) -> bool:
+    """Return True when ``## Open questions`` holds exactly ``None.`` (stripped).
+
+    Stricter than :func:`open_question_count`: a question written as plain
+    text instead of a list item makes this False.
+    """
+    section = _section_lines(draft.split("\n"), "## Open questions")
+    if section is None:
+        return False
+    return "\n".join(section).strip() == "None."
+
+
 def _questions_without_answer(lines: list[str], questions: list[int]) -> bool:
     """Return True if a question line is not followed by an ``**Answer:**`` line."""
     for index in questions:

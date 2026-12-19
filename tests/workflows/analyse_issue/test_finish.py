@@ -1,5 +1,6 @@
 """Tests for the end sequence of the analyse-issue workflow."""
 
+import dataclasses
 import logging
 from pathlib import Path
 from typing import Any, cast
@@ -29,6 +30,8 @@ from mcp_coder.workflows.analyse_issue.comments import (
 )
 from mcp_coder.workflows.analyse_issue.definition import (
     ANALYSE_ISSUE,
+    ANALYSE_ISSUE_AUTO,
+    BUSY_AUTO_LABEL_ID,
     BUSY_LABEL_ID,
     SUCCESS_LABEL_ID,
 )
@@ -40,6 +43,7 @@ NEW_BODY = "new one\nnew two"
 _LOOKUPS = build_label_lookups(load_labels_config(get_labels_config_path()))
 ID_TO_NAME = _LOOKUPS["id_to_name"]
 BUSY_NAME = ID_TO_NAME[BUSY_LABEL_ID]
+BUSY_AUTO_NAME = ID_TO_NAME[BUSY_AUTO_LABEL_ID]
 
 
 def _issue(**overrides: Any) -> IssueData:
@@ -103,6 +107,11 @@ def fixture_run(tmp_path: Path) -> RunContext:
     )
 
 
+@pytest.fixture(name="auto_run")
+def fixture_auto_run(run: RunContext) -> RunContext:
+    return dataclasses.replace(run, definition=ANALYSE_ISSUE_AUTO)
+
+
 @pytest.fixture(name="manager")
 def fixture_manager(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
     manager = MagicMock()
@@ -138,9 +147,10 @@ class TestWriteBody:
     ) -> None:
         manager.get_issue_or_raise.return_value = fresh
 
-        outcome = finish.write_body(run, _issue(), NEW_BODY)
+        outcome, last = finish.write_body(run, _issue(), NEW_BODY)
 
         assert outcome is finish.WriteOutcome.CLOSED_OR_MOVED
+        assert last is fresh
         manager.edit_issue.assert_not_called()
         trust.assert_not_called()
 
@@ -156,11 +166,13 @@ class TestWriteBody:
         trust: MagicMock,
         fresh_body: str,
     ) -> None:
-        manager.get_issue_or_raise.return_value = _issue(body=fresh_body)
+        fresh = _issue(body=fresh_body)
+        manager.get_issue_or_raise.return_value = fresh
 
-        outcome = finish.write_body(run, _issue(), NEW_BODY)
+        outcome, last = finish.write_body(run, _issue(), NEW_BODY)
 
         assert outcome is finish.WriteOutcome.BODY_CHANGED
+        assert last is fresh
         manager.edit_issue.assert_not_called()
         trust.assert_not_called()
 
@@ -198,15 +210,14 @@ class TestWriteBody:
     def test_written_with_empty_edit_result_and_crlf_reread(
         self, run: RunContext, manager: MagicMock, trust: MagicMock
     ) -> None:
-        manager.get_issue_or_raise.side_effect = [
-            _issue(),
-            _issue(body=NEW_BODY.replace("\n", "\r\n")),
-        ]
+        read_back = _issue(body=NEW_BODY.replace("\n", "\r\n"), title="New title")
+        manager.get_issue_or_raise.side_effect = [_issue(), read_back]
         manager.edit_issue.return_value = {}
 
-        outcome = finish.write_body(run, _issue(), NEW_BODY)
+        outcome, last = finish.write_body(run, _issue(), NEW_BODY)
 
         assert outcome is finish.WriteOutcome.WRITTEN
+        assert last is read_back
         manager.edit_issue.assert_called_once_with(ISSUE_NUMBER, body=NEW_BODY)
         trust.assert_called_once()
 
@@ -241,6 +252,29 @@ class TestWriteBody:
             finish.write_body(run, _issue(), NEW_BODY)
 
         assert "may already be updated" in info.value.message
+
+    def test_auto_run_at_normal_busy_is_moved(
+        self, auto_run: RunContext, manager: MagicMock, trust: MagicMock
+    ) -> None:
+        manager.get_issue_or_raise.return_value = _issue(labels=[BUSY_NAME])
+
+        outcome, _ = finish.write_body(auto_run, _issue(), NEW_BODY)
+
+        assert outcome is finish.WriteOutcome.CLOSED_OR_MOVED
+        manager.edit_issue.assert_not_called()
+
+    def test_auto_run_at_auto_busy_is_written(
+        self, auto_run: RunContext, manager: MagicMock, trust: MagicMock
+    ) -> None:
+        manager.get_issue_or_raise.side_effect = [
+            _issue(labels=[BUSY_AUTO_NAME]),
+            _issue(labels=[BUSY_AUTO_NAME], body=NEW_BODY),
+        ]
+
+        outcome, _ = finish.write_body(auto_run, _issue(), NEW_BODY)
+
+        assert outcome is finish.WriteOutcome.WRITTEN
+        manager.edit_issue.assert_called_once_with(ISSUE_NUMBER, body=NEW_BODY)
 
 
 # --- post_summary ------------------------------------------------------------
@@ -326,4 +360,28 @@ def test_finish_returns_final_label_rc(
     assert finish.finish(run) == rc
     apply.assert_called_once_with(
         run.project_dir, BUSY_LABEL_ID, SUCCESS_LABEL_ID, ISSUE_NUMBER
+    )
+
+
+def test_finish_uses_definition_busy_label(
+    auto_run: RunContext, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    apply = MagicMock(return_value=0)
+    monkeypatch.setattr(finish, "apply_final_label", apply)
+
+    assert finish.finish(auto_run) == 0
+    apply.assert_called_once_with(
+        auto_run.project_dir, BUSY_AUTO_LABEL_ID, SUCCESS_LABEL_ID, ISSUE_NUMBER
+    )
+
+
+def test_finish_passes_target_label(
+    auto_run: RunContext, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    apply = MagicMock(return_value=0)
+    monkeypatch.setattr(finish, "apply_final_label", apply)
+
+    assert finish.finish(auto_run, "awaiting_planning") == 0
+    apply.assert_called_once_with(
+        auto_run.project_dir, BUSY_AUTO_LABEL_ID, "awaiting_planning", ISSUE_NUMBER
     )

@@ -9,6 +9,7 @@ import pytest
 
 from mcp_coder.utils.subprocess_runner import CommandOptions, execute_subprocess
 from mcp_coder.workflows.coordinator import (
+    ANALYSE_ISSUE_AUTO_COMMAND_WINDOWS,
     ANALYSE_ISSUE_COMMAND_WINDOWS,
     CREATE_PLAN_COMMAND_WINDOWS,
     CREATE_PR_COMMAND_WINDOWS,
@@ -37,6 +38,11 @@ WORKFLOWS = [  # (template, command) — the args after "--log-level INFO"
     pytest.param(FIX_CI_COMMAND_WINDOWS, "fix-ci", id="fix-ci"),
     pytest.param(FIX_CONFLICT_COMMAND_WINDOWS, "fix-conflict", id="fix-conflict"),
     pytest.param(ANALYSE_ISSUE_COMMAND_WINDOWS, "analyse-issue 42", id="analyse-issue"),
+    pytest.param(
+        ANALYSE_ISSUE_AUTO_COMMAND_WINDOWS,
+        "analyse-issue 42 --auto-approve",
+        id="analyse-issue-auto",
+    ),
 ]
 
 STUB = """@echo off

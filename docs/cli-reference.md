@@ -162,13 +162,14 @@ Report sections, checks and options: [CLI command details](cli-details.md#verify
 
 ### analyse-issue
 
-Analyse a GitHub issue, rewrite its body in the issue-conversation layout (upper part for you, original idea kept verbatim, lower part for the LLM) and set `status-11q:issue-your-turn` with the open questions. The coordinator dispatches it for `status-11:issue-analysis-bot` only with `issue_conversation = true` (set by the `/analyse` GitHub command); otherwise run it by hand.
+Analyse a GitHub issue, rewrite its body in the issue-conversation layout (upper part for you, original idea kept verbatim, lower part for the LLM) and set `status-11q:issue-your-turn` with the open questions. The coordinator dispatches it for `status-11:issue-analysis-bot` only with `issue_conversation = true` (set by the `/analyse` GitHub command), and as `analyse-issue-auto` (with `--auto-approve`) for `status-11a:issue-analysis-auto-bot` (set by `/analyse_auto`); otherwise run it by hand.
 
 ```bash
 mcp-coder analyse-issue ISSUE_NUMBER [OPTIONS]
 ```
 
-- **Accepted statuses**: the issue must be open and at `status-01:created`, `status-01b:analysed-awaiting-blocker`, `status-11:issue-analysis-bot`, `status-11i:issue-analysing`, `status-11q:issue-your-turn` or one of the `status-11f*` failure labels. The run sets `status-11i:issue-analysing` while it works.
+- **`--auto-approve`**: approve the issue (`status-02`, or `status-01b` with an open native blocker) when no open questions remain and every approval condition holds; otherwise `status-11q` with the reason in the summary comment ([conditions](processes-prompts/processes/11-automated-issue-analysis.md#analyse_auto)).
+- **Accepted statuses**: the issue must be open and at `status-01:created`, `status-01b:analysed-awaiting-blocker`, `status-11:issue-analysis-bot`, `status-11i:issue-analysing`, `status-11a:issue-analysis-auto-bot`, `status-11ai:issue-analysing-auto`, `status-11q:issue-your-turn` or one of the `status-11f*` failure labels. The run sets `status-11i:issue-analysing` while it works, `status-11ai:issue-analysing-auto` with `--auto-approve`.
 - **Config**: `update_issue_labels` and `post_issue_comments` must be on for the repository (`[coordinator.repos.*]` in `config.toml`); otherwise the command refuses to start. It has no flags to switch them on.
 - **Checkout**: a clean working tree is not required; the summary comment says when the checkout changed during the run.
 - **Exit codes**: `0` when the body was rewritten, and also when nothing was written because the body changed during the run (a "please run again" comment is posted), the issue was closed or its status changed. `1` for a refused start (wrong status, closed issue, config off) or a failed run (a `status-11f*` label and a comment).
@@ -178,6 +179,7 @@ See [Automated issue analysis](processes-prompts/processes/11-automated-issue-an
 ```bash
 mcp-coder analyse-issue 123
 mcp-coder analyse-issue 123 --project-dir /path/to/project
+mcp-coder analyse-issue 123 --auto-approve
 ```
 
 ---
@@ -337,7 +339,7 @@ Reuses the same `check_and_fix_ci` loop as `implement`. CI passing returns the i
 
 ### coordinator
 
-Monitor GitHub issues and dispatch workflows (create-plan, implement, create-pr, and the optional review-plan, review-implementation and analyse-issue — the last for `status-11` with `issue_conversation` on) as Jenkins jobs, based on each issue's status label. It also checks open PRs and routes merge conflicts, failing CI, code-scanning alerts and review comments — only while the repo's executor job has capacity; `vscodeclaude launch` no longer runs these checks. Repositories come from `[coordinator.repos.*]` in `config.toml`; Jenkins access from `[jenkins]`.
+Monitor GitHub issues and dispatch workflows (create-plan, implement, create-pr, and the optional review-plan, review-implementation, analyse-issue and analyse-issue-auto — the last two for `status-11` / `status-11a` with `issue_conversation` on) as Jenkins jobs, based on each issue's status label. It also checks open PRs and routes merge conflicts, failing CI, code-scanning alerts and review comments — only while the repo's executor job has capacity; `vscodeclaude launch` no longer runs these checks. Repositories come from `[coordinator.repos.*]` in `config.toml`; Jenkins access from `[jenkins]`.
 
 ```bash
 mcp-coder coordinator (--all | --repo REPO_NAME) [OPTIONS]
@@ -611,7 +613,7 @@ mcp-coder gh-tool define-labels [OPTIONS]
 - `--dry-run` previews the changes without applying them.
 - `--init` assigns the default label to open issues without a status label.
 - `--validate` checks all open issues for errors (multiple status labels) and warnings (stale bot processes).
-- `--generate-github-actions` writes `label-new-issues.yml` and `approve-command.yml` to `.github/workflows/`, plus `analyse-command.yml` when `issue_conversation` is on for the repo.
+- `--generate-github-actions` writes `label-new-issues.yml` and `approve-command.yml` to `.github/workflows/`, plus `analyse-command.yml` (`/analyse` and `/analyse_auto`) when `issue_conversation` is on for the repo.
 - `--all` enables all three optional operations.
 
 The summary reports both label sets:

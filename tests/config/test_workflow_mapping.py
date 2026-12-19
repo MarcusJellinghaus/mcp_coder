@@ -3,6 +3,8 @@
 from mcp_coder.config.workflow_mapping import (
     BUSY_OF_STEP,
     DISPATCH_OF_STEP,
+    ISSUE_ANALYSIS_DISPATCH_LABELS,
+    ISSUE_ANALYSIS_STEPS,
     STEP_OF_LABEL,
     WORKFLOW_MAPPING,
 )
@@ -29,6 +31,28 @@ def test_analyse_issue_entry() -> None:
     assert DISPATCH_OF_STEP["analyse-issue"] == "status-11:issue-analysis-bot"
     assert BUSY_OF_STEP["analyse-issue"] == "status-11i:issue-analysing"
     assert STEP_OF_LABEL["status-11i:issue-analysing"] == "analyse-issue"
+
+
+def test_analyse_issue_auto_entry() -> None:
+    assert WORKFLOW_MAPPING["status-11a:issue-analysis-auto-bot"] == {
+        "workflow": "analyse-issue-auto",
+        "branch_strategy": "main",
+        "next_label": "status-11ai:issue-analysing-auto",
+    }
+    assert DISPATCH_OF_STEP["analyse-issue-auto"] == (
+        "status-11a:issue-analysis-auto-bot"
+    )
+    assert BUSY_OF_STEP["analyse-issue-auto"] == "status-11ai:issue-analysing-auto"
+    assert STEP_OF_LABEL["status-11a:issue-analysis-auto-bot"] == ("analyse-issue-auto")
+    assert STEP_OF_LABEL["status-11ai:issue-analysing-auto"] == "analyse-issue-auto"
+
+
+def test_issue_analysis_steps_and_dispatch_labels() -> None:
+    assert ISSUE_ANALYSIS_STEPS == ("analyse-issue", "analyse-issue-auto")
+    assert sorted(ISSUE_ANALYSIS_DISPATCH_LABELS) == [
+        "status-11:issue-analysis-bot",
+        "status-11a:issue-analysis-auto-bot",
+    ]
 
 
 def test_every_mapping_label_maps_to_its_step() -> None:

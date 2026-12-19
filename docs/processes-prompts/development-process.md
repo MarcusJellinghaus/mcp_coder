@@ -48,7 +48,7 @@ flowchart TD
     F3(["/pr_comment_triage"])
 
     S01 --> H1 --> S02 --> A2
-    S01 -.->|"/analyse (issue_conversation)"| S11 --> A10 --> S11Q --> H1
+    S01 -.->|"/analyse or /analyse_auto (issue_conversation)"| S11 --> A10 --> S11Q --> H1
 
     A2 -->|"manual review"| S04 --> H3 --> S05
     A2 -.->|"auto_review_plan"| S14 --> A8 --> S05
@@ -107,7 +107,7 @@ Full state machine incl. failure labels: [workflow matrix](https://htmlpreview.g
 | PR creation | `status-08:ready-pr` | Automated (`create-pr`) | none | [pr-creation](processes/08-pr-creation.md) |
 | PR merge | `status-10:pr-created` | GitHub UI; automated with [`auto_merge`](../configuration/config.md#auto-merge) (→ `status-99`) or by `/epic_run` through [`gh-tool merge-pr`](../cli-reference.md#gh-tool-merge-pr) when merging is on for the run (`[epic_run] merge`) | `/check_branch_status` | [pr-merge](processes/10-pr-merge.md) |
 | PR follow-up | `status-71`, `status-81`, `status-91` | Automated (71, 81); interactive LLM session (91) | `/pr_comment_triage`, `/check_branch_status`, `/rebase` | [pr-follow-up](processes/71-pr-follow-up.md) |
-| Automated issue analysis | `status-11` (with `issue_conversation`; started by `/analyse`) | Automated (`analyse-issue`) | `/check_branch_status`, `/issue_approve` | [automated-issue-analysis](processes/11-automated-issue-analysis.md) |
+| Automated issue analysis | `status-11` / `11a` (with `issue_conversation`; started by `/analyse` or `/analyse_auto`) | Automated (`analyse-issue`, `analyse-issue-auto`) | `/check_branch_status`, `/issue_approve` | [automated-issue-analysis](processes/11-automated-issue-analysis.md) |
 | Automated plan review | `status-14` (with `auto_review_plan`) | Automated (`review-plan`) | `/check_branch_status` | [automated-plan-review](processes/14-automated-plan-review.md) |
 | Automated code review | `status-17` (with `auto_review_implementation`) | Automated (`review-implementation`) | `/check_branch_status`, `/implementation_finalise` | [automated-code-review](processes/17-automated-code-review.md) |
 | Failure handling | any failure label | Interactive LLM session | `/check_branch_status` | [failure-handling](processes/failure-handling.md) |

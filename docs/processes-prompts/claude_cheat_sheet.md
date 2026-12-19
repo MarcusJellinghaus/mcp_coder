@@ -50,6 +50,7 @@ Comments on the GitHub issue, not skills ([details](processes/01-issue-discussio
 |---------|-------------|
 | `/approve` | Approve the issue (→ 02, or → 01b with an open native blocker); skill counterpart `/issue_approve` |
 | `/analyse` | Let the bot analyse the issue (→ 11); only with `issue_conversation = true` for the repository; skill counterpart `/issue_analyse` |
+| `/analyse_auto` | Like `/analyse` (→ 11a), but the bot approves the issue itself when no questions remain (→ 02 / 01b, else → 11q); skill counterpart `/issue_analyse_supervisor` |
 
 ---
 
@@ -130,7 +131,7 @@ Restart with `mcp-coder gh-tool set-status status-14:plan-review-bot`.
 
 ### Automated issue analysis
 
-Restart with `/analyse` (comment) or `mcp-coder gh-tool set-status status-11:issue-analysis-bot --issue <N>` when `issue_conversation` is on; otherwise `mcp-coder analyse-issue <N>`.
+Restart with `/analyse` or `/analyse_auto` (comment) or `mcp-coder gh-tool set-status status-11:issue-analysis-bot --issue <N>` when `issue_conversation` is on; otherwise `mcp-coder analyse-issue <N>`.
 
 | Failure label | Reason |
 |---------------|--------|

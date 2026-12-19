@@ -121,6 +121,7 @@ def test_dismiss_on_round_one(mock_llm: MagicMock) -> None:
 
     assert result.draft == DRAFT
     assert result.questions_left_out == 0
+    assert result.dismissed is True
     assert mock_llm.call_count == 2
     assert _sid(mock_llm, 0) is None
     assert _sid(mock_llm, 1) is None
@@ -169,6 +170,7 @@ def test_rounds_cap_turns_first_five_points_into_questions(
     assert _sid(mock_llm, 6) == "d1"
     assert result.draft == DRAFT_3Q
     assert result.questions_left_out == 2
+    assert result.dismissed is False
 
 
 def _rounds_cap(points: list[str], draft: str, final: str) -> list[dict[str, Any]]:
@@ -238,6 +240,7 @@ def test_escalate_goes_to_final_turn(mock_llm: MagicMock) -> None:
     assert "Needs a human call" in _prompt(mock_llm, 2)
     assert result.draft == DRAFT_3Q
     assert result.questions_left_out == 0
+    assert result.dismissed is False
 
 
 def test_limit_problem_fixed_on_second_repair(mock_llm: MagicMock) -> None:

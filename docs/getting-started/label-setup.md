@@ -50,8 +50,8 @@ coordinator, PR-health checks, issue-stats or vscodeclaude.
 An issue with an open native GitHub "blocked by" link is skipped the same way; the skip ends by
 itself when the blocker closes, also across repos. A just-added link can be missed for a while
 (issue-cache search lag), while a label change is seen at once, so the `blocked` label stays the
-reliable guard. Exception: issues at `status-11:issue-analysis-bot` / `status-11i:issue-analysing`
-are analysed despite open native blockers (the ignore labels still skip them). vscodeclaude keeps an existing session for a natively blocked issue
+reliable guard. Exception: issues at `status-11:issue-analysis-bot` / `status-11i:issue-analysing` /
+`status-11a:issue-analysis-auto-bot` / `status-11ai:issue-analysing-auto` are analysed despite open native blockers (the ignore labels still skip them). vscodeclaude keeps an existing session for a natively blocked issue
 (`Blocked (dependency)`) instead of deleting it.
 
 Create-only sync covers the ignore labels and the `hub_labels` entries (e.g. `pinned`, the label that pins an issue in the hub):
@@ -127,7 +127,7 @@ To automate label management, set up these GitHub Actions in your repository.
 > mcp-coder gh-tool define-labels --generate-github-actions
 > ```
 > This writes `label-new-issues.yml` and `approve-command.yml` to `.github/workflows/` based on the `default` and `promotes_to` fields in the bundled labels.
-> With `issue_conversation = true` for the repo in this machine's `config.toml`, it also writes `analyse-command.yml` (the [`/analyse` GitHub command](../processes-prompts/processes/11-automated-issue-analysis.md)). With the flag off, an existing `analyse-command.yml` is left alone and a note is printed.
+> With `issue_conversation = true` for the repo in this machine's `config.toml`, it also writes `analyse-command.yml` (the [`/analyse` and `/analyse_auto` GitHub commands](../processes-prompts/processes/11-automated-issue-analysis.md)). With the flag off, an existing `analyse-command.yml` is left alone and a note is printed.
 
 > Existing repositories: re-run `mcp-coder gh-tool define-labels --generate-github-actions` to pick up the `/approve` trust gate, `permissions: {}` and the pinned action.
 
@@ -336,14 +336,16 @@ Automated review can also emit fine-grained failure labels (`status-14f-*` for p
 ### Issue Analysis Labels
 
 The `status-11*` labels are deployed in every repository. They are used when
-`issue_conversation` is on for the repo (the `/analyse` GitHub command and coordinator pickup,
-see [Configuration Guide](../configuration/config.md)) or when you run `mcp-coder analyse-issue`
-by hand.
+`issue_conversation` is on for the repo (the `/analyse` and `/analyse_auto` GitHub commands and
+coordinator pickup, see [Configuration Guide](../configuration/config.md)) or when you run
+`mcp-coder analyse-issue` by hand.
 
 | Label | Description |
 |-------|-------------|
 | `status-11:issue-analysis-bot` | Issue queued for automated issue analysis |
+| `status-11a:issue-analysis-auto-bot` | Issue queued for automated issue analysis with auto-approval |
 | `status-11i:issue-analysing` | Issue being analysed (auto/in-progress) |
+| `status-11ai:issue-analysing-auto` | Issue being analysed, approved if no questions remain (auto/in-progress) |
 | `status-11q:issue-your-turn` | Issue analysed: open questions or a draft await the author |
 | `status-11f*` | Automated issue analysis failed (`11f`, `11f-timeout`, `11f-mcp`) |
 

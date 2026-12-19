@@ -6,7 +6,8 @@ This module centralizes all command templates used by the coordinator package:
 
 All templates support format string placeholders:
 - {log_level}: Logging level to use (debug, info, warning, error)
-- {issue_number}: GitHub issue number (for create-plan and analyse-issue)
+- {issue_number}: GitHub issue number (for create-plan, analyse-issue and
+  analyse-issue-auto)
 - {branch_name}: Git branch name (for implement and create-pr workflows)
 """
 
@@ -262,6 +263,14 @@ ANALYSE_ISSUE_COMMAND_TEMPLATE: str = _linux_setup_template(
     issue_flag=True,
 )
 
+ANALYSE_ISSUE_AUTO_COMMAND_TEMPLATE: str = _linux_setup_template(
+    "analyse-issue {issue_number} --auto-approve",
+    "status-11f:issue-analysis-failed",
+    "status-11ai:issue-analysing-auto",
+    checkout="main",
+    issue_flag=True,
+)
+
 # Windows workflow command templates
 # Built by _windows_template: each runs `mcp-coder setup` before the command,
 # with the same watchdog on setup failure and after the command.
@@ -367,6 +376,13 @@ ANALYSE_ISSUE_COMMAND_WINDOWS: str = _windows_template(
     issue_flag=True,
 )
 
+ANALYSE_ISSUE_AUTO_COMMAND_WINDOWS: str = _windows_template(
+    "analyse-issue {issue_number} --auto-approve",
+    "status-11f:issue-analysis-failed",
+    "status-11ai:issue-analysing-auto",
+    issue_flag=True,
+)
+
 # Data-driven workflow dispatch table.
 # Maps a workflow name to its (linux_template, windows_template) pair so the
 # coordinator can select templates by lookup instead of mirrored if/elif ladders.
@@ -384,6 +400,10 @@ WORKFLOW_TEMPLATES: dict[str, tuple[str, str]] = {
     "fix-conflict": (FIX_CONFLICT_COMMAND_TEMPLATE, FIX_CONFLICT_COMMAND_WINDOWS),
     "fix-ci": (FIX_CI_COMMAND_TEMPLATE, FIX_CI_COMMAND_WINDOWS),
     "analyse-issue": (ANALYSE_ISSUE_COMMAND_TEMPLATE, ANALYSE_ISSUE_COMMAND_WINDOWS),
+    "analyse-issue-auto": (
+        ANALYSE_ISSUE_AUTO_COMMAND_TEMPLATE,
+        ANALYSE_ISSUE_AUTO_COMMAND_WINDOWS,
+    ),
 }
 
 # Dispatch order (highest first): reverse pipeline order, closest to done first.
@@ -396,5 +416,6 @@ PRIORITY_ORDER: list[str] = [
     "status-05:plan-ready",  # implement
     "status-14:plan-review-bot",  # review-plan
     "status-02:awaiting-planning",  # create-plan (furthest from done)
+    "status-11a:issue-analysis-auto-bot",  # analyse-issue-auto
     "status-11:issue-analysis-bot",  # analyse-issue (before the pipeline starts)
 ]

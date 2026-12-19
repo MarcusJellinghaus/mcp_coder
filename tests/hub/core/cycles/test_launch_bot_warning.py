@@ -52,6 +52,7 @@ from tests.hub.core.cycles.conftest import (
 S05 = "status-05:plan-ready"
 S06 = "status-06:implementing"
 S11 = "status-11:issue-analysis-bot"
+S11A = "status-11a:issue-analysis-auto-bot"
 IDLE = ExecutorSummary(busy=1, total=2, queued=0)
 CLEARED = (logging.INFO, "Launch bot warning cleared")
 
@@ -308,6 +309,7 @@ def test_issue_skipped_on_purpose_never_counts_as_waiting(
 
 
 @pytest.mark.usefixtures("config_errors", "ignore_labels")
+@pytest.mark.parametrize("label", [S11, S11A], ids=["analyse", "analyse-auto"])
 @pytest.mark.parametrize(
     ("issue_conversation", "warns"),
     [(False, False), (True, True)],
@@ -318,8 +320,9 @@ def test_analyse_issue_pickup_waits_only_with_issue_conversation_on(
     bot_log: pytest.LogCaptureFixture,
     issue_conversation: bool,
     warns: bool,
+    label: str,
 ) -> None:
-    issues = {_key(1): _issue(1, S11)}
+    issues = {_key(1): _issue(1, label)}
     registry = RepoRegistry(
         refs=(replace(make_repo_ref("a"), issue_conversation=issue_conversation),)
     )

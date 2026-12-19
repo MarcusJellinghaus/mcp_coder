@@ -118,10 +118,13 @@ class AnalysisResult:
     Attributes:
         draft: The LLM draft, without original idea and base branch.
         questions_left_out: Remaining points with no free question slot.
+        dismissed: True only when the supervisor's verdict was ``dismiss``;
+            False after ``escalate`` or the rounds cap.
     """
 
     draft: str
     questions_left_out: int
+    dismissed: bool = False
 
 
 @dataclass(frozen=True)
@@ -359,7 +362,7 @@ def analyse(
         verdict, supervisor_sid = _verdict(llm, prompt, supervisor_sid, round_number)
         logger.info("Round %d: supervisor decided %s", round_number, verdict.decision)
         if verdict.decision == "dismiss":
-            return AnalysisResult(draft, 0)
+            return AnalysisResult(draft, 0, dismissed=True)
         points = verdict.tasks or [verdict.escalate_reason or "open point"]
         if verdict.decision == "escalate" or round_number == MAX_REVIEW_ROUNDS:
             break

@@ -63,9 +63,9 @@ class TestWorkflowLabelsFromConfig:
         # Load the actual config to test against
         labels_config = load_labels_config(labels_config_path)
 
-        # Verify we have exactly 55 labels
-        assert len(labels_config["workflow_labels"]) == 55, (
-            "Config should contain exactly 55 workflow labels"
+        # Verify we have exactly 57 labels
+        assert len(labels_config["workflow_labels"]) == 57, (
+            "Config should contain exactly 57 workflow labels"
         )
 
         # Verify each label has correct structure
@@ -151,7 +151,9 @@ class TestWorkflowLabelsFromConfig:
             "status-17f-tasks:code-review-open-tasks",
             "status-17f-ci-unknown:code-review-ci-unknown",
             "status-11:issue-analysis-bot",
+            "status-11a:issue-analysis-auto-bot",
             "status-11i:issue-analysing",
+            "status-11ai:issue-analysing-auto",
             "status-11q:issue-your-turn",
             "status-11f:issue-analysis-failed",
             "status-11f-timeout:issue-analysis-llm-timeout",

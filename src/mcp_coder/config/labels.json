@@ -694,12 +694,29 @@
       "flow": 21
     },
     {
+      "internal_id": "issue_analysis_auto_bot",
+      "name": "status-11a:issue-analysis-auto-bot",
+      "color": "6ee7b7",
+      "description": "Issue queued for automated issue analysis with auto-approval",
+      "category": "bot_pickup",
+      "flow": 22
+    },
+    {
       "internal_id": "issue_analysing",
       "name": "status-11i:issue-analysing",
       "color": "a7f3d0",
       "description": "Issue being analysed (auto/in-progress)",
       "category": "bot_busy",
       "flow": 23,
+      "stale_timeout_minutes": 30
+    },
+    {
+      "internal_id": "issue_analysing_auto",
+      "name": "status-11ai:issue-analysing-auto",
+      "color": "a7f3d0",
+      "description": "Issue being analysed, approved if no questions remain (auto/in-progress)",
+      "category": "bot_busy",
+      "flow": 24,
       "stale_timeout_minutes": 30
     },
     {

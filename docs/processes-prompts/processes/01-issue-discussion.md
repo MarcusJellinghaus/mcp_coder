@@ -46,11 +46,12 @@ A GitHub command is a comment on the GitHub issue; a slash command is a skill yo
 | Typed in | a comment on the GitHub issue | a Claude Code session |
 | Run by | a GitHub Action that changes the status; the coordinator then starts the bot | Claude, in your session |
 | Analyse, you decide | `/analyse` | `/issue_analyse` |
+| Analyse, approved if no questions remain | `/analyse_auto` | `/issue_analyse_supervisor` |
 | Approve | `/approve` | `/issue_approve` |
 
 The comment must be the command alone, from the repository owner, a member or a collaborator. `define-labels --generate-github-actions` writes the Actions ([Label Setup](../../getting-started/label-setup.md)).
 
-`/analyse` sets `status-11:issue-analysis-bot` and works only when `issue_conversation = true` is set for the repository ([Configuration Guide](../../configuration/config.md)); details in [Automated Issue Analysis](11-automated-issue-analysis.md).
+`/analyse` sets `status-11:issue-analysis-bot`, `/analyse_auto` sets `status-11a:issue-analysis-auto-bot`; both work only when `issue_conversation = true` is set for the repository ([Configuration Guide](../../configuration/config.md)); details in [Automated Issue Analysis](11-automated-issue-analysis.md).
 
 Naming rule: skill counterparts of GitHub commands start with `/issue_`; GitHub commands don't.
 

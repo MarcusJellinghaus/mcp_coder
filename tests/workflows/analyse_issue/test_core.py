@@ -4,7 +4,7 @@ import dataclasses
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any, cast
-from unittest.mock import MagicMock, patch
+from unittest.mock import ANY, MagicMock, patch
 
 import pytest
 
@@ -13,7 +13,11 @@ from mcp_coder.workflow_utils.failure_handling import WorkflowAbort
 from mcp_coder.workflows.analyse_issue import core, run_analyse_issue_workflow
 from mcp_coder.workflows.analyse_issue.body import RunKind
 from mcp_coder.workflows.analyse_issue.comments import RunSummary, summary_marker
-from mcp_coder.workflows.analyse_issue.definition import ANALYSE_ISSUE
+from mcp_coder.workflows.analyse_issue.definition import (
+    ANALYSE_ISSUE,
+    ANALYSE_ISSUE_AUTO,
+    SUCCESS_LABEL_ID,
+)
 from mcp_coder.workflows.analyse_issue.finish import WriteOutcome
 from mcp_coder.workflows.analyse_issue.llm import AnalysisResult
 from mcp_coder.workflows.analyse_issue.steps import LinkedIssues, Snapshot
@@ -38,6 +42,7 @@ STEP_NAMES = [
     "build_body",
     "write_body",
     "post_rerun_notice",
+    "check_approval",
     "post_summary",
     "finish",
 ]
@@ -85,6 +90,8 @@ COMMENTS = [
     _comment(11, user="mallory", association="NONE"),
     _comment(12),
 ]
+WRITTEN = _issue(body="NEW BODY")
+APPROVED_LINE = "Approved automatically: status set to `status-02:awaiting-planning`."
 
 
 @pytest.fixture(name="steps")
@@ -101,7 +108,8 @@ def steps_fixture() -> Iterator[MagicMock]:
             "return_value": AnalysisResult(draft=DRAFT, questions_left_out=2)
         },
         "build_body": {"return_value": "NEW BODY"},
-        "write_body": {"return_value": WriteOutcome.WRITTEN},
+        "write_body": {"return_value": (WriteOutcome.WRITTEN, WRITTEN)},
+        "check_approval": {"return_value": ("awaiting_planning", APPROVED_LINE)},
         "finish": {"return_value": 0},
     }
     patchers = [
@@ -120,8 +128,9 @@ def _names(manager: MagicMock) -> list[str]:
     return [c[0] for c in manager.mock_calls]
 
 
-def _run(start: IssueData | None = None) -> int:
+def _run(start: IssueData | None = None, *, auto: bool = False) -> int:
     run = MagicMock(name="run")
+    run.definition = ANALYSE_ISSUE_AUTO if auto else ANALYSE_ISSUE
     return core.analyse_issue(run, start=start or _issue())
 
 
@@ -171,9 +180,11 @@ class TestAnalyseIssue:
             checkout_changed=False,
             other_base_branch=None,
         )
+        steps.finish.assert_called_once_with(ANY, SUCCESS_LABEL_ID)
+        steps.check_approval.assert_not_called()
 
     def test_body_changed_posts_notice_and_finishes(self, steps: MagicMock) -> None:
-        steps.write_body.return_value = WriteOutcome.BODY_CHANGED
+        steps.write_body.return_value = (WriteOutcome.BODY_CHANGED, _issue())
         steps.finish.return_value = 1
 
         assert _run() == 1
@@ -182,7 +193,7 @@ class TestAnalyseIssue:
         steps.post_summary.assert_not_called()
 
     def test_closed_or_moved_returns_zero(self, steps: MagicMock) -> None:
-        steps.write_body.return_value = WriteOutcome.CLOSED_OR_MOVED
+        steps.write_body.return_value = (WriteOutcome.CLOSED_OR_MOVED, _issue())
 
         assert _run() == 0
 
@@ -264,6 +275,65 @@ class TestAnalyseIssue:
         assert _summary(steps).other_base_branch == expected
 
 
+class TestAutoApproval:
+    """Auto mode: write, check the approval, post the summary, set the label."""
+
+    def test_order_and_final_label(self, steps: MagicMock) -> None:
+        steps.finish.return_value = 3
+
+        assert _run(auto=True) == 3
+
+        assert _names(steps)[-4:] == [
+            "write_body",
+            "check_approval",
+            "post_summary",
+            "finish",
+        ]
+        assert steps.finish.call_args[0][1] == "awaiting_planning"
+        assert _summary(steps).approval_line == APPROVED_LINE
+
+    def test_check_approval_receives_the_run_facts(self, steps: MagicMock) -> None:
+        steps.checkout_snapshot.side_effect = [
+            SNAPSHOT,
+            Snapshot(branch="main", head="def", status=([], [], [])),
+        ]
+        start = _issue(base_branch="develop")
+
+        _run(start, auto=True)
+
+        kwargs = steps.check_approval.call_args[1]
+        assert kwargs["start"] is start
+        assert kwargs["written"] is WRITTEN
+        assert [a["id"] for a in kwargs["answers"]] == [10, 12]
+        assert kwargs["last_read_id"] is None
+        assert kwargs["trusted"] == frozenset({"alice"})
+        assert kwargs["result"] is steps.analyse_with_llm.return_value
+        assert kwargs["checkout_changed"] is True
+        assert kwargs["other_base_branch"] is True
+
+    def test_status_changed_posts_summary_without_label(self, steps: MagicMock) -> None:
+        steps.check_approval.return_value = (None, None)
+
+        assert _run(auto=True) == 0
+
+        assert _names(steps)[-2:] == ["check_approval", "post_summary"]
+        assert _summary(steps).approval_line is None
+        steps.finish.assert_not_called()
+
+    @pytest.mark.parametrize(
+        "outcome", [WriteOutcome.CLOSED_OR_MOVED, WriteOutcome.BODY_CHANGED]
+    )
+    def test_no_check_without_a_write(
+        self, steps: MagicMock, outcome: WriteOutcome
+    ) -> None:
+        steps.write_body.return_value = (outcome, _issue())
+
+        _run(auto=True)
+
+        steps.check_approval.assert_not_called()
+        steps.post_summary.assert_not_called()
+
+
 class TestRunAnalyseIssueWorkflow:
     """The entry point: claim, then the runtime."""
 
@@ -274,8 +344,24 @@ class TestRunAnalyseIssueWorkflow:
         ):
             assert run_analyse_issue_workflow(ISSUE_NUMBER, PROJECT_DIR, "claude") == 1
 
-        mock_claim.assert_called_once_with(PROJECT_DIR, ISSUE_NUMBER)
+        mock_claim.assert_called_once_with(PROJECT_DIR, ISSUE_NUMBER, "issue_analysing")
         mock_run.assert_not_called()
+
+    def test_auto_approve_claims_with_auto_busy_label(self) -> None:
+        start = _issue()
+        with (
+            patch(f"{CORE}.claim_issue", return_value=start) as mock_claim,
+            patch(f"{CORE}.run_workflow", return_value=0) as mock_run,
+        ):
+            rc = run_analyse_issue_workflow(
+                ISSUE_NUMBER, PROJECT_DIR, "claude", auto_approve=True
+            )
+
+        assert rc == 0
+        mock_claim.assert_called_once_with(
+            PROJECT_DIR, ISSUE_NUMBER, "issue_analysing_auto"
+        )
+        assert mock_run.call_args[0][0].definition is ANALYSE_ISSUE_AUTO
 
     def test_run_context_and_script(self) -> None:
         start = _issue()
@@ -300,20 +386,32 @@ class TestRunAnalyseIssueWorkflow:
         assert script.func is core.analyse_issue
         assert script.keywords == {"start": start}
 
-    def test_abort_is_reported_without_llm_call(self) -> None:
-        definition = dataclasses.replace(
+    @pytest.mark.parametrize(
+        ("auto_approve", "busy_label_id"),
+        [(False, "issue_analysing"), (True, "issue_analysing_auto")],
+    )
+    def test_abort_is_reported_without_llm_call(
+        self, auto_approve: bool, busy_label_id: str
+    ) -> None:
+        normal = dataclasses.replace(
             ANALYSE_ISSUE, abort_report_guard=lambda _run: True
+        )
+        auto = dataclasses.replace(
+            ANALYSE_ISSUE_AUTO, abort_report_guard=lambda _run: True
         )
         abort = WorkflowAbort("general", "Trust check", "not trusted")
         with (
-            patch(f"{CORE}.ANALYSE_ISSUE", definition),
+            patch(f"{CORE}.ANALYSE_ISSUE", normal),
+            patch(f"{CORE}.ANALYSE_ISSUE_AUTO", auto),
             patch(f"{CORE}.claim_issue", return_value=_issue()),
             patch(f"{CORE}.require_trusted_body", side_effect=abort),
             patch(f"{CORE}.analyse_with_llm") as mock_llm,
             patch(HANDLE_FAILURE) as mock_handle,
             patch(BRANCH_HEAD, return_value=(None, None)),
         ):
-            rc = run_analyse_issue_workflow(ISSUE_NUMBER, PROJECT_DIR, "claude")
+            rc = run_analyse_issue_workflow(
+                ISSUE_NUMBER, PROJECT_DIR, "claude", auto_approve=auto_approve
+            )
 
         assert rc == 1
         mock_llm.assert_not_called()
@@ -321,5 +419,5 @@ class TestRunAnalyseIssueWorkflow:
         failure = mock_handle.call_args[0][0]
         assert failure.category == "issue_analysis_failed"
         assert failure.stage == "Trust check"
-        assert mock_handle.call_args[1]["from_label_id"] == "issue_analysing"
+        assert mock_handle.call_args[1]["from_label_id"] == busy_label_id
         assert mock_handle.call_args[1]["issue_number"] == ISSUE_NUMBER

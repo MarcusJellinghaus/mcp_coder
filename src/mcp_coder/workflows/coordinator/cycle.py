@@ -10,7 +10,10 @@ import threading
 from time import sleep  # module-level name so tests patch cycle.sleep only
 from typing import Literal, NamedTuple
 
-from mcp_coder.config.workflow_mapping import DISPATCH_OF_STEP, WORKFLOW_MAPPING
+from mcp_coder.config.workflow_mapping import (
+    ISSUE_ANALYSIS_DISPATCH_LABELS,
+    WORKFLOW_MAPPING,
+)
 
 from ...config.label_config import get_labels_config_path, load_labels_config
 from ...jenkins_operations.client import JenkinsClient
@@ -135,11 +138,12 @@ def _log_multiple_status_labels(repo_name: str, issues: list[IssueData]) -> None
 def _drop_issue_conversation(
     repo_name: str, issues: list[IssueData], enabled: bool
 ) -> list[IssueData]:
-    """Drop the issues at the analyse-issue label unless ``enabled``.
+    """Drop the issues at an analyse-issue label unless ``enabled``.
 
-    Anyone with triage rights can set the analyse-issue label by hand, so the
-    coordinator checks the repo's ``issue_conversation`` flag itself. Held
-    issues are logged in one WARNING per call with the recovery command; the
+    Anyone with triage rights can set an analyse-issue label (``status-11`` /
+    ``status-11a``) by hand, so the coordinator checks the repo's
+    ``issue_conversation`` flag itself. Held issues are logged in one WARNING
+    per call, naming the labels they are at, with the recovery command; the
     warning repeats on every run until the label is changed.
 
     Args:
@@ -153,22 +157,35 @@ def _drop_issue_conversation(
     """
     if enabled:
         return issues
-    label = DISPATCH_OF_STEP["analyse-issue"]
-    held = [issue["number"] for issue in issues if label in issue["labels"]]
-    if held:
+    held_issues = [
+        issue
+        for issue in issues
+        if any(label in ISSUE_ANALYSIS_DISPATCH_LABELS for label in issue["labels"])
+    ]
+    if held_issues:
+        held_labels = {
+            label
+            for issue in held_issues
+            for label in issue["labels"]
+            if label in ISSUE_ANALYSIS_DISPATCH_LABELS
+        }
         logger.warning(
             "Skipped %d issue(s) in %s at %s: issue_conversation is off for this"
             " repo. Enable it, or move them on, run in that repo's checkout: %s",
-            len(held),
+            len(held_issues),
             repo_name,
-            label,
+            " / ".join(sorted(held_labels)),
             "; ".join(
-                f"#{number}: `mcp-coder gh-tool set-status status-01:created"
-                f" --issue {number}`"
-                for number in held
+                f"#{issue['number']}: `mcp-coder gh-tool set-status status-01:created"
+                f" --issue {issue['number']}`"
+                for issue in held_issues
             ),
         )
-    return [issue for issue in issues if label not in issue["labels"]]
+    return [
+        issue
+        for issue in issues
+        if not any(label in ISSUE_ANALYSIS_DISPATCH_LABELS for label in issue["labels"])
+    ]
 
 
 def _apply_escalations(

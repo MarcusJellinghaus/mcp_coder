@@ -106,7 +106,13 @@ class TestIgnoreReasons:
         assert ignore_reasons([], True, []) == [BLOCKED_BY_DEPENDENCY]
 
     @pytest.mark.parametrize(
-        "status", ["status-11:issue-analysis-bot", "status-11i:issue-analysing"]
+        "status",
+        [
+            "status-11:issue-analysis-bot",
+            "status-11i:issue-analysing",
+            "status-11a:issue-analysis-auto-bot",
+            "status-11ai:issue-analysing-auto",
+        ],
     )
     def test_analyse_statuses_exempt_from_blocker(self, status: str) -> None:
         assert ignore_reasons([status], True, []) == []

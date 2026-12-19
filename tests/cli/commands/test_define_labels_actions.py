@@ -32,7 +32,7 @@ from mcp_coder.config.label_config import (
 )
 from mcp_coder.workflows.analyse_issue.definition import (
     COMMAND_SOURCE_LABEL_IDS,
-    QUEUED_LABEL_ID,
+    COMMAND_TARGET_LABEL_IDS,
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -79,7 +79,7 @@ def _promotions_object(content: str) -> dict[str, Any]:
 
 
 _ANALYSE_SOURCES = ["status-01:created", "status-11q:issue-your-turn"]
-_ANALYSE_TARGET = "status-11:issue-analysis-bot"
+_ANALYSE_TARGETS = {"/analyse": "status-11:issue-analysis-bot"}
 
 
 def _analyse_script(content: str) -> str:
@@ -97,7 +97,7 @@ def _generated_workflows() -> dict[str, str]:
             [("status-01:created", "status-02:awaiting-planning", None)]
         ),
         "analyse-command.yml": generate_analyse_command_yml(
-            _ANALYSE_SOURCES, _ANALYSE_TARGET
+            _ANALYSE_SOURCES, _ANALYSE_TARGETS
         ),
     }
 
@@ -108,7 +108,7 @@ def _bundled_analyse_yml() -> str:
     id_to_name = build_label_lookups(config)["id_to_name"]
     return generate_analyse_command_yml(
         [id_to_name[i] for i in COMMAND_SOURCE_LABEL_IDS],
-        id_to_name[QUEUED_LABEL_ID],
+        {cmd: id_to_name[i] for cmd, i in COMMAND_TARGET_LABEL_IDS.items()},
         get_ignore_status_label_names(config),
     )
 
@@ -385,7 +385,7 @@ class TestGenerateAnalyseCommandYml:
     def test_valid_yaml_structure(self) -> None:
         """Valid YAML with name, trigger and permissions."""
         parsed = yaml.safe_load(
-            generate_analyse_command_yml(_ANALYSE_SOURCES, _ANALYSE_TARGET)
+            generate_analyse_command_yml(_ANALYSE_SOURCES, _ANALYSE_TARGETS)
         )
         assert parsed["name"] == "Analyse Command"
         # YAML parses 'on' as boolean True
@@ -396,7 +396,7 @@ class TestGenerateAnalyseCommandYml:
     def test_job_gated_on_command_and_author_association(self) -> None:
         """Job runs only for /analyse comments by OWNER/MEMBER/COLLABORATOR."""
         parsed = yaml.safe_load(
-            generate_analyse_command_yml(_ANALYSE_SOURCES, _ANALYSE_TARGET)
+            generate_analyse_command_yml(_ANALYSE_SOURCES, _ANALYSE_TARGETS)
         )
         cond = parsed["jobs"]["handle-analyse"]["if"]
         assert "contains(github.event.comment.body, '/analyse')" in cond
@@ -405,16 +405,17 @@ class TestGenerateAnalyseCommandYml:
         assert 'fromJSON(\'["OWNER","MEMBER","COLLABORATOR"]\')' in cond
 
     def test_exact_match(self) -> None:
-        """The script ignores comments other than exactly /analyse."""
+        """The script acts only on a comment that is exactly a table key."""
         script = _analyse_script(
-            generate_analyse_command_yml(_ANALYSE_SOURCES, _ANALYSE_TARGET)
+            generate_analyse_command_yml(_ANALYSE_SOURCES, _ANALYSE_TARGETS)
         )
-        assert "context.payload.comment.body.trim() !== '/analyse'" in script
+        assert "const command = context.payload.comment.body.trim();" in script
+        assert "if (!Object.hasOwn(targets, command)) {\n  return;\n}" in script
 
     def test_reads_issue_before_status_lookup(self) -> None:
         """Labels come from a fresh issue read, not the event copy."""
         script = _analyse_script(
-            generate_analyse_command_yml(_ANALYSE_SOURCES, _ANALYSE_TARGET)
+            generate_analyse_command_yml(_ANALYSE_SOURCES, _ANALYSE_TARGETS)
         )
         assert script.index("github.rest.issues.get(") < script.index("const current =")
         assert "context.payload.issue.labels" not in script
@@ -423,17 +424,17 @@ class TestGenerateAnalyseCommandYml:
         """Sources, target and the lower-cased ignore list are embedded as JSON."""
         script = _analyse_script(
             generate_analyse_command_yml(
-                _ANALYSE_SOURCES, _ANALYSE_TARGET, ["Overview", "Epic"]
+                _ANALYSE_SOURCES, _ANALYSE_TARGETS, ["Overview", "Epic"]
             )
         )
         assert f"const sources = {json.dumps(_ANALYSE_SOURCES)};" in script
-        assert f"const target = {json.dumps(_ANALYSE_TARGET)};" in script
+        assert f"const targets = {json.dumps(_ANALYSE_TARGETS)};" in script
         assert 'const ignoreStatus = ["overview", "epic"];' in script
 
     def test_ignore_status_default_is_empty(self) -> None:
         """Without ignore_status names the list is empty."""
         script = _analyse_script(
-            generate_analyse_command_yml(_ANALYSE_SOURCES, _ANALYSE_TARGET)
+            generate_analyse_command_yml(_ANALYSE_SOURCES, _ANALYSE_TARGETS)
         )
         assert "const ignoreStatus = [];" in script
 
@@ -451,21 +452,21 @@ class TestGenerateAnalyseCommandYml:
     def test_script_contains(self, fragment: str) -> None:
         """The script carries the refusal and success texts."""
         script = _analyse_script(
-            generate_analyse_command_yml(_ANALYSE_SOURCES, _ANALYSE_TARGET)
+            generate_analyse_command_yml(_ANALYSE_SOURCES, _ANALYSE_TARGETS)
         )
         assert fragment in script
 
     def test_ignore_status_guard_before_status_lookup(self) -> None:
         """An ignore_status issue is refused before its status is looked up."""
         script = _analyse_script(
-            generate_analyse_command_yml(_ANALYSE_SOURCES, _ANALYSE_TARGET, ["Epic"])
+            generate_analyse_command_yml(_ANALYSE_SOURCES, _ANALYSE_TARGETS, ["Epic"])
         )
         assert script.index("replaces the status") < script.index("const current =")
 
     def test_script_has_no_expression_syntax(self) -> None:
         """The script contains no GitHub expression syntax."""
         script = _analyse_script(
-            generate_analyse_command_yml(_ANALYSE_SOURCES, _ANALYSE_TARGET)
+            generate_analyse_command_yml(_ANALYSE_SOURCES, _ANALYSE_TARGETS)
         )
         assert "${{" not in script
 
@@ -622,7 +623,7 @@ class TestWriteGithubActionsIssueConversation:
         assert sources[-1].startswith("status-11f-mcp:")
         assert "status-11:issue-analysis-bot" not in sources
         assert "status-11i:issue-analysing" not in sources
-        assert 'const target = "status-11:issue-analysis-bot";' in script
+        assert '"/analyse": "status-11:issue-analysis-bot"' in script
         assert b"\r" not in path.read_bytes()
 
     def test_flag_off_leaves_existing_file(
