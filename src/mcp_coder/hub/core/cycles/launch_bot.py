@@ -38,7 +38,10 @@ from mcp_coder.config.label_config import (
     get_labels_config_path,
     load_labels_config,
 )
-from mcp_coder.config.workflow_mapping import DISPATCH_OF_STEP, WORKFLOW_MAPPING
+from mcp_coder.config.workflow_mapping import (
+    ISSUE_ANALYSIS_DISPATCH_LABELS,
+    WORKFLOW_MAPPING,
+)
 from mcp_coder.jenkins_operations.client import JenkinsClient
 from mcp_coder.jenkins_operations.client_base import JenkinsError
 from mcp_coder.jenkins_operations.label_mismatch import executors_idle
@@ -280,8 +283,9 @@ class LaunchBotCycle:
 
         Waiting: an open issue of ``ctx.repos`` with a ``WORKFLOW_MAPPING``
         label, read after the run's label swaps, that the coordinator does not
-        skip on purpose (ignore label, open native blocker, or the
-        analyse-issue label in a repo with ``issue_conversation`` off). A run
+        skip on purpose (ignore label, open native blocker, or an
+        analyse-issue label (``status-11`` / ``status-11a``) in a repo with
+        ``issue_conversation`` off). A run
         that started builds clears every time. The labels config is loaded only
         when such an issue exists; an unreadable one leaves the times as they
         are, so the run's result is never lost to it.
@@ -307,7 +311,6 @@ class LaunchBotCycle:
             if (ref := ctx.registry.by_name(name)) is not None
             and not ref.issue_conversation
         }
-        analyse_label = DISPATCH_OF_STEP["analyse-issue"]
         pickup = [
             (key, issue)
             for key, issue in _covered(issues, covered)
@@ -315,7 +318,9 @@ class LaunchBotCycle:
             and any(label in WORKFLOW_MAPPING for label in issue["labels"])
             and not (
                 key[0].casefold() in conversation_off
-                and analyse_label in issue["labels"]
+                and any(
+                    label in ISSUE_ANALYSIS_DISPATCH_LABELS for label in issue["labels"]
+                )
             )
         ]
         ignore: list[str] = []

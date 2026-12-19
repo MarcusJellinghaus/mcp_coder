@@ -8,7 +8,11 @@ comment marker, linked branch.
 import logging
 from collections.abc import Iterable
 
-from mcp_coder.config.workflow_mapping import BUSY_OF_STEP, DISPATCH_OF_STEP
+from mcp_coder.config.workflow_mapping import (
+    BUSY_OF_STEP,
+    DISPATCH_OF_STEP,
+    ISSUE_ANALYSIS_STEPS,
+)
 from mcp_coder.mcp_workspace_github import (
     BranchLookup,
     BranchLookupCache,
@@ -34,7 +38,9 @@ BLOCKED_BY_DEPENDENCY = "blocked by dependency"
 """Ignore reason for an issue with an open native "blocked by" link."""
 
 _BLOCKER_EXEMPT: frozenset[str] = frozenset(
-    {DISPATCH_OF_STEP["analyse-issue"], BUSY_OF_STEP["analyse-issue"]}
+    label
+    for step in ISSUE_ANALYSIS_STEPS
+    for label in (DISPATCH_OF_STEP[step], BUSY_OF_STEP[step])
 )
 """Statuses whose issues are processed despite an open native blocker."""
 
@@ -94,8 +100,9 @@ def ignore_reasons(
     """Return every reason an issue is ignored; empty if it is not.
 
     An open native blocker is not a reason for an issue at an analyse-issue
-    status (``status-11`` / ``status-11i``): analysing a blocked issue is
-    allowed. Ignore labels count on every status.
+    status (``status-11`` / ``status-11i`` / ``status-11a`` /
+    ``status-11ai``): analysing a blocked issue is allowed. Ignore labels
+    count on every status.
 
     Args:
         label_names: Label names on the issue

@@ -9,6 +9,7 @@ from mcp_coder.workflows.coordinator.cycle import _drop_issue_conversation
 from tests.github_factories import make_issue_data
 
 ANALYSIS = "status-11:issue-analysis-bot"
+ANALYSIS_AUTO = "status-11a:issue-analysis-auto-bot"
 PLAN_READY = "status-05:plan-ready"
 
 
@@ -21,7 +22,7 @@ def _warnings(caplog: pytest.LogCaptureFixture) -> list[str]:
 
 
 class TestDropIssueConversation:
-    """_drop_issue_conversation keeps status-11 issues only with the flag on."""
+    """_drop_issue_conversation keeps status-11 / 11a issues only with the flag on."""
 
     def test_enabled_returns_issues_unchanged(
         self, caplog: pytest.LogCaptureFixture
@@ -61,6 +62,41 @@ class TestDropIssueConversation:
             message
         )
         assert "run in that repo's checkout" in message
+
+    def test_disabled_drops_auto_analysis_issues_and_names_both_labels(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        issues = [
+            _issue(1, ANALYSIS),
+            _issue(2, PLAN_READY),
+            _issue(3, ANALYSIS_AUTO),
+        ]
+
+        with caplog.at_level(logging.DEBUG):
+            result = _drop_issue_conversation("repo_a", issues, False)
+
+        assert [issue["number"] for issue in result] == [2]
+        warnings = _warnings(caplog)
+        assert len(warnings) == 1
+        message = warnings[0]
+        assert "Skipped 2 issue(s)" in message
+        assert f"at {ANALYSIS} / {ANALYSIS_AUTO}:" in message
+        assert "#3: `mcp-coder gh-tool set-status status-01:created --issue 3`" in (
+            message
+        )
+
+    def test_disabled_names_only_the_auto_label_when_only_it_is_held(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        issues = [_issue(3, ANALYSIS_AUTO), _issue(2, PLAN_READY)]
+
+        with caplog.at_level(logging.DEBUG):
+            result = _drop_issue_conversation("repo_a", issues, False)
+
+        assert [issue["number"] for issue in result] == [2]
+        message = _warnings(caplog)[0]
+        assert f"at {ANALYSIS_AUTO}:" in message
+        assert ANALYSIS not in message
 
     def test_disabled_does_not_mutate_input(self) -> None:
         issues = [_issue(1, ANALYSIS), _issue(2, PLAN_READY)]

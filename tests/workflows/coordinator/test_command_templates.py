@@ -16,6 +16,8 @@ from mcp_coder.jenkins_operations.executor import (
 )
 from mcp_coder.llm.claude_settings import MCP_TIMEOUT_MS
 from mcp_coder.workflows.coordinator import (
+    ANALYSE_ISSUE_AUTO_COMMAND_TEMPLATE,
+    ANALYSE_ISSUE_AUTO_COMMAND_WINDOWS,
     ANALYSE_ISSUE_COMMAND_TEMPLATE,
     ANALYSE_ISSUE_COMMAND_WINDOWS,
     CREATE_PLAN_COMMAND_TEMPLATE,
@@ -59,6 +61,11 @@ class TestCommandTemplates:
             ("CREATE_PR_COMMAND_WINDOWS", CREATE_PR_COMMAND_WINDOWS),
             ("ANALYSE_ISSUE_COMMAND_TEMPLATE", ANALYSE_ISSUE_COMMAND_TEMPLATE),
             ("ANALYSE_ISSUE_COMMAND_WINDOWS", ANALYSE_ISSUE_COMMAND_WINDOWS),
+            (
+                "ANALYSE_ISSUE_AUTO_COMMAND_TEMPLATE",
+                ANALYSE_ISSUE_AUTO_COMMAND_TEMPLATE,
+            ),
+            ("ANALYSE_ISSUE_AUTO_COMMAND_WINDOWS", ANALYSE_ISSUE_AUTO_COMMAND_WINDOWS),
         ]
         for name, template in templates:
             assert "--update-labels" not in template, (
@@ -80,6 +87,7 @@ class TestTemplateWatchdogLines:
             REVIEW_PLAN_COMMAND_TEMPLATE,
             REVIEW_IMPLEMENTATION_COMMAND_TEMPLATE,
             ANALYSE_ISSUE_COMMAND_TEMPLATE,
+            ANALYSE_ISSUE_AUTO_COMMAND_TEMPLATE,
         ):
             assert "RC=$?" in template, f"Missing RC=$? in {template[:40]}"
 
@@ -92,6 +100,7 @@ class TestTemplateWatchdogLines:
             REVIEW_PLAN_COMMAND_WINDOWS,
             REVIEW_IMPLEMENTATION_COMMAND_WINDOWS,
             ANALYSE_ISSUE_COMMAND_WINDOWS,
+            ANALYSE_ISSUE_AUTO_COMMAND_WINDOWS,
         ):
             assert "set RC=%ERRORLEVEL%" in template, (
                 f"Missing set RC=%ERRORLEVEL% in {template[:40]}"
@@ -106,6 +115,7 @@ class TestTemplateWatchdogLines:
             REVIEW_PLAN_COMMAND_TEMPLATE,
             REVIEW_IMPLEMENTATION_COMMAND_TEMPLATE,
             ANALYSE_ISSUE_COMMAND_TEMPLATE,
+            ANALYSE_ISSUE_AUTO_COMMAND_TEMPLATE,
         ):
             assert "echo RC=$RC" in template, f"Missing echo RC=$RC in {template[:40]}"
 
@@ -118,6 +128,7 @@ class TestTemplateWatchdogLines:
             REVIEW_PLAN_COMMAND_WINDOWS,
             REVIEW_IMPLEMENTATION_COMMAND_WINDOWS,
             ANALYSE_ISSUE_COMMAND_WINDOWS,
+            ANALYSE_ISSUE_AUTO_COMMAND_WINDOWS,
         ):
             assert "echo RC=%RC%" in template, (
                 f"Missing echo RC=%RC% in {template[:40]}"
@@ -158,6 +169,11 @@ class TestTemplateWatchdogLines:
                 "set-status status-11f:issue-analysis-failed "
                 "--from-status status-11i:issue-analysing",
             ),
+            (
+                ANALYSE_ISSUE_AUTO_COMMAND_TEMPLATE,
+                "set-status status-11f:issue-analysis-failed "
+                "--from-status status-11ai:issue-analysing-auto",
+            ),
         ]
         for template, expected_fragment in cases:
             assert expected_fragment in template
@@ -196,6 +212,11 @@ class TestTemplateWatchdogLines:
                 "set-status status-11f:issue-analysis-failed "
                 "--from-status status-11i:issue-analysing",
             ),
+            (
+                ANALYSE_ISSUE_AUTO_COMMAND_WINDOWS,
+                "set-status status-11f:issue-analysis-failed "
+                "--from-status status-11ai:issue-analysing-auto",
+            ),
         ]
         for template, expected_fragment in cases:
             assert expected_fragment in template
@@ -212,6 +233,7 @@ class TestTemplateWatchdogLines:
             REVIEW_PLAN_COMMAND_TEMPLATE,
             REVIEW_IMPLEMENTATION_COMMAND_TEMPLATE,
             ANALYSE_ISSUE_COMMAND_TEMPLATE,
+            ANALYSE_ISSUE_AUTO_COMMAND_TEMPLATE,
         ):
             assert "exit $RC" in template
 
@@ -224,6 +246,7 @@ class TestTemplateWatchdogLines:
             REVIEW_PLAN_COMMAND_WINDOWS,
             REVIEW_IMPLEMENTATION_COMMAND_WINDOWS,
             ANALYSE_ISSUE_COMMAND_WINDOWS,
+            ANALYSE_ISSUE_AUTO_COMMAND_WINDOWS,
         ):
             assert "exit /b %RC%" in template
 
@@ -236,8 +259,23 @@ class TestTemplateWatchdogLines:
             CREATE_PLAN_COMMAND_WINDOWS,
             ANALYSE_ISSUE_COMMAND_TEMPLATE,
             ANALYSE_ISSUE_COMMAND_WINDOWS,
+            ANALYSE_ISSUE_AUTO_COMMAND_TEMPLATE,
+            ANALYSE_ISSUE_AUTO_COMMAND_WINDOWS,
         ):
             assert "--issue {issue_number}" in template
+
+    def test_analyse_issue_auto_templates_pass_auto_approve(self) -> None:
+        """The analyse-issue-auto command line carries --auto-approve."""
+        for template in (
+            ANALYSE_ISSUE_AUTO_COMMAND_TEMPLATE,
+            ANALYSE_ISSUE_AUTO_COMMAND_WINDOWS,
+        ):
+            assert (
+                "mcp-coder --log-level {log_level} analyse-issue {issue_number}"
+                " --auto-approve --project-dir"
+            ) in template
+        for template in (ANALYSE_ISSUE_COMMAND_TEMPLATE, ANALYSE_ISSUE_COMMAND_WINDOWS):
+            assert "--auto-approve" not in template
 
     def test_implement_and_pr_templates_no_issue_flag(self) -> None:
         """Implement/create-pr watchdog lines do NOT contain --issue."""
@@ -269,6 +307,7 @@ class TestTemplateWatchdogLines:
             REVIEW_PLAN_COMMAND_TEMPLATE,
             REVIEW_IMPLEMENTATION_COMMAND_TEMPLATE,
             ANALYSE_ISSUE_COMMAND_TEMPLATE,
+            ANALYSE_ISSUE_AUTO_COMMAND_TEMPLATE,
         )
         windows_templates = (
             CREATE_PLAN_COMMAND_WINDOWS,
@@ -277,6 +316,7 @@ class TestTemplateWatchdogLines:
             REVIEW_PLAN_COMMAND_WINDOWS,
             REVIEW_IMPLEMENTATION_COMMAND_WINDOWS,
             ANALYSE_ISSUE_COMMAND_WINDOWS,
+            ANALYSE_ISSUE_AUTO_COMMAND_WINDOWS,
         )
         for template in linux_templates:
             found = False
@@ -363,6 +403,16 @@ class TestTemplateWatchdogLines:
                 {"log_level": "debug", "issue_number": "42"},
                 id="analyse-issue-windows",
             ),
+            pytest.param(
+                ANALYSE_ISSUE_AUTO_COMMAND_TEMPLATE,
+                {"log_level": "debug", "issue_number": "42"},
+                id="analyse-issue-auto-linux",
+            ),
+            pytest.param(
+                ANALYSE_ISSUE_AUTO_COMMAND_WINDOWS,
+                {"log_level": "debug", "issue_number": "42"},
+                id="analyse-issue-auto-windows",
+            ),
         ],
     )
     def test_templates_placeholders_still_resolve(
@@ -404,6 +454,7 @@ class TestTypeStubSyncStepRemoved:
             FIX_CI_COMMAND_TEMPLATE,
             FIX_CONFLICT_COMMAND_TEMPLATE,
             ANALYSE_ISSUE_COMMAND_TEMPLATE,
+            ANALYSE_ISSUE_AUTO_COMMAND_TEMPLATE,
         ):
             assert "uv sync --inexact --extra types" not in template
 
@@ -419,6 +470,7 @@ class TestTypeStubSyncStepRemoved:
             FIX_CI_COMMAND_WINDOWS,
             FIX_CONFLICT_COMMAND_WINDOWS,
             ANALYSE_ISSUE_COMMAND_WINDOWS,
+            ANALYSE_ISSUE_AUTO_COMMAND_WINDOWS,
         ):
             assert "uv sync --inexact --project" not in template
             assert "Install type stubs in project environment" not in template
@@ -490,6 +542,10 @@ class TestWorkflowTemplates:
         assert WORKFLOW_TEMPLATES["analyse-issue"] == (
             ANALYSE_ISSUE_COMMAND_TEMPLATE,
             ANALYSE_ISSUE_COMMAND_WINDOWS,
+        )
+        assert WORKFLOW_TEMPLATES["analyse-issue-auto"] == (
+            ANALYSE_ISSUE_AUTO_COMMAND_TEMPLATE,
+            ANALYSE_ISSUE_AUTO_COMMAND_WINDOWS,
         )
 
     def test_all_templates_format_uniformly_with_all_kwargs(self) -> None:

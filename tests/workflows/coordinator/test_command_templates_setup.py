@@ -6,6 +6,8 @@ import pytest
 
 from mcp_coder.llm.claude_settings import DISABLE_AUTOUPDATER_DEFAULT
 from mcp_coder.workflows.coordinator import (
+    ANALYSE_ISSUE_AUTO_COMMAND_TEMPLATE,
+    ANALYSE_ISSUE_AUTO_COMMAND_WINDOWS,
     ANALYSE_ISSUE_COMMAND_TEMPLATE,
     ANALYSE_ISSUE_COMMAND_WINDOWS,
     CREATE_PLAN_COMMAND_TEMPLATE,
@@ -93,6 +95,17 @@ SETUP_CASES = [
             issue=True,
         ),
         id="analyse-issue",
+    ),
+    pytest.param(
+        ANALYSE_ISSUE_AUTO_COMMAND_TEMPLATE,
+        "analyse-issue {issue_number} --auto-approve",
+        "main",
+        _watchdog(
+            "status-11f:issue-analysis-failed",
+            "status-11ai:issue-analysing-auto",
+            issue=True,
+        ),
+        id="analyse-issue-auto",
     ),
 ]
 
@@ -238,6 +251,17 @@ WIN_CASES = [
             issue=True,
         ),
         id="analyse-issue",
+    ),
+    pytest.param(
+        ANALYSE_ISSUE_AUTO_COMMAND_WINDOWS,
+        "mcp-coder --log-level {log_level} analyse-issue {issue_number} "
+        "--auto-approve ",
+        _win_watchdog(
+            "status-11f:issue-analysis-failed",
+            "status-11ai:issue-analysing-auto",
+            issue=True,
+        ),
+        id="analyse-issue-auto",
     ),
     pytest.param(
         DEFAULT_TEST_COMMAND_WINDOWS,

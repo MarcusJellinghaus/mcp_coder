@@ -5,10 +5,13 @@ This module defines the workflow state machine configuration:
 - WORKFLOW_MAPPING: Maps status labels to workflow configurations
 - STEP_OF_LABEL, DISPATCH_OF_STEP, BUSY_OF_STEP: lookups between status
   labels and workflow steps, derived from WORKFLOW_MAPPING
+- ISSUE_ANALYSIS_STEPS, ISSUE_ANALYSIS_DISPATCH_LABELS: the issue-analysis
+  steps and their dispatch labels
 
 The workflow mapping connects GitHub issue status labels to:
 - The workflow type to execute (create-plan, implement, create-pr,
-  review-plan, review-implementation, fix-conflict, fix-ci, analyse-issue)
+  review-plan, review-implementation, fix-conflict, fix-ci, analyse-issue,
+  analyse-issue-auto)
 - The branch strategy (main for planning and issue analysis, from_issue for
   the workflows that run on the issue's branch)
 - The next status label to apply after dispatch
@@ -40,6 +43,8 @@ __all__ = [
     "STEP_OF_LABEL",
     "DISPATCH_OF_STEP",
     "BUSY_OF_STEP",
+    "ISSUE_ANALYSIS_STEPS",
+    "ISSUE_ANALYSIS_DISPATCH_LABELS",
 ]
 
 # Workflow configuration mapping
@@ -86,6 +91,11 @@ WORKFLOW_MAPPING: dict[str, WorkflowConfig] = {
         "branch_strategy": "main",
         "next_label": "status-11i:issue-analysing",
     },
+    "status-11a:issue-analysis-auto-bot": {
+        "workflow": "analyse-issue-auto",
+        "branch_strategy": "main",
+        "next_label": "status-11ai:issue-analysing-auto",
+    },
 }
 
 STEP_OF_LABEL: dict[str, str] = {
@@ -105,3 +115,11 @@ BUSY_OF_STEP: dict[str, str] = {
     config["workflow"]: config["next_label"] for config in WORKFLOW_MAPPING.values()
 }
 """Workflow step -> busy label (``next_label``)."""
+
+ISSUE_ANALYSIS_STEPS: tuple[str, ...] = ("analyse-issue", "analyse-issue-auto")
+"""Workflow steps that analyse an issue (``/analyse`` and ``/analyse_auto``)."""
+
+ISSUE_ANALYSIS_DISPATCH_LABELS: frozenset[str] = frozenset(
+    DISPATCH_OF_STEP[step] for step in ISSUE_ANALYSIS_STEPS
+)
+"""Dispatch labels of the issue-analysis steps."""

@@ -435,6 +435,11 @@ class TestDispatchWorkflowSilentFallthroughGuard:
     to Jenkins carries that workflow's CLI verb.
     """
 
+    _EXPECTED_COMMAND: dict[str, str] = {
+        "analyse-issue-auto": "analyse-issue 777 --auto-approve",
+    }
+    """CLI command per workflow where it differs from the workflow name."""
+
     @staticmethod
     def _make_issue(pickup_label: str) -> IssueData:
         """Build a minimal open IssueData carrying the given pickup label.
@@ -505,7 +510,8 @@ class TestDispatchWorkflowSilentFallthroughGuard:
         mock_jenkins.start_job.assert_called_once()
         params = mock_jenkins.start_job.call_args[0][1]
         command = params["COMMAND"]
-        assert f"mcp-coder --log-level INFO {workflow} " in command, (
-            f"COMMAND for {workflow!r} ({executor_os}) missing its verb"
+        expected = self._EXPECTED_COMMAND.get(workflow, workflow)
+        assert f"mcp-coder --log-level INFO {expected} " in command, (
+            f"COMMAND for {workflow!r} ({executor_os}) missing {expected!r}"
         )
         assert params["LABEL"] == f"test_repo - #777 - {workflow}"
