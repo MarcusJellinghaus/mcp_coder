@@ -6,7 +6,11 @@ import re
 from pathlib import Path
 from typing import Any, cast
 
-from ...config.label_config import get_labels_config_path, load_labels_config
+from ...config.label_config import (
+    build_label_lookups,
+    get_labels_config_path,
+    load_labels_config,
+)
 from ...mcp_workspace_github import RepoIdentifier, get_authenticated_username
 from ...utils.user_config import get_config_file_path, get_config_values, load_config
 from .types import (
@@ -55,11 +59,7 @@ def get_status_internal_id(status: str) -> str | None:
     Returns:
         The label's internal_id, or None if no workflow label has that name
     """
-    labels_config = _load_labels_config()
-    for label in labels_config["workflow_labels"]:
-        if label["name"] == status:
-            return cast(str, label["internal_id"])
-    return None
+    return build_label_lookups(_load_labels_config())["name_to_id"].get(status)
 
 
 def load_vscodeclaude_config() -> VSCodeClaudeConfig:
