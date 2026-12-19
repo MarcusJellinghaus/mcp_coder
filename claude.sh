@@ -128,9 +128,20 @@ else
     echo "  MCP config:   .mcp.json (default)"
 fi
 
+# Claude Code also checks .mcp.json when an override is used, and warns in /mcp
+# if a variable named there is unset. USERPROFILE is normally set on Windows only.
+export USERPROFILE="${USERPROFILE:-$HOME}"
+
 CLAUDE_BIN="${CLAUDE_BIN:-$HOME/.local/bin/claude}"
 if [ -n "$MCP_CONFIG_OVERRIDE" ]; then
-    exec "$CLAUDE_BIN" --mcp-config "$MCP_CONFIG_OVERRIDE" --strict-mcp-config "$@"
+    # --strict-mcp-config ignores user-level servers (`claude mcp add --scope user`),
+    # so the user config that holds them is passed as a second file.
+    MCP_CONFIGS=("$MCP_CONFIG_OVERRIDE")
+    USER_CONFIG="${CLAUDE_CONFIG_DIR:-$HOME}/.claude.json"
+    if grep -q '"mcpServers"' "$USER_CONFIG" 2>/dev/null; then
+        MCP_CONFIGS+=("$USER_CONFIG")
+    fi
+    exec "$CLAUDE_BIN" --mcp-config "${MCP_CONFIGS[@]}" --strict-mcp-config "$@"
 else
     exec "$CLAUDE_BIN" "$@"
 fi
