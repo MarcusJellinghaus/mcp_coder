@@ -12,6 +12,7 @@ from mcp_coder.workflows.analyse_issue.body import (
     issue_refs,
     limit_problems,
     open_question_count,
+    open_questions_none,
     original_idea,
     run_kind,
     split_first_run,
@@ -383,6 +384,41 @@ def test_open_question_count() -> None:
     assert open_question_count(VALID_DRAFT) == 2
     assert open_question_count("## Open questions\n\nNone.\n") == 0
     assert open_question_count("no sections") == 0
+
+
+# --- open_questions_none ------------------------------------------------------
+
+
+def _with_open_questions(section: str) -> str:
+    return f"## Summary\n\nA.\n\n## Open questions\n{section}## Decided\n\n- x\n"
+
+
+@pytest.mark.parametrize("section", ["None.\n", "\n\nNone.\n\n\n", "\n  None.  \n\n"])
+def test_open_questions_none_true(section: str) -> None:
+    assert open_questions_none(_with_open_questions(section)) is True
+
+
+@pytest.mark.parametrize(
+    "section",
+    [
+        "\nShould it run nightly? (default: no)\n\n",
+        "\n1. Should it run nightly? (default: no)\n   **Answer:**\n\n",
+        "\nNone\n\n",
+        "\nNone. More.\n\n",
+        "\n",
+    ],
+)
+def test_open_questions_none_false(section: str) -> None:
+    assert open_questions_none(_with_open_questions(section)) is False
+
+
+def test_open_questions_none_without_section() -> None:
+    assert open_questions_none("## Summary\n\nA.\n\n## Decided\n\n- None.\n") is False
+
+
+def test_open_questions_none_ignores_following_section() -> None:
+    draft = "## Open questions\n\nNone.\n\n## Decided\n\n- Runs by hand.\n"
+    assert open_questions_none(draft) is True
 
 
 # --- issue_refs ---------------------------------------------------------------
