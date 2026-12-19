@@ -19,3 +19,22 @@ tasks
 applied
 applied
 applied
+
+## Round 2 — 2026-12-19
+
+**Findings**:
+
+`pr_info/steps/step_6.md:113` — low — The plan says to add `analyse-command.yml` to the hardening tests "via `_generated_workflows()`". But `test_top_level_permissions_empty` and `test_uses_sha_pinned` (`tests/cli/commands/test_define_labels_actions.py:353,359`) take hard-coded `["label-new-issues.yml", "approve-command.yml"]` lists, not the helper's keys. Changing only the helper adds no coverage, so the step should say to update both parametrize lists too.
+
+`pr_info/steps/step_4.md:57` — low — The changed `ignore_reasons` behaviour also reaches `workflows/vscodeclaude/issues.py:174`, `workflows/vscodeclaude/session_restart.py:414` and `workflows/pr_health/checks.py:136`. The step's list of caller tests to run (`tests/hub/core/assess/`, `tests/jenkins_tools/`, `tests/workflows/coordinator/`) leaves out `tests/workflows/vscodeclaude/` and `tests/workflows/pr_health/`.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_6.md (around line 113), add an instruction to put "analyse-command.yml" in the hard-coded parametrize lists of test_top_level_permissions_empty and test_uses_sha_pinned in tests/cli/commands/test_define_labels_actions.py (around lines 353 and 359). Updating only _generated_workflows() is not enough.
+
+**Changes**:
+
+applied
+applied
