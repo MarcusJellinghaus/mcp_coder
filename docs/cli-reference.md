@@ -162,7 +162,7 @@ Report sections, checks and options: [CLI command details](cli-details.md#verify
 
 ### analyse-issue
 
-Analyse a GitHub issue, rewrite its body in the issue-conversation layout (upper part for you, original idea kept verbatim, lower part for the LLM) and set `status-11q:issue-your-turn` with the open questions. Run by hand; the coordinator does not dispatch it.
+Analyse a GitHub issue, rewrite its body in the issue-conversation layout (upper part for you, original idea kept verbatim, lower part for the LLM) and set `status-11q:issue-your-turn` with the open questions. The coordinator dispatches it for `status-11:issue-analysis-bot` only with `issue_conversation = true` (set by the `/analyse` GitHub command); otherwise run it by hand.
 
 ```bash
 mcp-coder analyse-issue ISSUE_NUMBER [OPTIONS]
@@ -337,7 +337,7 @@ Reuses the same `check_and_fix_ci` loop as `implement`. CI passing returns the i
 
 ### coordinator
 
-Monitor GitHub issues and dispatch workflows (create-plan, implement, create-pr, and the optional review-plan and review-implementation) as Jenkins jobs, based on each issue's status label. It also checks open PRs and routes merge conflicts, failing CI, code-scanning alerts and review comments — only while the repo's executor job has capacity; `vscodeclaude launch` no longer runs these checks. Repositories come from `[coordinator.repos.*]` in `config.toml`; Jenkins access from `[jenkins]`.
+Monitor GitHub issues and dispatch workflows (create-plan, implement, create-pr, and the optional review-plan, review-implementation and analyse-issue — the last for `status-11` with `issue_conversation` on) as Jenkins jobs, based on each issue's status label. It also checks open PRs and routes merge conflicts, failing CI, code-scanning alerts and review comments — only while the repo's executor job has capacity; `vscodeclaude launch` no longer runs these checks. Repositories come from `[coordinator.repos.*]` in `config.toml`; Jenkins access from `[jenkins]`.
 
 ```bash
 mcp-coder coordinator (--all | --repo REPO_NAME) [OPTIONS]
@@ -611,7 +611,7 @@ mcp-coder gh-tool define-labels [OPTIONS]
 - `--dry-run` previews the changes without applying them.
 - `--init` assigns the default label to open issues without a status label.
 - `--validate` checks all open issues for errors (multiple status labels) and warnings (stale bot processes).
-- `--generate-github-actions` writes `label-new-issues.yml` and `approve-command.yml` to `.github/workflows/`.
+- `--generate-github-actions` writes `label-new-issues.yml` and `approve-command.yml` to `.github/workflows/`, plus `analyse-command.yml` when `issue_conversation` is on for the repo.
 - `--all` enables all three optional operations.
 
 The summary reports both label sets:

@@ -274,7 +274,7 @@ Default timeouts:
 
 The `auto_merge` alert wait adds up to ≈ 10 minutes across two merge attempts, so `09` can take ≈ 45 minutes in the worst case and `72` can exceed its 30; the stale warning is accepted.
 
-The `status-14i` / `status-17i` labels are the in-progress states for the optional automated review workflows (enabled via `auto_review_plan` / `auto_review_implementation`).
+The `status-11i` / `status-14i` / `status-17i` labels are the in-progress states for the optional automated workflows (enabled via `issue_conversation` / `auto_review_plan` / `auto_review_implementation`; `11i` also by `analyse-issue` run by hand).
 
 ## Base Branch Support for Issues
 
@@ -402,6 +402,7 @@ A failed trust lookup is handled like an untrusted body.
 | `vscodeclaude launch` / restart | Opens a review-only session: a fixed prompt that tells Claude not to read the issue; banner and status file without title and `Branch:` line. |
 | `vscodeclaude status` | Marks the "Create and start" row `(untrusted body: review-only)`. |
 | `create-plan` | Logs a warning and runs. |
+| `analyse-issue` | Sets `status-11f:issue-analysis-failed` with a comment; nothing is passed to the LLM. |
 
 ### Accepting an external issue
 
@@ -409,7 +410,8 @@ A maintainer accepts an issue by editing its body, which makes them the last edi
 
 - A machine or Jenkins token user that differs from the maintainer breaks this flow: list the maintainer in `trusted_commenters`.
 - Collaborator status of the editor does not help.
-- **Jenkins token user**: the `create-plan` job runs with its own credentials, so its trust verdict can differ from the coordinator's.
+- **Jenkins token user**: the `create-plan` and `analyse-issue` jobs run with their own credentials, so their trust verdict can differ from the coordinator's. List the maintainer in `trusted_commenters` on both machines.
+- **`/analyse`** on a stranger's issue sets `status-11`, but the coordinator keeps skipping it until the body is accepted.
 - **Bots and machine authors** (`github-actions[bot]`, `dependabot[bot]`) at a `bot_pickup` status are no longer dispatched unless listed in `trusted_commenters`. This is a behaviour change.
 
 ### Limitations
@@ -426,7 +428,7 @@ A maintainer accepts an issue by editing its body, which makes them the last edi
 Trust results are never cached.
 
 - Untrusted issues keep their label. The trust lookup runs only for issues reached while their executor job is free (repos of a busy job are not fetched), so an untrusted issue costs at most one lookup and one summary entry per coordinator run.
-- A `/approve`d untrusted issue is explained only in the coordinator log.
+- A `/approve`d or `/analyse`d untrusted issue is explained only in the coordinator log.
 - `vscodeclaude status` makes one lookup per launchable row whose author is not trusted.
 
 **Stale cache:** a cached issue without `author_association`, written by a maintainer and never edited, stays skipped until the next full refresh (`cache_refresh_minutes`) or `--force-refresh`. A maintainer edit fixes it at once.
@@ -596,13 +598,17 @@ jobs:
 
 **Purpose:** Handles `/approve` comments to promote issues through workflow stages.
 
+### Optional: `/analyse` Command
+
+With `issue_conversation = true` for the repo, `define-labels --generate-github-actions` also writes `analyse-command.yml`: a trusted `/analyse` comment moves the issue to `status-11:issue-analysis-bot` for coordinator pickup. See [Automated issue analysis](../processes-prompts/processes/11-automated-issue-analysis.md).
+
 ### Label-Changing Workflows Must Gate on Author Trust
 
 Any workflow that changes labels on behalf of a comment or event author must gate on `author_association` (`OWNER`, `MEMBER`, `COLLABORATOR`), e.g.:
 
 `if: contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)`
 
-**Why:** GitHub restricts label edits to users with triage access or higher, but a workflow runs with `GITHUB_TOKEN` write access and bypasses that restriction. Without the gate, any GitHub user could move an issue through the bot pipeline. The generated `approve-command.yml` applies this gate.
+**Why:** GitHub restricts label edits to users with triage access or higher, but a workflow runs with `GITHUB_TOKEN` write access and bypasses that restriction. Without the gate, any GitHub user could move an issue through the bot pipeline. The generated `approve-command.yml` and `analyse-command.yml` apply this gate.
 
 ### Installing Actions
 

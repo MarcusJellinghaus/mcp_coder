@@ -279,9 +279,10 @@ is unsafe — run only one of the hub or the scheduled job.
 
 One list across all repositories, in reverse pipeline order (closest to done first):
 
-`status-81` → `status-71` → `status-08` → `status-17` → `status-05` → `status-14` → `status-02`
+`status-81` → `status-71` → `status-08` → `status-17` → `status-05` → `status-14` → `status-02` → `status-11`
 
-Ties keep the repository order of the config file.
+`status-11` (`analyse-issue`, only with `issue_conversation` on) comes last: it runs before the
+pipeline starts. Ties keep the repository order of the config file.
 
 ## Related Documentation
 

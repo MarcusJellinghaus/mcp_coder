@@ -693,7 +693,7 @@ Each repository needs its own nested section: `[coordinator.repos.repo_name]`
 
 `update_issue_labels` and `post_issue_comments` are **on by default** for every repository that has a section. The status label advances after each workflow, and failures are reported as a comment on the issue. Set one to `false` to opt out of label updates or failure comments for that repository.
 
-The workflow commands (`implement`, `create-plan`, `create-pr`, `fix-ci`, the reviews) read these two settings from the section whose `repo_url` matches the checkout's git remote, in the `config.toml` of the machine they run on (the Jenkins executor for coordinator runs). A checkout with no matching section has both **off**, so a manual run in an unconfigured repository never touches GitHub labels or comments. The `--update-issue-labels` / `--no-update-issue-labels` and `--post-issue-comments` / `--no-post-issue-comments` flags override the config. The coordinator itself does not pass them.
+The workflow commands (`implement`, `create-plan`, `create-pr`, `fix-ci`, the reviews, `analyse-issue`) read these two settings from the section whose `repo_url` matches the checkout's git remote, in the `config.toml` of the machine they run on (the Jenkins executor for coordinator runs). A checkout with no matching section has both **off**, so a manual run in an unconfigured repository never touches GitHub labels or comments. The `--update-issue-labels` / `--no-update-issue-labels` and `--post-issue-comments` / `--no-post-issue-comments` flags override the config. The coordinator itself does not pass them.
 
 > **Upgrading:** before this default changed, both settings were `false` unless set. A section that omitted them now enables them. Add `update_issue_labels = false` and `post_issue_comments = false` to keep the old behaviour.
 
@@ -720,6 +720,7 @@ executor_os = "windows"
 | `auto_review_plan` | boolean | Gate automated plan review (routes create-plan success to `status-14:plan-review-bot` for coordinator pickup). | No | `false` |
 | `auto_review_implementation` | boolean | Gate automated implementation review (routes implement success to `status-17:code-review-bot` for coordinator pickup). | No | `false` |
 | `auto_merge` | boolean | Squash-merge the PR after CI passes on its HEAD (`create-pr`, `fix-ci`, `fix-conflict`). See [Auto-merge](#auto-merge). | No | `false` |
+| `issue_conversation` | boolean | Turn on the [`/analyse` GitHub command](../processes-prompts/processes/11-automated-issue-analysis.md) and coordinator pickup of `status-11:issue-analysis-bot` (`analyse-issue`). Read where the coordinator/hub and `define-labels` run, not on the executor: if those are different machines, set it in both `config.toml` files. The executor still needs this repo section with `update_issue_labels` and `post_issue_comments` on. | No | `false` |
 | `setup_commands_windows` | list | `vscodeclaude` only: shell commands run in the session's working folder after clone, before VSCode launches (Windows). Each must be on PATH; a failure aborts the launch. Not used by Jenkins executors. | No | — |
 | `setup_commands_linux` | list | Same as above, on Linux. Also the macOS fallback. | No | — |
 | `setup_commands_macos` | list | Same as above, on macOS. Falls back to `setup_commands_linux` if unset or empty. | No | — |
@@ -1051,7 +1052,7 @@ The templates don't probe `mcp-tools-py`: whether a repo needs it follows from i
 - Activates the project virtual environment if `.venv` exists (non-Python repos have none)
 - Re-verifies `mcp-coder`
 
-The Linux test template does not run `mcp-coder setup`; the Windows test template does. The Linux create-plan, implement, review-plan, review-implementation, fix-ci and fix-conflict templates and all seven Windows workflow templates run it; Linux create-pr does not ([Project setup](setup.md)).
+The Linux test template does not run `mcp-coder setup`; the Windows test template does. The Linux create-plan, implement, review-plan, review-implementation, fix-ci, fix-conflict and analyse-issue templates and all eight Windows workflow templates run it; Linux create-pr does not ([Project setup](setup.md)).
 
 ### Test Command Script
 
