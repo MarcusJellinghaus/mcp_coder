@@ -2,18 +2,35 @@
 
 ``decide_approval`` is pure: it maps the facts read after the body was
 written to the final status label. The texts it returns are fixed, so the
-summary line built from them carries no issue content.
+summary line built from them carries no issue content. ``check_approval``
+gathers the facts: from the issue read back after the write, and from one
+more comment read.
 """
 
+import logging
 from dataclasses import dataclass
 
 from mcp_coder.config.label_config import (
     build_label_lookups,
+    get_epic_label_names,
     get_labels_config_path,
     get_promotions,
     load_labels_config,
 )
+from mcp_coder.mcp_workspace_github import (
+    CommentData,
+    IssueData,
+    IssueManager,
+    is_trusted_author,
+)
+from mcp_coder.utils.log_utils import OUTPUT
+from mcp_coder.workflow_utils.runtime import RunContext
+from mcp_coder.workflows.analyse_issue.body import open_questions_none
+from mcp_coder.workflows.analyse_issue.comments import new_answers
 from mcp_coder.workflows.analyse_issue.definition import SUCCESS_LABEL_ID
+from mcp_coder.workflows.analyse_issue.llm import AnalysisResult
+
+logger = logging.getLogger(__name__)
 
 REASON_NOT_DISMISSED = "the review did not end with dismiss"
 REASON_OPEN_QUESTIONS = "open questions remain"
@@ -143,3 +160,137 @@ def approval_line(
             line += f" Open blockers: {blockers}."
         return line
     return f"Not approved automatically: {decision.reason}; the issue is back with you."
+
+
+def _keys(comments: list[CommentData]) -> list[tuple[int, str]]:
+    """Return (id, body) per comment: an edited answer counts as changed."""
+    return [(c["id"], c["body"]) for c in comments]
+
+
+def _answers_unchanged(
+    run: RunContext,
+    number: int,
+    answers: list[CommentData],
+    last_read_id: int | None,
+    trusted: frozenset[str],
+) -> bool | None:
+    """Read the comments again and compare the new answers with ``answers``.
+
+    Returns:
+        True when they are the same (ID and text), False when not, None when
+        the comments could not be read.
+    """
+    try:
+        comments = IssueManager(run.project_dir).get_comments_or_raise(number)
+    except Exception:  # pylint: disable=broad-exception-caught
+        logger.warning("Issue #%d: the comments could not be read again", number)
+        return None
+    return _keys(new_answers(comments, last_read_id, trusted)) == _keys(answers)
+
+
+def open_blockers(run: RunContext, count: int) -> str:
+    """Return the open blockers of the run's issue, e.g. ``"#3, owner/repo#5"``.
+
+    Args:
+        run: The run context.
+        count: Open blockers as counted by the issue read; the fallback.
+
+    Returns:
+        ``#N`` for this repository, ``owner/repo#N`` for another; when the
+        list fails or holds no open blocker, ``"<count> issue(s)"``. Never
+        raises.
+    """
+    fallback = f"{count} issue(s)"
+    number = run.issue_number
+    if number is None:
+        return fallback
+    try:
+        manager = IssueManager(run.project_dir)
+        full_name = manager.repo_identifier.full_name
+        refs = manager.list_dependencies(full_name, number, "blocked_by")
+    except Exception:  # pylint: disable=broad-exception-caught
+        logger.warning("Issue #%d: the list of blockers could not be read", number)
+        return fallback
+    names = [
+        (
+            f"#{ref.number}"
+            if ref.repo_full_name.lower() == full_name.lower()
+            else f"{ref.repo_full_name}#{ref.number}"
+        )
+        for ref in refs
+        if ref.state == "open"
+    ]
+    return ", ".join(names) if names else fallback
+
+
+def check_approval(  # pylint: disable=too-many-arguments,too-many-locals
+    run: RunContext,
+    *,
+    start: IssueData,
+    written: IssueData,
+    answers: list[CommentData],
+    last_read_id: int | None,
+    trusted: frozenset[str],
+    result: AnalysisResult,
+    checkout_changed: bool,
+    other_base_branch: bool,
+) -> tuple[str | None, str | None]:
+    """Gather the approval facts, decide, and build the summary line.
+
+    A failed second comment read is a fact (not approved), never an abort.
+
+    Args:
+        run: The run context.
+        start: The issue as read when it was claimed.
+        written: The issue as read back after the body was written.
+        answers: The trusted new comments passed to the LLM.
+        last_read_id: The last-read comment ID the run started from.
+        trusted: Lowercased commenter allowlist.
+        result: The analysis result.
+        checkout_changed: The checkout changed or could not be checked.
+        other_base_branch: The issue sets a base branch other than the checkout.
+
+    Returns:
+        ``(final label ID, approval line)``; ``(None, None)`` when the status
+        changed during the run, so no label is set.
+    """
+    config = load_labels_config(get_labels_config_path())
+    lookups = build_label_lookups(config)
+    busy_name = lookups["id_to_name"][run.definition.busy_label_id]
+    status_labels = [n for n in written["labels"] if n in lookups["all_names"]]
+    epic_names = {name.lower() for name in get_epic_label_names(config)}
+
+    facts = ApprovalFacts(
+        status_unchanged=written["state"] == "open" and status_labels == [busy_name],
+        dismissed=result.dismissed,
+        no_open_questions=open_questions_none(result.draft),
+        answers_unchanged=_answers_unchanged(
+            run, written["number"], answers, last_read_id, trusted
+        ),
+        title_unchanged=written["title"] == start["title"],
+        is_epic=any(label.lower() in epic_names for label in written["labels"]),
+        blocked_by_open=written.get("blocked_by_open"),
+        author_trusted=is_trusted_author(
+            written["user"], written["author_association"], trusted
+        ),
+        checkout_changed=checkout_changed,
+        other_base_branch=other_base_branch,
+    )
+    to_id, blocked_id = approval_targets()
+    decision = decide_approval(facts, to_id, blocked_id)
+    blockers = (
+        open_blockers(run, facts.blocked_by_open or 0)
+        if decision.label_id == blocked_id
+        else None
+    )
+    label_name = lookups["id_to_name"].get(decision.label_id or "", "")
+    if decision.label_id is None:
+        logger.log(OUTPUT, "Issue #%d: status changed; no label set", written["number"])
+    else:
+        logger.log(
+            OUTPUT,
+            "Issue #%d: %s",
+            written["number"],
+            f"approved to {label_name}" if decision.approved else decision.reason,
+        )
+    return decision.label_id, approval_line(decision, label_name, blockers)

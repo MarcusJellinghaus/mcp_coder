@@ -13,9 +13,10 @@ from pathlib import Path
 
 from mcp_coder.workflow_utils.runtime import RunContext, run_workflow
 
+from .approval import check_approval
 from .body import open_question_count, run_kind
 from .comments import RunSummary, find_last_read, last_read, new_answers, unread
-from .definition import ANALYSE_ISSUE, ANALYSE_ISSUE_AUTO
+from .definition import ANALYSE_ISSUE, ANALYSE_ISSUE_AUTO, SUCCESS_LABEL_ID
 from .finish import (
     WriteOutcome,
     finish,
@@ -65,6 +66,10 @@ def _other_base_branch(issue: IssueData, before: Snapshot) -> str | None:
 def analyse_issue(run: RunContext, *, start: IssueData) -> int:
     """Analyse the claimed issue, rewrite its body and hand it back.
 
+    In auto mode (``run.definition`` is ``ANALYSE_ISSUE_AUTO``) the approval
+    is checked after the write and before the summary, so the summary names
+    the outcome and the final label is set last.
+
     Args:
         run: The run context.
         start: The issue as read when it was claimed.
@@ -82,21 +87,39 @@ def analyse_issue(run: RunContext, *, start: IssueData) -> int:
     has_summary, last_id = find_last_read(comments, token_user(run))
     kind = run_kind(start["body"], has_summary)
     require_known_layout(run, kind)
-    answers = new_answers(comments, last_id, trusted_logins(run))
+    trusted = trusted_logins(run)
+    answers = new_answers(comments, last_id, trusted)
     linked = read_linked_issues(run, start)
 
     before = checkout_snapshot(run)
     result = analyse_with_llm(run, start, kind, answers, linked)
     after = checkout_snapshot(run)
 
-    outcome, _written = write_body(
+    outcome, written = write_body(
         run, start, build_body(run, start, kind, result.draft)
     )
     if outcome is WriteOutcome.CLOSED_OR_MOVED:
         return 0
     if outcome is WriteOutcome.BODY_CHANGED:
         post_rerun_notice(run)
-        return finish(run)
+        return finish(run, SUCCESS_LABEL_ID)
+
+    checkout_changed = _checkout_changed(before, after)
+    other = _other_base_branch(start, before)
+    label_id: str | None = SUCCESS_LABEL_ID
+    line: str | None = None
+    if run.definition is ANALYSE_ISSUE_AUTO:
+        label_id, line = check_approval(
+            run,
+            start=start,
+            written=written,
+            answers=answers,
+            last_read_id=last_id,
+            trusted=trusted,
+            result=result,
+            checkout_changed=checkout_changed,
+            other_base_branch=other is not None,
+        )
 
     post_summary(
         run,
@@ -109,11 +132,12 @@ def analyse_issue(run: RunContext, *, start: IssueData) -> int:
             unreadable_links=list(linked.unreadable),
             unlisted_links=list(linked.unlisted),
             blockers_unreadable=linked.blockers_unreadable,
-            checkout_changed=_checkout_changed(before, after),
-            other_base_branch=_other_base_branch(start, before),
+            checkout_changed=checkout_changed,
+            other_base_branch=other,
+            approval_line=line,
         ),
     )
-    return finish(run)
+    return 0 if label_id is None else finish(run, label_id)
 
 
 def run_analyse_issue_workflow(
