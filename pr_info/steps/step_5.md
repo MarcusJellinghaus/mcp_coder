@@ -61,9 +61,12 @@ def build_body(run, issue, kind, draft: str) -> str
 
 ## HOW
 
-- `IssueManager(run.project_dir)`, `evaluate_body_trust`, `get_trusted_commenters`,
+- From `mcp_coder.mcp_workspace_github`: `IssueManager(run.project_dir)`,
+  `get_trusted_commenters`,
   `get_authenticated_username(manager.repo_identifier.hostname)`,
   `is_trusted_author`, `BodyTrust`, `GitHubRateLimitError`.
+- `evaluate_body_trust` from `mcp_coder.workflow_utils.issue_trust` (not a
+  shim export; `parse_base_branch` stays the only new shim export).
 - Labels: `load_labels_config(get_labels_config_path())` + `build_label_lookups`
   (`id_to_name`); `update_workflow_label(manager, from_label_id=<current id>,
   to_label_id=BUSY_LABEL_ID, validated_issue_number=n, log_level=OUTPUT)`.
@@ -120,6 +123,13 @@ def build_body(run, issue, kind, draft: str) -> str
 - `require_trusted_body`: `UNTRUSTED`, `LOOKUP_FAILED`, rate limit → `WorkflowAbort`
   whose message contains no body text.
 - `read_comments` / `token_user` errors → `WorkflowAbort` with fixed message.
+- `require_valid_base_branch`: `base_branch_error` set → `WorkflowAbort` with
+  the fixed text; neither the error text nor the body appears in the message.
+  Not set → no abort.
+- `require_known_layout`: `RunKind.INVALID` → `WorkflowAbort`; `FIRST` /
+  `LATER` → no abort.
+- `checkout_snapshot`: each git read failing (exception, or status with
+  `success=False`) → that part is None, the others are filled, nothing raised.
 - `read_linked_issues`: cross-repo parent and blocker skipped; cap and
   `unlisted`; unreadable and untrusted linked issue listed; blocker list error
   sets the flag and the run continues.

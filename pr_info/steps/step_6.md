@@ -14,7 +14,9 @@
   `create_plan`'s `failed_parts`, which reads git) because `finish.py` and
   `steps.py` import the label constants from `definition.py`; defining it in
   `finish.py` would make an import cycle.
-- `tests/workflows/analyse_issue/test_finish.py` — new (also covers `still_busy`).
+- `tests/workflows/analyse_issue/test_finish.py` — new.
+- `tests/workflows/analyse_issue/test_definition.py` — new: `still_busy` and
+  `ANALYSE_ISSUE.abort_report_guard` (tests mirror `definition.py`).
 
 ## WHAT
 
@@ -79,5 +81,7 @@ otherwise False; any exception → True (report the abort as usual).
 - `post_summary`: `id == 0` and exception → `WorkflowAbort`.
 - `post_rerun_notice`: failure only logs.
 - `finish` returns `apply_final_label`'s rc with the two label ids.
+
+In `test_definition.py`:
 - `still_busy`: closed → False; other status → False; read error → True.
 - `ANALYSE_ISSUE.abort_report_guard is still_busy`.

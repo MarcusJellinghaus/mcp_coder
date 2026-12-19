@@ -90,6 +90,10 @@ return run_workflow(run, partial(analyse_issue, start=start))
 - `CLOSED_OR_MOVED` → returns 0, no notice, no summary, no `finish`.
 - `claim_issue` returns None → exit 1, `run_workflow` not called.
 - `require_trusted_body` raising `WorkflowAbort` → `run_workflow` reports it
-  (patch `handle_workflow_failure`; guard patched True) → exit 1, no LLM call.
+  (patch `handle_workflow_failure`) → exit 1, no LLM call. The guard must
+  return True: patching `definition.still_busy` has no effect, because the
+  frozen `ANALYSE_ISSUE` holds its own reference. Patch `core.ANALYSE_ISSUE`
+  with `dataclasses.replace(ANALYSE_ISSUE, abort_report_guard=lambda _r: True)`
+  (or patch `IssueManager` where `definition.py` looks it up).
 - Checkout changed / status None → `checkout_changed=True`; base branch
   differing from the checkout branch → `other_base_branch` set.

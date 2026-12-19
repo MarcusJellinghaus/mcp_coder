@@ -98,6 +98,7 @@ tests/workflows/analyse_issue/test_comments.py
 tests/workflows/analyse_issue/test_llm.py
 tests/workflows/analyse_issue/test_steps.py
 tests/workflows/analyse_issue/test_finish.py
+tests/workflows/analyse_issue/test_definition.py
 tests/workflows/analyse_issue/test_core.py
 tests/cli/commands/test_analyse_issue.py
 docs/processes-prompts/processes/11-automated-issue-analysis.md

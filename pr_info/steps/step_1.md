@@ -79,7 +79,10 @@ def issue_refs(body: str) -> list[int]
   `NOTES_HEADING` (`compose_body` adds the last two itself); Summary has more than 3 sentences (count of
   `[.!?](\s|$)` in the section) or is empty; more than 5 question lines
   (`^\d+\. ` in the Open questions section); a question line not followed by a
-  `**Answer:**` line.
+  `**Answer:**` line; an upper heading (`## Summary`, `## Open questions`,
+  `## Decided`) that comes after the first lower heading (e.g. `## Decisions`)
+  → "upper sections must come before the first lower heading" (otherwise
+  `compose_body` would put them below the rule).
 - `base_branch_matches`: `parse_base_branch(body) == expected`; any
   `ValueError` → False.
 - `issue_refs`: numbers of `(?<![\w/])#(\d+)\b`, in order, de-duplicated.
@@ -113,6 +116,7 @@ def issue_refs(body: str) -> list[int]
   heading, missing draft, a `---` separator line, the `NOTES_HEADING` — each
   gives one problem; a draft copied from an old-layout body like #1933 (with
   `---` and `# Implementation notes (written by the LLM)`) is rejected; a
-  valid draft gives `[]`.
+  draft with `## Decisions` before `## Decided` gives the heading-order
+  problem; a valid draft gives `[]`.
 - `issue_refs`: ignores `owner/repo#5` and `abc#5`, keeps order, de-duplicates.
 - Smoke test: count 62, `parse_base_branch` in `__all__`.
