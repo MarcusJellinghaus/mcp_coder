@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 from collections.abc import Sequence
 
 import pytest
@@ -10,6 +11,7 @@ from mcp_coder.hub.core.assess.base import RowContributor, RowDraft, assess_row
 from mcp_coder.hub.core.assess.hold import HoldContributor
 from mcp_coder.hub.core.assess.priority import PriorityContributor, rank_of
 from mcp_coder.hub.core.assess.status import StatusContributor
+from mcp_coder.hub.core.labels import LabelCatalogue, catalogue_from_config
 from mcp_coder.hub.core.model import AssessContext, LinkIndex, RowFacts, WorkOrder
 from tests.hub.builders import (
     DEFAULT_REPO,
@@ -17,6 +19,7 @@ from tests.hub.builders import (
     make_issue,
     make_row_facts,
 )
+from tests.hub.catalogue_config import CATALOGUE_CONFIG
 
 KEY = (DEFAULT_REPO, 1)
 OTHER = (DEFAULT_REPO, 2)
@@ -27,6 +30,26 @@ S02 = "status-02:awaiting-planning"
 S03 = "status-03:planning"
 S04 = "status-04:plan-review"
 S06F = "status-06f:implementing-failed"
+S11Q = "status-11q:issue-your-turn"
+
+
+def _catalogue() -> LabelCatalogue:
+    """Fixture catalogue plus ``status-11q``, which has no session commands."""
+    config = copy.deepcopy(CATALOGUE_CONFIG)
+    config["workflow_labels"].append(
+        {
+            "internal_id": "issue_your_turn",
+            "name": S11Q,
+            "color": "34d399",
+            "description": "Issue analysed: the author's turn",
+            "category": "human_action",
+            "vscodeclaude": {"emoji": "🙋"},
+        }
+    )
+    return catalogue_from_config(config)
+
+
+CATALOGUE = _catalogue()
 CONTRIBUTORS: list[RowContributor] = [
     StatusContributor(),
     HoldContributor(),
@@ -131,6 +154,27 @@ def test_epic_parent_with_ignore_label_is_not_rank_1() -> None:
     draft = _draft(facts, make_context(links=links))
     assert draft.held is False
     assert draft.rank == (5, 0)
+
+
+@pytest.mark.parametrize(
+    ("labels", "assignees", "blocked_by_open", "expected"),
+    [
+        ([S11Q], ["me"], 0, (1, 0)),
+        ([S11Q], ["me"], 1, (1, 0)),
+        ([S11Q], [], 0, (5, 0)),
+        ([S11Q], ["other"], 0, (5, 0)),
+        ([S11Q, "wait"], ["me"], 0, (5, 0)),
+    ],
+    ids=["mine", "mine, open blocker", "unassigned", "other", "mine, wait"],
+)
+def test_issue_your_turn_rank(
+    labels: list[str],
+    assignees: list[str],
+    blocked_by_open: int,
+    expected: tuple[int, int],
+) -> None:
+    facts = _facts(labels, assignees, blocked_by_open=blocked_by_open)
+    assert _draft(facts, make_context(labels=CATALOGUE)).rank == expected
 
 
 def test_natively_blocked_is_not_rank_1() -> None:

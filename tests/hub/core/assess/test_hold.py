@@ -16,12 +16,14 @@ from mcp_coder.hub.core.assess.hold import (
     LabelHold,
     blocker_holds,
     issue_ref_text,
+    only_blocker_holds,
 )
 from mcp_coder.hub.core.labels import catalogue_from_config
 from mcp_coder.hub.core.links import IssueRef
 from mcp_coder.hub.core.model import (
     AssessContext,
     Fact,
+    HoldReason,
     IssueKey,
     LinkIndex,
     PartKey,
@@ -97,6 +99,21 @@ def test_blocker_holds(
     count: int, blockers: tuple[IssueKey, ...], expected: list[BlockerHold]
 ) -> None:
     assert blocker_holds(count, blockers) == expected
+
+
+@pytest.mark.parametrize(
+    ("reasons", "expected"),
+    [
+        ([], True),
+        ([BlockerHold("blocked by 1", more=1)], True),
+        (blocker_holds(3, (X5,)), True),
+        ([LabelHold("wait")], False),
+        ([BlockerHold("blocked by 1", more=1), LabelHold("wait")], False),
+    ],
+    ids=["none", "one blocker", "blockers", "label", "blocker and label"],
+)
+def test_only_blocker_holds(reasons: list[HoldReason], expected: bool) -> None:
+    assert only_blocker_holds(reasons) is expected
 
 
 def test_wait_label() -> None:

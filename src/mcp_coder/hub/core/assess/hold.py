@@ -60,6 +60,11 @@ def blocker_refs(key: IssueKey, reasons: Sequence[HoldReason]) -> tuple[str, ...
     )
 
 
+def only_blocker_holds(reasons: Sequence[HoldReason]) -> bool:
+    """Return whether every hold reason is an open blocker; true for no reasons."""
+    return all(isinstance(reason, BlockerHold) for reason in reasons)
+
+
 def blocker_holds(count: int, blockers: Sequence[IssueKey]) -> list[BlockerHold]:
     """Return one reason per known open blocker, plus ``+K more`` for the rest.
 

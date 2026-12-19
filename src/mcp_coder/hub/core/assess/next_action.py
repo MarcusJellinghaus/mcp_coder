@@ -12,6 +12,8 @@ state; Next Action says what to do or what happens next (issue #1661 §2):
   / ``closed — …`` / ``status moved on — …`` plus what happens to the folder
 - unknown or 2+ status labels → ``fix status labels``; no status label →
   ``no status label — add status-01``
+- ``status-11q`` not held or held only by blockers → ``your turn: answer or
+  approve`` (assigned to me or nobody) / ``waiting for @x``
 - held → ``on hold: blocked by #N`` / ``on hold: label <name>``
 - ``ignore_status`` parent → ``—`` / ``close the epic`` (yellow, all
   sub-issues closed)
@@ -44,6 +46,7 @@ from mcp_coder.workflows.vscodeclaude.assessment_layers import (
     would_delete,
 )
 from mcp_coder.workflows.vscodeclaude.types import (
+    ISSUE_YOUR_TURN_ID,
     IssueState,
     SessionAction,
     StatusRow,
@@ -66,7 +69,7 @@ from ..sources.pr_health import PR
 from ..sources.sessions import SESSIONS, SESSIONS_SUMMARY, SessionPart
 from .awaiting_blocker import AWAITING_BLOCKER_ID
 from .base import RowDraft
-from .hold import BlockerHold, LabelHold, blocker_refs
+from .hold import BlockerHold, LabelHold, blocker_refs, only_blocker_holds
 from .interactive_session import NO_LAUNCH_REFUSAL, SESSION_CELL, SessionCell
 from .jenkins_mismatch import LAUNCH_BOT_OFF
 from .pr_cell import PR_CELL, PrCell
@@ -110,6 +113,9 @@ READY_TO_MERGE = "ready to merge"
 
 MERGE_FAILED_READY_WHY = "last merge failed; the PR is merge-ready now"
 """Why-line of a ``status-99f`` row whose PR is merge-ready."""
+
+ANSWER_OR_APPROVE = "your turn: answer or approve"
+"""Next action of a ``status-11q`` row assigned to me or nobody."""
 
 REVIEW_FOLLOW_UP = "review follow-up needed"
 """Next action of a ``status-10`` row the coordinator escalates to review comments."""
@@ -428,6 +434,32 @@ def _merge_failed_action(cell: PrCell | None, draft: RowDraft) -> Next | None:
     return READY_TO_MERGE, TURN_ME
 
 
+def _waiting_for(facts: RowFacts) -> str:
+    """Return ``waiting for @a, @b`` from the issue's assignees."""
+    issue = facts.issue.value
+    assignees = issue["assignees"] if issue is not None else []
+    return "waiting for " + ", ".join(f"@{login}" for login in assignees)
+
+
+def _issue_your_turn_action(facts: RowFacts, draft: RowDraft) -> Next | None:
+    """Return the text and turn of a ``status-11q`` row held by blockers or not at all.
+
+    ``status-11q`` starts no session: the answer is given on GitHub, and open
+    blockers do not stop it (approval then promotes to ``status-01b``).
+
+    Returns:
+        ``None`` for any other status or hold, so ``_action`` falls through.
+    """
+    status = draft.status
+    if status is None or status.internal_id != ISSUE_YOUR_TURN_ID:
+        return None
+    if not only_blocker_holds(draft.hold_reasons):
+        return None
+    if draft.assignment == "other":
+        return _waiting_for(facts), TURN_OTHERS
+    return ANSWER_OR_APPROVE, TURN_ME
+
+
 def _label_problem(draft: RowDraft) -> Next | None:
     """Return ``fix status labels`` or ``NO_STATUS_ACTION`` (both 👤); else None."""
     if draft.status is None and draft.status_labels:
@@ -486,6 +518,8 @@ def _action(  # pylint: disable=too-many-arguments,too-many-positional-arguments
         return _session_action(parts[0], cell, draft, facts, ctx)
     if (problem := _label_problem(draft)) is not None:
         return problem
+    if (your_turn := _issue_your_turn_action(facts, draft)) is not None:
+        return your_turn
     status = draft.status
     if draft.held:
         if (
@@ -536,9 +570,7 @@ def _action(  # pylint: disable=too-many-arguments,too-many-positional-arguments
         return "assign to a human", TURN_ME
     if draft.assignment == "me":
         return _your_turn(step), TURN_ME
-    issue = facts.issue.value
-    assignees = issue["assignees"] if issue is not None else []
-    return "waiting for " + ", ".join(f"@{login}" for login in assignees), TURN_OTHERS
+    return _waiting_for(facts), TURN_OTHERS
 
 
 class NextActionContributor:
