@@ -46,6 +46,22 @@ def get_vscodeclaude_config(status: str) -> dict[str, Any] | None:
     return None
 
 
+def get_status_internal_id(status: str) -> str | None:
+    """Return the ``internal_id`` of the workflow label named ``status``.
+
+    Args:
+        status: Status label like "status-11q:issue-your-turn"
+
+    Returns:
+        The label's internal_id, or None if no workflow label has that name
+    """
+    labels_config = _load_labels_config()
+    for label in labels_config["workflow_labels"]:
+        if label["name"] == status:
+            return cast(str, label["internal_id"])
+    return None
+
+
 def load_vscodeclaude_config() -> VSCodeClaudeConfig:
     """Load vscodeclaude configuration from config.toml.
 

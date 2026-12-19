@@ -14,9 +14,11 @@ from ...mcp_workspace_git import (
 from ...mcp_workspace_github import IssueData, IssueManager
 from ...workflow_utils.issue_helpers import get_issue_status
 from ...workflow_utils.rate_limit import raise_if_rate_limited
+from .config import get_status_internal_id
 from .helpers import load_to_be_deleted
 from .issues import is_status_eligible_for_session, status_requires_linked_branch
 from .types import (
+    ISSUE_YOUR_TURN_ID,
     DirtyReason,
     SessionAction,
     SessionAssessment,
@@ -44,6 +46,9 @@ ACTION_DISPLAY: dict[SessionAction, str] = {
     SessionAction.INVESTIGATE_ZOMBIE: "-> Investigate zombie",
     SessionAction.HOLD: "Blocked (dependency)",
 }
+
+YOUR_TURN_ACTION = "(your turn: answer or approve on GitHub)"
+"""Action of an ``status-11q`` issue without a session; no session starts for it."""
 
 
 def get_issue_current_status(
@@ -558,7 +563,12 @@ def status_rows(  # noqa: C901  # complexity baseline, #1893
         if needs_branch:
             kind, action = "needs_branch", "-> Needs branch"
         elif not is_status_eligible_for_session(status):
-            kind, action = "awaiting_merge", "(awaiting merge)"
+            kind = "awaiting_merge"
+            action = (
+                YOUR_TURN_ACTION
+                if get_status_internal_id(status) == ISSUE_YOUR_TURN_ID
+                else "(awaiting merge)"
+            )
         elif key in untrusted_keys:
             kind = "create_untrusted"
             action = "-> Create and start (untrusted body: review-only)"
