@@ -33,9 +33,9 @@ See [step_1.md](./steps/step_1.md)
 ### Step 2: Busy label per mode, `ANALYSE_ISSUE_AUTO` and `--auto-approve`
 See [step_2.md](./steps/step_2.md)
 
-- [ ] Implementation (tests + production code)
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code)
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 3: Facts from the analysis — verdict `dismiss` and "no open questions"
 See [step_3.md](./steps/step_3.md)

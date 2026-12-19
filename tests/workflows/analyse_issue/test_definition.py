@@ -1,5 +1,6 @@
 """Tests for the definition and abort guard of the analyse-issue workflow."""
 
+import dataclasses
 from pathlib import Path
 from typing import Any
 from unittest.mock import MagicMock
@@ -11,11 +12,12 @@ from mcp_coder.config.label_config import (
     get_labels_config_path,
     load_labels_config,
 )
-from mcp_coder.workflow_utils.runtime import RunContext
+from mcp_coder.workflow_utils.runtime import RunContext, WorkflowDefinition
 from mcp_coder.workflows.analyse_issue import definition
 from mcp_coder.workflows.analyse_issue.definition import (
     ACCEPTED_LABEL_IDS,
     ANALYSE_ISSUE,
+    ANALYSE_ISSUE_AUTO,
     BUSY_AUTO_LABEL_ID,
     BUSY_LABEL_ID,
     COMMAND_SOURCE_LABEL_IDS,
@@ -58,8 +60,25 @@ def _issue(state: str, label_id: str) -> dict[str, Any]:
     return {"state": state, "labels": [ID_TO_NAME[label_id], "enhancement"]}
 
 
-def test_busy_label_name() -> None:
-    assert busy_label_name() == ID_TO_NAME[BUSY_LABEL_ID]
+@pytest.fixture(name="auto_run")
+def fixture_auto_run(run: RunContext) -> RunContext:
+    return dataclasses.replace(run, definition=ANALYSE_ISSUE_AUTO)
+
+
+@pytest.mark.parametrize("label_id", [BUSY_LABEL_ID, BUSY_AUTO_LABEL_ID])
+def test_busy_label_name(label_id: str) -> None:
+    assert busy_label_name(label_id) == ID_TO_NAME[label_id]
+
+
+def test_busy_auto_label_name_is_11ai() -> None:
+    assert busy_label_name(BUSY_AUTO_LABEL_ID).startswith("status-11ai:")
+
+
+def test_auto_definition_differs_only_in_busy_label() -> None:
+    assert ANALYSE_ISSUE_AUTO.busy_label_id == BUSY_AUTO_LABEL_ID
+    assert ANALYSE_ISSUE.busy_label_id == BUSY_LABEL_ID
+    expected = dataclasses.replace(ANALYSE_ISSUE, busy_label_id=BUSY_AUTO_LABEL_ID)
+    assert expected == ANALYSE_ISSUE_AUTO
 
 
 class TestCommandSourceLabelIds:
@@ -118,6 +137,21 @@ class TestStillBusy:
 
         assert still_busy(run) is True
 
+    def test_auto_run_at_auto_busy(
+        self, auto_run: RunContext, manager: MagicMock
+    ) -> None:
+        manager.get_issue_or_raise.return_value = _issue("open", BUSY_AUTO_LABEL_ID)
 
-def test_definition_uses_still_busy_as_guard() -> None:
-    assert ANALYSE_ISSUE.abort_report_guard is still_busy
+        assert still_busy(auto_run) is True
+
+    def test_auto_run_at_normal_busy(
+        self, auto_run: RunContext, manager: MagicMock
+    ) -> None:
+        manager.get_issue_or_raise.return_value = _issue("open", BUSY_LABEL_ID)
+
+        assert still_busy(auto_run) is False
+
+
+@pytest.mark.parametrize("workflow", [ANALYSE_ISSUE, ANALYSE_ISSUE_AUTO])
+def test_definition_uses_still_busy_as_guard(workflow: WorkflowDefinition) -> None:
+    assert workflow.abort_report_guard is still_busy

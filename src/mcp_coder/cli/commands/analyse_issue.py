@@ -48,6 +48,7 @@ def execute_analyse_issue(args: argparse.Namespace, ctx: "CommandContext") -> in
         ctx.provider,
         ctx.mcp_config,
         ctx.settings_file,
+        auto_approve=args.auto_approve,
     )
 
 
@@ -61,3 +62,11 @@ def configure_analyse_issue(parser: argparse.ArgumentParser) -> None:
     add_llm_method_arg(parser)
     add_mcp_config_arg(parser)
     add_settings_arg(parser)
+    parser.add_argument(
+        "--auto-approve",
+        action="store_true",
+        help=(
+            "Approve the issue (status-02, or status-01b if blocked) "
+            "when no open questions remain"
+        ),
+    )

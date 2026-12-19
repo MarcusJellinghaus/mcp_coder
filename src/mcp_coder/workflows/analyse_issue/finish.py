@@ -24,7 +24,7 @@ from mcp_coder.workflow_utils.label_transitions import apply_final_label
 from mcp_coder.workflow_utils.runtime import RunContext
 
 from .comments import RunSummary, rerun_comment, summary_comment
-from .definition import BUSY_LABEL_ID, SUCCESS_LABEL_ID, busy_label_name
+from .definition import SUCCESS_LABEL_ID, busy_label_name
 
 __all__ = [
     "AFTER_WRITE_MESSAGE",
@@ -90,7 +90,8 @@ def write_body(run: RunContext, start: IssueData, new_body: str) -> WriteOutcome
     except Exception as exc:  # pylint: disable=broad-exception-caught
         raise WorkflowAbort("general", WRITE_STAGE, READ_MESSAGE) from exc
 
-    if fresh["state"] != "open" or busy_label_name() not in fresh["labels"]:
+    busy_name = busy_label_name(run.definition.busy_label_id)
+    if fresh["state"] != "open" or busy_name not in fresh["labels"]:
         logger.log(OUTPUT, "Issue #%d was closed or moved on; nothing written", number)
         return WriteOutcome.CLOSED_OR_MOVED
     if fresh["body"] != start["body"]:
@@ -161,5 +162,8 @@ def finish(run: RunContext) -> int:
         0 when the label was set, 1 when both attempts failed.
     """
     return apply_final_label(
-        run.project_dir, BUSY_LABEL_ID, SUCCESS_LABEL_ID, run.issue_number
+        run.project_dir,
+        run.definition.busy_label_id,
+        SUCCESS_LABEL_ID,
+        run.issue_number,
     )

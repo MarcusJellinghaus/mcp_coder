@@ -160,7 +160,7 @@ class TestClaimIssue:
         issue = _issue(labels=[ID_TO_NAME[label_id], "enhancement"])
         manager.get_issue_or_raise.return_value = issue
 
-        assert steps.claim_issue(tmp_path, ISSUE_NUMBER) is issue
+        assert steps.claim_issue(tmp_path, ISSUE_NUMBER, BUSY_LABEL_ID) is issue
         label_update.assert_called_once_with(
             manager,
             from_label_id=label_id,
@@ -188,7 +188,7 @@ class TestClaimIssue:
     ) -> None:
         manager.get_issue_or_raise.return_value = issue
 
-        assert steps.claim_issue(tmp_path, ISSUE_NUMBER) is None
+        assert steps.claim_issue(tmp_path, ISSUE_NUMBER, BUSY_LABEL_ID) is None
         label_update.assert_not_called()
 
     def test_read_error(
@@ -196,7 +196,7 @@ class TestClaimIssue:
     ) -> None:
         manager.get_issue_or_raise.side_effect = RuntimeError("boom")
 
-        assert steps.claim_issue(tmp_path, ISSUE_NUMBER) is None
+        assert steps.claim_issue(tmp_path, ISSUE_NUMBER, BUSY_LABEL_ID) is None
         label_update.assert_not_called()
 
     def test_read_rate_limit(
@@ -204,7 +204,7 @@ class TestClaimIssue:
     ) -> None:
         manager.get_issue_or_raise.side_effect = _rate_limit()
 
-        assert steps.claim_issue(tmp_path, ISSUE_NUMBER) is None
+        assert steps.claim_issue(tmp_path, ISSUE_NUMBER, BUSY_LABEL_ID) is None
         label_update.assert_not_called()
 
     def test_manager_error(
@@ -214,7 +214,7 @@ class TestClaimIssue:
             steps, "IssueManager", MagicMock(side_effect=ValueError("no repo"))
         )
 
-        assert steps.claim_issue(tmp_path, ISSUE_NUMBER) is None
+        assert steps.claim_issue(tmp_path, ISSUE_NUMBER, BUSY_LABEL_ID) is None
 
     def test_label_update_false(
         self, tmp_path: Path, manager: MagicMock, label_update: MagicMock
@@ -222,7 +222,7 @@ class TestClaimIssue:
         manager.get_issue_or_raise.return_value = _issue()
         label_update.return_value = False
 
-        assert steps.claim_issue(tmp_path, ISSUE_NUMBER) is None
+        assert steps.claim_issue(tmp_path, ISSUE_NUMBER, BUSY_LABEL_ID) is None
 
     def test_label_update_rate_limit(
         self, tmp_path: Path, manager: MagicMock, label_update: MagicMock
@@ -230,7 +230,7 @@ class TestClaimIssue:
         manager.get_issue_or_raise.return_value = _issue()
         label_update.side_effect = _rate_limit()
 
-        assert steps.claim_issue(tmp_path, ISSUE_NUMBER) is None
+        assert steps.claim_issue(tmp_path, ISSUE_NUMBER, BUSY_LABEL_ID) is None
 
 
 # --- require_trusted_body --------------------------------------------------

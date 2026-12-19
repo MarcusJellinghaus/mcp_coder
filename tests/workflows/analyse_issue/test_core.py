@@ -13,7 +13,10 @@ from mcp_coder.workflow_utils.failure_handling import WorkflowAbort
 from mcp_coder.workflows.analyse_issue import core, run_analyse_issue_workflow
 from mcp_coder.workflows.analyse_issue.body import RunKind
 from mcp_coder.workflows.analyse_issue.comments import RunSummary, summary_marker
-from mcp_coder.workflows.analyse_issue.definition import ANALYSE_ISSUE
+from mcp_coder.workflows.analyse_issue.definition import (
+    ANALYSE_ISSUE,
+    ANALYSE_ISSUE_AUTO,
+)
 from mcp_coder.workflows.analyse_issue.finish import WriteOutcome
 from mcp_coder.workflows.analyse_issue.llm import AnalysisResult
 from mcp_coder.workflows.analyse_issue.steps import LinkedIssues, Snapshot
@@ -274,8 +277,24 @@ class TestRunAnalyseIssueWorkflow:
         ):
             assert run_analyse_issue_workflow(ISSUE_NUMBER, PROJECT_DIR, "claude") == 1
 
-        mock_claim.assert_called_once_with(PROJECT_DIR, ISSUE_NUMBER)
+        mock_claim.assert_called_once_with(PROJECT_DIR, ISSUE_NUMBER, "issue_analysing")
         mock_run.assert_not_called()
+
+    def test_auto_approve_claims_with_auto_busy_label(self) -> None:
+        start = _issue()
+        with (
+            patch(f"{CORE}.claim_issue", return_value=start) as mock_claim,
+            patch(f"{CORE}.run_workflow", return_value=0) as mock_run,
+        ):
+            rc = run_analyse_issue_workflow(
+                ISSUE_NUMBER, PROJECT_DIR, "claude", auto_approve=True
+            )
+
+        assert rc == 0
+        mock_claim.assert_called_once_with(
+            PROJECT_DIR, ISSUE_NUMBER, "issue_analysing_auto"
+        )
+        assert mock_run.call_args[0][0].definition is ANALYSE_ISSUE_AUTO
 
     def test_run_context_and_script(self) -> None:
         start = _issue()
@@ -300,20 +319,32 @@ class TestRunAnalyseIssueWorkflow:
         assert script.func is core.analyse_issue
         assert script.keywords == {"start": start}
 
-    def test_abort_is_reported_without_llm_call(self) -> None:
-        definition = dataclasses.replace(
+    @pytest.mark.parametrize(
+        ("auto_approve", "busy_label_id"),
+        [(False, "issue_analysing"), (True, "issue_analysing_auto")],
+    )
+    def test_abort_is_reported_without_llm_call(
+        self, auto_approve: bool, busy_label_id: str
+    ) -> None:
+        normal = dataclasses.replace(
             ANALYSE_ISSUE, abort_report_guard=lambda _run: True
+        )
+        auto = dataclasses.replace(
+            ANALYSE_ISSUE_AUTO, abort_report_guard=lambda _run: True
         )
         abort = WorkflowAbort("general", "Trust check", "not trusted")
         with (
-            patch(f"{CORE}.ANALYSE_ISSUE", definition),
+            patch(f"{CORE}.ANALYSE_ISSUE", normal),
+            patch(f"{CORE}.ANALYSE_ISSUE_AUTO", auto),
             patch(f"{CORE}.claim_issue", return_value=_issue()),
             patch(f"{CORE}.require_trusted_body", side_effect=abort),
             patch(f"{CORE}.analyse_with_llm") as mock_llm,
             patch(HANDLE_FAILURE) as mock_handle,
             patch(BRANCH_HEAD, return_value=(None, None)),
         ):
-            rc = run_analyse_issue_workflow(ISSUE_NUMBER, PROJECT_DIR, "claude")
+            rc = run_analyse_issue_workflow(
+                ISSUE_NUMBER, PROJECT_DIR, "claude", auto_approve=auto_approve
+            )
 
         assert rc == 1
         mock_llm.assert_not_called()
@@ -321,5 +352,5 @@ class TestRunAnalyseIssueWorkflow:
         failure = mock_handle.call_args[0][0]
         assert failure.category == "issue_analysis_failed"
         assert failure.stage == "Trust check"
-        assert mock_handle.call_args[1]["from_label_id"] == "issue_analysing"
+        assert mock_handle.call_args[1]["from_label_id"] == busy_label_id
         assert mock_handle.call_args[1]["issue_number"] == ISSUE_NUMBER
