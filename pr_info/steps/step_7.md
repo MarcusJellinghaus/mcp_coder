@@ -14,7 +14,7 @@ make them pass. Change nothing outside this step. Finish with one commit.
 - `src/mcp_coder/hub/core/cycles/launch_bot.py` (`_track_pickup`)
 - Tests: `tests/config/test_workflow_mapping.py`, `tests/workflows/coordinator/test_command_templates.py`,
   `test_command_templates_setup.py`, `test_command_templates_windows_cmd.py`, `test_core_eligibility.py`,
-  `test_cycle_issue_conversation.py`, `tests/workflow_utils/test_issue_helpers.py`,
+  `test_cycle_issue_conversation.py`, `test_core_dispatch.py`, `tests/workflow_utils/test_issue_helpers.py`,
   `tests/hub/core/cycles/test_launch_bot_warning.py`
 
 ## WHAT
@@ -70,6 +70,10 @@ Update the `{issue_number}` docstring line in `command_templates.py`.
   `status-11a:issue-analysis-auto-bot`.
 - `test_issue_helpers.py`: extend the exempt-status parametrize with `status-11a` and `status-11ai`.
 - `test_launch_bot_warning.py`: a flag-off repo with a `status-11a` issue gives no pickup time.
+- `test_core_dispatch.py`: `TestDispatchWorkflowSilentFallthroughGuard::test_each_workflow_dispatches_its_verb`
+  assumes the CLI command equals the workflow name. Let it take the expected command per workflow (default: the
+  workflow name; `analyse-issue-auto` → `analyse-issue 777 --auto-approve`) and assert that in `COMMAND`. Keep the
+  `LABEL` assert, so the build label still ends with `- analyse-issue-auto`.
 
 ## DATA
 

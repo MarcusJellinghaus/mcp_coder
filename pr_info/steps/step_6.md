@@ -52,7 +52,8 @@ again = None if comments is None else _keys(new_answers(comments, last_read_id, 
 facts = ApprovalFacts(status_unchanged=written open and its status labels == [busy name of run.definition],
         dismissed=result.dismissed, no_open_questions=open_questions_none(result.draft),
         answers_unchanged=again, title_unchanged=written["title"] == start["title"],
-        is_epic=any label (lowercased) in epic names, blocked_by_open=written.get("blocked_by_open"),
+        is_epic=any(label.lower() in epic_names for label in written["labels"]),
+        blocked_by_open=written.get("blocked_by_open"),
         author_trusted=is_trusted_author(written["user"], written["author_association"], trusted),
         checkout_changed=..., other_base_branch=...)
 to_id, blocked_id = approval_targets(); decision = decide_approval(facts, to_id, blocked_id)
@@ -62,7 +63,8 @@ return decision.label_id, approval_line(decision, id_to_name.get(decision.label_
 
 - `_keys(cs) = [(c["id"], c["body"]) for c in cs]`.
 - Status labels are the issue's labels that are in `build_label_lookups(config)["all_names"]`.
-- Epic names come from `get_epic_label_names(config)`.
+- `epic_names = {name.lower() for name in get_epic_label_names(config)}`: both sides are lowercased, so the
+  bundled `Epic` matches a label written `epic` or `Epic`.
 
 `open_blockers`: `manager.list_dependencies(full_name, number, "blocked_by")`. Keep refs with `state == "open"`;
 format `#N` for the same repo (compared ignoring case), `owner/repo#N` otherwise.
