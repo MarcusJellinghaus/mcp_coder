@@ -56,6 +56,9 @@ class WorkflowDefinition:
             result and the elapsed seconds.
         crash_label_id: Label ID set on a crash; ``None`` uses
             ``failure_labels["general"]``. Aborts never use it.
+        abort_report_guard: Called before an abort is reported; False means
+            the issue moved on (closed or another status): the abort is only
+            logged, with no label and no comment. Crashes are not guarded.
     """
 
     display_name: str
@@ -67,6 +70,7 @@ class WorkflowDefinition:
     crashed_parts: Callable[["RunContext"], CommentParts] | None = None
     end_line: Callable[[object, float], str] | None = None
     crash_label_id: str | None = None
+    abort_report_guard: Callable[["RunContext"], bool] | None = None
 
 
 @dataclass(frozen=True)
@@ -217,9 +221,19 @@ def _report_abort(run: RunContext, abort: WorkflowAbort) -> None:
     Comment fields: the base ``Stage`` / ``Error`` / ``Next step``, then the
     definition's ``failed_parts``, then ``abort.fields``, merged by label;
     a ``None`` value removes the label. The banner uses the abort's own
-    stage, message and ``next_step``.
+    stage, message and ``next_step``. When the definition's
+    ``abort_report_guard`` returns False, the abort is only logged.
     """
     definition = run.definition
+    guard = definition.abort_report_guard
+    if guard is not None and not guard(run):
+        logger.error(
+            "Issue #%s moved on; abort not reported: %s: %s",
+            run.issue_number,
+            abort.stage,
+            abort.message,
+        )
+        return
     elapsed = time.time() - run.start_time
     parts, extra = (
         definition.failed_parts(run, abort.reason)
