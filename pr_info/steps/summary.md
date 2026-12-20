@@ -17,7 +17,7 @@ of the full suite; the manual `mcp-coder rebase` runs `test@unattended` (T2) ins
 
 Shared override sentence (identical in both prompts, pinned by one test constant):
 
-> Do not run the full test suite, even if the instructions above ask for it; CI re-runs everything after the push.
+> Do not run the full test suite, even if the project's rules or the instructions above ask for it; CI re-runs everything after the push.
 
 Known limit (decision 4, documented): command-toolkit repos get an empty `[check_instructions]`
 in reviewer sessions (no Bash grants), so their review fixes run no checks.
@@ -33,7 +33,7 @@ in `toolkits.md` drops its `test.standard` line.
 | `src/mcp_coder/prompts/prompts.md` | 1 | Reviewer Fixes text and CI Fix override sentence |
 | `tests/workflows/review/test_reviewer.py` | 1 | Slot-filling test; resume-prompt checks clause |
 | `tests/prompts/test_workflow_prompt_text.py` | 1 | Reviewer in `_SLOTTED_PROMPTS`; pin shared and CI Fix sentences |
-| `docs/configuration/toolkits.md` | 1, 2 | Step 1: reviewer known-limit note. Step 2: rebase rows, npm example, `test.unattended` paragraph |
+| `docs/configuration/toolkits.md` | 1, 2 | Step 1: reviewer and command-toolkit CI-fix known-limit notes. Step 2: rebase rows, npm example, `test.unattended` paragraph |
 | `src/mcp_coder/utils/toolkit_runner.py` | 2 | `DEFAULT_BINDINGS["rebase"]` → `test@unattended` |
 | `src/mcp_coder/workflow_steps/rebase/prompt.py` | 2 | `_marker_filter_text` keyed on the entry's binding |
 | `tests/workflow_steps/rebase/test_prompt.py` | 2 | `TestMarkerFilterText` |

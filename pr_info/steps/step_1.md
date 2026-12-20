@@ -45,17 +45,20 @@ if pr_note: prompt += "\n\n" + pr_note        # unchanged, after filling
   `else` branch; task lines appended as today):
 
   ```
-  Apply the following fixes now with the `mcp-workspace` tools (`edit_file`, `save_file`, `delete_this_file`). After the edits, run the checks the Fixes section of the review prompt asks for (its check instructions and the tests of the code you changed). Then begin your final message with one line per task, in order: `applied` or `not applied: <reason>`. Then re-emit your structured report:
+  Apply the following fixes now with the `mcp-workspace` tools (`edit_file`, `save_file`, `delete_this_file`). After the edits, run the checks the Fixes section of the review prompt asks for, if any (its check instructions and the tests of the code you changed). Then begin your final message with one line per task, in order: `applied` or `not applied: <reason>`. Then re-emit your structured report:
   ```
 
   Keep it language-neutral; no slot here (the slot was filled in the fresh-review prompt).
+  The clause is conditional ("if any") because `_run_reviewer` serves both lanes
+  (`REVIEW_PLAN` and `REVIEW_IMPLEMENTATION`): the plan reviewer's Fixes section asks for
+  no checks, so for it the clause asks for nothing.
 
 ## Prompt texts (`prompts.md`)
 
 Shared override sentence, used verbatim in both prompts:
 
 ```
-Do not run the full test suite, even if the instructions above ask for it; CI re-runs everything after the push.
+Do not run the full test suite, even if the project's rules or the instructions above ask for it; CI re-runs everything after the push.
 ```
 
 **Review Implementation Reviewer** — replace the `**Fixes:**` paragraph with:
@@ -68,7 +71,7 @@ task list, never in a review-only turn, run the checks:
 
 [check_instructions]
 
-Run only the tests of the code you changed. Do not run the full test suite, even if the instructions above ask for it; CI re-runs everything after the push.
+Run only the tests of the code you changed. Do not run the full test suite, even if the project's rules or the instructions above ask for it; CI re-runs everything after the push.
 
 Then re-emit the structured report. Start that report with one line per task, in order:
 `applied` or `not applied: <reason>`. These outcome lines are the one allowed exception to
@@ -79,7 +82,7 @@ Then re-emit the structured report. Start that report with one line per task, in
 keep Task step 3 unchanged), add a blank line and:
 
 ```
-Re-run the failing checks named in the problem description (tests, lint or other jobs) and the tests of the code you changed. Do not run the full test suite, even if the instructions above ask for it; CI re-runs everything after the push.
+Re-run the failing checks named in the problem description (tests, lint or other jobs) and the tests of the code you changed. Do not run the full test suite, even if the project's rules or the instructions above ask for it; CI re-runs everything after the push.
 ```
 
 Both texts stay language-neutral: no `pylint`, `pytest`, `mypy`, "python project" or
@@ -87,12 +90,16 @@ mcp-tools-py tool names.
 
 ## Docs (`docs/configuration/toolkits.md`)
 
-Add one bullet to the notes under "Step-to-request table" (after the "No toolkit grants" bullet):
+Add two bullets to the notes under "Step-to-request table" (after the "No toolkit grants" bullet):
 
 ```
 - Review fix turns run in the reviewer session, which has no toolkit grants: with a command
   toolkit the reviewer prompt's `[check_instructions]` slot is empty, so review fixes run no
   checks there; CI runs them after the push.
+- CI fix turns get the `implement_final` grants, which are exact argv strings: with a command
+  toolkit the only test command the session may run is the whole `test@quick` suite, so the
+  CI Fix prompt's "do not run the full test suite" cannot be followed there — the session
+  either runs that suite or no tests; CI runs them after the push.
 ```
 
 ## Tests (write first)
@@ -101,7 +108,9 @@ Add one bullet to the notes under "Step-to-request table" (after the "No toolkit
 - Add `"Review Implementation Reviewer": "[check_instructions]"` to `_SLOTTED_PROMPTS`
   (also runs `test_slot_on_own_line` and `test_slotted_prompt_is_language_neutral`).
 - Add constants:
-  - `_NO_FULL_SUITE` = the shared override sentence.
+  - `_NO_FULL_SUITE = "Do not run the full test suite, even if the project's rules or the instructions above ask for it; CI re-runs everything after the push."`
+    (the shared override sentence; "the project's rules" covers rules in the session
+    context, e.g. `.claude/CLAUDE.md`, which are not above the sentence).
   - `_CI_FIX_RERUN_SCOPE = "Re-run the failing checks named in the problem description (tests, lint or other jobs) and the tests of the code you changed."`
 - `test_fix_prompts_forbid_full_suite`, parametrized over `"CI Fix Prompt"` and
   `"Review Implementation Reviewer"`: `_NO_FULL_SUITE in _load(name)`.
@@ -116,8 +125,9 @@ Add one bullet to the notes under "Step-to-request table" (after the "No toolkit
   - the resolver was called with `(..., Path("/p"), "claude", None)`.
 - `test_task_resume_prompt_asks_for_checks`: `_call(tasks=["fix x"], session_id="rev-1")`;
   assert the prompt sent to `prompt_llm` contains
-  `"After the edits, run the checks the Fixes section of the review prompt asks for (its check instructions and the tests of the code you changed)."`
-  (pin it as a module constant in the test file).
+  `"After the edits, run the checks the Fixes section of the review prompt asks for, if any (its check instructions and the tests of the code you changed)."`
+  (pin it as a module constant in the test file). Parametrize over `REVIEW_IMPLEMENTATION`
+  and `REVIEW_PLAN` (`config=`): the same conditional clause goes to both lanes.
 
 Existing tests stay green: the `mock_llm` fixture's template has no slot.
 
