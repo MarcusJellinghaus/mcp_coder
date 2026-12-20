@@ -45,6 +45,15 @@ _GENERIC_REMINDER = (
     f"See {_ADAPT_URL}",
 )
 
+# Printed after the config step; init doesn't run the command itself: init only works on
+# local files, and define-labels changes the repository on GitHub.
+_GITHUB_SETUP_STEP = (
+    "  mcp-coder gh-tool define-labels --generate-github-actions",
+    "      Syncs the workflow labels on GitHub and writes the GitHub Actions for /approve",
+    "      and /analyse; commit the generated files in .github/workflows/.",
+    "      For /analyse, first set issue_conversation = true for the repository in config.toml.",
+)
+
 
 def _has_all_subdirs(base: Path) -> bool:
     """Check whether *base* contains all required deploy subdirectories.
@@ -483,12 +492,11 @@ def execute_init(args: argparse.Namespace) -> int:
             )
             logger.log(OUTPUT, "Next steps:")
             logger.log(OUTPUT, "  mcp-coder verify          Check your setup")
-            logger.log(
-                OUTPUT,
-                "  mcp-coder gh-tool define-labels   Sync workflow labels to your GitHub repo",
-            )
         else:
             logger.log(OUTPUT, "Config already exists: %s", path)
+            logger.log(OUTPUT, "Next step:")
+        for line in _GITHUB_SETUP_STEP:
+            logger.log(OUTPUT, line)
 
     return 0 if files_ok else 1
 

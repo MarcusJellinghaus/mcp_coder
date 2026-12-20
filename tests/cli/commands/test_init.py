@@ -48,6 +48,9 @@ class TestInitCommand:
         assert "Next steps:" in caplog.text
         assert "mcp-coder verify" in caplog.text
         assert "mcp-coder gh-tool define-labels" in caplog.text
+        assert "define-labels --generate-github-actions" in caplog.text
+        assert ".github/workflows/" in caplog.text
+        assert "issue_conversation = true" in caplog.text
 
     @patch("mcp_coder.cli.commands.init._deploy_skills", return_value=(0, 0))
     @patch("mcp_coder.cli.commands.init._find_claude_source_dir")
@@ -75,6 +78,8 @@ class TestInitCommand:
 
         assert result == 0
         assert "Config already exists:" in caplog.text
+        assert "define-labels --generate-github-actions" in caplog.text
+        assert "Next steps:" not in caplog.text
 
     @patch("mcp_coder.cli.commands.init._deploy_skills", return_value=(0, 0))
     @patch("mcp_coder.cli.commands.init._find_claude_source_dir")
@@ -230,6 +235,7 @@ class TestExecuteInitWithDeploy:
         mock_create: object,
         tmp_path: Path,
         monkeypatch: pytest.MonkeyPatch,
+        caplog: pytest.LogCaptureFixture,
     ) -> None:
         """--just-skills deploys skills but does NOT create config."""
         source = self._make_source(tmp_path / "source")
@@ -243,13 +249,16 @@ class TestExecuteInitWithDeploy:
             command="init", just_skills=True, project_dir=str(project)
         )
 
-        result = execute_init(args)
+        with caplog.at_level(logging.DEBUG):
+            result = execute_init(args)
 
         assert result == 0
         # Skills deployed
         assert (project / ".claude" / "skills" / "skills.md").exists()
         # Config NOT created
         mock_create.assert_not_called()  # type: ignore[attr-defined]
+        # GitHub setup step NOT printed
+        assert "define-labels" not in caplog.text
 
     def test_project_dir_flag(
         self,
