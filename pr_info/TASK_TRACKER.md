@@ -23,6 +23,25 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ## Tasks
 
-<!-- Tasks populated from pr_info/steps/ by prepare_task_tracker -->
+### Step 1: Shim `mcp_coder.utils.toolkit_contract` — [step_1.md](./steps/step_1.md)
+
+- [ ] Implementation: shim identity test, `src/mcp_coder/utils/toolkit_contract.py`, `.importlinter` ignore line, CLAUDE.md and architecture doc edits
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared
+
+### Step 2: Move command-toolkit test helpers into `conftest.py` — [step_2.md](./steps/step_2.md)
+
+- [ ] Implementation: move `_script`, `_exit_script`, `_writes_report` into `tests/toolkits/command/conftest.py`; import them in `test_toolkit_run.py`
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared
+
+### Step 3: Contract test for `CommandToolkit` — [step_3.md](./steps/step_3.md)
+
+- [ ] Implementation: `tests/toolkits/command/test_toolkit_contract.py` asserting `check_toolkit(CommandToolkit(SAMPLE), tmp_path) == []`
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared
 
 ## Pull Request
+
+- [ ] PR review: review the full branch diff against the base branch
+- [ ] PR summary prepared
