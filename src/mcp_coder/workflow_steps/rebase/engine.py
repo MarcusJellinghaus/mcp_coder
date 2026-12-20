@@ -650,8 +650,9 @@ def run_llm_rebase(
     ``cli/commands/rebase.py``.
 
     ``automated`` runs every check through the ``rebase_automated`` binding
-    instead of ``rebase`` and adds the toolkit's unattended test-filter
-    instruction to the regression-fix prompt.
+    instead of ``rebase``. The regression-fix prompt gets the toolkit's
+    unattended test-filter instruction when the active binding requests
+    ``test@unattended`` (both by default).
 
     Returns:
         A ``RebaseOutcome`` with the end text as ``llm_detail``: ``"ok"``

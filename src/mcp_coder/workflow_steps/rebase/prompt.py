@@ -14,6 +14,7 @@ from mcp_coder.constants import PROMPTS_FILE_PATH
 from mcp_coder.prompt_manager import get_prompt
 from mcp_coder.utils.toolkit_runner import (
     bash_grants_of,
+    get_binding,
     get_fragment,
     llm_permissions,
     load_toolkit,
@@ -30,20 +31,23 @@ def _marker_filter_text(
 ) -> str:
     """Return the ``[test_filter]`` text: the toolkit's unattended test filter.
 
-    ``permissions`` are the fix session's permissions for the
-    ``rebase_automated`` binding. When the toolkit declares ``Bash(`` grants
-    for it but ``permissions`` has none, the provider dropped them and the
-    LLM cannot run the filtered commands, so no instruction is given.
+    The active binding entry is ``rebase_automated`` when ``automated``, else
+    ``rebase``. The filter is given only when that entry's binding requests
+    ``test@unattended``. ``permissions`` are the fix session's permissions
+    for that entry. When the toolkit declares ``Bash(`` grants for it but
+    ``permissions`` has none, the provider dropped them and the LLM cannot
+    run the filtered commands, so no instruction is given.
 
     Returns:
-        ``""`` when not automated or when the Bash grants were dropped;
-        otherwise the toolkit's ``check_instructions.unattended`` fragment
-        (``""`` if it has none).
+        ``""`` when the active binding does not request ``test@unattended``
+        or when the Bash grants were dropped; otherwise the toolkit's
+        ``check_instructions.unattended`` fragment (``""`` if it has none).
     """
-    if not automated:
+    entry = "rebase_automated" if automated else "rebase"
+    if "test@unattended" not in get_binding(project_dir, entry):
         return ""
     if not bash_grants_of(permissions) and bash_grants_of(
-        llm_permissions(project_dir, "claude", "rebase_automated")
+        llm_permissions(project_dir, "claude", entry)
     ):
         return ""
     return get_fragment(load_toolkit(project_dir), "check_instructions.unattended")

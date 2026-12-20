@@ -27,7 +27,7 @@ _SCHEMA = {"type": "object", "properties": {}, "additionalProperties": False}
 _ALL_DEPTHS: dict[str, list[str]] = {
     "format": ["apply"],
     "check": ["quick", "standard"],
-    "test": ["quick", "standard", "unattended"],
+    "test": ["quick", "unattended"],
 }
 
 _ONLY_CHECK = (
@@ -129,8 +129,7 @@ def test_requests_default_bindings() -> None:
         ("check", "standard"): ["implement_final", "rebase", "rebase_automated"],
         ("test", "quick"): ["implement_final"],
         ("format", "apply"): ["commit"],
-        ("test", "standard"): ["rebase"],
-        ("test", "unattended"): ["rebase_automated"],
+        ("test", "unattended"): ["rebase", "rebase_automated"],
     }
 
 
@@ -168,18 +167,18 @@ class TestDepthRows:
         assert "not declared; runs standard (requested by implement_task)" in row
 
     def test_undeclared_unattended_is_error(self, run: Callable[..., _Run]) -> None:
-        actions = {**_ALL_DEPTHS, "test": ["quick", "standard"]}
+        actions = {**_ALL_DEPTHS, "test": ["quick"]}
         result = run(actions=actions)
         assert result.ok is False
         row = result.row("test@unattended")
         assert "[ERR]" in row
-        assert "not declared (requested by rebase_automated)" in row
+        assert "not declared (requested by rebase, rebase_automated)" in row
 
     def test_declared_depth_has_ok_row(self, run: Callable[..., _Run]) -> None:
         result = run()
         assert result.ok is True
         depth_rows = [line for line in result.lines if "@" in line]
-        assert len(depth_rows) == 6
+        assert len(depth_rows) == 5
         assert all("[OK]" in line for line in depth_rows)
         assert "requested by implement_final, rebase, rebase_automated" in result.row(
             "check@standard"
@@ -194,8 +193,7 @@ class TestDepthRows:
         assert "test" not in result.calls
         for depth, binding in (
             ("quick", "implement_final"),
-            ("standard", "rebase"),
-            ("unattended", "rebase_automated"),
+            ("unattended", "rebase, rebase_automated"),
         ):
             row = result.row(f"test@{depth}")
             assert "[ERR]" in row
@@ -343,7 +341,6 @@ class TestLayout:
             "check@quick",
             "check@standard",
             "test@quick",
-            "test@standard",
             "test@unattended",
         ):
             assert "[OK]" in result.row(label)
@@ -358,7 +355,6 @@ _COMMAND_TOML = (
     'standard = [{argv = ["fakenpm", "lint"]}]\n'
     "[tool.mcp-coder.toolkit.command.test]\n"
     'quick = [{argv = ["fakenpm", "test"]}]\n'
-    'standard = [{argv = ["fakenpm", "test"]}]\n'
     'unattended = [{argv = ["fakenpm", "test"]}]\n'
 )
 
@@ -384,7 +380,7 @@ def test_command_project_passes(
     lines = capsys.readouterr().out.splitlines()
     assert not any("[ERR]" in line for line in lines)
     depth_rows = [line for line in lines if re.match(r"\s+[a-z]+@[a-z]+ ", line)]
-    assert len(depth_rows) == 6
+    assert len(depth_rows) == 5
     assert all("[OK]" in line for line in depth_rows)
 
     junit_rows = [
@@ -394,7 +390,7 @@ def test_command_project_passes(
         and line.strip().split(" ", 1)[0].startswith("test.")
         and line.strip().split(" ", 1)[0].endswith("[1]")
     ]
-    assert len(junit_rows) == 3
+    assert len(junit_rows) == 2
     assert any(line.strip().startswith('-> set parser = "junit"') for line in lines)
 
     # test returns only warnings, so `command [OK]` is not shared: it shows per group
@@ -428,8 +424,11 @@ def declared_run(
 ) -> Callable[..., _Run]:
     """Run toolkit_rows for a command toolkit declaring unrequested depths."""
 
-    def _run(*, format_code: bool = True) -> _Run:
-        (tmp_path / "mcp-coder.toml").write_text(_DECLARED_TOML, encoding="utf-8")
+    def _run(*, format_code: bool = True, bindings: str = "") -> _Run:
+        toml = _DECLARED_TOML
+        if bindings:
+            toml += "[tool.mcp-coder.toolkit.bindings]\n" + bindings
+        (tmp_path / "mcp-coder.toml").write_text(toml, encoding="utf-8")
         if not format_code:
             (tmp_path / "pyproject.toml").write_text(
                 "[tool.mcp-coder]\nformat_code = false\n", encoding="utf-8"
@@ -452,8 +451,8 @@ class TestDeclaredDepths:
         [
             ("check@quick", "implement_task"),
             ("check@standard", "implement_final, rebase, rebase_automated"),
-            ("test@quick", "implement_final, rebase"),
-            ("test@unattended", "rebase_automated"),
+            ("test@quick", "implement_final"),
+            ("test@unattended", "rebase, rebase_automated"),
             ("format@apply", "commit"),
         ],
     )
@@ -484,7 +483,9 @@ class TestDeclaredDepths:
     def test_fallback_warning_unchanged(
         self, declared_run: Callable[..., _Run]
     ) -> None:
-        row = declared_run().row("test@standard")
+        row = declared_run(
+            bindings='rebase = ["check@standard", "test@standard"]\n'
+        ).row("test@standard")
         assert "[WARN]" in row
         assert "not declared; runs quick (requested by rebase)" in row
 

@@ -49,7 +49,7 @@ DEFAULT_BINDINGS: dict[str, tuple[str, ...]] = {
     "implement_task": ("check@quick",),
     "implement_final": ("check@standard", "test@quick"),
     "commit": ("format@apply",),
-    "rebase": ("check@standard", "test@standard"),
+    "rebase": ("check@standard", "test@unattended"),
     "rebase_automated": ("check@standard", "test@unattended"),
 }
 

@@ -15,7 +15,7 @@ import pytest
 from mcp_coder.constants import PROMPTS_FILE_PATH
 from mcp_coder.prompt_manager import get_prompt
 from mcp_coder.toolkits.command import CommandToolkit
-from mcp_coder.utils.toolkit_runner import llm_permissions
+from mcp_coder.utils.toolkit_runner import DEFAULT_BINDINGS, llm_permissions
 from mcp_coder.workflow_steps.rebase.prompt import (
     _build_regression_fix_prompt,
     _check_tool_texts,
@@ -125,6 +125,7 @@ toolkit = "command"
 [tool.mcp-coder.toolkit.command]
 {extra}check.standard = [{{ argv = ["npm", "run", "lint"], name = "lint" }}]
 test.standard = [{{ argv = ["npm", "test"], name = "unit" }}]
+test.unattended = [{{ argv = ["npm", "run", "test:ci"], name = "unit-ci" }}]
 """
 
 
@@ -176,7 +177,8 @@ def test_rendered_prompt_command_toolkit_claude(tmp_path: Path) -> None:
     perms = llm_permissions(_command_project(tmp_path), "claude", "rebase")
     prompt = _render(perms)
     assert "`npm run lint`" in prompt
-    assert "`npm test`" in prompt
+    assert "`npm run test:ci`" in prompt
+    assert "`npm test`" not in prompt
     assert "no shell commands" not in prompt
     assert "mcp__mcp-tools-py__" not in prompt
 
@@ -267,16 +269,51 @@ class TestCheckToolTexts:
 class TestMarkerFilterText:
     """The unattended filter instruction comes from the toolkit's fragment."""
 
-    def test_not_automated_is_empty(self, tmp_path: Path) -> None:
-        """Interactive runs add no filter text and never load the toolkit."""
-        with patch("mcp_coder.workflow_steps.rebase.prompt.load_toolkit") as mock_load:
-            assert _marker_filter_text(tmp_path, False, []) == ""
+    @pytest.mark.parametrize("automated", [True, False])
+    def test_binding_without_unattended_is_empty(
+        self, tmp_path: Path, automated: bool
+    ) -> None:
+        """A binding without ``test@unattended`` adds no filter text."""
+        with (
+            patch(
+                "mcp_coder.workflow_steps.rebase.prompt.get_binding",
+                return_value=("check@standard",),
+            ),
+            patch("mcp_coder.workflow_steps.rebase.prompt.load_toolkit") as mock_load,
+        ):
+            assert _marker_filter_text(tmp_path, automated, []) == ""
         mock_load.assert_not_called()
+
+    def test_manual_entry_with_unattended_returns_fragment(
+        self, tmp_path: Path
+    ) -> None:
+        """The manual ``rebase`` binding requests ``test@unattended`` by default."""
+        with (
+            patch(
+                "mcp_coder.workflow_steps.rebase.prompt.get_binding",
+                return_value=DEFAULT_BINDINGS["rebase"],
+            ) as mock_binding,
+            patch(
+                "mcp_coder.workflow_steps.rebase.prompt.llm_permissions",
+                return_value=["mcp"],
+            ),
+            patch("mcp_coder.workflow_steps.rebase.prompt.load_toolkit"),
+            patch(
+                "mcp_coder.workflow_steps.rebase.prompt.get_fragment",
+                return_value="FRAGMENT",
+            ),
+        ):
+            assert _marker_filter_text(tmp_path, False, ["mcp"]) == "FRAGMENT"
+        mock_binding.assert_called_once_with(tmp_path, "rebase")
 
     def test_automated_returns_unattended_fragment(self, tmp_path: Path) -> None:
         """Automated runs use the ``check_instructions.unattended`` fragment."""
         loaded = MagicMock()
         with (
+            patch(
+                "mcp_coder.workflow_steps.rebase.prompt.get_binding",
+                return_value=("test@unattended",),
+            ),
             patch(
                 "mcp_coder.workflow_steps.rebase.prompt.llm_permissions",
                 return_value=["mcp"],
@@ -299,6 +336,10 @@ class TestMarkerFilterText:
         grants = ["Bash(npm test)"]
         with (
             patch(
+                "mcp_coder.workflow_steps.rebase.prompt.get_binding",
+                return_value=("test@unattended",),
+            ),
+            patch(
                 "mcp_coder.workflow_steps.rebase.prompt.llm_permissions",
                 return_value=grants,
             ),
@@ -313,6 +354,10 @@ class TestMarkerFilterText:
     def test_dropped_bash_grants_are_empty(self, tmp_path: Path) -> None:
         """Copilot: the toolkit declares Bash grants but the session has none."""
         with (
+            patch(
+                "mcp_coder.workflow_steps.rebase.prompt.get_binding",
+                return_value=("test@unattended",),
+            ),
             patch(
                 "mcp_coder.workflow_steps.rebase.prompt.llm_permissions",
                 return_value=["Bash(npm test)"],

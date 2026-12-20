@@ -250,7 +250,7 @@ mcp-coder rebase [OPTIONS]
 
 The base branch is auto-detected. A base named in the issue's `### Base Branch` section is used as-is, but only when the issue body is trusted (see [Trust and Validation](repository-setup/github.md#trust-and-validation)); otherwise detection falls back. A base found from an open PR, git merge-base or the default branch is accepted automatically only when it is `main` or `master`; otherwise pass `--base-branch`. The command fails if the base does not exist on origin.
 
-The checks before and after the rebase are the binding's requests (by default, an automated rebase tests at `test@unattended`); see [Bindings](configuration/toolkits.md#bindings). Their timeouts, and the interpreter tests run in, come from the toolkit: [mcp-tools-py](configuration/toolkits.md#mcp-tools-py), [command toolkit](configuration/toolkits.md#defaults).
+The checks before and after the rebase are the binding's requests (by default, both rebases test at `test@unattended`); see [Bindings](configuration/toolkits.md#bindings). Their timeouts, and the interpreter tests run in, come from the toolkit: [mcp-tools-py](configuration/toolkits.md#mcp-tools-py), [command toolkit](configuration/toolkits.md#defaults).
 
 ```bash
 mcp-coder rebase

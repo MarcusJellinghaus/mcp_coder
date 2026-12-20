@@ -309,8 +309,8 @@ class TestRebaseScope:
         text = result["check_instructions"]
         assert text.startswith(RERUN_INTRO)
         listed = text[len(RERUN_INTRO) :].splitlines()
-        assert listed == ["- `npm run lint`", "- `npm test`"]
-        for command in ("npm run lint:quick", "npm run test:quick", "npm run test:ci"):
+        assert listed == ["- `npm run lint`", "- `npm run test:ci`"]
+        for command in ("npm run lint:quick", "npm run test:quick", "npm test"):
             assert command not in text
 
 

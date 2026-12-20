@@ -10,6 +10,7 @@ _SLOTTED_PROMPTS = {
     "Implementation Prompt Template using task tracker": "[check_instructions]",
     "Finalisation Prompt": "[check_instructions]",
     "CI Fix Prompt": "[check_instructions]",
+    "Review Implementation Reviewer": "[check_instructions]",
     "Implementation Plan Creation": "[language_context]",
 }
 
@@ -36,6 +37,18 @@ _IMPLEMENT_FULL_SUITE_SCOPE = (
     "In the other sub-tasks, run the fast tests covering the code you changed "
     "(all fast tests if the project can't select them), "
     "plus only those slow or integration tests that exercise this change directly."
+)
+
+# "the project's rules" covers rules in the session context (e.g. .claude/CLAUDE.md),
+# which are not above the sentence in the prompt.
+_NO_FULL_SUITE = (
+    "Do not run the full test suite, even if the project's rules or the "
+    "instructions above ask for it; CI re-runs everything after the push."
+)
+
+_CI_FIX_RERUN_SCOPE = (
+    "Re-run the failing checks named in the problem description "
+    "(tests, lint or other jobs) and the tests of the code you changed."
 )
 
 
@@ -124,3 +137,16 @@ def test_implementation_prompt_runs_full_suite_only_in_quality_checks() -> None:
     assert _IMPLEMENT_FULL_SUITE_SCOPE in _load(
         "Implementation Prompt Template using task tracker"
     )
+
+
+@pytest.mark.parametrize(
+    "prompt_name", ["CI Fix Prompt", "Review Implementation Reviewer"]
+)
+def test_fix_prompts_forbid_full_suite(prompt_name: str) -> None:
+    """Fix turns run targeted checks; CI re-runs the full suite after the push."""
+    assert _NO_FULL_SUITE in _load(prompt_name)
+
+
+def test_ci_fix_prompt_reruns_failing_and_changed() -> None:
+    """The CI fix re-runs the failing checks and the tests of the changed code."""
+    assert _CI_FIX_RERUN_SCOPE in _load("CI Fix Prompt")
