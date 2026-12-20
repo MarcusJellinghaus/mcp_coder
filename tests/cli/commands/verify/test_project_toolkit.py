@@ -308,6 +308,28 @@ class TestLayout:
         assert result.lines[1].startswith("      environment ")
         assert result.row("environment")
 
+    def test_hints_shown_under_their_rows(self, run: Callable[..., _Run]) -> None:
+        shared = VerifyItem("environment", "ok", "", hint="use the venv")
+        result = run(
+            verify={
+                "format": [shared],
+                "check": [
+                    shared,
+                    VerifyItem("ruff", "warning", "stale", hint="update ruff"),
+                    VerifyItem("mypy", "ok"),
+                ],
+                "test": [shared],
+            }
+        )
+        assert result.ok is True
+
+        def next_line(label: str) -> str:
+            return result.lines[result.lines.index(result.row(label)) + 1].strip()
+
+        assert next_line("environment") == "-> use the venv"
+        assert next_line("ruff") == "-> update ruff"
+        assert not next_line("mypy").startswith("->")
+
     def test_other_toolkit_unrequested_depth_has_no_row(
         self, run: Callable[..., _Run]
     ) -> None:
@@ -364,6 +386,23 @@ def test_command_project_passes(
     depth_rows = [line for line in lines if re.match(r"\s+[a-z]+@[a-z]+ ", line)]
     assert len(depth_rows) == 6
     assert all("[OK]" in line for line in depth_rows)
+
+    junit_rows = [
+        line
+        for line in lines
+        if "[WARN]" in line
+        and line.strip().split(" ", 1)[0].startswith("test.")
+        and line.strip().split(" ", 1)[0].endswith("[1]")
+    ]
+    assert len(junit_rows) == 3
+    assert any(line.strip().startswith('-> set parser = "junit"') for line in lines)
+
+    # test returns only warnings, so `command [OK]` is not shared: it shows per group
+    assert not any(line.startswith("      command ") for line in lines)
+    for header in ("      format", "      check"):
+        following = lines[lines.index(header) + 1]
+        assert following.startswith("        command ")
+        assert "[OK]" in following
 
 
 # Default-binding depths plus depths no binding requests

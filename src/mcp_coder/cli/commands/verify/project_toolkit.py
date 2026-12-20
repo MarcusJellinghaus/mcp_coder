@@ -21,7 +21,7 @@ from ....utils.toolkit_runner import (
     load_toolkit_config,
     resolve_depth,
 )
-from ....utils.verify_render import Row, SectionBuilder
+from ....utils.verify_render import Row, SectionBuilder, hint_row
 
 # Implement entries the retired key used to filter
 _IMPLEMENT_ENTRIES: tuple[str, ...] = ("implement_task", "implement_final")
@@ -76,6 +76,33 @@ def _requests(
 def _key(item: VerifyItem) -> _ItemKey:
     """Return the identity of *item* used to find items shared by actions."""
     return (item.name, item.status, item.message)
+
+
+def _item_rows(
+    item: VerifyItem, status: str, symbols: dict[str, str], indent: int
+) -> list[Row]:
+    """Return the item's row, followed by its hint row when it has a hint.
+
+    Args:
+        item: The verify item.
+        status: The status to show, which may differ from ``item.status``.
+        symbols: Dict with 'success', 'failure', 'warning' keys.
+        indent: Number of leading spaces of the item row.
+
+    Returns:
+        The item row, then ``-> <hint>`` when the item has a hint.
+    """
+    rows = [
+        Row(
+            item.name,
+            symbols[_VERIFY_STATUS_SYMBOL[status]],
+            item.message or item.status,
+            indent,
+        )
+    ]
+    if item.hint:
+        rows.append(hint_row(f"-> {item.hint}"))
+    return rows
 
 
 def _depth_row(
@@ -238,14 +265,7 @@ def _shared_rows(
         for item in items:
             if _key(item) in shared and _key(item) not in shown:
                 shown.add(_key(item))
-                rows.append(
-                    Row(
-                        item.name,
-                        symbols[_VERIFY_STATUS_SYMBOL[item.status]],
-                        item.message or item.status,
-                        indent + 2,
-                    )
-                )
+                rows.extend(_item_rows(item, item.status, symbols, indent + 2))
     return shared, rows
 
 
@@ -296,14 +316,7 @@ def _group_rows(
         status = item.status
         if multi and action != "format" and status == "error":
             status = "warning"
-        group.append(
-            Row(
-                item.name,
-                symbols[_VERIFY_STATUS_SYMBOL[status]],
-                item.message or item.status,
-                indent + 4,
-            )
-        )
+        group.extend(_item_rows(item, status, symbols, indent + 4))
     for (req_action, depth), entries in requests.items():
         if req_action != action:
             continue
@@ -334,7 +347,8 @@ def toolkit_rows(
     requested action the toolkit declares; ``commit`` requests count only while
     ``format_code`` is on. When two or more actions return items, the items
     every one of them returns are shown once as global items, and the other
-    ``check`` / ``test`` errors are shown as warnings.
+    ``check`` / ``test`` errors are shown as warnings. Each item's hint is shown
+    as a ``->`` line under its row.
 
     Each group lists its verify items, a row per requested depth the toolkit
     doesn't declare, then a row per declared depth: ok naming the bindings that
