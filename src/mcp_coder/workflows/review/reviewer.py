@@ -21,7 +21,7 @@ from mcp_coder.utils.git_utils import get_branch_name_for_logging
 from mcp_coder.utils.prompt_slots import fill_prompt, resolve_prompt_slots
 from mcp_coder.workflow_steps.constants import LLM_INACTIVITY_TIMEOUT_SECONDS
 
-from .config import ReviewConfig
+from .config import REVIEW_IMPLEMENTATION, ReviewConfig
 from .verdict import Verdict, parse_verdict
 
 logger = logging.getLogger(__name__)
@@ -306,12 +306,19 @@ def _run_reviewer(
             prompt = f"{prompt}\n\n{pr_note}"
     else:
         task_lines = "\n".join(f"- {task}" for task in tasks)
-        prompt = (
-            "Apply the following fixes now with the `mcp-workspace` tools "
-            "(`edit_file`, `save_file`, `delete_this_file`). After the edits, "
+        # Only the implementation reviewer's Fixes section asks for checks;
+        # plan fixes edit plan files, which have no tests to run.
+        checks = (
             "run the checks the Fixes section of the review prompt asks for, if "
             "any (its check instructions and the tests of the code you changed). "
-            "Then begin your final message with one line per task, in order: "
+            "Then begin"
+            if config is REVIEW_IMPLEMENTATION
+            else "begin"
+        )
+        prompt = (
+            "Apply the following fixes now with the `mcp-workspace` tools "
+            f"(`edit_file`, `save_file`, `delete_this_file`). After the edits, {checks} "
+            "your final message with one line per task, in order: "
             "`applied` or `not applied: <reason>`. Then re-emit your structured "
             f"report:\n{task_lines}"
         )

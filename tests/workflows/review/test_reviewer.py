@@ -14,12 +14,9 @@ import pytest
 
 from mcp_coder.checks.branch_status import BranchStatusReport, CIStatus
 from mcp_coder.llm.types import LLMResponseDict
+from mcp_coder.prompt_manager import get_prompt
 from mcp_coder.workflows.review import reviewer
-from mcp_coder.workflows.review.config import (
-    REVIEW_IMPLEMENTATION,
-    REVIEW_PLAN,
-    ReviewConfig,
-)
+from mcp_coder.workflows.review.config import REVIEW_IMPLEMENTATION, REVIEW_PLAN
 
 BRANCH = "1270-test-branch"
 
@@ -630,18 +627,35 @@ _RESUME_CHECKS_CLAUSE = (
 )
 
 
-@pytest.mark.parametrize(
-    "config", [REVIEW_IMPLEMENTATION, REVIEW_PLAN], ids=["implementation", "plan"]
-)
-def test_task_resume_prompt_asks_for_checks(
-    mock_llm: MagicMock, config: ReviewConfig
-) -> None:
-    """Both lanes get the same conditional checks clause before the report."""
-    _call(config=config, tasks=["fix x"], session_id="rev-1")
+def test_task_resume_prompt_asks_for_checks(mock_llm: MagicMock) -> None:
+    """Implementation fixes get the checks clause before the report."""
+    _call(config=REVIEW_IMPLEMENTATION, tasks=["fix x"], session_id="rev-1")
 
     prompt = mock_llm.call_args.args[0]
     assert _RESUME_CHECKS_CLAUSE in prompt
     assert prompt.index(_RESUME_CHECKS_CLAUSE) < prompt.index("Then begin")
+
+
+def test_plan_task_resume_prompt_has_no_checks(mock_llm: MagicMock) -> None:
+    """Plan fixes edit plan files only, so no checks clause is given."""
+    _call(config=REVIEW_PLAN, tasks=["fix x"], session_id="rev-1")
+
+    prompt = mock_llm.call_args.args[0]
+    assert "run the checks" not in prompt
+    assert "After the edits, begin your final message" in prompt
+
+
+def test_real_reviewer_prompt_has_no_literal_slot(
+    monkeypatch: pytest.MonkeyPatch, mock_llm: MagicMock, tmp_path: Path
+) -> None:
+    """The shipped reviewer prompt reaches the LLM with its slots filled."""
+    monkeypatch.setattr(reviewer, "get_prompt", get_prompt)
+
+    _call(project_dir=tmp_path)
+
+    prompt = mock_llm.call_args.args[0]
+    assert "STRUCTURED-REPORT CONTRACT" in prompt
+    assert "[check_instructions]" not in prompt
 
 
 def test_fresh_review_fills_slots_before_notes(
