@@ -7,7 +7,8 @@ Write the tests first, then the implementation. Keep changes minimal. One commit
 
 ## WHERE
 
-- `src/mcp_coder/workflows/review/reviewer.py` — `_run_reviewer`
+- `src/mcp_coder/workflows/review/reviewer.py` — `_run_reviewer` (fresh-review and
+  task-application branches)
 - `src/mcp_coder/prompts/prompts.md` — "Review Implementation Reviewer", "CI Fix Prompt"
 - `tests/workflows/review/test_reviewer.py`
 - `tests/prompts/test_workflow_prompt_text.py`
@@ -15,8 +16,9 @@ Write the tests first, then the implementation. Keep changes minimal. One commit
 
 ## WHAT
 
-No new functions. `_run_reviewer(...)` keeps its signature; only the fresh-review branch
-(`tasks is None`) changes.
+No new functions. `_run_reviewer(...)` keeps its signature. The fresh-review branch
+(`tasks is None`) fills slots; the task-application branch gets one clause in its resume
+prompt.
 
 Import in `reviewer.py`:
 
@@ -37,7 +39,16 @@ if pr_note: prompt += "\n\n" + pr_note        # unchanged, after filling
 - `bash_grants=None`: reviewer sessions get no toolkit grants. For a command toolkit the slot
   resolves to `""` and `fill_prompt` drops its line; mcp-tools-py keeps its fragment.
 - "Review Plan Reviewer" has no slot → `resolve_prompt_slots` returns `{}` and loads no toolkit.
-- The task-application branch (`tasks is not None`) is unchanged.
+- Task-application branch (`tasks is not None`): the resume prompt gets one clause so the
+  last instruction the reviewer sees asks for the checks. Before, the prompt went straight
+  from the edits to the report. New resume prompt text (`reviewer.py`, the
+  `else` branch; task lines appended as today):
+
+  ```
+  Apply the following fixes now with the `mcp-workspace` tools (`edit_file`, `save_file`, `delete_this_file`). After the edits, run the checks the Fixes section of the review prompt asks for (its check instructions and the tests of the code you changed). Then begin your final message with one line per task, in order: `applied` or `not applied: <reason>`. Then re-emit your structured report:
+  ```
+
+  Keep it language-neutral; no slot here (the slot was filled in the fresh-review prompt).
 
 ## Prompt texts (`prompts.md`)
 
@@ -103,6 +114,10 @@ Add one bullet to the notes under "Step-to-request table" (after the "No toolkit
   - `"HEADER\nCHECKS\nTAIL"` in the prompt;
   - the prompt ends with `"PR [check_instructions]"` (the note is not substituted);
   - the resolver was called with `(..., Path("/p"), "claude", None)`.
+- `test_task_resume_prompt_asks_for_checks`: `_call(tasks=["fix x"], session_id="rev-1")`;
+  assert the prompt sent to `prompt_llm` contains
+  `"After the edits, run the checks the Fixes section of the review prompt asks for (its check instructions and the tests of the code you changed)."`
+  (pin it as a module constant in the test file).
 
 Existing tests stay green: the `mock_llm` fixture's template has no slot.
 

@@ -13,10 +13,18 @@ One commit.
 - `tests/workflow_steps/rebase/test_prompt.py` — `TestMarkerFilterText`
 - `tests/cli/commands/verify/test_project_toolkit.py`
 - `tests/utils/test_toolkit_permissions.py`
-- `docs/configuration/toolkits.md`, `docs/cli-reference.md`
+- `src/mcp_coder/workflow_steps/rebase/engine.py` — `run_llm_rebase` docstring only
+- `docs/configuration/toolkits.md`, `docs/cli-reference.md`,
+  `docs/architecture/toolkit-interface.md`
 
-`engine.py` does not change: `_fix_turn` keeps calling
-`_marker_filter_text(run.project_dir, run.automated, perms)`.
+`engine.py` code does not change: `_fix_turn` keeps calling
+`_marker_filter_text(run.project_dir, run.automated, perms)`. Only the `run_llm_rebase`
+docstring changes: it says `automated` "adds the toolkit's unattended test-filter
+instruction to the regression-fix prompt", which is false once the manual `rebase` binding
+requests `test@unattended`. New wording: "``automated`` runs every check through the
+``rebase_automated`` binding instead of ``rebase``. The regression-fix prompt gets the
+toolkit's unattended test-filter instruction when the active binding requests
+``test@unattended`` (both by default)."
 
 ## WHAT
 
@@ -99,6 +107,15 @@ Run the rebase, verify and toolkit test modules; fix any other test that pinned
 - Paragraph after the example: "The `test.unattended` depth is what both rebases request
   (bindings `rebase` and `rebase_automated`: `check@standard`, `test@unattended`). Declare it
   with tests that need no interaction or external services."
+
+`docs/architecture/toolkit-interface.md` (Prompt slots and fragments, lines ~106-108):
+replace "`check_instructions.unattended` fills the regression-fix prompt's test-filter
+line, in automated rebases only (`rebase_with_llm_fallback`: the review and fix_conflict
+rebase fallback). It is empty when the provider dropped the Bash grants." with
+"`check_instructions.unattended` fills the regression-fix prompt's test-filter line when
+the active rebase binding (`rebase` for `mcp-coder rebase`, `rebase_automated` for the
+review and fix_conflict rebase fallback) requests `test@unattended` — both do by default.
+It is empty otherwise, and when the provider dropped the Bash grants."
 
 `docs/cli-reference.md` (rebase section): "(by default, an automated rebase tests at
 `test@unattended`)" → "(by default, both rebases test at `test@unattended`)".
