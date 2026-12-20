@@ -1,0 +1,112 @@
+# Step 1 — Review fixes and CI fixes run targeted tests
+
+## LLM prompt
+
+Read `pr_info/steps/summary.md`, then implement this step (`pr_info/steps/step_1.md`) only.
+Write the tests first, then the implementation. Keep changes minimal. One commit.
+
+## WHERE
+
+- `src/mcp_coder/workflows/review/reviewer.py` — `_run_reviewer`
+- `src/mcp_coder/prompts/prompts.md` — "Review Implementation Reviewer", "CI Fix Prompt"
+- `tests/workflows/review/test_reviewer.py`
+- `tests/prompts/test_workflow_prompt_text.py`
+- `docs/configuration/toolkits.md` — notes under the step-to-request table
+
+## WHAT
+
+No new functions. `_run_reviewer(...)` keeps its signature; only the fresh-review branch
+(`tasks is None`) changes.
+
+Import in `reviewer.py`:
+
+```python
+from mcp_coder.utils.prompt_slots import fill_prompt, resolve_prompt_slots
+```
+
+## ALGORITHM (`_run_reviewer`, fresh-review branch)
+
+```
+prompt = get_prompt(PROMPTS_FILE_PATH, config.reviewer_prompt_header)
+prompt = prompt.replace("{issue_number}", ...) ... .replace("{strict_from_round}", ...)   # unchanged
+prompt = fill_prompt(prompt, {}, resolve_prompt_slots(prompt, project_dir, provider, None))
+if ci_note: prompt += "\n\n" + ci_note        # unchanged, after filling
+if pr_note: prompt += "\n\n" + pr_note        # unchanged, after filling
+```
+
+- `bash_grants=None`: reviewer sessions get no toolkit grants. For a command toolkit the slot
+  resolves to `""` and `fill_prompt` drops its line; mcp-tools-py keeps its fragment.
+- "Review Plan Reviewer" has no slot → `resolve_prompt_slots` returns `{}` and loads no toolkit.
+- The task-application branch (`tasks is not None`) is unchanged.
+
+## Prompt texts (`prompts.md`)
+
+Shared override sentence, used verbatim in both prompts:
+
+```
+Do not run the full test suite, even if the instructions above ask for it; CI re-runs everything after the push.
+```
+
+**Review Implementation Reviewer** — replace the `**Fixes:**` paragraph with:
+
+```
+**Fixes:** Only implement changes when you are explicitly given a follow-up task list in this
+prompt. When tasked, apply each task with the `mcp-workspace` tools (`edit_file`,
+`save_file`, `delete_this_file`) and keep changes minimal and in scope. Only after applying a
+task list, never in a review-only turn, run the checks:
+
+[check_instructions]
+
+Run only the tests of the code you changed. Do not run the full test suite, even if the instructions above ask for it; CI re-runs everything after the push.
+
+Then re-emit the structured report. Start that report with one line per task, in order:
+`applied` or `not applied: <reason>`. These outcome lines are the one allowed exception to
+"No preamble". When no task list is given, review only — do not modify any files.
+```
+
+**CI Fix Prompt** — directly after the `[check_instructions]` line (keep the slot on its own line,
+keep Task step 3 unchanged), add a blank line and:
+
+```
+Re-run the failing checks named in the problem description (tests, lint or other jobs) and the tests of the code you changed. Do not run the full test suite, even if the instructions above ask for it; CI re-runs everything after the push.
+```
+
+Both texts stay language-neutral: no `pylint`, `pytest`, `mypy`, "python project" or
+mcp-tools-py tool names.
+
+## Docs (`docs/configuration/toolkits.md`)
+
+Add one bullet to the notes under "Step-to-request table" (after the "No toolkit grants" bullet):
+
+```
+- Review fix turns run in the reviewer session, which has no toolkit grants: with a command
+  toolkit the reviewer prompt's `[check_instructions]` slot is empty, so review fixes run no
+  checks there; CI runs them after the push.
+```
+
+## Tests (write first)
+
+`tests/prompts/test_workflow_prompt_text.py`:
+- Add `"Review Implementation Reviewer": "[check_instructions]"` to `_SLOTTED_PROMPTS`
+  (also runs `test_slot_on_own_line` and `test_slotted_prompt_is_language_neutral`).
+- Add constants:
+  - `_NO_FULL_SUITE` = the shared override sentence.
+  - `_CI_FIX_RERUN_SCOPE = "Re-run the failing checks named in the problem description (tests, lint or other jobs) and the tests of the code you changed."`
+- `test_fix_prompts_forbid_full_suite`, parametrized over `"CI Fix Prompt"` and
+  `"Review Implementation Reviewer"`: `_NO_FULL_SUITE in _load(name)`.
+- `test_ci_fix_prompt_reruns_failing_and_changed`: `_CI_FIX_RERUN_SCOPE in _load("CI Fix Prompt")`.
+
+`tests/workflows/review/test_reviewer.py`:
+- `test_fresh_review_fills_slots_before_notes`: monkeypatch `reviewer.get_prompt` to return
+  `"HEADER\n[check_instructions]\nTAIL"` and `reviewer.resolve_prompt_slots` to a mock returning
+  `{"check_instructions": "CHECKS"}`; call `_call(pr_note="PR [check_instructions]")`. Assert:
+  - `"HEADER\nCHECKS\nTAIL"` in the prompt;
+  - the prompt ends with `"PR [check_instructions]"` (the note is not substituted);
+  - the resolver was called with `(..., Path("/p"), "claude", None)`.
+
+Existing tests stay green: the `mock_llm` fixture's template has no slot.
+
+## DATA
+
+`_run_reviewer` still returns the `LLMResponseDict` from `prompt_llm`; only the prompt string
+it sends on a fresh review changes.
