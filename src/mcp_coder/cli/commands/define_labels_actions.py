@@ -170,7 +170,7 @@ await github.rest.issues.removeLabel({ owner, repo, issue_number: issueNumber, n
   .catch(() => {}); // Ignore errors if label doesn't exist
 await github.rest.issues.addLabels({ owner, repo, issue_number: issueNumber, labels: [target] });
 
-await say(`✅ Status set to \`${target}\` (from \`${current}\`): the bot starts the analysis.`);
+await say(`✅ Status set to \`${target}\` (from \`${current}\`).`);
 """
 
 

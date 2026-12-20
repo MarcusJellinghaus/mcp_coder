@@ -444,8 +444,7 @@ class TestGenerateAnalyseCommandYml:
             "⚠️ Not started: label ${replaced} replaces the status",
             "⚠️ Cannot start the analysis. The issue must have one of these statuses:",
             "Current labels: ${statuses}",
-            "✅ Status set to \\`${target}\\` (from \\`${current}\\`):"
-            " the bot starts the analysis.",
+            "✅ Status set to \\`${target}\\` (from \\`${current}\\`).",
             "labels: [target]",
         ],
     )

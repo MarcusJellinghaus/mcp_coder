@@ -89,6 +89,10 @@ class TestAnalyseAutoCommand:
         cond = yaml.safe_load(_bundled_yml())["jobs"]["handle-analyse"]["if"]
         assert "contains(github.event.comment.body, '/analyse')" in cond
 
+    def test_success_reply_confirms_status_only(self) -> None:
+        """Success reply names the status; GitHub can't know whether a bot picks it up."""
+        assert "the bot starts" not in _script(_bundled_yml())
+
     @pytest.mark.parametrize("dry_run", [False, True])
     def test_write_github_actions_one_file(self, tmp_path: Path, dry_run: bool) -> None:
         result = write_github_actions(
