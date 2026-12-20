@@ -37,9 +37,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 3: Contract test for `CommandToolkit` — [step_3.md](./steps/step_3.md)
 
-- [ ] Implementation: `tests/toolkits/command/test_toolkit_contract.py` asserting `check_toolkit(CommandToolkit(SAMPLE), tmp_path) == []`
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: `tests/toolkits/command/test_toolkit_contract.py` asserting `check_toolkit(CommandToolkit(SAMPLE), tmp_path) == []`
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ## Pull Request
 
