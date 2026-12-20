@@ -257,11 +257,16 @@ def _verify_section(
                 )
                 has_error = True
             else:
+                # Only booleans are shown: other values can be tokens.
+                if isinstance(config_value, bool):
+                    shown = "true" if config_value else "false"
+                else:
+                    shown = "configured"
                 entries.append(
                     {
                         "label": f"[{section_name}]",
                         "status": "ok",
-                        "value": f"{key} configured (config.toml)",
+                        "value": f"{key} {shown} (config.toml)",
                     }
                 )
         elif field_def.required:
