@@ -240,7 +240,12 @@ class TestAskLangchainStreamAgentTimeouts:
         async def _blocking_stream(
             **kwargs: object,
         ) -> AsyncIterator[dict[str, object]]:
-            await asyncio.sleep(100)  # block forever
+            # Block until the consumer cancels, so the worker thread ends
+            # as soon as the timeout fires instead of running into the join.
+            cancel_evt: threading.Event | None = kwargs.get("cancel_event")  # type: ignore[assignment]
+            while cancel_evt is None or not cancel_evt.is_set():
+                await asyncio.sleep(0.01)
+            return
             yield {}  # pragma: no cover  # pylint: disable=unreachable
 
         with (
@@ -263,8 +268,11 @@ class TestAskLangchainStreamAgentTimeouts:
         """If total time exceeds OVERALL_TIMEOUT, TimeoutError raised."""
 
         async def _slow_stream(**kwargs: object) -> AsyncIterator[dict[str, object]]:
+            cancel_evt: threading.Event | None = kwargs.get("cancel_event")  # type: ignore[assignment]
             for i in range(20):
                 await asyncio.sleep(0.2)
+                if cancel_evt is not None and cancel_evt.is_set():
+                    return
                 yield {"type": "text_delta", "text": f"chunk{i}"}
 
         with (

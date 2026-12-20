@@ -37,9 +37,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 3: Streaming timeout tests — fakes honour `cancel_event`, fake clock for text stream — [step_3.md](./steps/step_3.md)
 
-- [ ] Implementation: timeout fakes in `test_langchain_streaming_agent.py` honour `cancel_event`; fake clock replaces `time.sleep(2)` in `test_langchain_streaming_timeout.py`
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: timeout fakes in `test_langchain_streaming_agent.py` honour `cancel_event`; fake clock replaces `time.sleep(2)` in `test_langchain_streaming_timeout.py`
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 4: Real toolkit — entry-point smoke test replaces the two real-toolkit unit tests — [step_4.md](./steps/step_4.md)
 
