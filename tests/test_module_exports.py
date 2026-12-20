@@ -143,6 +143,15 @@ def test_import_all_from_mcp_coder() -> None:
     assert hasattr(mcp_coder, "LLMResponseDict")
 
 
+def test_lazy_map_matches_all() -> None:
+    """Every public name is lazily mapped, and every mapped name resolves."""
+    import mcp_coder
+
+    assert set(mcp_coder._LAZY_IMPORTS) == set(mcp_coder.__all__)
+    for name in mcp_coder.__all__:
+        assert getattr(mcp_coder, name) is not None, name
+
+
 def test_no_import_errors() -> None:
     """Test that importing mcp_coder doesn't raise errors."""
     import mcp_coder

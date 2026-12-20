@@ -107,22 +107,26 @@ def test_init_guard_smoke() -> None:
 
 
 def test_guard_precedes_heavy_imports() -> None:
-    """The guard must run before the heavy imports in ``__init__``.
+    """The guard must run before anything in ``__init__`` that imports a submodule.
 
-    Static source-order check: ``ensure_dependencies()`` / ``_depcheck`` must
-    appear before the first ``from .checks`` import. A subprocess/broken venv
-    is not needed — the guard is inert on a broken install if it is placed
-    after any import that can raise ``ModuleNotFoundError`` first.
+    Static source-order check. The root package resolves its public API
+    lazily, so the only package imports left are the ``if TYPE_CHECKING``
+    block and the ``__getattr__`` resolver; ``ensure_dependencies()`` must
+    appear before both. A subprocess/broken venv is not needed — the guard is
+    inert on a broken install if it is placed after any import that can raise
+    ``ModuleNotFoundError`` first.
     """
     source = Path(mcp_coder.__file__).read_text(encoding="utf-8")
 
     guard_pos = source.find("ensure_dependencies()")
-    heavy_pos = source.find("from .checks")
+    type_checking_pos = source.find("if TYPE_CHECKING")
+    getattr_pos = source.find("def __getattr__")
 
     assert guard_pos != -1, "guard call not found in __init__.py"
-    assert heavy_pos != -1, "expected heavy import 'from .checks' not found"
-    assert guard_pos < heavy_pos, (
-        "dependency guard must run before the heavy imports, otherwise a "
+    assert type_checking_pos != -1, "'if TYPE_CHECKING' block not found"
+    assert getattr_pos != -1, "'def __getattr__' resolver not found"
+    assert guard_pos < type_checking_pos and guard_pos < getattr_pos, (
+        "dependency guard must run before any submodule import, otherwise a "
         "missing mandatory dep raises ModuleNotFoundError before the guard fires"
     )
 

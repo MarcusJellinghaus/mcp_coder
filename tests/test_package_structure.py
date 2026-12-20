@@ -28,8 +28,9 @@ REQUIRED_SECTIONS: tuple[str, ...] = ("Responsibility:", "Not here:")
 # rel path (posix, relative to src/) -> (allowed statement labels, reason)
 INIT_EXCEPTIONS: dict[str, tuple[frozenset[str], str]] = {
     "mcp_coder/__init__.py": (
-        frozenset({"try"}),
-        "dependency guard must run before the heavy imports; __version__ fallback",
+        frozenset({"try", "def __getattr__"}),
+        "PEP 562 lazy loading of the public API; dependency guard; "
+        "__version__ fallback",
     ),
     "mcp_coder/workflow_utils/__init__.py": (
         frozenset({"def __getattr__"}),
@@ -115,6 +116,7 @@ _WORKFLOW_UTILS = "mcp_coder/workflow_utils/__init__.py"
         ),
         pytest.param(_TRY_SOURCE, _ROOT, True, id="root-try"),
         pytest.param(_DEF_FOO, _ROOT, False, id="root-def"),
+        pytest.param(_DEF_GETATTR, _ROOT, True, id="root-getattr"),
         pytest.param(_DEF_GETATTR, _WORKFLOW_UTILS, True, id="workflow-utils-getattr"),
         pytest.param(_DEF_FOO, _WORKFLOW_UTILS, False, id="workflow-utils-def"),
         pytest.param(_TRY_SOURCE, _PKG, False, id="try-not-excepted"),
