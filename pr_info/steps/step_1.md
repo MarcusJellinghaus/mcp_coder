@@ -32,17 +32,26 @@
    - `TestIsGoogleAuthError`: patch
      `mcp_coder.llm.providers.langchain._exceptions.google_client_errors` with
      `return_value=(type(exc),)` (or `return_value=()` for the "not installed" case).
-   - New parametrized test, `TestSdkProbe.test_openai_auth_errors_reads_sys_modules`,
-     using `patch.dict(sys.modules, {"openai": value})`:
+   - New class `TestSdkProbe`, parametrized over all four probe functions and the
+     `sys.modules` key each one reads:
 
-     | `sys.modules["openai"]` | expected `openai_auth_errors()` |
-     |---|---|
-     | `None` | `()` |
-     | `MagicMock()` | `()` |
-     | `types.SimpleNamespace(AuthenticationError=_FakeAuthError)` | `(_FakeAuthError,)` |
+     | Function | Key | Loaded stub | Expected when loaded |
+     |---|---|---|---|
+     | `connection_errors` | `httpx` | `SimpleNamespace(ConnectError=_FakeErrA, ConnectTimeout=_FakeErrB)` | `(_FakeErrA, _FakeErrB, ConnectionError)` |
+     | `openai_auth_errors` | `openai` | `SimpleNamespace(AuthenticationError=_FakeErrA)` | `(_FakeErrA,)` |
+     | `anthropic_auth_errors` | `anthropic` | `SimpleNamespace(AuthenticationError=_FakeErrA)` | `(_FakeErrA,)` |
+     | `google_client_errors` | `google.genai.errors` | `SimpleNamespace(ClientError=_FakeErrA)` | `(_FakeErrA,)` |
 
-     Also add a case where `"openai"` is absent: `patch.dict(sys.modules)`, then
-     `sys.modules.pop("openai", None)` → `()`.
+     `_FakeErrA` / `_FakeErrB` are local `Exception` subclasses.
+     - `test_reads_loaded_module`: `patch.dict(sys.modules, {key: stub})` → the
+       "Expected when loaded" tuple. This pins each function to its exact key, so a
+       typo such as a wrong `google.genai.errors` key fails here.
+     - `test_returns_fallback_when_not_loaded`: for each of `None`, `MagicMock()` and
+       absent (`patch.dict(sys.modules)`, then `sys.modules.pop(key, None)`), the
+       three auth functions return `()`.
+     - `test_connection_errors_fallback`: with `sys.modules["httpx"]` set to `None`,
+       to `MagicMock()`, or absent, `connection_errors()` returns exactly
+       `(ConnectionError,)`.
 2. `test_langchain_models.py`: replace each `patch(f"{_MODELS}.OPENAI_AUTH_ERRORS", (_FakeAuthError,))`
    with `patch(f"{_MODELS}.openai_auth_errors", return_value=(_FakeAuthError,))`. Do the
    same for `GOOGLE_CLIENT_ERRORS` → `google_client_errors` and `ANTHROPIC_AUTH_ERRORS` →
