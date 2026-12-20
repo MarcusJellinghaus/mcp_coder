@@ -31,9 +31,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 2: Move command-toolkit test helpers into `conftest.py` — [step_2.md](./steps/step_2.md)
 
-- [ ] Implementation: move `_script`, `_exit_script`, `_writes_report` into `tests/toolkits/command/conftest.py`; import them in `test_toolkit_run.py`
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: move `_script`, `_exit_script`, `_writes_report` into `tests/toolkits/command/conftest.py`; import them in `test_toolkit_run.py`
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 3: Contract test for `CommandToolkit` — [step_3.md](./steps/step_3.md)
 
