@@ -12,7 +12,6 @@ import pytest
 from mcp_coder.cli.main import _parse_args, build_parser, create_parser, main
 from mcp_coder.cli.registry import COMMANDS
 from mcp_coder.llm.run_context import get_workflow
-from mcp_coder.utils.subprocess_runner import execute_subprocess
 from tests.cli.handler_stub import stub_handler
 
 
@@ -556,19 +555,6 @@ class TestHelpHintIntegration:
 
 class TestFaulthandlerSafetyNet:
     """Tests for faulthandler stderr safety net."""
-
-    def test_faulthandler_enabled_on_import(self) -> None:
-        """Importing mcp_coder.cli.main enables faulthandler in a clean process."""
-        result = execute_subprocess(
-            [
-                sys.executable,
-                "-c",
-                "import mcp_coder.cli.main; import faulthandler; "
-                "assert faulthandler.is_enabled(); print('OK')",
-            ],
-        )
-        assert result.return_code == 0
-        assert "OK" in result.stdout
 
     def test_faulthandler_enabled_before_package_imports(self) -> None:
         """faulthandler.enable() runs before any mcp_coder-internal import."""

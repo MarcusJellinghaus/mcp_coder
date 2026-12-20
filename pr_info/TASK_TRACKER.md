@@ -31,9 +31,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 2: Crash-logging tests — re-mark subprocess tests, delete faulthandler subprocess test — [step_2.md](./steps/step_2.md)
 
-- [ ] Implementation: mark two tests in `test_crash_logging.py` `crash_logging_integration`; delete `test_faulthandler_enabled_on_import` and unused import in `test_main.py`
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: mark two tests in `test_crash_logging.py` `crash_logging_integration`; delete `test_faulthandler_enabled_on_import` and unused import in `test_main.py`
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 3: Streaming timeout tests — fakes honour `cancel_event`, fake clock for text stream — [step_3.md](./steps/step_3.md)
 
