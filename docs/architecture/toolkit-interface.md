@@ -147,7 +147,8 @@ Which session gets which grants:
   per action a non-empty binding requests and the toolkit declares (`commit`
   counts only with `format_code` on), then adds the depth rows. Rows, grouping
   and severities: [Bindings](../configuration/toolkits.md#bindings).
-- `hint` is not shown. The pre-flight ignores warnings.
+- `mcp-coder verify` shows `hint` as a `->` line under the item's row. The
+  pre-flight ignores warnings and hints.
 
 ### Required MCP servers
 

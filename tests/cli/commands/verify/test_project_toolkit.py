@@ -308,6 +308,28 @@ class TestLayout:
         assert result.lines[1].startswith("      environment ")
         assert result.row("environment")
 
+    def test_hints_shown_under_their_rows(self, run: Callable[..., _Run]) -> None:
+        shared = VerifyItem("environment", "ok", "", hint="use the venv")
+        result = run(
+            verify={
+                "format": [shared],
+                "check": [
+                    shared,
+                    VerifyItem("ruff", "warning", "stale", hint="update ruff"),
+                    VerifyItem("mypy", "ok"),
+                ],
+                "test": [shared],
+            }
+        )
+        assert result.ok is True
+
+        def next_line(label: str) -> str:
+            return result.lines[result.lines.index(result.row(label)) + 1].strip()
+
+        assert next_line("environment") == "-> use the venv"
+        assert next_line("ruff") == "-> update ruff"
+        assert not next_line("mypy").startswith("->")
+
     def test_other_toolkit_unrequested_depth_has_no_row(
         self, run: Callable[..., _Run]
     ) -> None:
