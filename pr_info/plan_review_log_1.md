@@ -33,3 +33,17 @@ tasks
 
 applied
 applied
+
+## Round 3 — 2026-12-20
+
+**Findings**:
+
+pr_info/steps/step_6.md:79 — medium — The wiring test can't be written as specified. `run_verify_err_sections` calls `capsys.readouterr()` itself and returns only the exit code and the `[ERR]` section titles, so the captured output is used up before the test can check it for "analyse-command.yml is missing". Use `run_verify(probes, project_dir=str(tmp_path))` and read `capsys.readouterr().out` once, then get the sections from that text with `err_sections(...)` and check the warning in the same text.
+
+**Decisions**:
+
+dismiss
+
+**Changes**:
+
+dismiss
