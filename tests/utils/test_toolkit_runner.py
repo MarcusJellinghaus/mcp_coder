@@ -365,22 +365,3 @@ class TestGetFragment:
         with caplog.at_level(logging.WARNING, logger=toolkit_runner.__name__):
             assert get_fragment(_loaded(tmp_path, toolkit), "x") == ""
         assert "fragments boom" in caplog.text
-
-
-def test_real_toolkit_test_unattended(tmp_path: Path) -> None:
-    """PythonToolkit reports the failing test as the single finding."""
-    from mcp_tools_py.toolkit import PythonToolkit
-
-    tests_dir = tmp_path / "tests"
-    tests_dir.mkdir()
-    (tests_dir / "test_fail.py").write_text(
-        "def test_pass():\n    assert True\n\n\ndef test_fail():\n    assert False\n",
-        encoding="utf-8",
-    )
-    toolkit = PythonToolkit()
-    loaded = LoadedToolkit(
-        "mcp-tools-py", toolkit, toolkit.describe(), load_toolkit_config(tmp_path)
-    )
-    result = run_request(loaded, tmp_path, "test@unattended")
-    assert result.status == "findings", result.summary
-    assert [f.key for f in result.findings] == ["tests/test_fail.py::test_fail"]

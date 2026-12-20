@@ -145,6 +145,7 @@ class TestCleanup:
         assert _state["path"] is None
 
 
+@pytest.mark.crash_logging_integration
 @pytest.mark.parametrize(
     ("exit_line", "expected_code"),
     [("", 0), ("sys.exit(1)", 1)],
@@ -178,6 +179,7 @@ def test_empty_crash_log_deleted_at_exit(
     assert crash_dir.is_dir()
 
 
+@pytest.mark.crash_logging_integration
 def test_crash_log_captures_real_segfault(tmp_path: Path) -> None:
     """Subprocess crash via faulthandler._sigsegv() writes traceback to log.
 

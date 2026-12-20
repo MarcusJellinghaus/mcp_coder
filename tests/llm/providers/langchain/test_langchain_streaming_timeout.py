@@ -1,6 +1,5 @@
 """Tests for inactivity timeout in _ask_text_stream chunk loop."""
 
-import time
 from collections.abc import Iterator
 from unittest.mock import MagicMock, patch
 
@@ -35,10 +34,16 @@ class TestTextStreamInactivityTimeout:
     def test_text_stream_inactivity_timeout(self) -> None:
         """Mock model yields one chunk then blocks; TimeoutError raised."""
 
+        # The timeout is checked only when the next chunk arrives, so
+        # advancing a fake clock between chunks is equivalent to sleeping.
+        clock = [0.0]
+        fake_time = MagicMock()
+        fake_time.time.side_effect = lambda: clock[0]
+
         def _slow_stream(messages: object) -> Iterator[MagicMock]:
             yield _mock_chunk("first")
-            time.sleep(2)  # exceeds timeout=1
-            yield _mock_chunk("second")  # pragma: no cover
+            clock[0] += 2  # exceeds timeout=1
+            yield _mock_chunk("second")
 
         mock_model = MagicMock()
         mock_model.stream.side_effect = _slow_stream
@@ -47,6 +52,7 @@ class TestTextStreamInactivityTimeout:
             patch(f"{_TEXT}.load_langchain_history", return_value=[]),
             patch(f"{_TEXT}.store_langchain_history"),
             patch(f"{_TEXT}._create_chat_model", return_value=mock_model),
+            patch(f"{_TEXT}.time", fake_time),
         ):
             from mcp_coder.llm.providers.langchain._text import _ask_text_stream
 

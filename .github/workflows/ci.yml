@@ -296,7 +296,7 @@ jobs:
         env:
           COVERAGE_FILE: .coverage.unit
         run: |
-          pytest --version && pytest -m 'not git_integration and not claude_cli_integration and not copilot_cli_integration and not install_integration and not langchain_integration and not llm_integration and not setup_integration and not textual_integration and not hub_probe_integration and not hub_ui_integration' --cov=src/mcp_coder --cov-report= --junitxml=unit-tests.xml
+          pytest --version && pytest -m 'not git_integration and not claude_cli_integration and not copilot_cli_integration and not install_integration and not langchain_integration and not llm_integration and not setup_integration and not textual_integration and not hub_probe_integration and not hub_ui_integration and not toolkit_integration and not crash_logging_integration' --cov=src/mcp_coder --cov-report= --junitxml=unit-tests.xml
 
       - name: Upload coverage data
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -341,7 +341,7 @@ jobs:
           COVERAGE_FILE: .coverage.integration
           QT_QPA_PLATFORM: offscreen
         run: |
-          pytest --version && pytest -m 'git_integration or install_integration or setup_integration or hub_ui_integration' --ignore=tests/hub/ui/test_scale.py --cov=src/mcp_coder --cov-report= --junitxml=integration-tests.xml
+          pytest --version && pytest -m 'git_integration or install_integration or setup_integration or hub_ui_integration or toolkit_integration or crash_logging_integration' --ignore=tests/hub/ui/test_scale.py --cov=src/mcp_coder --cov-report= --junitxml=integration-tests.xml
 
       - name: Upload coverage data
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
