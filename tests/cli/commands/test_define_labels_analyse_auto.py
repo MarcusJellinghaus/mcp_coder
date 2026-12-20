@@ -5,6 +5,7 @@ status label that queues the analysis.
 """
 
 import json
+import logging
 from pathlib import Path
 from typing import Any
 
@@ -105,3 +106,47 @@ class TestAnalyseAutoCommand:
             content = Path(analyse[0]).read_text(encoding="utf-8")
             assert content == _bundled_yml()
             assert '"/analyse_auto": "status-11a:issue-analysis-auto-bot"' in content
+
+
+_NOT_SET_UP = "/analyse is not set up"
+
+
+def _not_set_up_records(caplog: pytest.LogCaptureFixture) -> list[str]:
+    return [r.getMessage() for r in caplog.records if _NOT_SET_UP in r.getMessage()]
+
+
+class TestAnalyseNotSetUpLine:
+    """With the flag off and no analyse-command.yml, one line says /analyse is off."""
+
+    @pytest.mark.parametrize("dry_run", [False, True])
+    def test_flag_off_no_file_prints_line(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture, dry_run: bool
+    ) -> None:
+        caplog.set_level(logging.DEBUG)
+
+        result = write_github_actions(tmp_path, _config(), dry_run=dry_run)
+
+        assert len(_not_set_up_records(caplog)) == 1
+        assert not any("analyse" in Path(p).name for p in result)
+        assert not (tmp_path / ".github" / "workflows" / "analyse-command.yml").exists()
+
+    def test_flag_off_existing_file_no_line(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        workflows = tmp_path / ".github" / "workflows"
+        workflows.mkdir(parents=True)
+        (workflows / "analyse-command.yml").write_text("old", encoding="utf-8")
+        caplog.set_level(logging.DEBUG)
+
+        write_github_actions(tmp_path, _config())
+
+        assert not _not_set_up_records(caplog)
+
+    def test_flag_on_no_line(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        caplog.set_level(logging.DEBUG)
+
+        write_github_actions(tmp_path, _config(), issue_conversation=True)
+
+        assert not _not_set_up_records(caplog)
