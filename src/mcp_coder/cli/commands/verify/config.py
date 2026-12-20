@@ -1,6 +1,8 @@
-"""CONFIG section of the verify command, with the retired env-var warning."""
+"""CONFIG section of the verify command, with its exit-neutral warnings."""
 
 import os
+from collections.abc import Callable
+from pathlib import Path
 
 from ....utils.verify_render import STATUS_SYMBOLS, Row, SectionBuilder
 from .formatting import _looks_like_key
@@ -13,6 +15,10 @@ from .probes import VerifyProbes
 _RETIRED_ENV_VARS: dict[str, str] = {
     "MCP_CODER_LLM_LANGCHAIN_ENDPOINT": "MCP_CODER_LLM_LANGCHAIN_BASE_URL",
 }
+
+# The GitHub Action that handles /analyse comments; written by
+# ``define-labels --generate-github-actions``.
+_ANALYSE_ACTION = Path(".github") / "workflows" / "analyse-command.yml"
 
 
 def _print_retired_env_var_warning(
@@ -41,12 +47,49 @@ def _print_retired_env_var_warning(
         )
 
 
-def print_config_section(probes: VerifyProbes, out: SectionBuilder) -> None:
+def _print_analyse_action_warning(
+    project_dir: Path, issue_conversation: Callable[[Path], bool], out: SectionBuilder
+) -> None:
+    """Warn (exit-neutral) when ``/analyse`` is enabled but its Action is missing.
+
+    Only the local checkout is inspected; no GitHub request is made, so the
+    message says the file must also be on the default branch. A flag lookup
+    that raises ``ValueError`` / ``AttributeError`` adds no row: the CONFIG
+    entries already report bad values and broken TOML.
+
+    Args:
+        project_dir: Checkout whose ``origin`` remote selects the repo section
+            and whose ``.github/workflows`` is inspected.
+        issue_conversation: Resolves the ``issue_conversation`` flag for a
+            project directory.
+        out: Builder the row is added to.
+    """
+    try:
+        enabled = issue_conversation(project_dir)
+    except (ValueError, AttributeError):
+        return
+    if not enabled or (project_dir / _ANALYSE_ACTION).exists():
+        return
+    out.add(
+        Row(
+            "/analyse Action",
+            STATUS_SYMBOLS["warning"],
+            "issue_conversation is on, but .github/workflows/analyse-command.yml"
+            " is missing — run mcp-coder gh-tool define-labels"
+            " --generate-github-actions and commit it to the default branch",
+        )
+    )
+
+
+def print_config_section(
+    probes: VerifyProbes, out: SectionBuilder, project_dir: Path
+) -> None:
     """Print the CONFIG section, grouping ``[table]`` entries TOML-style.
 
     Args:
-        probes: Supplies ``verify_config``.
+        probes: Supplies ``verify_config`` and ``issue_conversation``.
         out: Builder the section is written through.
+        project_dir: Checkout checked for a half-done ``/analyse`` setup.
     """
     symbols = STATUS_SYMBOLS
     config_result = probes.verify_config()
@@ -81,4 +124,5 @@ def print_config_section(probes: VerifyProbes, out: SectionBuilder) -> None:
     # Retired env vars — unconditional (outside both provider gates), since a
     # retired variable is ignored whatever the active provider is.
     _print_retired_env_var_warning(symbols, out)
+    _print_analyse_action_warning(project_dir, probes.issue_conversation, out)
     out.close()
