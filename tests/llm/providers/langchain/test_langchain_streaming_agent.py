@@ -245,8 +245,9 @@ class TestAskLangchainStreamAgentTimeouts:
             cancel_evt: threading.Event | None = kwargs.get("cancel_event")  # type: ignore[assignment]
             while cancel_evt is None or not cancel_evt.is_set():
                 await asyncio.sleep(0.01)
-            return
-            yield {}  # pragma: no cover  # pylint: disable=unreachable
+            # Never true at runtime; the yield keeps this an async generator.
+            if cancel_evt is None or not cancel_evt.is_set():
+                yield {}
 
         with (
             patch(f"{_ENTRY}._load_langchain_config", return_value=_make_config()),
