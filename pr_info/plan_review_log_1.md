@@ -22,3 +22,26 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-20
+
+**Findings**:
+
+`pr_info/steps/step_1.md:42` — medium — `_run_reviewer` is shared by both lanes: `REVIEW_PLAN` and `REVIEW_IMPLEMENTATION` (`config.py:98,127`). The new resume-prompt clause ("run the checks the Fixes section of the review prompt asks for (its check instructions and the tests of the code you changed)") would therefore also go to the plan reviewer. That reviewer only edits `pr_info/steps/*.md`, and its Fixes section asks for no checks, so the clause invites pointless check and test runs in plan review. Either add the clause only for the implementation lane, or word it conditionally (e.g. "if any"). Add a test that the plan lane's resume prompt is unchanged.
+`pr_info/steps/step_1.md:58` — medium — The shared override says "even if the instructions above ask for it". In the CI Fix prompt, step 3 ("all checks the project's rules ask for per change") points to the project rules, and the issue's Problem row says `.claude/CLAUDE.md` asks for the full unit suite. Those rules sit in the session context, not "above". The CI Fix prompt's final Rules line, "Ensure all quality checks pass before finishing", also comes after the override. The LLM may still run the full suite. Make the sentence cover the project's rules too, e.g. "even if the project's rules or the instructions above ask for it", and update the pinned `_NO_FULL_SUITE` constant.
+`pr_info/steps/step_1.md:82` — low — A command-toolkit repo's CI-fix session gets `implement_final` grants: exact argv, no extra arguments. Its only test command is therefore the whole `test@quick` suite. The new sentence ("re-run the failing checks … the tests of the code you changed. Do not run the full test suite") then contradicts the only test command it can run. Name this known limit next to the decision-4 note in `toolkits.md`.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_1.md (around line 42), word the resume-prompt clause in _run_reviewer conditionally, because it is shared by the REVIEW_PLAN and REVIEW_IMPLEMENTATION lanes. For example: 'run the checks the Fixes section of the review prompt asks for, if any (its check instructions and the tests of the code you changed)'. This keeps it harmless for the plan reviewer. Update the planned test that pins the clause to match.
+- In pr_info/steps/step_1.md (around line 58), change the shared override sentence so it also overrides the project's rules, e.g. 'even if the project's rules or the instructions above ask for it'. The CI Fix prompt points to rules in .claude/CLAUDE.md that sit in the session context, not above the override. Update the pinned _NO_FULL_SUITE constant and its test to the new wording.
+- In pr_info/steps/step_1.md (around line 82), add a sentence to the planned toolkits.md text next to the decision-4 note. It must name the known limit: a command-toolkit repo's CI-fix session gets the exact-argv implement_final grants, so its only test command is the full test@quick suite, and the 'do not run the full test suite' instruction cannot be followed there.
+
+**Changes**:
+
+applied
+applied
+applied
+applied
