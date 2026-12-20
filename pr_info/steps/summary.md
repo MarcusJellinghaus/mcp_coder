@@ -36,9 +36,11 @@ in `toolkits.md` drops its `test.standard` line.
 | `docs/configuration/toolkits.md` | 1, 2 | Step 1: reviewer and command-toolkit CI-fix known-limit notes. Step 2: rebase rows, npm example, `test.unattended` paragraph |
 | `src/mcp_coder/utils/toolkit_runner.py` | 2 | `DEFAULT_BINDINGS["rebase"]` → `test@unattended` |
 | `src/mcp_coder/workflow_steps/rebase/prompt.py` | 2 | `_marker_filter_text` keyed on the entry's binding |
-| `tests/workflow_steps/rebase/test_prompt.py` | 2 | `TestMarkerFilterText` |
 | `tests/cli/commands/verify/test_project_toolkit.py` | 2 | Expected rows for the new `rebase` binding |
 | `tests/utils/test_toolkit_permissions.py` | 2 | Fake toolkit's test depth `standard` → `unattended` |
+| `tests/utils/test_prompt_slots.py` | 2 | `TestRebaseScope`: rebase grants list `npm run test:ci`, not `npm test` |
+| `tests/workflow_steps/rebase/test_command_toolkit_binding.py` | 2 | `_CONFIG` declares `test.unattended` |
+| `tests/workflow_steps/rebase/test_prompt.py` | 2 | `TestMarkerFilterText`; `_COMMAND_CONFIG` declares `test.unattended`, expected granted test command `npm run test:ci` |
 | `docs/cli-reference.md` | 2 | Both rebases test at `test@unattended` |
 | `src/mcp_coder/workflow_steps/rebase/engine.py` | 2 | `run_llm_rebase` docstring: test filter follows the binding |
 | `docs/architecture/toolkit-interface.md` | 2 | Test-filter line keyed on the binding, not automated-only |

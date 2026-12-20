@@ -10,9 +10,11 @@ One commit.
 
 - `src/mcp_coder/utils/toolkit_runner.py` — `DEFAULT_BINDINGS`
 - `src/mcp_coder/workflow_steps/rebase/prompt.py` — `_marker_filter_text`
-- `tests/workflow_steps/rebase/test_prompt.py` — `TestMarkerFilterText`
+- `tests/workflow_steps/rebase/test_prompt.py` — `TestMarkerFilterText`, `_COMMAND_CONFIG`
 - `tests/cli/commands/verify/test_project_toolkit.py`
 - `tests/utils/test_toolkit_permissions.py`
+- `tests/utils/test_prompt_slots.py` — `TestRebaseScope`
+- `tests/workflow_steps/rebase/test_command_toolkit_binding.py` — `_CONFIG`
 - `src/mcp_coder/workflow_steps/rebase/engine.py` — `run_llm_rebase` docstring only
 - `docs/configuration/toolkits.md`, `docs/cli-reference.md`,
   `docs/architecture/toolkit-interface.md`
@@ -95,8 +97,21 @@ Returns the `check_instructions.unattended` fragment, or `""` (binding without
   `test_entry_uses_resolved_depth` still yields the same list; update its docstring
   (rebase asks `check@standard` and `test@unattended`).
 
-Run the rebase, verify and toolkit test modules; fix any other test that pinned
-`DEFAULT_BINDINGS["rebase"]` to `test@standard`.
+Existing command-toolkit tests that rely on the default `rebase` binding and declare no
+`test.unattended` (`resolve_depth` has no fallback for that depth):
+- `tests/utils/test_prompt_slots.py` › `TestRebaseScope.test_rebase_grants_list_only_rebase_binding_steps`:
+  flip the expectations — `listed == ["- `npm run lint`", "- `npm run test:ci`"]`, and
+  `npm test` (with `npm run lint:quick`, `npm run test:quick`) must not appear in the text.
+- `tests/workflow_steps/rebase/test_command_toolkit_binding.py` ›
+  `test_run_all_checks_reports_keys_and_fix_texts`: add
+  `test.unattended = [{ argv = ["fakenpm", "unit"], name = "unit" }]` to `_CONFIG`, so
+  `_run_all_checks` does not raise `CheckRunError` for an unresolved `test@unattended`.
+- `tests/workflow_steps/rebase/test_prompt.py` › `test_rendered_prompt_command_toolkit_claude`:
+  add `test.unattended = [{{ argv = ["npm", "run", "test:ci"], name = "unit-ci" }}]` to
+  `_COMMAND_CONFIG`; the prompt now lists `` `npm run test:ci` `` instead of `` `npm test` ``.
+
+Run the rebase, verify, toolkit and prompt-slot test modules; fix any other test that
+pinned `DEFAULT_BINDINGS["rebase"]` to `test@standard`.
 
 ## Docs
 

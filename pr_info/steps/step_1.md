@@ -129,7 +129,11 @@ Add two bullets to the notes under "Step-to-request table" (after the "No toolki
   (pin it as a module constant in the test file). Parametrize over `REVIEW_IMPLEMENTATION`
   and `REVIEW_PLAN` (`config=`): the same conditional clause goes to both lanes.
 
-Existing tests stay green: the `mock_llm` fixture's template has no slot.
+Update the existing resume-prompt test at `tests/workflows/review/test_reviewer.py:619`: it
+asserts `"After the edits, begin your final message"`, but the checks clause now sits between
+those words. Assert `"Then begin your final message"` instead (keep the
+`prompt.index("After the edits") < prompt.index("- Fix foo.py:1")` ordering check). Other
+existing tests are unaffected: the `mock_llm` fixture's template has no slot.
 
 ## DATA
 
