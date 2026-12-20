@@ -1,7 +1,7 @@
 """Unit tests for the rebase check layer over the ``rebase`` bindings.
 
 ``load_toolkit`` and ``run_request`` are patched to return ``ActionResult``s
-directly, except for one test that runs the real ``PythonToolkit``.
+directly.
 """
 
 import logging
@@ -11,7 +11,6 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from mcp_coder.utils.toolkit import ActionResult, Finding
-from mcp_coder.utils.toolkit_runner import LoadedToolkit, load_toolkit_config
 from mcp_coder.workflow_steps.rebase import checks as rebase_checks
 from mcp_coder.workflow_steps.rebase.checks import (
     CheckRunError,
@@ -219,30 +218,6 @@ class TestRegressionSemantics:
             "check: src/m.py|arg-type|Bad argument",
         }
         assert verification - baseline == {"check: src/m.py|arg-type|Bad argument"}
-
-
-def test_real_toolkit_failing_test(tmp_path: Path) -> None:
-    """The real PythonToolkit's failing test becomes a ``test:`` key."""
-    from mcp_tools_py.toolkit import PythonToolkit
-
-    (tmp_path / "pyproject.toml").write_text(
-        '[tool.mcp-coder.toolkit.bindings]\nrebase = ["test@standard"]\n',
-        encoding="utf-8",
-    )
-    tests_dir = tmp_path / "tests"
-    tests_dir.mkdir()
-    (tests_dir / "test_fail.py").write_text(
-        "def test_pass():\n    assert True\n\n\ndef test_fail():\n    assert False\n",
-        encoding="utf-8",
-    )
-    toolkit = PythonToolkit()
-    loaded = LoadedToolkit(
-        "mcp-tools-py", toolkit, toolkit.describe(), load_toolkit_config(tmp_path)
-    )
-    with patch(_LOAD, return_value=loaded):
-        keys, fix_texts = _run_all_checks(tmp_path)
-    assert keys == {"test: tests/test_fail.py::test_fail"}
-    assert "test_fail" in fix_texts["test"]
 
 
 class TestFormatFailureKeys:

@@ -43,9 +43,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 4: Real toolkit — entry-point smoke test replaces the two real-toolkit unit tests — [step_4.md](./steps/step_4.md)
 
-- [ ] Implementation: new `tests/utils/test_toolkit_entry_points.py`; delete real-toolkit tests in `test_toolkit_runner.py` and `rebase/test_checks.py`; add smoke test step to `upstream-compat-check.yml`
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: new `tests/utils/test_toolkit_entry_points.py`; delete real-toolkit tests in `test_toolkit_runner.py` and `rebase/test_checks.py`; add smoke test step to `upstream-compat-check.yml`
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ## Pull Request
 

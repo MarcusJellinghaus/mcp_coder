@@ -2,8 +2,9 @@ name: Upstream compat check
 
 # Triggered by repository_dispatch when an upstream package's main branch changes.
 # Upstream packages: mcp-coder-utils, mcp-workspace, mcp-tools-py.
-# Runs mypy --strict and a runtime import check of every mcp_coder module
-# against the latest main of all three to detect interface breaks.
+# Runs mypy --strict, a runtime import check of every mcp_coder module and the
+# toolkit entry-point smoke test against the latest main of all three to
+# detect interface breaks.
 # On failure: standard GitHub Actions email + red icon in the Actions tab.
 
 on:
@@ -58,3 +59,7 @@ jobs:
         env:
           MCP_CODER_IMPORT_TEST_STRICT: "1"
         run: pytest tests/test_module_imports.py
+
+      - name: Toolkit entry-point smoke test
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pytest tests/utils/test_toolkit_entry_points.py -m toolkit_integration -n 0
