@@ -45,3 +45,23 @@ applied
 applied
 applied
 applied
+
+## Round 3 — 2026-12-20
+
+**Findings**:
+
+`pr_info/steps/step_2.md:98` — high — Three existing tests fail once `DEFAULT_BINDINGS["rebase"]` becomes `test@unattended`, and the plan names none of them. The catch-all only covers tests "pinned to `test@standard`" and only the rebase, verify and toolkit modules. (1) `tests/utils/test_prompt_slots.py:298` `TestRebaseScope` asserts the rebase grants list `` `npm test` `` and not `npm run test:ci`; both expectations must flip. (2) `tests/workflow_steps/rebase/test_command_toolkit_binding.py:79` `test_run_all_checks_reports_keys_and_fix_texts`: `_CONFIG` declares no `test.unattended`, and `resolve_depth` has no fallback for that depth, so `_run_all_checks` raises `CheckRunError`; add `test.unattended` to the config. (3) `tests/workflow_steps/rebase/test_prompt.py:174` `test_rendered_prompt_command_toolkit_claude`: `_COMMAND_CONFIG` has only `test.standard`, so `npm test` is no longer granted at entry `rebase`; add a `test.unattended` line and update the expectation. List all three in the step and in the `summary.md` Files table.
+`pr_info/steps/step_1.md:132` — medium — The plan says "Existing tests stay green", but `tests/workflows/review/test_reviewer.py:619` asserts `"After the edits, begin your final message"`. The new resume text puts the checks clause between "After the edits," and "begin your final message", so this assertion fails. Update it in this step.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_2.md (around line 98) and in the summary.md Files table, list the three existing tests that break when DEFAULT_BINDINGS["rebase"] becomes test@unattended, and give the fix for each. (1) tests/utils/test_prompt_slots.py:298 TestRebaseScope: flip the expectations so the rebase grants list `npm run test:ci` and not `npm test`. (2) tests/workflow_steps/rebase/test_command_toolkit_binding.py:79 test_run_all_checks_reports_keys_and_fix_texts: add a test.unattended entry to _CONFIG so resolve_depth does not raise CheckRunError. (3) tests/workflow_steps/rebase/test_prompt.py:174 test_rendered_prompt_command_toolkit_claude: add a test.unattended line to _COMMAND_CONFIG and update the expected granted test command.
+- In pr_info/steps/step_1.md (around line 132), replace 'Existing tests stay green' with a task to update the assertion at tests/workflows/review/test_reviewer.py:619. It checks for 'After the edits, begin your final message', and the new checks clause now sits between those words, so the assertion must match the new resume text.
+
+**Changes**:
+
+applied
+applied
+applied
