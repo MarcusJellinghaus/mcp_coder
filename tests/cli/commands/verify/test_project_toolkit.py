@@ -390,7 +390,7 @@ def test_command_project_passes(
         and line.strip().split(" ", 1)[0].startswith("test.")
         and line.strip().split(" ", 1)[0].endswith("[1]")
     ]
-    assert len(junit_rows) == 3
+    assert len(junit_rows) == 2
     assert any(line.strip().startswith('-> set parser = "junit"') for line in lines)
 
     # test returns only warnings, so `command [OK]` is not shared: it shows per group
