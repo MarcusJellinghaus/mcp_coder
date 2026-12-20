@@ -37,9 +37,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 3: Config template shows the optional repo flags — [step_3.md](./steps/step_3.md)
 
-- [ ] Implementation (tests + production code + docs)
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code + docs)
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 4: `init` always names the GitHub setup command — [step_4.md](./steps/step_4.md)
 

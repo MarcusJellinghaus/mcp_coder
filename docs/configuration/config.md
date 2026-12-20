@@ -111,6 +111,13 @@ github_credentials_id = "github-general-pat"
 executor_os = "linux"
 update_issue_labels = true
 post_issue_comments = true
+# Optional, default: false; read where the workflows run (the Jenkins executor):
+# auto_review_plan = true  # a bot reviews the plan (status-14)
+# auto_review_implementation = true  # a bot reviews the implementation (status-17)
+# auto_merge = true  # squash-merge the PR once CI passes on its HEAD
+# Optional, default: false; read where the coordinator or hub and define-labels run.
+# If those are different machines, set it in both config files:
+# issue_conversation = true  # /analyse and /analyse_auto GitHub commands
 
 [coordinator.repos.mcp_workspace]
 repo_url = "https://github.com/your-org/mcp-workspace.git"
@@ -738,6 +745,7 @@ post_issue_comments = true
 auto_review_plan = true
 auto_review_implementation = true
 auto_merge = true
+issue_conversation = true
 ```
 
 #### Auto-merge
