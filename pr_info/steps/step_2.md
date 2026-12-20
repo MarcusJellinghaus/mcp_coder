@@ -67,13 +67,18 @@ for step_action, depths in parsed.steps.items():
 - `test_clean_config_is_single_ok`: change the test step to a `junit` one, e.g.
   `_UNIT_JUNIT = {"argv": ["fakenpm", "test", "--unit"], "parser": "junit", "report": "r.xml"}`.
   The expected result stays `[VerifyItem(name="command", status="ok")]`.
-- New parametrized test `test_junit_warning`:
+- New parametrized test `test_junit_warning` (parameters: config, `action`
+  passed to `verify()`, default `None`):
   - `{"test": {"quick": [_UNIT]}}` → exactly one item:
     name `"test.quick[1]"`, status `"warning"`,
     message `"fakenpm test --unit: no JUnit report; failures come back as one finding per step"`,
     and a hint containing `parser = "junit"`, `reports/junit.xml` and `toolkits.md`;
   - `{"test": {"quick": [_UNIT_JUNIT]}}` → `[VerifyItem(name="command", status="ok")]`;
-  - `{"check": {"quick": [_LINT]}}` → `[VerifyItem(name="command", status="ok")]`.
+  - `{"check": {"quick": [_LINT]}}` → `[VerifyItem(name="command", status="ok")]`;
+  - `{"check": {"quick": [_LINT]}, "test": {"quick": [_UNIT]}}` with
+    `action="check"` → `[VerifyItem(name="command", status="ok")]` (the
+    per-action call `_verify_actions` makes; the exit-code test step is out of
+    scope).
 
 `tests/cli/commands/verify/test_project_toolkit.py`:
 
@@ -83,7 +88,14 @@ for step_action, depths in parsed.steps.items():
   - one `[WARN]` row per test depth whose label starts with `test.` and ends with `[1]`;
   - a line whose stripped text starts with `-> set parser = "junit"`.
 - The existing `@`-depth-row regex does not match the `test.<depth>[1]` labels; keep it.
-- Don't assert where the `command [OK]` row ends up.
+- Assert that the `command [OK]` row moves into the groups (issue Constraints):
+  `test` now returns only warnings, so nothing is shared. With the default
+  `indent=4`:
+  - no line starts with `"      command "` (6 spaces: the global-item indent
+    directly under the Toolkit row);
+  - the line right after the `"      format"` header and the line right after
+    the `"      check"` header each start with `"        command "` (8 spaces)
+    and contain `[OK]`.
 
 ## Docs — `docs/configuration/toolkits.md`
 
