@@ -50,9 +50,13 @@ def _sdk_classes(module: str, *names: str) -> tuple[type[Exception], ...]:
     if mod is None:
         return ()
     found = [getattr(mod, name, None) for name in names]
-    return tuple(
+    classes = [
         cls for cls in found if isinstance(cls, type) and issubclass(cls, Exception)
-    )
+    ]
+    # A starred tuple literal, not tuple(...): pylint infers a tuple() call as
+    # a tuple instance and flags `except <probe>():` with E0712
+    # (catching-non-exception); the starred literal stays uninferable.
+    return (*classes,)
 
 
 def connection_errors() -> tuple[type[Exception], ...]:
