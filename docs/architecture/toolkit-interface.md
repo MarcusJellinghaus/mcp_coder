@@ -106,9 +106,10 @@ warning on `False` or an exception and never raises.
 - Slots are filled in workflow prompt templates and in the injected system and
   project prompts (`_fill_injected_prompts`).
 - `check_instructions.unattended` fills the regression-fix prompt's test-filter
-  line, in automated rebases only (`rebase_with_llm_fallback`: the review and
-  fix_conflict rebase fallback). It is empty when the provider dropped the Bash
-  grants.
+  line when the active rebase binding (`rebase` for `mcp-coder rebase`,
+  `rebase_automated` for the review and fix_conflict rebase fallback) requests
+  `test@unattended` — both do by default. It is empty otherwise, and when the
+  provider dropped the Bash grants.
 - `fix.check` / `fix.test`: implement fix loop only, see
   [Result handling](#result-handling).
 - An exception in `prompt_fragments()` yields the defaults; in the fix loop it

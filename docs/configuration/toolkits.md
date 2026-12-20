@@ -77,7 +77,7 @@ makes.
 | `implement_task` | `check@quick` | `check`, `test` | implement, after each task |
 | `implement_final` | `check@standard`, `test@quick` | `check`, `test` | implement, after the last task (gate) |
 | `commit` | `format@apply` | `format` (not `format@check`) | formatting before commits: create-plan, implement (tasks, task tracker preparation, finalisation), rebase, review, CI fix, and the rescue commit after a check-stage abort |
-| `rebase` | `check@standard`, `test@standard` | `check`, `test` | `mcp-coder rebase`: baseline and after the rebase |
+| `rebase` | `check@standard`, `test@unattended` | `check`, `test` | `mcp-coder rebase`: baseline and after the rebase |
 | `rebase_automated` | `check@standard`, `test@unattended` | `check`, `test` | automated rebases: the review and fix_conflict rebase fallback |
 
 Rules:
@@ -119,7 +119,7 @@ Rules:
 | Implement, after the last task | `implement_final` | `check@standard`, `test@quick` | fix turns: `implement_final` |
 | Implement finalisation | none | — | `implement_final` |
 | Formatting before commits (only while `format_code` is on): create-plan's plan commit, implement's task tracker preparation, after each task, after the final checks and finalisation, rebase after each regression-fix attempt, review rounds and its whole-tree round-log flush, CI fix, the rescue commit after a check-stage abort | `commit` | `format@apply` | no LLM session |
-| `mcp-coder rebase` | `rebase` | `check@standard`, `test@standard` | regression-fix turns: `rebase`; conflict turns: no Bash grants |
+| `mcp-coder rebase` | `rebase` | `check@standard`, `test@unattended` | regression-fix turns: `rebase`; conflict turns: no Bash grants |
 | Automated rebase | `rebase_automated` | `check@standard`, `test@unattended` | regression-fix turns: `rebase_automated`; conflict turns: no Bash grants |
 | CI fix turn (implement, fix_ci, review rounds, `mcp-coder check branch-status --fix`) | none | — | `implement_final` |
 | Every other session: review's reviewer and supervisor sessions, create_plan, create-pr, review-plan, commit messages, implement's task-tracker prep, the CI analysis turn, the PR-description refresh, verify's LLM test, icoder (including its env setup), prompt | none | — | no toolkit grants |
@@ -381,7 +381,6 @@ standard = [ { argv = ["npm", "run", "check"] } ]
 
 [tool.mcp-coder.toolkit.command.test]
 quick      = [ { argv = ["npm", "run", "test"], parser = "junit", report = "reports/junit.xml" } ]
-standard   = [ { argv = ["npm", "run", "test"], parser = "junit", report = "reports/junit.xml" } ]
 unattended = [ { argv = ["npm", "run", "test:ci"], parser = "junit", report = "reports/junit.xml" } ]
 ```
 
@@ -399,7 +398,7 @@ and `Bash(npm run test)`.
 - Gitignore `reports/`: mcp-coder stages all changes when it commits, and its
   clean-tree checks ignore only `uv.lock`.
 
-The `test.unattended` depth is what automated rebase requests (binding
+The `test.unattended` depth is what both rebases request (bindings `rebase` and
 `rebase_automated`: `check@standard`, `test@unattended`). Declare it with tests
 that need no interaction or external services.
 

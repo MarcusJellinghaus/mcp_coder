@@ -20,7 +20,7 @@ from mcp_coder.utils.toolkit_runner import (
 _PERMISSIONS: dict[str, dict[str, list[str]]] = {
     "format": {"apply": ["Bash(npm run fmt)"]},
     "check": {"quick": ["Bash(npm run lint)", "mcp__tools__check"]},
-    "test": {"standard": ["Bash(npm test)", "Bash(npm run lint)"]},
+    "test": {"unattended": ["Bash(npm test)", "Bash(npm run lint)"]},
 }
 
 
@@ -64,7 +64,10 @@ def test_union_over_everything_deduplicated(perm_project: Path) -> None:
 
 
 def test_entry_uses_resolved_depth(perm_project: Path) -> None:
-    """rebase asks check@standard; only check.quick exists, so its grants apply."""
+    """rebase asks check@standard and test@unattended.
+
+    Only check.quick exists, so its grants apply, followed by test.unattended's.
+    """
     assert llm_permissions(perm_project, "claude", "rebase") == [
         "Bash(npm run lint)",
         "mcp__tools__check",

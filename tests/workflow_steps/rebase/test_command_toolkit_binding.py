@@ -27,6 +27,7 @@ check.standard = [
     { argv = ["fakenpm", "types"], name = "types" },
 ]
 test.standard = [{ argv = ["fakenpm", "unit"], name = "unit" }]
+test.unattended = [{ argv = ["fakenpm", "unit"], name = "unit" }]
 """
 
 
