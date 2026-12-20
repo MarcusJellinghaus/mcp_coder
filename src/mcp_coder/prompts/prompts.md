@@ -373,6 +373,8 @@ Fix the CI pipeline failure based on the problem description below.
 
 [check_instructions]
 
+Re-run the failing checks named in the problem description (tests, lint or other jobs) and the tests of the code you changed. Do not run the full test suite, even if the project's rules or the instructions above ask for it; CI re-runs everything after the push.
+
 **Rules:**
 - Make minimal, focused changes
 - Ensure all quality checks pass before finishing
@@ -426,10 +428,16 @@ sees, and nothing downstream parses free prose):**
 
 **Fixes:** Only implement changes when you are explicitly given a follow-up task list in this
 prompt. When tasked, apply each task with the `mcp-workspace` tools (`edit_file`,
-`save_file`, `delete_this_file`), keep changes minimal and in scope, then re-emit the
-structured report. Start that report with one line per task, in order: `applied` or
-`not applied: <reason>`. These outcome lines are the one allowed exception to "No preamble".
-When no task list is given, review only — do not modify any files.
+`save_file`, `delete_this_file`) and keep changes minimal and in scope. Only after applying a
+task list, never in a review-only turn, run the checks:
+
+[check_instructions]
+
+Run only the tests of the code you changed. Do not run the full test suite, even if the project's rules or the instructions above ask for it; CI re-runs everything after the push.
+
+Then re-emit the structured report. Start that report with one line per task, in order:
+`applied` or `not applied: <reason>`. These outcome lines are the one allowed exception to
+"No preamble". When no task list is given, review only — do not modify any files.
 ```
 
 ### Review Plan Reviewer

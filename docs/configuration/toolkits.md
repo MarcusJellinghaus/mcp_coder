@@ -128,6 +128,13 @@ Rules:
   only with grants), so the repo's own Bash rules don't apply either. This
   applies to mcp-coder's own Claude sessions; vscodeclaude's interactive
   session runs under the repo's Claude settings.
+- Review fix turns run in the reviewer session, which has no toolkit grants: with a command
+  toolkit the reviewer prompt's `[check_instructions]` slot is empty, so review fixes run no
+  checks there; CI runs them after the push.
+- CI fix turns get the `implement_final` grants, which are exact argv strings: with a command
+  toolkit the only test command the session may run is the whole `test@quick` suite, so the
+  CI Fix prompt's "do not run the full test suite" cannot be followed there — the session
+  either runs that suite or no tests; CI runs them after the push.
 - A request that falls back grants the lower depth's steps.
 - The Bash grant scope column applies to the command toolkit; mcp-tools-py
   passes no per-session `Bash(...)` grants.

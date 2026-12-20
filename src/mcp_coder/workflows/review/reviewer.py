@@ -18,6 +18,7 @@ from mcp_coder.llm.interface import prompt_llm
 from mcp_coder.llm.types import LLMResponseDict
 from mcp_coder.prompt_manager import get_prompt
 from mcp_coder.utils.git_utils import get_branch_name_for_logging
+from mcp_coder.utils.prompt_slots import fill_prompt, resolve_prompt_slots
 from mcp_coder.workflow_steps.constants import LLM_INACTIVITY_TIMEOUT_SECONDS
 
 from .config import ReviewConfig
@@ -250,10 +251,11 @@ def _run_reviewer(
     When ``tasks`` is ``None`` this is the fresh per-round review: the reviewer
     prompt header is loaded and its ``{issue_number}`` / ``{base_branch}`` and
     round-context (``{round_number}`` / ``{max_rounds}`` / ``{strict_from_round}``)
-    placeholders substituted. When ``tasks`` is provided, the existing reviewer
-    session (``session_id``) is resumed with the concrete fix instructions and no
-    round substitution happens (``round_number`` / ``max_rounds`` are still
-    required so the caller need not branch).
+    placeholders substituted, then its toolkit slots filled with no Bash grants
+    (before ``ci_note`` / ``pr_note`` are appended). When ``tasks`` is provided,
+    the existing reviewer session (``session_id``) is resumed with the concrete
+    fix instructions and no round substitution happens (``round_number`` /
+    ``max_rounds`` are still required so the caller need not branch).
 
     Args:
         config: The review workflow config.
@@ -293,6 +295,11 @@ def _run_reviewer(
         prompt = prompt.replace("{round_number}", str(round_number))
         prompt = prompt.replace("{max_rounds}", str(max_rounds))
         prompt = prompt.replace("{strict_from_round}", str(config.strict_from_round))
+        # Reviewer sessions get no Bash grants. Fill before the notes are
+        # appended: quoted PR text is never substituted.
+        prompt = fill_prompt(
+            prompt, {}, resolve_prompt_slots(prompt, project_dir, provider, None)
+        )
         if ci_note:
             prompt = f"{prompt}\n\n{ci_note}"
         if pr_note:
@@ -302,7 +309,9 @@ def _run_reviewer(
         prompt = (
             "Apply the following fixes now with the `mcp-workspace` tools "
             "(`edit_file`, `save_file`, `delete_this_file`). After the edits, "
-            "begin your final message with one line per task, in order: "
+            "run the checks the Fixes section of the review prompt asks for, if "
+            "any (its check instructions and the tests of the code you changed). "
+            "Then begin your final message with one line per task, in order: "
             "`applied` or `not applied: <reason>`. Then re-emit your structured "
             f"report:\n{task_lines}"
         )

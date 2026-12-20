@@ -15,7 +15,11 @@ import pytest
 from mcp_coder.checks.branch_status import BranchStatusReport, CIStatus
 from mcp_coder.llm.types import LLMResponseDict
 from mcp_coder.workflows.review import reviewer
-from mcp_coder.workflows.review.config import REVIEW_IMPLEMENTATION
+from mcp_coder.workflows.review.config import (
+    REVIEW_IMPLEMENTATION,
+    REVIEW_PLAN,
+    ReviewConfig,
+)
 
 BRANCH = "1270-test-branch"
 
@@ -616,5 +620,46 @@ def test_task_resume_prompt_asks_for_outcome_lines(mock_llm: MagicMock) -> None:
     assert "delete_this_file" in prompt
     assert "`applied`" in prompt
     assert "`not applied: <reason>`" in prompt
-    assert "After the edits, begin your final message" in prompt
+    assert "Then begin your final message" in prompt
     assert prompt.index("After the edits") < prompt.index("- Fix foo.py:1")
+
+
+_RESUME_CHECKS_CLAUSE = (
+    "After the edits, run the checks the Fixes section of the review prompt "
+    "asks for, if any (its check instructions and the tests of the code you changed)."
+)
+
+
+@pytest.mark.parametrize(
+    "config", [REVIEW_IMPLEMENTATION, REVIEW_PLAN], ids=["implementation", "plan"]
+)
+def test_task_resume_prompt_asks_for_checks(
+    mock_llm: MagicMock, config: ReviewConfig
+) -> None:
+    """Both lanes get the same conditional checks clause before the report."""
+    _call(config=config, tasks=["fix x"], session_id="rev-1")
+
+    prompt = mock_llm.call_args.args[0]
+    assert _RESUME_CHECKS_CLAUSE in prompt
+    assert prompt.index(_RESUME_CHECKS_CLAUSE) < prompt.index("Then begin")
+
+
+def test_fresh_review_fills_slots_before_notes(
+    monkeypatch: pytest.MonkeyPatch, mock_llm: MagicMock
+) -> None:
+    """Slots are filled with no Bash grants, before the quoted PR note is appended."""
+    monkeypatch.setattr(
+        reviewer,
+        "get_prompt",
+        MagicMock(return_value="HEADER\n[check_instructions]\nTAIL"),
+    )
+    resolver = MagicMock(return_value={"check_instructions": "CHECKS"})
+    monkeypatch.setattr(reviewer, "resolve_prompt_slots", resolver)
+
+    _call(pr_note="PR [check_instructions]")
+
+    prompt = mock_llm.call_args.args[0]
+    assert "HEADER\nCHECKS\nTAIL" in prompt
+    assert prompt.endswith("PR [check_instructions]")
+    resolver.assert_called_once()
+    assert resolver.call_args.args[1:] == (Path("/p"), "claude", None)
