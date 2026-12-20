@@ -343,11 +343,10 @@ ignore_imports =
 # -----------------------------------------------------------------------------
 # The raw vendor SDKs (openai, anthropic, ollama, google.genai) are transitive
 # dependencies of the langchain extras. Only the langchain provider package
-# may import them: model-listing on NOT_FOUND errors in _models.py, the ollama
-# probes in _models.py / _preflight.py, and the vendor error probes in
-# _exceptions.py. import-linter rejects an external subpackage such as
-# google.genai as a forbidden module and folds it into its top-level package,
-# so the contract forbids google.
+# may import them: model-listing on NOT_FOUND errors in _models.py and the
+# ollama probes in _models.py / _preflight.py. import-linter rejects an
+# external subpackage such as google.genai as a forbidden module and folds it
+# into its top-level package, so the contract forbids google.
 # Same boundary as the LangChain wrapper libraries above.
 # -----------------------------------------------------------------------------
 [importlinter:contract:langchain_vendor_sdk_isolation]

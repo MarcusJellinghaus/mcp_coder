@@ -5,6 +5,7 @@ All subsequent provider modules import from here.
 """
 
 import os
+import sys
 from typing import NoReturn
 
 from mcp_coder.llm.types import LLMAuthError as LLMAuthError
@@ -19,47 +20,64 @@ class LLMMCPLaunchError(Exception):
 
 
 # ---------------------------------------------------------------------------
-# Try-import fallback tuples
+# Vendor-SDK error probes
 # ---------------------------------------------------------------------------
+#
+# The SDKs are looked up in sys.modules when an error is classified, never
+# imported here. An instance of a vendor error implies its SDK is already
+# loaded, so the lookup finds the same classes an import would; importing
+# httpx / openai / anthropic / google.genai here would cost seconds at
+# startup for every command that touches this module.
+#
+# No cache: tests swap SDK modules in sys.modules, and a cached result from
+# one test would decide the outcome for every later test in the process.
 
-# Connection errors — httpx transport failures + generic ConnectionError.
-# Deliberately excludes OSError so that FileNotFoundError / PermissionError
-# from local MCP subprocess launches are not reclassified as remote
-# connection failures (see LLMMCPLaunchError).
-try:
-    import httpx
 
-    CONNECTION_ERRORS: tuple[type[Exception], ...] = (
-        httpx.ConnectError,
-        httpx.ConnectTimeout,
-        ConnectionError,
+def _sdk_classes(module: str, *names: str) -> tuple[type[Exception], ...]:
+    """Return the named exception classes of *module* if it is loaded.
+
+    Never imports. Entries that are missing, ``None``, or not exception
+    classes (e.g. ``MagicMock`` stand-ins in ``sys.modules``) are skipped.
+
+    Args:
+        module: Key in ``sys.modules``, e.g. ``"google.genai.errors"``.
+        names: Attribute names of the exception classes to collect.
+
+    Returns:
+        The exception classes found, in the order of *names*.
+    """
+    mod = sys.modules.get(module)
+    if mod is None:
+        return ()
+    found = [getattr(mod, name, None) for name in names]
+    return tuple(
+        cls for cls in found if isinstance(cls, type) and issubclass(cls, Exception)
     )
-except ImportError:
-    CONNECTION_ERRORS = (ConnectionError,)
 
-# Auth errors per provider — SDK-native exception classes
-try:
-    import openai
 
-    OPENAI_AUTH_ERRORS: tuple[type[Exception], ...] = (openai.AuthenticationError,)
-except ImportError:
-    OPENAI_AUTH_ERRORS = ()
+def connection_errors() -> tuple[type[Exception], ...]:
+    """Return httpx transport failures (when loaded) plus ``ConnectionError``.
 
-try:
-    import anthropic
+    Deliberately excludes OSError so that FileNotFoundError / PermissionError
+    from local MCP subprocess launches are not reclassified as remote
+    connection failures (see LLMMCPLaunchError).
+    """
+    return (*_sdk_classes("httpx", "ConnectError", "ConnectTimeout"), ConnectionError)
 
-    ANTHROPIC_AUTH_ERRORS: tuple[type[Exception], ...] = (
-        anthropic.AuthenticationError,
-    )
-except ImportError:
-    ANTHROPIC_AUTH_ERRORS = ()
 
-try:
-    from google.genai import errors as genai_errors
+def openai_auth_errors() -> tuple[type[Exception], ...]:
+    """Return the OpenAI SDK auth error class, or ``()`` if not loaded."""
+    return _sdk_classes("openai", "AuthenticationError")
 
-    GOOGLE_CLIENT_ERRORS: tuple[type[Exception], ...] = (genai_errors.ClientError,)
-except ImportError:
-    GOOGLE_CLIENT_ERRORS = ()
+
+def anthropic_auth_errors() -> tuple[type[Exception], ...]:
+    """Return the Anthropic SDK auth error class, or ``()`` if not loaded."""
+    return _sdk_classes("anthropic", "AuthenticationError")
+
+
+def google_client_errors() -> tuple[type[Exception], ...]:
+    """Return the google-genai client error class, or ``()`` if not loaded."""
+    return _sdk_classes("google.genai.errors", "ClientError")
 
 
 # ---------------------------------------------------------------------------
@@ -145,9 +163,10 @@ def is_google_auth_error(exc: Exception) -> bool:
     Returns:
         True if the exception is a Google client error with code 401 or 403.
     """
-    if not GOOGLE_CLIENT_ERRORS:
+    client_errors = google_client_errors()
+    if not client_errors:
         return False
-    if not isinstance(exc, GOOGLE_CLIENT_ERRORS):
+    if not isinstance(exc, client_errors):
         return False
     return getattr(exc, "code", None) in (401, 403)
 

@@ -13,11 +13,11 @@ import os
 from typing import Any
 
 from ._exceptions import (
-    ANTHROPIC_AUTH_ERRORS,
-    CONNECTION_ERRORS,
-    GOOGLE_CLIENT_ERRORS,
-    OPENAI_AUTH_ERRORS,
+    anthropic_auth_errors,
+    connection_errors,
+    google_client_errors,
     is_google_auth_error,
+    openai_auth_errors,
     raise_auth_error,
     raise_connection_error,
 )
@@ -208,11 +208,11 @@ def list_gemini_models(api_key: str | None) -> list[str]:
             for m in client.models.list()
             if m.name is not None and "generateContent" in (m.supported_actions or [])
         ]
-    except GOOGLE_CLIENT_ERRORS as exc:
+    except google_client_errors() as exc:
         if is_google_auth_error(exc):
             raise_auth_error("Gemini", "GEMINI_API_KEY", exc)
         raise_connection_error("Gemini", "GEMINI_API_KEY", exc)
-    except CONNECTION_ERRORS as exc:
+    except connection_errors() as exc:
         raise_connection_error("Gemini", "GEMINI_API_KEY", exc)
 
 
@@ -243,9 +243,9 @@ def list_openai_models(api_key: str | None, base_url: str | None = None) -> list
             http_client=create_http_client(),
         )
         return sorted(m.id for m in client.models.list())
-    except OPENAI_AUTH_ERRORS as exc:
+    except openai_auth_errors() as exc:
         raise_auth_error("OpenAI", "OPENAI_API_KEY", exc)
-    except CONNECTION_ERRORS as exc:
+    except connection_errors() as exc:
         raise_connection_error(
             "OpenAI",
             "OPENAI_API_KEY",
@@ -279,9 +279,9 @@ def list_anthropic_models(api_key: str | None) -> list[str]:
             http_client=create_http_client(),
         )
         return sorted(m.id for m in client.models.list())
-    except ANTHROPIC_AUTH_ERRORS as exc:
+    except anthropic_auth_errors() as exc:
         raise_auth_error("Anthropic", "ANTHROPIC_API_KEY", exc)
-    except CONNECTION_ERRORS as exc:
+    except connection_errors() as exc:
         raise_connection_error("Anthropic", "ANTHROPIC_API_KEY", exc)
 
 
@@ -342,7 +342,7 @@ def list_ollama_models(
             if isinstance(name, str):
                 names.append(name)
         return sorted(names)
-    except CONNECTION_ERRORS as exc:
+    except connection_errors() as exc:
         raise_connection_error(
             "Ollama",
             "OLLAMA_API_KEY",

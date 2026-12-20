@@ -5,19 +5,22 @@ and Google auth error detection.
 """
 
 import ssl
+import sys
+from collections.abc import Callable
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import pytest
 
 from mcp_coder.llm.providers.langchain._exceptions import (
-    ANTHROPIC_AUTH_ERRORS,
-    CONNECTION_ERRORS,
-    GOOGLE_CLIENT_ERRORS,
-    OPENAI_AUTH_ERRORS,
     LLMAuthError,
     LLMConnectionError,
     LLMMCPLaunchError,
+    anthropic_auth_errors,
+    connection_errors,
+    google_client_errors,
     is_google_auth_error,
+    openai_auth_errors,
     raise_auth_error,
     raise_connection_error,
 )
@@ -202,8 +205,8 @@ class TestIsGoogleAuthError:
         exc = MagicMock()
         exc.code = 401
         with patch(
-            "mcp_coder.llm.providers.langchain._exceptions.GOOGLE_CLIENT_ERRORS",
-            (type(exc),),
+            "mcp_coder.llm.providers.langchain._exceptions.google_client_errors",
+            return_value=(type(exc),),
         ):
             assert is_google_auth_error(exc) is True
 
@@ -212,8 +215,8 @@ class TestIsGoogleAuthError:
         exc = MagicMock()
         exc.code = 403
         with patch(
-            "mcp_coder.llm.providers.langchain._exceptions.GOOGLE_CLIENT_ERRORS",
-            (type(exc),),
+            "mcp_coder.llm.providers.langchain._exceptions.google_client_errors",
+            return_value=(type(exc),),
         ):
             assert is_google_auth_error(exc) is True
 
@@ -222,8 +225,8 @@ class TestIsGoogleAuthError:
         exc = MagicMock()
         exc.code = 500
         with patch(
-            "mcp_coder.llm.providers.langchain._exceptions.GOOGLE_CLIENT_ERRORS",
-            (type(exc),),
+            "mcp_coder.llm.providers.langchain._exceptions.google_client_errors",
+            return_value=(type(exc),),
         ):
             assert is_google_auth_error(exc) is False
 
@@ -233,45 +236,143 @@ class TestIsGoogleAuthError:
         assert is_google_auth_error(exc) is False
 
     def test_returns_false_when_google_not_installed(self) -> None:
-        """Returns False when GOOGLE_CLIENT_ERRORS is empty."""
+        """Returns False when google_client_errors() is empty."""
         exc = MagicMock()
         exc.code = 401
         with patch(
-            "mcp_coder.llm.providers.langchain._exceptions.GOOGLE_CLIENT_ERRORS",
-            (),
+            "mcp_coder.llm.providers.langchain._exceptions.google_client_errors",
+            return_value=(),
         ):
             assert is_google_auth_error(exc) is False
 
 
 class TestErrorTuples:
-    """Tests for module-level error tuples."""
+    """Tests for the error-tuple functions."""
 
     def test_connection_errors_excludes_oserror(self) -> None:
         """OSError is deliberately excluded so local MCP launch failures
         (FileNotFoundError / PermissionError) are not reclassified as
         remote connection errors."""
-        assert OSError not in CONNECTION_ERRORS
-        assert ConnectionError in CONNECTION_ERRORS
+        assert OSError not in connection_errors()
+        assert ConnectionError in connection_errors()
 
     def test_connection_errors_contains_httpx_connect_error(self) -> None:
-        """httpx transport types are included when httpx is installed."""
+        """httpx transport types are included once httpx is loaded."""
         try:
             import httpx
         except ImportError:
             pytest.skip("httpx not installed")
-        assert httpx.ConnectError in CONNECTION_ERRORS
+        assert httpx.ConnectError in connection_errors()
 
     def test_openai_auth_tuple_is_tuple(self) -> None:
-        """OPENAI_AUTH_ERRORS is a tuple."""
-        assert isinstance(OPENAI_AUTH_ERRORS, tuple)
+        """openai_auth_errors() returns a tuple."""
+        assert isinstance(openai_auth_errors(), tuple)
 
     def test_anthropic_auth_tuple_is_tuple(self) -> None:
-        """ANTHROPIC_AUTH_ERRORS is a tuple."""
-        assert isinstance(ANTHROPIC_AUTH_ERRORS, tuple)
+        """anthropic_auth_errors() returns a tuple."""
+        assert isinstance(anthropic_auth_errors(), tuple)
 
     def test_google_client_tuple_is_tuple(self) -> None:
-        """GOOGLE_CLIENT_ERRORS is a tuple."""
-        assert isinstance(GOOGLE_CLIENT_ERRORS, tuple)
+        """google_client_errors() returns a tuple."""
+        assert isinstance(google_client_errors(), tuple)
+
+
+class _FakeErrA(Exception):
+    """Stand-in for a vendor SDK exception class."""
+
+
+class _FakeErrB(Exception):
+    """Second stand-in for a vendor SDK exception class."""
+
+
+_ProbeFn = Callable[[], tuple[type[Exception], ...]]
+
+_PROBE_CASES = [
+    pytest.param(
+        connection_errors,
+        "httpx",
+        SimpleNamespace(ConnectError=_FakeErrA, ConnectTimeout=_FakeErrB),
+        (_FakeErrA, _FakeErrB, ConnectionError),
+        id="connection_errors",
+    ),
+    pytest.param(
+        openai_auth_errors,
+        "openai",
+        SimpleNamespace(AuthenticationError=_FakeErrA),
+        (_FakeErrA,),
+        id="openai_auth_errors",
+    ),
+    pytest.param(
+        anthropic_auth_errors,
+        "anthropic",
+        SimpleNamespace(AuthenticationError=_FakeErrA),
+        (_FakeErrA,),
+        id="anthropic_auth_errors",
+    ),
+    pytest.param(
+        google_client_errors,
+        "google.genai.errors",
+        SimpleNamespace(ClientError=_FakeErrA),
+        (_FakeErrA,),
+        id="google_client_errors",
+    ),
+]
+
+_AUTH_PROBE_CASES = [
+    pytest.param(openai_auth_errors, "openai", id="openai_auth_errors"),
+    pytest.param(anthropic_auth_errors, "anthropic", id="anthropic_auth_errors"),
+    pytest.param(
+        google_client_errors, "google.genai.errors", id="google_client_errors"
+    ),
+]
+
+_NOT_LOADED_STATES = ["none", "mock", "absent"]
+
+
+def _set_not_loaded(key: str, state: str) -> None:
+    """Make ``sys.modules[key]`` None, a MagicMock, or absent.
+
+    Must run inside ``patch.dict(sys.modules)`` so the change is undone.
+    """
+    if state == "none":
+        sys.modules[key] = None  # type: ignore[assignment]
+    elif state == "mock":
+        sys.modules[key] = MagicMock()
+    else:
+        sys.modules.pop(key, None)
+
+
+class TestSdkProbe:
+    """The probe functions read ``sys.modules`` at call time and never import."""
+
+    @pytest.mark.parametrize(("probe", "key", "stub", "expected"), _PROBE_CASES)
+    def test_reads_loaded_module(
+        self,
+        probe: _ProbeFn,
+        key: str,
+        stub: SimpleNamespace,
+        expected: tuple[type[Exception], ...],
+    ) -> None:
+        """Each function reads the classes from its exact sys.modules key."""
+        with patch.dict(sys.modules, {key: stub}):
+            assert probe() == expected
+
+    @pytest.mark.parametrize("state", _NOT_LOADED_STATES)
+    @pytest.mark.parametrize(("probe", "key"), _AUTH_PROBE_CASES)
+    def test_returns_fallback_when_not_loaded(
+        self, probe: _ProbeFn, key: str, state: str
+    ) -> None:
+        """Auth probes return () when the SDK is None, a mock, or absent."""
+        with patch.dict(sys.modules):
+            _set_not_loaded(key, state)
+            assert probe() == ()
+
+    @pytest.mark.parametrize("state", _NOT_LOADED_STATES)
+    def test_connection_errors_fallback(self, state: str) -> None:
+        """Without a real httpx module only ConnectionError remains."""
+        with patch.dict(sys.modules):
+            _set_not_loaded("httpx", state)
+            assert connection_errors() == (ConnectionError,)
 
 
 class TestLLMMCPLaunchError:
@@ -282,7 +383,7 @@ class TestLLMMCPLaunchError:
         and is not treated as a connection error by the provider helpers."""
         assert issubclass(LLMMCPLaunchError, Exception)
         assert not issubclass(LLMMCPLaunchError, ConnectionError)
-        assert LLMMCPLaunchError not in CONNECTION_ERRORS
+        assert LLMMCPLaunchError not in connection_errors()
 
 
 class TestHandleProviderErrorLocalLaunchFailures:

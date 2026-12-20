@@ -171,7 +171,7 @@ class TestHandleProviderErrorDialed:
     def test_auth_errors_do_not_mention_the_host(self) -> None:
         """The auth message has no base_url line to carry it."""
         with (
-            patch(f"{_SETUP}.OPENAI_AUTH_ERRORS", (_FakeAuthError,)),
+            patch(f"{_SETUP}.openai_auth_errors", return_value=(_FakeAuthError,)),
             pytest.raises(LLMAuthError) as exc_info,
         ):
             _handle_provider_error(_FakeAuthError("nope"), "openai", _DIALED)
@@ -180,7 +180,7 @@ class TestHandleProviderErrorDialed:
     def test_gemini_non_auth_client_error_names_the_host(self) -> None:
         """The second connection-error branch uses the same hint."""
         with (
-            patch(f"{_SETUP}.GOOGLE_CLIENT_ERRORS", (_FakeAuthError,)),
+            patch(f"{_SETUP}.google_client_errors", return_value=(_FakeAuthError,)),
             patch(f"{_SETUP}.is_google_auth_error", return_value=False),
             pytest.raises(LLMConnectionError) as exc_info,
         ):
