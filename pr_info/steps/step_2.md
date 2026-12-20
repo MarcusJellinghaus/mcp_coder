@@ -55,7 +55,9 @@ Use `caplog` at `logging.DEBUG`. Add `import logging`.
 
 - `label-setup.md:130`: after "an existing `analyse-command.yml` is left alone and a note is
   printed", add: "without the file, a line says that `/analyse` is not set up."
-- `cli-reference.md:616`: append to the bullet: "; otherwise it prints that `/analyse` is not set up."
+- `cli-reference.md:616`: append to the bullet: "; with the flag off and no `analyse-command.yml`, it prints
+  that `/analyse` is not set up." (With the flag off and an existing file, the "left
+  unchanged" note is printed instead.)
   Change only that line.
 
 ## DATA
