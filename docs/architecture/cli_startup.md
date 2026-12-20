@@ -16,5 +16,3 @@ Module counts were identical in all 3 runs of each argv.
 | --version | 7.76 | 0.01 | 90 | 0 | 0 | 62 |
 | --help | 6.83 | 0.01 | 92 | 0 | 0 | 63 |
 | check file-size --help | 7.07 | 0.01 | 97 | 1 | 0 | 66 |
-
-The full startup gain needs #1545: `import mcp_coder` itself still dominates.
