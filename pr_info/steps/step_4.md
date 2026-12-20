@@ -11,7 +11,7 @@ Write the tests first, then the change. Run the project's checks and make one co
 - `src/mcp_coder/cli/commands/init.py` – new module constant `_GITHUB_SETUP_STEP`, used in
   step 5 of `execute_init` (config creation)
 - `tests/cli/commands/test_init.py` – extend `test_init_creates_config_success` and
-  `test_init_config_already_exists`, and add one `--just-skills` test
+  `test_init_config_already_exists`, and `test_just_skills_skips_config`
 
 ## WHAT
 
@@ -48,9 +48,9 @@ for line in _GITHUB_SETUP_STEP: logger.log(OUTPUT, line)
    `"issue_conversation = true"`.
 2. `test_init_config_already_exists`: assert `"define-labels --generate-github-actions"` is
    in caplog and `"Next steps:"` is not.
-3. New `test_init_just_skills_no_setup_step`: `just_skills=True` →
-   `"define-labels" not in caplog.text`, and `create_default_config` is not called. Use the
-   same patches as the neighbouring tests.
+3. Extend the existing `test_just_skills_skips_config` (it already asserts that
+   `create_default_config` is not called): add the `caplog` fixture, run `execute_init` inside
+   `caplog.at_level(logging.DEBUG)`, and assert `"define-labels" not in caplog.text`.
 
 ## DATA
 
