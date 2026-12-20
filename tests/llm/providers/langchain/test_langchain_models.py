@@ -332,7 +332,7 @@ class TestListOpenaiModelsAuthError:
         )
         with (
             patch.dict(sys.modules, {"openai": mock_openai}),
-            patch(f"{_MODELS}.OPENAI_AUTH_ERRORS", (_FakeAuthError,)),
+            patch(f"{_MODELS}.openai_auth_errors", return_value=(_FakeAuthError,)),
         ):
             with pytest.raises(LLMAuthError):
                 list_openai_models(api_key="k")
@@ -344,7 +344,7 @@ class TestListOpenaiModelsAuthError:
         )
         with (
             patch.dict(sys.modules, {"openai": mock_openai}),
-            patch(f"{_MODELS}.OPENAI_AUTH_ERRORS", (_FakeAuthError,)),
+            patch(f"{_MODELS}.openai_auth_errors", return_value=(_FakeAuthError,)),
         ):
             with pytest.raises(LLMAuthError, match="OPENAI_API_KEY"):
                 list_openai_models(api_key="k")
@@ -373,7 +373,7 @@ class TestListGeminiModelsAuthError:
         exc = _FakeClientError("unauthorized", code=401)
         with (
             patch.object(_google_genai, "Client") as mock_client,
-            patch(f"{_MODELS}.GOOGLE_CLIENT_ERRORS", (_FakeClientError,)),
+            patch(f"{_MODELS}.google_client_errors", return_value=(_FakeClientError,)),
             patch(f"{_MODELS}.is_google_auth_error", return_value=True),
         ):
             mock_client.return_value.models.list.side_effect = exc
@@ -384,7 +384,7 @@ class TestListGeminiModelsAuthError:
         exc = _FakeClientError("server error", code=500)
         with (
             patch.object(_google_genai, "Client") as mock_client,
-            patch(f"{_MODELS}.GOOGLE_CLIENT_ERRORS", (_FakeClientError,)),
+            patch(f"{_MODELS}.google_client_errors", return_value=(_FakeClientError,)),
             patch(f"{_MODELS}.is_google_auth_error", return_value=False),
         ):
             mock_client.return_value.models.list.side_effect = exc
@@ -424,7 +424,7 @@ class TestListAnthropicModelsAuthError:
         )
         with (
             patch.dict(sys.modules, {"anthropic": mock_anthropic}),
-            patch(f"{_MODELS}.ANTHROPIC_AUTH_ERRORS", (_FakeAuthError,)),
+            patch(f"{_MODELS}.anthropic_auth_errors", return_value=(_FakeAuthError,)),
         ):
             with pytest.raises(LLMAuthError):
                 list_anthropic_models(api_key="k")
@@ -436,7 +436,7 @@ class TestListAnthropicModelsAuthError:
         )
         with (
             patch.dict(sys.modules, {"anthropic": mock_anthropic}),
-            patch(f"{_MODELS}.ANTHROPIC_AUTH_ERRORS", (_FakeAuthError,)),
+            patch(f"{_MODELS}.anthropic_auth_errors", return_value=(_FakeAuthError,)),
         ):
             with pytest.raises(LLMAuthError, match="ANTHROPIC_API_KEY"):
                 list_anthropic_models(api_key="k")

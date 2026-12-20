@@ -390,7 +390,7 @@ class TestAskTextAuthError:
             patch(f"{_TEXT}.load_langchain_history", return_value=[]),
             patch(f"{_TEXT}.store_langchain_history"),
             patch(f"{_TEXT}._create_chat_model", return_value=mock_model),
-            patch(f"{_SETUP}.OPENAI_AUTH_ERRORS", (_FakeAuthError,)),
+            patch(f"{_SETUP}.openai_auth_errors", return_value=(_FakeAuthError,)),
         ):
             from mcp_coder.llm.providers.langchain import ask_langchain
 
@@ -411,7 +411,7 @@ class TestAskTextAuthError:
             patch(f"{_TEXT}.load_langchain_history", return_value=[]),
             patch(f"{_TEXT}.store_langchain_history"),
             patch(f"{_TEXT}._create_chat_model", return_value=mock_model),
-            patch(f"{_SETUP}.OPENAI_AUTH_ERRORS", (_FakeAuthError,)),
+            patch(f"{_SETUP}.openai_auth_errors", return_value=(_FakeAuthError,)),
         ):
             from mcp_coder.llm.providers.langchain import ask_langchain
 
@@ -513,7 +513,7 @@ class TestAskAgentAuthError:
                 new_callable=AsyncMock,
                 side_effect=_FakeAuthError("invalid key"),
             ),
-            patch(f"{_SETUP}.OPENAI_AUTH_ERRORS", (_FakeAuthError,)),
+            patch(f"{_SETUP}.openai_auth_errors", return_value=(_FakeAuthError,)),
         ):
             from mcp_coder.llm.providers.langchain import ask_langchain
 

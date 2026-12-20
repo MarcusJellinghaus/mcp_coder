@@ -13,11 +13,11 @@ from typing import TYPE_CHECKING, Any
 
 from ._config_diagnostics import validate
 from ._exceptions import (
-    ANTHROPIC_AUTH_ERRORS,
-    CONNECTION_ERRORS,
-    GOOGLE_CLIENT_ERRORS,
-    OPENAI_AUTH_ERRORS,
+    anthropic_auth_errors,
+    connection_errors,
+    google_client_errors,
     is_google_auth_error,
+    openai_auth_errors,
     raise_auth_error,
     raise_connection_error,
 )
@@ -76,11 +76,12 @@ def _auth_errors_for_backend(backend: str | None) -> tuple[type[Exception], ...]
         Tuple of exception classes for auth errors on the given backend.
     """
     if backend == "openai":
-        return OPENAI_AUTH_ERRORS
+        return openai_auth_errors()
     if backend == "anthropic":
-        return ANTHROPIC_AUTH_ERRORS
+        return anthropic_auth_errors()
     if backend == "gemini":
-        return GOOGLE_CLIENT_ERRORS  # needs is_google_auth_error() check at call site
+        # needs is_google_auth_error() check at call site
+        return google_client_errors()
     return ()
 
 
@@ -109,7 +110,7 @@ def _handle_provider_error(
         if backend == "gemini" and not is_google_auth_error(exc):
             raise_connection_error(provider, env_var, exc, base_url_hint, dialed)
         raise_auth_error(provider, env_var, exc)
-    if isinstance(exc, CONNECTION_ERRORS):
+    if isinstance(exc, connection_errors()):
         raise_connection_error(provider, env_var, exc, base_url_hint, dialed)
 
 
