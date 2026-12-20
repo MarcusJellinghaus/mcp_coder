@@ -23,6 +23,43 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ## Tasks
 
-<!-- Tasks populated from pr_info/steps/ by prepare_task_tracker -->
+### Step 1: `/analyse` reply only confirms the status — [step_1.md](./steps/step_1.md)
+
+- [ ] Implementation (tests + production code)
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared
+
+### Step 2: `define-labels` says when `/analyse` is not set up — [step_2.md](./steps/step_2.md)
+
+- [ ] Implementation (tests + production code + docs)
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared
+
+### Step 3: Config template shows the optional repo flags — [step_3.md](./steps/step_3.md)
+
+- [ ] Implementation (tests + production code + docs)
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared
+
+### Step 4: `init` always names the GitHub setup command — [step_4.md](./steps/step_4.md)
+
+- [ ] Implementation (tests + production code)
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared
+
+### Step 5: `verify` shows boolean values — [step_5.md](./steps/step_5.md)
+
+- [ ] Implementation (tests + production code + docs)
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared
+
+### Step 6: `verify` warns about a missing `analyse-command.yml` — [step_6.md](./steps/step_6.md)
+
+- [ ] Implementation (tests + production code + docs)
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared
 
 ## Pull Request
+
+- [ ] PR review: review the full branch diff against the base branch and address findings
+- [ ] PR summary prepared
