@@ -76,9 +76,11 @@ metadata. `_exceptions.py` imports none of the vendor SDKs.
 | `tests/llm/providers/langchain/test_langchain_models.py` | modify — patch targets |
 | `tests/llm/providers/langchain/test_langchain_provider.py` | modify — patch targets |
 | `tests/llm/providers/langchain/test_langchain_dialed_host.py` | modify — patch targets |
+| `.importlinter` | modify — `langchain_vendor_sdk_isolation` comment no longer names `_exceptions.py` |
 | `tests/test_depcheck.py` | modify — rewrite `test_guard_precedes_heavy_imports` |
 | `tests/test_module_exports.py` | modify — lazy map == `__all__`, every name importable |
 | `tests/cli/test_startup_imports.py` | modify — third-party block list |
+| `tests/test_package_structure.py` | modify — allow `def __getattr__` in the root `__init__` |
 | `docs/architecture/architecture.md` | modify — "Guard" bullet (CLI commands section) |
 
 No new files and no new folders.

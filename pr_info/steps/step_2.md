@@ -14,6 +14,7 @@
 - `tests/test_module_exports.py`
 - `tests/test_depcheck.py`
 - `tests/cli/test_startup_imports.py`
+- `tests/test_package_structure.py`
 - `docs/architecture/architecture.md` (section "CLI commands", bullet "Guard")
 
 ## Tests first
@@ -100,6 +101,12 @@ __getattr__(name):
   through `__getattr__`. `importlib.reload(mcp_coder)` (used in
   `test_init_guard_fails_open`) keeps working: values already cached in `globals()` survive.
 - No `__dir__`, and no module `__getattr__` anywhere else.
+- `tests/test_package_structure.py`: in `INIT_EXCEPTIONS["mcp_coder/__init__.py"]`,
+  add `"def __getattr__"` next to `"try"`. Replace the entry's reason, which still
+  says "guard must run before the heavy imports", with one that describes the
+  lazy PEP 562 `__getattr__` (plus the guard and `__version__` fallback). Add a
+  synthetic `root-getattr` case to `test_checker_on_synthetic_source`
+  (`_DEF_GETATTR`, `_ROOT`, `True`), modelled on `workflow-utils-getattr`.
 - `docs/architecture/architecture.md`, bullet "Guard": add that `--version` and
   `check file-size --help` also load no LangChain or vendor SDK (`langchain_core`,
   `google.genai`, `openai`, `anthropic`, `httpx`), and that `--version` doesn't load

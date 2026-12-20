@@ -17,6 +17,7 @@
 - `tests/llm/providers/langchain/test_langchain_models.py`
 - `tests/llm/providers/langchain/test_langchain_provider.py`
 - `tests/llm/providers/langchain/test_langchain_dialed_host.py`
+- `.importlinter` (comment only)
 
 ## Tests first
 
@@ -97,6 +98,10 @@ google_client_errors()  -> _sdk_classes("google.genai.errors", "ClientError")
   `_handle_provider_error` uses `isinstance(exc, connection_errors())`.
 - Tests patch the functions where they are called (`_models.<fn>`, `_setup.<fn>`,
   `_exceptions.google_client_errors` for `is_google_auth_error`).
+- `.importlinter`: update the comment on the `langchain_vendor_sdk_isolation`
+  contract (lines 347-348) so it no longer names "the vendor error probes in
+  _exceptions.py" as an allowed vendor-SDK import. Leave its `ignore_imports`
+  entries unchanged.
 
 ## DATA
 
