@@ -11,8 +11,10 @@ The types and rules (`Toolkit`, `ToolkitInfo`, `ActionRequest`, `ActionResult`,
 - [Toolkit interface](https://github.com/MarcusJellinghaus/mcp-coder-utils#toolkit-interface) (README)
 - [`toolkit.py`](https://github.com/MarcusJellinghaus/mcp-coder-utils/blob/main/src/mcp_coder_utils/toolkit.py)
 
-mcp-coder imports them only through the `mcp_coder.utils.toolkit` shim. This
-page covers only how mcp-coder uses the contract.
+mcp-coder imports the types only through the `mcp_coder.utils.toolkit` shim, and
+the contract check `check_toolkit` (used by the toolkit contract tests) only
+through the `mcp_coder.utils.toolkit_contract` shim. This page covers only how
+mcp-coder uses the contract.
 
 ## What mcp-coder does with a toolkit
 

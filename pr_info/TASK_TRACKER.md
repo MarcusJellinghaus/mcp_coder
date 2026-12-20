@@ -25,9 +25,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 1: Shim `mcp_coder.utils.toolkit_contract` — [step_1.md](./steps/step_1.md)
 
-- [ ] Implementation: shim identity test, `src/mcp_coder/utils/toolkit_contract.py`, `.importlinter` ignore line, CLAUDE.md and architecture doc edits
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: shim identity test, `src/mcp_coder/utils/toolkit_contract.py`, `.importlinter` ignore line, CLAUDE.md and architecture doc edits
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 2: Move command-toolkit test helpers into `conftest.py` — [step_2.md](./steps/step_2.md)
 
