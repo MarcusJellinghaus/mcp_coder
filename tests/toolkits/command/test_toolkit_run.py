@@ -14,6 +14,8 @@ from mcp_coder.utils.executable import resolve_executable
 from mcp_coder.utils.subprocess_runner import CommandResult
 from mcp_coder.utils.toolkit import ActionRequest, ActionResult
 
+from .conftest import _exit_script, _script, _writes_report
+
 _JUNIT_TWO_FAILED = """<?xml version="1.0" encoding="utf-8"?>
 <testsuites><testsuite name="s" tests="3">
   <testcase classname="pkg.TestA" name="test_one">
@@ -33,14 +35,6 @@ _JUNIT_ALL_PASSED = """<?xml version="1.0" encoding="utf-8"?>
 """
 
 _LOGGER = "mcp_coder.toolkits.command.toolkit"
-
-
-def _script(scripts: Path, name: str, body: str) -> None:
-    (scripts / f"{name}.py").write_text(body, encoding="utf-8")
-
-
-def _exit_script(scripts: Path, name: str, code: int, output: str = "") -> None:
-    _script(scripts, name, f"import sys\nprint({output!r})\nsys.exit({code})\n")
 
 
 def _run(
@@ -366,20 +360,8 @@ class TestJunit:
             }
         }
 
-    @staticmethod
-    def _writes_report(scripts: Path, xml: str, code: int) -> None:
-        _script(
-            scripts,
-            "test",
-            "import pathlib, sys\n"
-            "pathlib.Path('out').mkdir(exist_ok=True)\n"
-            f"pathlib.Path('out/junit.xml').write_text({xml!r})\n"
-            "print('runner output')\n"
-            f"sys.exit({code})\n",
-        )
-
     def test_two_failed_cases(self, fake_npm: Path, project_dir: Path) -> None:
-        self._writes_report(fake_npm, _JUNIT_TWO_FAILED, 1)
+        _writes_report(fake_npm, _JUNIT_TWO_FAILED, 1)
         result = _run(self._config(), project_dir, action="test")
         assert result.status == "findings"
         assert [(f.key, f.message) for f in result.findings] == [
@@ -404,7 +386,7 @@ class TestJunit:
     def test_no_failed_cases_gives_fallback(
         self, fake_npm: Path, project_dir: Path
     ) -> None:
-        self._writes_report(fake_npm, _JUNIT_ALL_PASSED, 1)
+        _writes_report(fake_npm, _JUNIT_ALL_PASSED, 1)
         result = _run(self._config(), project_dir, action="test")
         assert result.status == "findings"
         assert [(f.key, f.message) for f in result.findings] == [
@@ -414,11 +396,11 @@ class TestJunit:
     def test_unparsable_report_is_error(
         self, fake_npm: Path, project_dir: Path
     ) -> None:
-        self._writes_report(fake_npm, "<not xml", 1)
+        _writes_report(fake_npm, "<not xml", 1)
         assert _run(self._config(), project_dir, action="test").status == "error"
 
     def test_exit_zero_ignores_report(self, fake_npm: Path, project_dir: Path) -> None:
-        self._writes_report(fake_npm, _JUNIT_TWO_FAILED, 0)
+        _writes_report(fake_npm, _JUNIT_TWO_FAILED, 0)
         result = _run(self._config(), project_dir, action="test")
         assert result.status == "ok"
         assert result.findings == []

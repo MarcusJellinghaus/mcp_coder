@@ -194,6 +194,7 @@ ignore_imports =
     mcp_coder.utils.user_app_data -> mcp_coder_utils
     mcp_coder.utils.verify_render -> mcp_coder_utils
     mcp_coder.utils.fs -> mcp_coder_utils
+    mcp_coder.utils.toolkit_contract -> mcp_coder_utils
 
 # -----------------------------------------------------------------------------
 # Contract: Toolkits Isolation

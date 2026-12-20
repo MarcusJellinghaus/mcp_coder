@@ -170,6 +170,7 @@ This repo uses `mcp-coder-utils` for subprocess execution, logging, redaction, t
 | `mcp_coder.utils.subprocess_streaming` | `mcp_coder_utils.subprocess_streaming` | `stream_subprocess`, `StreamResult` |
 | `mcp_coder.utils.log_utils` | `mcp_coder_utils.log_utils` + `redaction` | `setup_logging`, `log_function_call`, `OUTPUT`, `REDACTED_VALUE`, `RedactableDict` |
 | `mcp_coder.utils.toolkit` | `mcp_coder_utils.toolkit` | `Toolkit`, `ToolkitInfo`, `ActionRequest`, `ActionResult`, `Finding`, `VerifyItem`, `validate_params` |
+| `mcp_coder.utils.toolkit_contract` | `mcp_coder_utils.toolkit_contract` | `check_toolkit` |
 | `mcp_coder.utils.user_app_data` | `mcp_coder_utils.user_app_data` | `get_user_app_data_dir` |
 | `mcp_coder.utils.verify_render` | `mcp_coder_utils.verify_render` | `STATUS_SYMBOLS`, `Row`, `Line`, `SectionBuilder`, `hint_row`, `render_rows` |
 | `mcp_coder.utils.fs` | `mcp_coder_utils.fs` | `write_text`, `dominant_newline`, `normalize_line_endings`, `check_path_within` |
