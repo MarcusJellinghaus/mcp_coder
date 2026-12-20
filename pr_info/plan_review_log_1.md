@@ -19,3 +19,20 @@ tasks
 applied
 applied
 applied
+
+## Round 2 — 2026-12-20
+
+**Findings**:
+
+`pr_info/steps/step_1.md:36` — medium — The new `TestSdkProbe` test only covers `openai_auth_errors()`, so a mistake in the other three lookups would go unnoticed. One example is a typo in the `"google.genai.errors"` key, which would always return `()` and quietly turn Gemini auth errors into connection errors. Another is `connection_errors()` losing `ConnectionError` when httpx is missing or mocked. Every existing test patches these functions out, so nothing else would catch either case. Fix: parametrize the probe test over all four functions and their keys (`httpx`, `openai`, `anthropic`, `google.genai.errors`), and assert that `connection_errors()` returns exactly `(ConnectionError,)` when `httpx` is `None`, a `MagicMock`, or absent.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_1.md (around line 36), extend the TestSdkProbe test plan. Parametrize it over all four probe functions and their sys.modules keys: connection_errors/httpx, openai_auth_errors/openai, anthropic auth/anthropic, and gemini auth/google.genai.errors. Each case should check that the function returns the real classes when the module is loaded and () when it is not. Also add a case asserting that connection_errors() returns exactly (ConnectionError,) when sys.modules['httpx'] is None, a MagicMock, or absent.
+
+**Changes**:
+
+applied
+applied
