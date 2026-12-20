@@ -100,7 +100,7 @@ Rules:
     naming the lower depth that runs, else an error;
   - command toolkit only: warns about a declared depth that is "not requested
     by any binding", that "no binding can request", or that is "unused while
-    format_code is off".
+    format_code is off", and warns about `test` steps without a JUnit report.
 - When `verify()` returns for two or more actions, the items they all return
   are shown once, directly under the Toolkit row; any other `check` / `test`
   `error` item is shown as a warning. With only one returning action, every
@@ -308,6 +308,10 @@ the last 200 lines of stdout followed by stderr.
   for the command toolkit, warns about declared depths that are not
   requested, that no binding can request, or that are unused while
   `format_code` is off. Details: [Bindings](#bindings).
+- `mcp-coder verify` warns about each `test` step whose parser is not `junit`:
+  its failures come back as one finding per step instead of one per failing
+  test. The hint points to the [npm example](#npm). The warning doesn't fail
+  verify.
 - At run time a malformed `check` or `test` step still makes its depth return
   `error`, naming the problem.
 - A global problem fails closed: no grants, and every request returns `error` —
@@ -381,6 +385,10 @@ and `Bash(npm run test)`.
   writes `reports/junit.xml`. The toolkit deletes the report before each step
   and reports a missing one as `error`, so failing tests would show as
   `error`, not `findings`.
+- vitest: add a `junit` reporter writing `reports/junit.xml` next to the
+  default reporter, e.g.
+  `--reporter=default --reporter=junit --outputFile.junit=reports/junit.xml`
+  (not verified against vitest).
 - Gitignore `reports/`: mcp-coder stages all changes when it commits, and its
   clean-tree checks ignore only `uv.lock`.
 

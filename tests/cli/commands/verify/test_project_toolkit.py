@@ -387,6 +387,23 @@ def test_command_project_passes(
     assert len(depth_rows) == 6
     assert all("[OK]" in line for line in depth_rows)
 
+    junit_rows = [
+        line
+        for line in lines
+        if "[WARN]" in line
+        and line.strip().split(" ", 1)[0].startswith("test.")
+        and line.strip().split(" ", 1)[0].endswith("[1]")
+    ]
+    assert len(junit_rows) == 3
+    assert any(line.strip().startswith('-> set parser = "junit"') for line in lines)
+
+    # test returns only warnings, so `command [OK]` is not shared: it shows per group
+    assert not any(line.startswith("      command ") for line in lines)
+    for header in ("      format", "      check"):
+        following = lines[lines.index(header) + 1]
+        assert following.startswith("        command ")
+        assert "[OK]" in following
+
 
 # Default-binding depths plus depths no binding requests
 _DECLARED_TOML = (

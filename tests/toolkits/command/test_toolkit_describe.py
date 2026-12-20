@@ -10,6 +10,12 @@ from mcp_coder.utils.toolkit import VerifyItem
 
 _LINT = {"argv": ["fakenpm", "lint"]}
 _UNIT = {"argv": ["fakenpm", "test", "--unit"]}
+_UNIT_JUNIT = {
+    "argv": ["fakenpm", "test", "--unit"],
+    "parser": "junit",
+    "report": "r.xml",
+}
+_OK = [VerifyItem(name="command", status="ok")]
 
 
 def _verify(
@@ -35,9 +41,38 @@ class TestVerify:
 
     def test_clean_config_is_single_ok(self, project_dir: Path) -> None:
         items = _verify(
-            {"check": {"quick": [_LINT]}, "test": {"quick": [_UNIT]}}, project_dir
+            {"check": {"quick": [_LINT]}, "test": {"quick": [_UNIT_JUNIT]}},
+            project_dir,
         )
         assert items == [VerifyItem(name="command", status="ok")]
+
+    def test_junit_warning_for_exit_code_test_step(self, project_dir: Path) -> None:
+        items = _verify({"test": {"quick": [_UNIT]}}, project_dir)
+        assert len(items) == 1
+        item = items[0]
+        assert item.name == "test.quick[1]"
+        assert item.status == "warning"
+        assert item.message == (
+            "fakenpm test --unit: no JUnit report; "
+            "failures come back as one finding per step"
+        )
+        assert item.hint is not None
+        assert 'parser = "junit"' in item.hint
+        assert "reports/junit.xml" in item.hint
+        assert "toolkits.md" in item.hint
+
+    @pytest.mark.parametrize(
+        ("config", "action"),
+        [
+            ({"test": {"quick": [_UNIT_JUNIT]}}, None),
+            ({"check": {"quick": [_LINT]}}, None),
+            ({"check": {"quick": [_LINT]}, "test": {"quick": [_UNIT]}}, "check"),
+        ],
+    )
+    def test_no_junit_warning(
+        self, project_dir: Path, config: dict[str, Any], action: str | None
+    ) -> None:
+        assert _verify(config, project_dir, action) == _OK
 
     @pytest.mark.parametrize(
         ("config", "fragment"),

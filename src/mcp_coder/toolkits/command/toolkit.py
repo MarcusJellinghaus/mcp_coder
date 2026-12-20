@@ -37,6 +37,15 @@ _FIX_TEST = (
     "changes and fix the cause in the code, not the tests' expectations unless "
     "they are wrong."
 )
+_JUNIT_DOCS_URL = (
+    "https://github.com/MarcusJellinghaus/mcp_coder/blob/main/"
+    "docs/configuration/toolkits.md#npm"
+)
+_NO_JUNIT_MESSAGE = "no JUnit report; failures come back as one finding per step"
+_NO_JUNIT_HINT = (
+    'set parser = "junit" and report = "reports/junit.xml" on the step, with a '
+    f"test reporter that writes that file; see {_JUNIT_DOCS_URL}"
+)
 
 
 class CommandToolkit(Toolkit):
@@ -74,8 +83,9 @@ class CommandToolkit(Toolkit):
         """Report config problems and executables missing for the steps in scope.
 
         Returns:
-            Global problems always; scoped problems and missing executables for
-            `action` (every action when None); a single `ok` item when clean.
+            Global problems always; scoped problems, missing executables and a
+            warning per `test` step without the `junit` parser for `action`
+            (every action when None); a single `ok` item when clean.
         """
         parsed = parse_config(self.config)
         items = [
@@ -98,13 +108,22 @@ class CommandToolkit(Toolkit):
             if action is not None and step_action != action:
                 continue
             for depth, steps in depths.items():
-                for step in steps:
+                for index, step in enumerate(steps, start=1):
                     if resolve_executable(step.argv[0], project_dir) is None:
                         items.append(
                             VerifyItem(
                                 name=f"{step_action}.{depth}",
                                 status="error",
                                 message=f"{step.label}: {step.argv[0]!r} not found",
+                            )
+                        )
+                    if step_action == "test" and step.parser != "junit":
+                        items.append(
+                            VerifyItem(
+                                name=f"test.{depth}[{index}]",
+                                status="warning",
+                                message=f"{step.label}: {_NO_JUNIT_MESSAGE}",
+                                hint=_NO_JUNIT_HINT,
                             )
                         )
         return items or [VerifyItem(name=_GLOBAL_NAME, status="ok")]

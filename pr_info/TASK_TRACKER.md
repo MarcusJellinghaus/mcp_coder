@@ -31,9 +31,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 2: Warn about `test` steps without a JUnit report in `CommandToolkit.verify()` — [step_2.md](./steps/step_2.md)
 
-- [ ] Implementation: warning + constants in `command/toolkit.py`, tests in `test_toolkit_describe.py` and `test_project_toolkit.py`, `docs/configuration/toolkits.md`
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: warning + constants in `command/toolkit.py`, tests in `test_toolkit_describe.py` and `test_project_toolkit.py`, `docs/configuration/toolkits.md`
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ## Pull Request
 
