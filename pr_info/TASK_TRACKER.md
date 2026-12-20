@@ -25,9 +25,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 1: Register and wire the markers `toolkit_integration` and `crash_logging_integration` — [step_1.md](./steps/step_1.md)
 
-- [ ] Implementation: register markers in `pyproject.toml`, wire into `ci.yml`, CLAUDE.md, `.run` XML, `.bat` unit filter; add test rule to `architecture.md`
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: register markers in `pyproject.toml`, wire into `ci.yml`, CLAUDE.md, `.run` XML, `.bat` unit filter; add test rule to `architecture.md`
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 2: Crash-logging tests — re-mark subprocess tests, delete faulthandler subprocess test — [step_2.md](./steps/step_2.md)
 
