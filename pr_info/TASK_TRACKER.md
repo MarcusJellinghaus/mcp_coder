@@ -23,6 +23,19 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ## Tasks
 
-<!-- Tasks populated from pr_info/steps/ by prepare_task_tracker -->
+### Step 1: Print toolkit VerifyItem hints in `mcp-coder verify` — [step_1.md](./steps/step_1.md)
+
+- [ ] Implementation: `_item_rows` helper in `project_toolkit.py` used by `_shared_rows` / `_group_rows`, hint test in `test_project_toolkit.py`, § Verify in `docs/architecture/toolkit-interface.md`
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared
+
+### Step 2: Warn about `test` steps without a JUnit report in `CommandToolkit.verify()` — [step_2.md](./steps/step_2.md)
+
+- [ ] Implementation: warning + constants in `command/toolkit.py`, tests in `test_toolkit_describe.py` and `test_project_toolkit.py`, `docs/configuration/toolkits.md`
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared
 
 ## Pull Request
+
+- [ ] PR review: review the full branch diff against the base branch and address findings
+- [ ] PR summary prepared
