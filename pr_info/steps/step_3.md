@@ -36,8 +36,9 @@ CLI:
 
 ```python
 def validate_watch(args, parser) -> None:   # add, when args.epic is not None:
-    # --issues / --watch-only / --since / --log-dir (≠ default) → parser.error(
-    #   "argument --<flag>: not allowed with argument --epic")
+    # --issues / --watch-only / --since, or --log-dir with a value other than the default
+    # (WATCH_DEFAULTS["log_dir"]) → parser.error("argument --<flag>: not allowed with argument --epic")
+    # (contract: "--log-dir with --epic → exit 2 when its value is not the default")
 
 def _options(args, registry, entries, epic, log_dir: Path) -> WatchOptions:  # log_dir passed in
 ```
@@ -54,6 +55,8 @@ def _options(args, registry, entries, epic, log_dir: Path) -> WatchOptions:  # l
   `_options.key`; compute it once and pass it to both.
 - `--issues` with `--epic` is now an argument error, so `_resolve` returns no entries in epic mode.
 - `EpicWatch` still accepts `options.entries` until step 7 (tests only).
+- `--log-dir` keeps its default `.scratch` (`WATCH_DEFAULTS`, also used by `--follow`); only a
+  different value is rejected with `--epic`.
 
 ## ALGORITHM
 
@@ -75,6 +78,8 @@ run_dir(epic, checkout):
 `tests/cli/commands/test_watch.py` (follow the file's existing patching style):
 - `--epic 40 --issues 12`, `--epic 40 --watch-only`, `--epic 40 --since 30`,
   `--epic 40 --log-dir x` → exit 2 with "not allowed with argument --epic";
+- `--epic 40 --log-dir .scratch` (the default value) accepted, and `run_watch` still receives
+  `options.log_dir == run folder`;
 - `--issues 12 --watch-only` and `--issues 12 --log-dir x` still accepted;
 - epic mode creates the run folder (cwd = `tmp_path`, monkeypatched) before `--output` is opened,
   with `--output <run folder>/watch_1.out` succeeding, and `run_watch` receives

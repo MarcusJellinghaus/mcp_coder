@@ -22,8 +22,9 @@ Docs-only commit: the contract is updated before any code (issue constraint). No
 1. **Modes and entry sets**, row `epic`: `--epic N [--repo NAME]`; watched rows are the run set's
    members at a bot or follow-up label; ends only on `RESULT: done <epic>` (the epic closed, or
    every unheld member finished). No `jenkins-error` in epic mode.
-2. **Options**: `--issues`, `--log-dir`, `--watch-only`, `--since` with `--epic` → exit 2. `--log-dir`:
-   epic mode uses the run folder.
+2. **Options**: `--issues`, `--watch-only`, `--since` with `--epic` → exit 2; `--log-dir` with
+   `--epic` → exit 2 when its value is not the default (`.scratch`). `--log-dir`: epic mode uses the
+   run folder.
 3. **Fixed timers**: Jenkins error window — epic mode prints `jenkins-down` instead of ending;
    new row `LISTING_FRESH` 2 min (`stuck` / `waiting` only on a fresh build listing, epic mode).
 4. **New section "Run folder"** (after "Options"):
@@ -43,10 +44,13 @@ Docs-only commit: the contract is updated before any code (issue constraint). No
      file change. Re-read when the mtime changes. The writer uses `save_file` (atomic: temp file +
      `os.replace`) for the whole file, never `edit_file` / `append_file` (not atomic).
    - `status.md`: derived, never read by the watcher; rewritten on change via temp file +
-     `os.replace`. Columns: `#` (work order), `entry`, `status`, `blockers`, `PR`
+     `os.replace`. Needs GitHub data only: written (and decision events sent) from the first
+     GitHub read on, also before the start gate opens, so a Jenkins outage at start does not
+     hide it. Columns: `#` (work order), `entry`, `status`, `blockers`, `PR`
      (`#N <readiness>`), `rank` (`blocks N`, `critical`, `cycle`), `next` (the pending decision:
      `analyse`, `final-round`, `close-blocker`, `merge`, or empty), `notes` (`added`, `held`,
-     `merge-self`, `outside`, `outside (unwatched repo)`, `declined`, and the not-offered reasons).
+     `merge-self`, `outside`, `outside (pending)` — configured repo, not cached yet, not offered
+     until it is —, `outside (unwatched repo)`, `declined`, and the not-offered reasons).
      Row order: members in work order, then outside blockers, then reported children of
      unwatched repos. A header line `merge: on | off | config`.
 5. **Line formats** — new rows:
@@ -58,7 +62,9 @@ Docs-only commit: the contract is updated before any code (issue constraint). No
      `merge <entry> PR #<n> <readiness>` (readiness `ready` or `not ready (<parts>)` or `unknown`),
      `outside-blocker <entry> (blocks <entry>)`, `nothing-left <entries>[ (outside: <entries>)]`.
      When each fires: the issue's table (Step 4). Once per state change within one watcher run;
-     each start re-sends the current state; held members get none.
+     each start re-sends the current state; held members get none. Sent from the first GitHub
+     read on, also before the start gate opens (Jenkins down at start); `; listed` only once a
+     build listing exists. `outside-blocker` only once the blocker is cached (configured repo).
    - `note:` additions: `note: <entry>: <reason>; watched, not offered` (reason `an epic`,
      `sub-issue of <entry>`, `repo without a [coordinator.repos.*] section`); the `run.toml` note.
    - `RESULT: done <epic>`: "every unheld member finished, or the epic closed".
@@ -66,7 +72,8 @@ Docs-only commit: the contract is updated before any code (issue constraint). No
 6. **Exit codes**: 3 / `jenkins-error` not in epic mode.
 7. **Deliberate differences** — new rows (status `accepted`):
    - WX-43 epic mode survives outages (`jenkins-down` / `jenkins-back`, no exit; quiet line before start);
-   - WX-44 run folder instead of `--log-dir`, the four flags rejected with `--epic`;
+   - WX-44 run folder instead of `--log-dir`; `--issues`, `--watch-only`, `--since` and a
+     non-default `--log-dir` rejected with `--epic`;
    - WX-45 run set (sub-issues, `## Children in other repos`, `added`) replaces `--issues` extras;
      outside blockers watched in scope; amend WX-16's "`--issues` still adds entries";
    - WX-46 decision events and `status.md`;
@@ -78,12 +85,14 @@ Docs-only commit: the contract is updated before any code (issue constraint). No
    - Remove WC-78 and WC-80 (`--since` / `--watch-only` in epic mode); rewrite WC-86's second case
      and WC-99 with `added` in `run.toml` instead of `--issues`.
    - Update WC-71, WC-79, WC-84, WC-87 etc. where `nothing-left` or `merge` now print
-     (step 7 fixes the exact lines; adjust the rows in step 7 if they differ).
-   - New rows WC-100+: Jenkins down at start (quiet line / `jenkins-down`, no exit); no false
+     (steps 7 and 8 fix the exact lines; adjust the rows there if they differ).
+   - New rows WC-100+: Jenkins down at start (quiet line / `jenkins-down`, no exit; `status.md`
+     and decision events still appear); no false
      `stuck` on a stale listing (sleep); run folder found/created from `--epic N` alone;
      `status.md` after a poll; half-written `run.toml` keeps the last good values; other-repo
      child via `## Children in other repos` without `--issues`; `## Related` refs are no members;
-     new outside blocker → one `outside-blocker` without restart; `added` blocker gets decision
+     new outside blocker → one `outside-blocker` without restart, only once it is cached (no
+     event while a configured-repo blocker is uncached); `added` blocker gets decision
      events and stays a member after its link is gone; one row per decision event;
      held member gets no decision event, release re-fires; `RESULT: done <epic>` with a held member.
 
@@ -91,8 +100,8 @@ Docs-only commit: the contract is updated before any code (issue constraint). No
 
 - `docs/cli-reference.md`: epic row "the epic done; other results are `EVENT:` lines; never ends on a
   Jenkins outage"; `--epic` names the run folder `.scratch/epic_run_<N>/` (other repo:
-  `.scratch/epic_run_<owner>_<repo>_<N>/`); `--log-dir`, `--issues`, `--watch-only`, `--since` not
-  with `--epic`.
+  `.scratch/epic_run_<owner>_<repo>_<N>/`); `--issues`, `--watch-only`, `--since` not with `--epic`,
+  `--log-dir` not with `--epic` unless it is the default.
 - `docs/hub/open-decisions.md` D-31: rationale "the watch ends when its builds end" → add "except
   epic mode, which runs until the epic run is done and survives outages; it writes only its run
   folder (`status.md`, saved logs), never `hub.json` / `hub.log`".

@@ -32,6 +32,8 @@ class Outside:
     reason: str          # "" may be offered; "an epic"; "sub-issue of <entry>";
                          # "repo without a [coordinator.repos.*] section"
     direct: bool         # blocks a member (only direct ones may raise outside-blocker)
+    known: bool          # reason is settled: the issue is cached, or its repo has no section;
+                         # False = configured repo, not cached yet (labels / parent unknown)
 
 @dataclass(frozen=True)
 class RunSet:
@@ -64,6 +66,11 @@ def run_set(
   (`(parent["repo"], parent["number"])`, canonicalised).
 - Transitive: blockers of a watched-only issue in a configured repo are followed with
   `direct=False`; blockers in unconfigured repos are not followed (not cached).
+- Not cached yet: a blocker in a configured repo that is not in `issues` (it joins the scope on
+  this step; its repo is read within a cache cycle) gets `known=False`, `reason=""`. Its labels
+  and parent are unknown, so it must not be offered yet (step 6 holds its `outside-blocker`); once
+  cached, the next `run_set` call settles `known=True` and the reason. Its own blockers are
+  followed once it is cached.
 - Entry names for reasons: `epic.entry_name(key, epic)`.
 
 ## ALGORITHM
@@ -75,8 +82,9 @@ queue, seen, outside = list(members), set(members) | {epic}, []
 for key in queue:
     for b in links.open_blockers.get(key, ()):
         if b in seen: continue; seen.add(b)
-        reason = section-less → "repo without …" | epic label → "an epic" | other parent → f"sub-issue of {name}" | ""
-        outside.append(Outside(b, key, reason, direct=key in members)); if b's repo configured: queue.append(b)
+        known = b's repo has no section or b in issues
+        reason = section-less → "repo without …" | not known → "" | epic label → "an epic" | other parent → f"sub-issue of {name}" | ""
+        outside.append(Outside(b, key, reason, direct=key in members, known=known)); if b's repo configured and b in issues: queue.append(b)
 ```
 
 ## Tests (write first)
@@ -87,7 +95,11 @@ Pure, with `tests.hub.builders.make_issue` dicts, a hand-built `LinkIndex` and t
   section; no heading → `[]`; bare `#12` ignored.
 - sub-issues + body child `owner/repo#12` + `added` → members in that order, no duplicates, epic excluded;
 - body child in an unconfigured repo (`nobody/else#3`) → `unwatched_children`, not a member;
-- open blocker of a member that is no member → `Outside(direct=True, reason="")`;
+- open blocker of a member that is no member → `Outside(direct=True, reason="", known=True)`;
+- blocker in a configured repo not in `issues` (the mcp-tools-py#323 case of #1945: `owner/repo#9`
+  blocks 43, not cached) → `known=False`, `reason=""`; the same blocker once cached with the
+  `Epic` label → `known=True`, `reason="an epic"`; cached without → `known=True`, `reason=""`;
+  section-less blocker → `known=True` with the section reason;
 - blocker already a member (or `added`) → not outside;
 - blocker with the `Epic` label → reason `"an epic"`; blocker whose `parent` is another epic →
   `"sub-issue of …"`; blocker in an unconfigured repo → section reason, not followed;

@@ -27,7 +27,8 @@ Contract: `docs/hub/watch-contract.md` (updated first, step 1). Every step refer
    `.scratch/epic_run_<owner>_<repo>_<N>/` when the epic's repo is not the checkout's git remote.
    The CLI derives it, creates it before `--output` is opened and passes it as
    `WatchOptions.log_dir`: in epic mode the log dir *is* the run folder (no new option field).
-   `--issues`, `--log-dir`, `--watch-only` and `--since` are rejected with `--epic` (exit 2).
+   `--issues`, `--watch-only`, `--since` and a `--log-dir` other than its default are rejected
+   with `--epic` (exit 2).
 4. **`run.toml` is the run's state; the watcher only reads it.** A frozen `RunConfig`
    (`held`, `merge`, `merge_self`, `handoffs_done`, `added`, `declined`), re-read when the file's
    mtime changes. A file that doesn't parse keeps the last good values and prints one `note:`.
@@ -42,7 +43,9 @@ Contract: `docs/hub/watch-contract.md` (updated first, step 1). Every step refer
      `## Children in other repos` heading only, and `added`;
    - **outside blockers**: open native blockers of a member that are no member, transitively
      through watched-only issues, each with a reason (`""` = may be offered; an epic; a sub-issue of
-     another epic; a repo without a `[coordinator.repos.*]` section);
+     another epic; a repo without a `[coordinator.repos.*]` section). A blocker in a configured
+     repo that is not cached yet is `known=False`: no `outside-blocker` until its cache entry
+     shows it is no epic and no sub-issue of another epic;
    - the **decisions** in work order (`work_graph` + `rank_work` over `[epic, *members]`):
      `analyse`, `final-round`, `close-blocker`, `merge`, `outside-blocker`, `nothing-left`;
    - the **`status.md` rows** from the same pass, so the file and the events always agree.
@@ -57,7 +60,10 @@ Contract: `docs/hub/watch-contract.md` (updated first, step 1). Every step refer
    `waiting` and `done` work as today. Outside blockers are watch-scope keys and `status.md` rows
    only, not entries.
 8. **End of the run:** `RESULT: done <epic>` (exit 0) once the epic is closed or every *unheld*
-   member is finished (`epic_done` over the unheld members).
+   member is finished (`epic_done` over the run set's members minus `held`).
+8a. **Decisions need GitHub only.** Decision events and `status.md` come from the first GitHub
+   read on (`_before_start` hook in `Watch.step`, GitHub half of the start gate), also while
+   Jenkins is down at start; after the start `_decision_events` runs once per step, in `_results`.
 9. **`status.md`** is rewritten only when its text changed, through a temp file and `os.replace`
    (as `save_cursor` in `utils/watch_follow.py` does); a failed replace (Windows lock) is retried on
    the next step. The watcher never deletes anything.
@@ -100,6 +106,7 @@ Contract: `docs/hub/watch-contract.md` (updated first, step 1). Every step refer
 | `docs/hub/watch-test-mapping.md` | Epic rows updated (the file still exists) |
 | `src/mcp_coder/hub/core/watch/epic_watch.py` | Outage branch, quiet line before start, freshness rule, run set / run.toml / decisions / status.md wiring, extras and since paths removed |
 | `src/mcp_coder/hub/core/watch/epic.py` | `candidates` takes `issues` + `links` instead of the snapshot; module docstring |
+| `src/mcp_coder/hub/core/watch/step.py` | `_before_start` hook (default: no output change) |
 | `src/mcp_coder/hub/core/watch/options.py` | `LISTING_FRESH`; `log_dir` docstring (epic: the run folder); `entries` docstring |
 | `src/mcp_coder/cli/commands/watch.py` | Epic flag checks, run folder derived and created, `log_dir` passed |
 | `tests/cli/commands/test_watch.py` | Epic flag rejections, run folder |
@@ -116,5 +123,6 @@ Contract: `docs/hub/watch-contract.md` (updated first, step 1). Every step refer
 4. `run.toml` reader
 5. Run set and outside blockers (`epic_run.py`)
 6. Decisions and `status.md` rows (`epic_run.py`)
-7. `EpicWatch` wiring: run set, `run.toml`, decision events, `status.md`, done
-8. `/epic_run` skill
+7. `EpicWatch` wiring: run set, scope, `run.toml`, flag paths removed, done rule
+8. `EpicWatch` wiring: decision events, dedupe, `status.md` (also before the start gate)
+9. `/epic_run` skill

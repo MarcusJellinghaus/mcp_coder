@@ -1,69 +1,110 @@
-# Step 8 — `/epic_run` skill
-
-Skill-text commit; no Python tests.
+# Step 8 — `EpicWatch` wiring: decision events, dedupe, `status.md`
 
 ## LLM prompt
 
-> Read `pr_info/steps/summary.md` (design point 10) and this file (`pr_info/steps/step_8.md`); the
-> events, `run.toml` fields and run folder are in `docs/hub/watch-contract.md` — link to it, don't
-> copy the format. Rewrite the epic-mode parts of `.claude/skills/epic_run/SKILL.md` and move the
-> list-mode rules into `.claude/skills/epic_run/watch_list_mode.md`. List mode's behaviour must not
-> change. `SKILL.md` must end up shorter. One commit.
+> Read `pr_info/steps/summary.md` (design points 5, 6 and 9) and this file
+> (`pr_info/steps/step_8.md`); the exact lines are in `docs/hub/watch-contract.md` (section
+> "Epic (epic)", WX-46, section "Run folder"). Write the scenario tests first, then add
+> `write_status` to `run_state.py`, wire `plan` / `status_markdown` (`epic_run.py`) into
+> `src/mcp_coder/hub/core/watch/epic_watch.py` and add the `_before_start` hook to `step.py`.
+> Update the existing epic scenario tests whose exact output gains decision lines and, where
+> they differ, the contract's WC rows. One commit.
 
 ## WHERE
 
-- `.claude/skills/epic_run/SKILL.md`
-- `.claude/skills/epic_run/watch_list_mode.md`
+- `src/mcp_coder/hub/core/watch/run_state.py` — add `write_status`.
+- `src/mcp_coder/hub/core/watch/step.py` — `Watch.step`: before the start, return
+  `self._before_start(out, snapshot)` instead of `out.done()`; new `_before_start` (default:
+  `out.done()`, so modes `issue`, `issues`, `all` are unchanged).
+- `src/mcp_coder/hub/core/watch/epic_watch.py` — `__init__`, `_results`, new `_before_start`,
+  new `_decision_events`, new `_write_status`; module docstring.
+- Tests: new `tests/hub/core/watch/test_scenarios_epic_run.py`; update
+  `test_scenarios_epic.py`, `test_scenarios_epic_end.py`; `write_status` cases in
+  `test_run_state.py`.
+- Docs: `docs/hub/watch-contract.md` — decision-event and `status.md` rows where the exact output
+  differs from step 1; WC rows for the new scenarios.
 
-## WHAT — `SKILL.md` (epic mode)
+## WHAT
 
-- **Start:** `mcp-coder watch --epic N [--repo …] --output <run folder>/watch_<n>.out` (no
-  `--log-dir`, `--watch-only`, `--since`, `--issues`); `n` picked as now; Monitor on
-  `mcp-coder watch --follow` as `/jenkins_watch`. Run folder `.scratch/epic_run_<N>/` (other repo:
-  `.scratch/epic_run_<owner>_<repo>_<N>/`).
-- **Old installed tool:** no run folder / `status.md` after the start → tell the user to update the
-  installed mcp-coder; stop. No fallback to `tools/jenkins_watch.sh` in epic mode.
-- **Resume:** an existing `run.toml` → one line (`resuming: held #12, merge on, 1 hand-off used`),
-  offer to start fresh (fresh = `run.toml` replaced by an empty one through `save_file`).
-- **Status table:** from `status.md` (no per-issue GitHub reads for the table).
-- **Events → actions** (one each): `analyse` → analysis lane; `final-round` → final round
-  (merged-PR lookup first, as today); `close-blocker` → the stop asking the user to close it;
-  `merge` → "Merging"; `outside-blocker` → ask once "add <entry> to the run? (blocks <entry>)
-  yes / no" (doesn't block; yes → `added`, no → `declined`; unanswered at a resume → asked again);
-  `nothing-left` → combine with lanes / branch steps, then the "Nothing left to run" stop;
-  existing `your-turn`, `stuck`, `problem`, `stalled`, `waiting`, `heartbeat`, `done` as today;
-  `RESULT: done <epic>` → "End"; `jenkins-down` → one line; `jenkins-back` → nothing.
-- **Lane rule (only work-picker text kept):** when a lane frees, take the next entry whose `next`
-  is `analyse` in `status.md` order; skip an entry with an open question to the user in this
-  session.
-- **`run.toml` writes** (through `save_file`, whole file, never `edit_file`; journal each change):
-  hold / release → `held`; `merge-self` → `merge_self`; merge on/off → `merge`; each clear-cut
-  hand-off fixed → `handoffs_done` (`{ issue, kind }`; one per member per kind); outside-blocker
-  answers → `added` / `declined`. Link the contract's "Run folder" section for the format.
-- **Issues the run creates:** one that blocks a member gets its question through
-  `outside-blocker` only; any other keeps today's question (yes → sub-issue link, or listed under
-  `## Children in other repos` for another repo).
-- **Cleanup:** at "End" or when the user stops the run: `TaskStop` the watcher and its Monitor, then
-  `delete_directory(<run folder>, recursive=True)`; the journal stays; the `merge_pr_*` log rule stays.
-- **Remove:** hand-built `--issues` lists and related-issue lists, restart rules, the work picker
-  (except the lane rule), "nothing left" detection, journal re-parsing on resume ("latest line
-  wins"), the dated run-folder name, `--log-dir`, the per-issue status-table reads.
-- **Keep:** analysis, approvals, step skills, merging through the operator, stops, failure
-  diagnosis, Trusted authors, Logs (journal as history, not read back; Bash log).
+```python
+# run_state.py
+def write_status(path: Path, text: str) -> bool:
+    """Replace ``path`` with ``text`` via ``<name>.tmp`` + ``os.replace``; ``False`` on ``OSError``."""
 
-## WHAT — `watch_list_mode.md`
+# step.py (Watch)
+def _before_start(self, out: Out, snapshot: HubSnapshot) -> StepOutput:
+    """Return the output of a step before the start gate opened; nothing more by default."""
 
-- Intro: `/jenkins_watch`'s watcher mechanics apply unchanged — **except epic mode** (own run
-  folder, no `--log-dir` / `--watch-only` / `--since`, no restarts).
-- Epic-mode section: replace with the event table (decision events + existing events), the
-  `jenkins-down` / `jenkins-back` / `note:` lines, "only `RESULT: done <epic>` ends it", and a
-  pointer to the contract.
-- Receives the list-mode rules moved from `SKILL.md`: the journal-held list (`list` / `add` /
-  `drop` lines, read on resume, latest line wins), held set / `merge` / `merge-self` / hand-offs as
-  journal lines in list mode, the dated run folder `.scratch/jenkins_watch_<run key>_<start date>/`,
-  `--watch-only` / `--since` restart rules, related issues added to `--issues`, rebuilding the watch
-  list on each event.
+# epic_watch.py (EpicWatch)
+self._sent: dict[IssueKey, tuple[object, ...] | None] = {}
+self._status_text: str | None = None     # last written status.md
+
+def _before_start(self, out: Out, snapshot: HubSnapshot) -> StepOutput: ...
+def _decision_events(self, out: Out, snapshot: HubSnapshot) -> None: ...
+def _write_status(self, plan: Plan) -> None: ...
+```
+
+## HOW
+
+- Decisions and `status.md` need GitHub data only, never Jenkins:
+  - `_before_start`: when `self._gate_ready(snapshot)` (scope unchanged and every watched repo
+    read — the GitHub half of the start gate; Jenkins is checked separately in `Watch.step`),
+    call `_decision_events`; return `out.done()`. A Jenkins outage at start therefore still
+    gives decision events and `status.md`.
+  - `_results`: after `_entry_events` and the joins, call `_decision_events` — its only call
+    after the start. `_open` does not call it (it ends in `_results`), so the opening step
+    runs it once. Events already sent before the start are not repeated (`_sent`).
+- `_decision_events`: build `prs` from `snapshot.rows` (`row.cells.get(PR_CELL)`), `plan(...)`,
+  then the last-state dedupe below; then `_write_status(plan)`.
+- Decision entries use `self._entry(key)` naming (`entry_name`); `nothing-left` uses
+  `Entry(",".join(members), epic)` with detail `(outside: …)` when any; all through
+  `self._event(...)` (→ `event_text` + `; listed` when a listing exists, i.e. `stamped`).
+- `_write_status`: `text = status_markdown(entry_name(epic, epic), config.merge, plan.rows)`;
+  write `options.log_dir / "status.md"` when `text != self._status_text` and `write_status(...)`
+  succeeded → store text (failed replace → retried next step).
+
+## ALGORITHM
+
+```
+_decision_events(out, snapshot):
+    p = plan(epic, issues, links, prs, self._run, self._reader.config, labels)
+    current = {d.key: d for d in p.decisions}
+    if p.waiting: current[epic] = Decision("nothing-left", epic, detail, ("nothing-left", *waiting))
+    for d in [*p.decisions, current.get(epic)] if present: if self._sent.get(d.key) != d.state: print event; self._sent[d.key] = d.state
+    for key in self._sent: if key not in current: self._sent[key] = None   # held / moved on → re-fires later
+    self._write_status(p)
+```
+
+## Tests (write first)
+
+New `test_scenarios_epic_run.py` (one test per acceptance line):
+- status-01 member → one `EVENT: analyse 43`; stays at status-01 for 30 min → no second;
+- restart (new harness, same state) → the event again;
+- held in `run.toml` → no `analyse`; release (file rewritten) → `analyse` again;
+- status-01b without open blocker → `final-round`; with every open blocker at status-99 →
+  `close-blocker`;
+- status-10 with PR #7 → `merge 43 PR #7 ready`; readiness change only → no new event;
+- new outside blocker added mid-run → exactly one `EVENT: outside-blocker owner/repo#9 (blocks 43)`
+  without restart, printed only after `owner/repo#9` is cached (none on the steps before);
+  `declined` → none, `status.md` row note `declined`;
+- `added` blocker gets decision events; after its blocker link is removed they continue (row in
+  `status.md`);
+- only human labels left → one `EVENT: nothing-left 43,44`;
+- Jenkins down at start (`jenkins.error = "down"` before `start()`): after the first GitHub read
+  `status.md` exists in the run folder and `EVENT: analyse 43` prints, with no `watching` line;
+  once Jenkins works again the gate opens (`watching`) and `analyse 43` does not print again;
+- `status.md` exists in the run folder after the first poll and matches labels / `run.toml`
+  (held note) after a change; unchanged state → file not rewritten (mtime unchanged).
+
+`test_run_state.py`: `write_status` writes the text, leaves no `.tmp`, returns `False` when the
+target is a directory.
+
+Existing tests: update exact outputs that gain `nothing-left` / `merge` lines (e.g. WC-71, WC-79,
+WC-82, WC-84). Keep `test_follower_regexes_match_the_watch_lines` (decision lines without the
+`; listed` suffix before Jenkins was ever read included) and WC-84 passing. Modes `issue`,
+`issues`, `all`: existing tests unchanged.
 
 ## DATA
 
-None (skill text).
+`EVENT:` lines per the contract; `status.md` text from `status_markdown`; `_sent` maps a key to
+the last decision state printed (`None` = none pending).
