@@ -49,7 +49,7 @@ class WatchOptions:  # pylint: disable=too-many-instance-attributes
 
     mode: Mode
     entries: tuple[Entry, ...] = ()
-    """issue: one; issues: the listed ones; epic: ``--issues`` extras; all: none."""
+    """issue: one; issues: the listed ones; epic: none; all: none."""
     epic: IssueKey | None = None
     repos: frozenset[RepoName] = frozenset()
     """Mode ``all``: the repos with an ``executor_job_path`` at start."""
@@ -57,6 +57,7 @@ class WatchOptions:  # pylint: disable=too-many-instance-attributes
     stall: timedelta = timedelta(minutes=60)
     report: timedelta = timedelta(minutes=120)
     log_dir: Path = Path(".scratch")
+    """Folder of saved build logs; epic mode: the run folder."""
     watch_only: bool = False
     since: float | time | None = None
     """``--since``: minutes back, or a clock time; ``None`` without it."""

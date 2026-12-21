@@ -37,9 +37,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 3: Run folder and CLI flags — [step_3.md](./steps/step_3.md)
 
-- [ ] Implementation (tests + production code: `run_state.run_dir`, epic flag rejections, run folder created and passed as `log_dir`)
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code: `run_state.run_dir`, epic flag rejections, run folder created and passed as `log_dir`)
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 4: `run.toml` reader — [step_4.md](./steps/step_4.md)
 
