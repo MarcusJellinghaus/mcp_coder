@@ -87,10 +87,11 @@ class LlmRebaseStats:
     Attributes:
         files_resolved: Distinct non-``pr_info/`` files the LLM resolved,
             across all conflict stops.
-        regressions_fixed: Regressions of the first verify run that the fix
-            loop cleared.
-        checks_seconds: Wall time of all check runs (baseline, verify,
-            re-checks).
+        regressions_fixed: Distinct regression keys seen during the run,
+            across all requests; all were cleared, since only a clean run
+            pushes.
+        checks_seconds: Wall time of all check runs (verify, re-checks and
+            the on-demand baselines).
     """
 
     files_resolved: int

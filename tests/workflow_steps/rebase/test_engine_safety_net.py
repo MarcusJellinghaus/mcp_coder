@@ -7,6 +7,7 @@ Covers reset and abort reporting, the unknown-rebase-state paths, and
 import logging
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import call
 
 import pytest
 
@@ -73,12 +74,16 @@ def test_unknown_rebase_state_in_except_skips_reset_and_abort(
     patched: SimpleNamespace, tmp_path: Path
 ) -> None:
     """``is_rebase_in_progress`` raising in except/finally: needs human, no reset/abort."""
-    patched.all_checks.side_effect = [_checked(), _checked(*_REGRESSION)]
+    patched.checks.side_effect = [_checked(*_REGRESSION), _checked()]
     patched.prompt.side_effect = LLMTimeoutError("no output for 600s")
     patched.mid_rebase.side_effect = ValueError("not a git repository")
 
     assert _verdict(_run(tmp_path)) == _NEEDS_HUMAN
-    patched.reset.assert_not_called()
+    # Only the baseline round trip; no restore.
+    assert patched.reset.call_args_list == [
+        call(tmp_path, "presha"),
+        call(tmp_path, "rebased"),
+    ]
     patched.abort.assert_not_called()
 
 

@@ -16,6 +16,7 @@ from mcp_coder.workflow_steps.rebase import (
     RebaseOutcome,
     RebaseReason,
 )
+from mcp_coder.workflow_steps.rebase import check_loop as check_loop_module
 from mcp_coder.workflow_steps.rebase import engine as rebase_module
 from mcp_coder.workflow_steps.rebase import fallback as module
 from mcp_coder.workflow_steps.rebase import git_only as rebase_step_module
@@ -448,7 +449,8 @@ def real_git(bare_remote: BareRemote, monkeypatch: pytest.MonkeyPatch) -> BareRe
     monkeypatch.setattr(rebase_step_module, "detect_base_branch", lambda _pd: "main")
     monkeypatch.setattr(rebase_module, "_preflight", lambda _pd: None)
     monkeypatch.setattr(rebase_module, "prepare_llm_environment", lambda _pd: {})
-    monkeypatch.setattr(rebase_module, "_run_all_checks", lambda _pd, _m: (set(), {}))
+    monkeypatch.setattr(rebase_module, "get_binding", lambda _pd, _e: ("test@quick",))
+    monkeypatch.setattr(check_loop_module, "_run_check", lambda _pd, _r: (set(), ""))
     return bare_remote
 
 
