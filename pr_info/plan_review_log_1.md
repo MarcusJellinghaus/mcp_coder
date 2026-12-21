@@ -22,3 +22,20 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-21
+
+**Findings**:
+
+pr_info/steps/step_5.md:5 — medium — Step 5 is too big for one commit. It wires the loop into the engine, changes the `_marker_filter_text` signature, deletes `_run_all_checks`/`FixTexts`, rewrites the `patched` fixture, and edits about 10 test files. Removing `_run_all_checks`/`FixTexts` and porting `test_checks.py`/`test_command_toolkit_binding.py` do not depend on the wiring. Move them into their own step after step 5 so step 5 fits in one LLM context and one TDD commit.
+
+**Decisions**:
+
+tasks
+
+- Split pr_info/steps/step_5.md into two steps. Keep in step 5: wiring the loop into the engine, the `_marker_filter_text` signature change, the `patched` fixture rewrite, and the engine test updates that depend on these. Create a new step right after step 5 for deleting `_run_all_checks`/`FixTexts` and porting `test_checks.py` and `test_command_toolkit_binding.py`. Renumber the later step files and update any cross-references between steps (e.g. step 6's mention of the `all_checks` fixture switch) to match.
+
+**Changes**:
+
+applied
+applied
