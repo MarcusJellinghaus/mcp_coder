@@ -17,6 +17,7 @@ from mcp_coder.workflow_steps.rebase.checks import (
     FailureKey,
     _format_failure_keys,
     _run_all_checks,
+    _run_check,
 )
 
 _LOAD = "mcp_coder.workflow_steps.rebase.checks.load_toolkit"
@@ -205,6 +206,94 @@ class TestFixTexts:
             tmp_path, [("check@standard", ActionResult("ok", "ok"))]
         )
         assert fix_texts == {}
+
+
+def _check_one(
+    tmp_path: Path, request: str, result: ActionResult
+) -> tuple[set[str], str, MagicMock, MagicMock]:
+    """Run ``_run_check`` with a patched toolkit returning ``result``.
+
+    Returns:
+        ``(keys, fix_text, loaded, run_request_mock)``.
+    """
+    loaded = MagicMock()
+    with (
+        patch(_LOAD, return_value=loaded),
+        patch(_RUN, return_value=result) as mock_run,
+    ):
+        keys, fix_text = _run_check(tmp_path, request)
+    return keys, fix_text, loaded, mock_run
+
+
+class TestRunCheck:
+    """_run_check runs one request and reduces it to keys and a fix text."""
+
+    def test_findings_give_prefixed_keys_and_fix_text(self, tmp_path: Path) -> None:
+        """``findings`` yields ``"<action>: <key>"`` keys and the ``fix_text``."""
+        keys, fix_text, _, _ = _check_one(
+            tmp_path,
+            "test@standard",
+            _findings("tests/t.py::test_x", "tests/t.py::test_y", fix_text="fix"),
+        )
+        assert keys == {"test: tests/t.py::test_x", "test: tests/t.py::test_y"}
+        assert fix_text == "fix"
+
+    def test_empty_fix_text_falls_back_to_summary(self, tmp_path: Path) -> None:
+        """A findings result without ``fix_text`` gives its summary."""
+        _, fix_text, _, _ = _check_one(tmp_path, "check@standard", _findings("a"))
+        assert fix_text == "found"
+
+    def test_ok_gives_nothing(self, tmp_path: Path) -> None:
+        """An ``ok`` result gives no keys and no fix text."""
+        keys, fix_text, _, _ = _check_one(
+            tmp_path, "check@standard", ActionResult("ok", "clean", fix_text="x")
+        )
+        assert (keys, fix_text) == (set(), "")
+
+    def test_skipped_gives_nothing_and_logs(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """A ``skipped`` result gives no keys and no fix text, and is logged."""
+        with caplog.at_level(logging.INFO, logger=rebase_checks.__name__):
+            keys, fix_text, _, _ = _check_one(
+                tmp_path, "test@standard", ActionResult("skipped", "no tests")
+            )
+        assert (keys, fix_text) == (set(), "")
+        assert "test@standard skipped: no tests" in caplog.text
+
+    def test_error_raises_naming_request(self, tmp_path: Path) -> None:
+        """An ``error`` result is an infrastructure failure naming the request."""
+        with pytest.raises(CheckRunError, match="test@standard: pytest crashed"):
+            _check_one(
+                tmp_path, "test@standard", ActionResult("error", "pytest crashed")
+            )
+
+    def test_toolkit_load_failure_raises(self, tmp_path: Path) -> None:
+        """A config/registry problem from ``load_toolkit`` is a CheckRunError."""
+        with patch(_LOAD, side_effect=ValueError("bad config")):
+            with pytest.raises(CheckRunError, match="toolkit: bad config"):
+                _run_check(tmp_path, "check@standard")
+
+    def test_one_info_line(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """The request logs one INFO line with request, status and summary."""
+        with caplog.at_level(logging.INFO, logger=rebase_checks.__name__):
+            _check_one(tmp_path, "test@unattended", ActionResult("ok", "5210\npassed"))
+        messages = [
+            r.getMessage()
+            for r in caplog.records
+            if r.name == rebase_checks.__name__ and r.levelno == logging.INFO
+        ]
+        assert len(messages) == 1
+        assert "test@unattended ok: 5210 passed (" in messages[0]
+
+    def test_run_request_called_with_loaded_toolkit(self, tmp_path: Path) -> None:
+        """``run_request`` gets the loaded toolkit, the project dir and the request."""
+        _, _, loaded, mock_run = _check_one(
+            tmp_path, "check@standard", ActionResult("ok", "ok")
+        )
+        mock_run.assert_called_once_with(loaded, tmp_path, "check@standard")
 
 
 class TestRegressionSemantics:

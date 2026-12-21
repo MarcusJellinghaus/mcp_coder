@@ -46,6 +46,48 @@ def _format_failure_keys(keys: set[FailureKey]) -> str:
     return "\n".join(sorted(keys))
 
 
+def _run_check(project_dir: Path, request: str) -> tuple[set[FailureKey], str]:
+    """Run one ``action@depth`` request and reduce it to failure keys.
+
+    The toolkit is loaded on every call, so a run at an older commit (the
+    baseline at ``pre_sha``) uses that commit's toolkit config. The request
+    logs one INFO line with its status, one-line summary and duration.
+
+    Args:
+        project_dir: Path to the project directory.
+        request: The ``action@depth`` request to run.
+
+    Returns:
+        ``(keys, fix_text)``: the ``"<action>: <key>"`` failure keys of its
+        findings, and for a ``findings`` result its ``fix_text`` (falling back
+        to ``summary``); ``""`` for any other status.
+
+    Raises:
+        CheckRunError: If the toolkit fails to load or the request fails to run.
+    """
+    try:
+        loaded = load_toolkit(project_dir)
+    except Exception as exc:  # pylint: disable=broad-exception-caught
+        raise CheckRunError(f"toolkit: {exc}") from exc
+    started = time.monotonic()
+    result = run_request(loaded, project_dir, request)
+    logger.info(
+        "%s %s: %s (%s)",
+        request,
+        result.status,
+        " ".join(result.summary.split()),
+        format_elapsed_time(time.monotonic() - started),
+    )
+    if result.status == "error":
+        raise CheckRunError(f"{request}: {result.summary}")
+    action = request.split("@")[0]
+    keys = {f"{action}: {finding.key}" for finding in result.findings}
+    fix_text = (
+        (result.fix_text or result.summary) if result.status == "findings" else ""
+    )
+    return keys, fix_text
+
+
 def _run_all_checks(
     project_dir: Path, automated: bool = False
 ) -> tuple[set[FailureKey], FixTexts]:
