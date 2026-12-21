@@ -496,3 +496,8 @@ packages-no-deps = [
 
 [tool.mcp-coder.toolkit]
 toolkit = "mcp-tools-py"
+
+[tool.mcp-coder.toolkit.bindings]
+# Unit tests only: the default test@unattended adds ~13 min of integration groups
+# to every check run of a rebase. CI runs those groups after the push (Linux only).
+rebase_automated = ["check@standard", "test@quick"]
