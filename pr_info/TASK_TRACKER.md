@@ -23,6 +23,55 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ## Tasks
 
-<!-- Tasks populated from pr_info/steps/ by prepare_task_tracker -->
+### Step 1: Contract and `/jenkins_watch` skill (docs only)
+
+See [step_1.md](./steps/step_1.md)
+
+- [ ] Implementation: update `docs/hub/watch-contract.md` (timers, line formats, WX-40–WX-42, WC rows, new WC-96–WC-99) and `.claude/skills/jenkins_watch/SKILL.md`
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared
+
+### Step 2: Label lines — no `A → A`, GitHub-read duplicate suppressed
+
+See [step_2.md](./steps/step_2.md)
+
+- [ ] Implementation (tests + production code): `EntryState.logged`, `_finished`, `_label_line`; WC-97 test and updated expectations
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared
+
+### Step 3: Unnamed running build held until named
+
+See [step_3.md](./steps/step_3.md)
+
+- [ ] Implementation (tests + production code): `named()` in `builds.py`, `_build_lines`, `EpicWatch._baseline`; WC-96 tests
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared
+
+### Step 4: `EVENT: done` once per entry
+
+See [step_4.md](./steps/step_4.md)
+
+- [ ] Implementation (tests + production code): `_fresh(("done", entry.key))` in `EpicWatch._label_event`; WC-99 test
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared
+
+### Step 5: `waiting:` line — cause, wait start, `waiting since`
+
+See [step_5.md](./steps/step_5.md)
+
+- [ ] Implementation (tests + production code): `waiting_cause()`, `waiting_line()`, `wait_start()`, `EntryState.wait_from`, `WatchChecks._waiting()`, `_row_checks`, `EpicWatch._row_event`; WC-76 extension, WC-98 tests, `waiting since` expectations
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared
+
+### Step 6: Epic quiet-period line
+
+See [step_6.md](./steps/step_6.md)
+
+- [ ] Implementation (tests + production code): `QUIET_LINE_AFTER`, `EpicWatch.step` override with `_said_at`; WC-74/WC-84 and other long-silence epic test updates
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared
 
 ## Pull Request
+
+- [ ] PR review: review the full branch diff against the base branch
+- [ ] PR summary prepared
