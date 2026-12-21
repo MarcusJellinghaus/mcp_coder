@@ -49,7 +49,7 @@ Unset (default) → argv identical to today.
   `spec.untrusted_body` is set; that also covers the intervention branch,
   which calls it bare.
 - **Threading:** `orchestrate(spec, cwd, env, *, extra_mcp_config=None)` passes
-  the path to its three `build_claude_argv` calls. `build_step_argv` (headless
+  the path to all four `build_claude_argv` calls. `build_step_argv` (headless
   `mcp-coder prompt` steps) is unchanged: automated runs stay on the repo MCP
   file alone.
 - **Test isolation:** an autouse fixture in the vscodeclaude test `conftest.py`
@@ -75,7 +75,8 @@ Unset (default) → argv identical to today.
 | `tests/workflows/vscodeclaude/conftest.py` | autouse fixture isolating the user config |
 | `tests/workflows/vscodeclaude/test_session_setup_env.py` | argv shapes with / without extra path |
 | `tests/workflows/vscodeclaude/test_session_setup_untrusted.py` | untrusted argv unchanged with extra path |
-| `tests/workflows/vscodeclaude/test_session_setup_flow.py` | orchestrate threading, session-start check, pause |
+| `tests/workflows/vscodeclaude/test_session_setup_flow.py` | orchestrate threading |
+| `tests/workflows/vscodeclaude/test_session_setup_extra_mcp.py` (new) | `_extra_mcp_config` checks, session-start stop and pause |
 | `tests/workflows/vscodeclaude/test_startup_script.py` | argv from a written spec, key unset / set |
 | `tests/workflows/vscodeclaude/test_startup_script_posix.py` | platform file stays first, extra after it, strict after both |
 | `docs/configuration/config.md` | template excerpt line + new `### [vscodeclaude]` section |

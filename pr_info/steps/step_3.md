@@ -12,7 +12,7 @@ exactly one commit.
 
 - `src/mcp_coder/workflows/vscodeclaude/session_setup.py`
 - `tests/workflows/vscodeclaude/conftest.py`
-- `tests/workflows/vscodeclaude/test_session_setup_flow.py`
+- `tests/workflows/vscodeclaude/test_session_setup_extra_mcp.py` (new)
 - `docs/coordinator-vscodeclaude.md`
 - `.claude/CLAUDE.md`
 
@@ -44,8 +44,9 @@ def _extra_mcp_config(spec: SessionSpec, cwd: Path) -> str | None:
 ## ALGORITHM (`_extra_mcp_config`)
 
 ```
+if spec.untrusted_body or not _starts_claude(spec): return None   # before any config read
 raw = get_config_values([("vscodeclaude", "extra_mcp_config", None)])[("vscodeclaude", "extra_mcp_config")]
-if not isinstance(raw, str) or spec.untrusted_body or not _starts_claude(spec): return None
+if not isinstance(raw, str): return None
 path = os.path.expanduser(os.path.expandvars(raw)); relative -> ValueError naming path and key
 extra = load_mcp_server_names(path); if not extra: print(f"WARNING: {path} defines no MCP servers")
 try repo = load_mcp_server_names(spec.mcp_config, str(cwd)) except ValueError: return path
@@ -87,9 +88,10 @@ def _no_user_extra_mcp_config(monkeypatch: pytest.MonkeyPatch) -> None:
 Tests that need a value patch the same target with their own lambda, through a
 small helper such as `_set_extra(monkeypatch, value)`.
 
-## Tests (write first), `test_session_setup_flow.py`
+## Tests (write first), new file `tests/workflows/vscodeclaude/test_session_setup_extra_mcp.py`
 
-New class `TestExtraMcpConfig`. Use files under `tmp_path`, the repo file
+New class `TestExtraMcpConfig` in its own file (keeps `test_session_setup_flow.py`
+under the file-size limit). Reuse the flow file's fake-run pattern locally. Use files under `tmp_path`, the repo file
 `tmp_path / ".mcp.json"` with `{"mcpServers": {"a": {}}}`, and the extra file
 `{"mcpServers": {"wiki": {}}}`.
 
@@ -110,6 +112,7 @@ New class `TestExtraMcpConfig`. Use files under `tmp_path`, the repo file
 `run_session` (with `fake_run` and a recorded `input`):
 - missing extra file → `fake_run.calls == []`, `ERROR:` and the file name in stdout, exactly one prompt;
 - config error (getter raises `ValueError("Config error ...")`) → same stop;
+- untrusted spec, getter raises `ValueError` → no `ERROR:`, no `input` prompt, the session proceeds (setup and the untrusted `claude` run);
 - valid file, one command → the `claude` argv contains the extra path after `.mcp.json`; no prompt.
 
 Existing `_claude_settings_ok` tests stay green (`_starts_claude` refactor).

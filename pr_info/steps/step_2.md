@@ -47,7 +47,7 @@ if session_id: argv += ["--resume", session_id]
 return argv + [prompt]
 ```
 
-`orchestrate`: pass `extra_mcp_config=extra_mcp_config` to all three
+`orchestrate`: pass `extra_mcp_config=extra_mcp_config` to all four
 `build_claude_argv` calls (intervention / repo session, untrusted review, single
 command, final resumed launch). Leave `build_step_argv` and `run_first_step`
 unchanged.
