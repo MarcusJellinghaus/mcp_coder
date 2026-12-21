@@ -143,14 +143,16 @@ Implement ONE step from the task tracker.
 - Announce which task you're working on
 
 **2. FOR EACH SUB-TASK**
-- Read linked files in `pr_info/steps/` if referenced
+- Read the step file for the tracker's current `### Step N` (`pr_info/steps/step_N.md`), if it exists, and run the tests its TESTS item names while you work, together with the tests of the code you changed
 - Implement only what's described
 - Run the project's quality checks when required
-- Run the full test suite, as the project's rules define it, only in the step's "Quality checks" sub-task. In the other sub-tasks, run the fast tests covering the code you changed (all fast tests if the project can't select them), plus only those slow or integration tests that exercise this change directly.
+- Run the full test suite, as the project's rules define it, only in the step's "Quality checks" sub-task. In the other sub-tasks, run the fast tests covering the code you changed (all fast tests if the project can't select them), plus, if the step has no TESTS, only those slow or integration tests that exercise this change directly.
 - Fix all issues before proceeding
 - Mark sub-task complete: `- [ ]` → `- [x]`
 
 [check_instructions]
+
+The step's TESTS settle which slow or integration tests run; this overrides the instructions above, not the project's rules. If you cannot run a TESTS entry (e.g. no permission for it, missing credentials), skip it and continue: that is not a block, write no `.blocked.txt`, and it does not stop you ticking the sub-task.
 
 **3. COMPLETE THE STEP**
 - All sub-tasks must be `[x]` before finishing — unless something blocks you (see RULES)
@@ -313,6 +315,7 @@ Also list the folders \ modules \ files that should be created or modified by th
 - **HOW**: Integration points (decorators, imports, etc.)
 - **ALGORITHM**: 5-6 line pseudocode for core logic (if any)
 - **DATA**: Return values and data structures
+- **TESTS**: the test files to write or change; the slow or integration tests that exercise this step, as test files or as test groups named in the project's rules ("none" if none); tests that need external services only when the step is about that service
 ```
 
 ## CI Pipeline Checks
@@ -460,6 +463,7 @@ planning artifacts only.
 is internally consistent, follows KISS, and is buildable as a sequence of one-commit TDD steps.
 Report only substantive findings (missing requirements, contradictions, wrong sequencing,
 untestable steps, scope creep). Skip cosmetic nitpicks and speculative rewrites.
+Each step needs a TESTS item that matches the step; a missing or mismatched TESTS item is a `high` finding.
 
 **Round context:** This is round `{round_number}` of `{max_rounds}`. From round
 `{strict_from_round}` onward only `critical`/`high` findings will be acted on — spend your

@@ -36,7 +36,8 @@ _IMPLEMENT_FULL_SUITE_SCOPE = (
     'only in the step\'s "Quality checks" sub-task. '
     "In the other sub-tasks, run the fast tests covering the code you changed "
     "(all fast tests if the project can't select them), "
-    "plus only those slow or integration tests that exercise this change directly."
+    "plus, if the step has no TESTS, only those slow or integration tests "
+    "that exercise this change directly."
 )
 
 # "the project's rules" covers rules in the session context (e.g. .claude/CLAUDE.md),
@@ -50,6 +51,42 @@ _CI_FIX_RERUN_SCOPE = (
     "Re-run the failing checks named in the problem description "
     "(tests, lint or other jobs) and the tests of the code you changed."
 )
+
+_PLAN_STEP_TESTS = (
+    "**TESTS**: the test files to write or change; the slow or integration tests "
+    "that exercise this step, as test files or as test groups named in the "
+    'project\'s rules ("none" if none); tests that need external services only '
+    "when the step is about that service"
+)
+
+_PLAN_REVIEW_TESTS_CHECK = (
+    "Each step needs a TESTS item that matches the step; "
+    "a missing or mismatched TESTS item is a `high` finding."
+)
+
+# Overrides the instructions above it (the [check_instructions] slot and the
+# full-suite bullet), unlike _NO_FULL_SUITE not the project's rules.
+_STEP_TESTS_PRECEDENCE = (
+    "The step's TESTS settle which slow or integration tests run; "
+    "this overrides the instructions above, not the project's rules."
+)
+
+# A TESTS entry the session cannot run is skipped: no block, no .blocked.txt,
+# and the sub-task is still ticked.
+_STEP_TESTS_SKIP = "that is not a block, write no `.blocked.txt`"
+
+# The implement LLM finds TESTS only by reading the current step's file.
+_STEP_TESTS_READ = (
+    "(`pr_info/steps/step_N.md`), if it exists, and run the tests its TESTS item names"
+)
+
+_TESTS_ITEM_PINS = [
+    ("Implementation Plan Creation", _PLAN_STEP_TESTS),
+    ("Review Plan Reviewer", _PLAN_REVIEW_TESTS_CHECK),
+    ("Implementation Prompt Template using task tracker", _STEP_TESTS_PRECEDENCE),
+    ("Implementation Prompt Template using task tracker", _STEP_TESTS_SKIP),
+    ("Implementation Prompt Template using task tracker", _STEP_TESTS_READ),
+]
 
 
 def _load(name: str) -> str:
@@ -150,3 +187,9 @@ def test_fix_prompts_forbid_full_suite(prompt_name: str) -> None:
 def test_ci_fix_prompt_reruns_failing_and_changed() -> None:
     """The CI fix re-runs the failing checks and the tests of the changed code."""
     assert _CI_FIX_RERUN_SCOPE in _load("CI Fix Prompt")
+
+
+@pytest.mark.parametrize(("prompt_name", "text"), _TESTS_ITEM_PINS)
+def test_prompt_carries_step_tests_wording(prompt_name: str, text: str) -> None:
+    """Plan, plan-review and implement prompts agree on each step's TESTS item."""
+    assert text in _load(prompt_name)
