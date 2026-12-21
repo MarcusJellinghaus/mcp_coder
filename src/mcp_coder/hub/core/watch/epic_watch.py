@@ -324,14 +324,18 @@ class EpicWatch(Watch):  # pylint: disable=too-many-instance-attributes
     def _stalled(
         self, out: Out, snapshot: HubSnapshot, entry: Entry, own: Sequence[BuildInfo]
     ) -> None:
-        """Once per quiet spell of the entry's running build: tail, ``EVENT: stalled``."""
+        """Once per quiet spell of the entry's named running build: tail, ``EVENT: stalled``."""
         row = self._row(snapshot, entry.key)
         cell = row.cells.get(JENKINS_CELL) if row is not None else None
         tail = cell.log_tail if cell is not None else None
         if tail is None or tail.quiet_since is None:
             return
         build = next(
-            (b for b in own if b.number == tail.number and b.status == "running"),
+            (
+                b
+                for b in own
+                if b.number == tail.number and b.status == "running" and named(b)
+            ),
             None,
         )
         if build is None or not self._fresh(
@@ -347,9 +351,13 @@ class EpicWatch(Watch):  # pylint: disable=too-many-instance-attributes
         self._event(out, "stalled", entry, "")
 
     def _heartbeat(self, out: Out, entry: Entry, own: Sequence[BuildInfo]) -> None:
-        """Once per ``--report`` interval from a running build's start: ``still``, event."""
+        """Once per ``--report`` interval from a running build's start: ``still``, event.
+
+        A running build without a name of its own gets none, as its
+        ``running`` line waits for the name.
+        """
         for build in sorted(own, key=lambda b: (b.timestamp, b.number)):
-            if build.status != "running":
+            if build.status != "running" or not named(build):
                 continue
             intervals = (out.now - build.timestamp) // self.options.report
             if intervals < 1 or not self._fresh(

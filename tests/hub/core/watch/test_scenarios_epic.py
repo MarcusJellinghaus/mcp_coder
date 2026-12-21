@@ -270,6 +270,32 @@ def test_wc74_build_older_than_report_gets_its_event_at_once(
     ]
 
 
+def test_wc96_unnamed_build_gets_no_heartbeat_or_stalled_line(
+    make_harness: MakeHarness,
+) -> None:
+    harness = make_harness(report=timedelta(minutes=30))
+    set_epic(harness, (K43,))
+    harness.cache.set_issue(43, [IMPL])
+    unnamed = replace(make_build(1, status="running", minutes_ago=0), display_name="#1")
+    harness.jenkins.builds = [unnamed]
+    harness.jenkins.progress[(JOB, 1)] = ("step 1\n", 7)
+    harness.start()
+    harness.wait_for("watching", LONG)
+    run_for(harness, timedelta(minutes=70), 5 * MINUTE)
+
+    held = harness.lines()
+    for word in ("still running", "heartbeat", "stalled", "no new log output"):
+        assert not any(word in line for line in held), held
+
+    named = "mcp_coder - #43 - implement - #1"
+    harness.jenkins.put(replace(unnamed, display_name=named))
+    harness.wait_for("EVENT: heartbeat 43", LONG)
+
+    naming = [line for line in harness.lines()[len(held) :] if named in line]
+    assert naming[0] == ts(line43("running"))
+    assert ts(f"still {line43('running')}") in naming
+
+
 WAITING_IDLE = "waiting: nothing running or queued"
 
 
