@@ -465,9 +465,16 @@ def _verify(run: _Run) -> tuple[int, RebaseOutcome | None]:
     Returns:
         The number of distinct regression keys seen, and the failure outcome
         when the loop stopped (pre-rebase state restored), else None.
+
+    Raises:
+        CheckRunError: If the toolkit config fails to load, or a verification
+            run fails to run.
     """
     logger.log(run.stage_level, "Verifying no regression...")
-    requests = get_binding(run.project_dir, _entry(run))
+    try:
+        requests = get_binding(run.project_dir, _entry(run))
+    except Exception as exc:  # pylint: disable=broad-exception-caught
+        raise CheckRunError(f"toolkit: {exc}") from exc
     result = verify_and_fix(
         run.project_dir,
         run.pre_sha,

@@ -271,6 +271,24 @@ def test_verification_check_run_error_resets_and_needs_human(
     patched.push.assert_not_called()
 
 
+def test_binding_load_error_after_rebase_is_a_verification_error(
+    patched: SimpleNamespace, tmp_path: Path
+) -> None:
+    """A toolkit config that fails to load after the rebase resets to ``pre_sha``."""
+    patched.binding.side_effect = ValueError("bad toolkit config")
+
+    result = _run(tmp_path)
+
+    assert (result.reason, result.needs_human) == _NEEDS_HUMAN
+    assert result.llm_detail is not None
+    assert result.llm_detail.startswith(
+        "Verification checks failed to run: toolkit: bad toolkit config"
+    )
+    patched.checks.assert_not_called()
+    patched.reset.assert_called_once_with(tmp_path, "presha")
+    patched.push.assert_not_called()
+
+
 def test_llm_timeout_during_fix_resets_and_needs_human(
     patched: SimpleNamespace, tmp_path: Path
 ) -> None:
