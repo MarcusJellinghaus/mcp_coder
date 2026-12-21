@@ -43,9 +43,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 4: Contract doc and `/jenkins_watch` skill — [step_4.md](./steps/step_4.md)
 
-- [ ] Implementation (docs: `watch-contract.md`, `jenkins_watch` skill)
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (docs: `watch-contract.md`, `jenkins_watch` skill)
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ## Pull Request
 
