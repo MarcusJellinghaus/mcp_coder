@@ -25,9 +25,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 1: Contract and docs — [step_1.md](./steps/step_1.md)
 
-- [ ] Implementation (update `watch-contract.md`, `cli-reference.md`, `open-decisions.md` D-31, `watch-test-mapping.md`; docs only)
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (update `watch-contract.md`, `cli-reference.md`, `open-decisions.md` D-31, `watch-test-mapping.md`; docs only)
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 2: Epic mode survives Jenkins outages — [step_2.md](./steps/step_2.md)
 

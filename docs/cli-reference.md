@@ -377,17 +377,18 @@ mcp-coder watch --follow FILE
 |---|---|---|
 | issue | `--issue N` | the issue's first result |
 | issues | `--issues 43,owner/repo#12` | the first entry's result; results name their entries |
-| epic | `--epic N` (`--issues` adds children) | the epic done, or Jenkins failing; other results are `EVENT:` lines |
+| epic | `--epic N` | the epic done; other results are `EVENT:` lines; never ends on a Jenkins outage |
 | all builds | none of the above | the first result of any executor build |
 
 - A bare `N` is in the repo of `--repo` (section name or `owner/repo`), else of the current folder's git remote. `--repo` needs `--issue`, `--issues` or `--epic`.
 - `--idle MINUTES` (20): nothing running and no label holding the watch → `idle`. `--stall MINUTES` (60): a running build without log output → `stalled`. `--report MINUTES` (120): a build still running → `heartbeat`.
 - `--since MINUTES|HH:MM[:SS]` (not with `--issue`) also reports failures since then. `--watch-only` reports only what happens after start.
 - Failed and stalled builds' logs are saved to `--log-dir` (default `.scratch`). `--output FILE` also writes stdout to FILE, which must not exist.
+- `--epic N` keeps its run folder `.scratch/epic_run_<N>/` (an epic in another repo than the git remote: `.scratch/epic_run_<owner>_<repo>_<N>/`), created at start: `run.toml` (written by `/epic_run`), `status.md` and the saved logs. `--issues`, `--watch-only` and `--since` are not allowed with `--epic`, nor `--log-dir` unless it is the default.
 - Needs a GitHub token and the Jenkins settings. Engine log records stay off stdout.
 - `--follow FILE` prints the event lines (`[HH:MM:SS] …` and `  label:` lines) of a watch's `--output` FILE as it grows, resuming from `FILE.cursor`, and ends after the `RESULT:` line; no other watch option allowed. Exit codes: 0 after `RESULT:`, 1 FILE gone or stdout failed, 3 its parent process is gone or 35 min without a new line.
 
-Exit codes: 0 a result, 2 bad arguments / no GitHub token / config problem / `--output` exists / an entry not in the issue cache, 3 Jenkins not configured or failing for 5 minutes, 1 crash.
+Exit codes: 0 a result, 2 bad arguments / no GitHub token / config problem / `--output` exists / an entry not in the issue cache, 3 Jenkins not configured or failing for 5 minutes (not in epic mode), 1 crash.
 
 ```bash
 mcp-coder watch --issue 43

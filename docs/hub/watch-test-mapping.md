@@ -14,7 +14,7 @@ Transitional: #1878 deletes this file together with the old watcher and its test
 | Code | Meaning |
 |---|---|
 | `internal` | A timing, caching or download detail of the old loop with no output of its own |
-| `option` | An option that was removed: `--job`, `--limit`, `--interval` (WX-25) |
+| `option` | An option that was removed: `--job`, `--limit`, `--interval` (WX-25); in epic mode also `--issues`, `--watch-only`, `--since` (WX-44) |
 | `logs-only` | A no-token, no-section or not-in-cache entry (issue decision 11; WX-12, WX-23, WX-33) |
 | `kept` | `--list` / `--inspect`, which stay in `jenkins_tools` (#1876 decision 6; #1878 decides their place) |
 | `hub` | The hub's own tests cover it; the row names the file |
@@ -235,7 +235,7 @@ Transitional: #1878 deletes this file together with the old watcher and its test
 
 | Test | Maps to |
 |---|---|
-| 33 helper tests (`watch_epic`: `candidates`, `setup_epic`, `rebuild`, `join_builds`, `fresh`, `report`, `event_line`, `heartbeat_key`, `waiting_key`, `waiting_detail`, `unseen`, `no_news`) | covered by WC-71 to WC-88; the no-token error by WC-16, the setup errors by WC-70 |
+| 33 helper tests (`watch_epic`: `candidates`, `setup_epic`, `rebuild`, `join_builds`, `fresh`, `report`, `event_line`, `heartbeat_key`, `waiting_key`, `waiting_detail`, `unseen`, `no_news`) | covered by WC-71 to WC-88 (without WC-78 and WC-80, removed with `--since` / `--watch-only` in epic mode, WX-44); the no-token error by WC-16, the setup errors by WC-07 and WC-70 |
 
 ## test_watch_epic_mode.py
 
@@ -248,9 +248,9 @@ Transitional: #1878 deletes this file together with the old watcher and its test
 | `test_heartbeat_once_per_report_interval_from_the_build_start` | WC-74 |
 | `test_waiting_once_per_wait_with_both_running_counts` | WC-76 (hub reason instead of the running counts, WX-14); both 0: WC-75 |
 | `test_failed_job_listing_skips_waiting_and_the_poll_goes_on` | dropped: internal — no separate executor-job listing for the running counts (WX-14); a Jenkins error fails the whole `JenkinsSource` poll |
-| `test_job_listing_failing_for_long_is_no_jenkins_error` | dropped: internal — as above; a Jenkins error runs through the 5-min window (WC-83) |
-| `test_no_idle_or_unwatched_result_in_epic_mode` | WC-84 (a sub-issue without a section is no candidate, WX-16) |
-| `test_jenkins_error_still_ends_the_epic_watch` | WC-83 |
+| `test_job_listing_failing_for_long_is_no_jenkins_error` | dropped: internal — as above; a Jenkins error never ends epic mode (WC-83, WX-43) |
+| `test_no_idle_or_unwatched_result_in_epic_mode` | WC-84 (a sub-issue without a section is no member, WX-16) |
+| `test_jenkins_error_still_ends_the_epic_watch` | WC-83 (the outage no longer ends epic mode: `jenkins-down` / `jenkins-back`, WX-43) |
 
 ## test_watch_epic_mode_candidates.py
 
@@ -261,9 +261,9 @@ Transitional: #1878 deletes this file together with the old watcher and its test
 | `test_a_new_failing_build_of_a_candidate_joins_it_as_a_problem` | WC-72 |
 | `test_an_entry_leaves_after_your_turn_and_rejoins_at_a_bot_label` | WC-79 |
 | `test_a_rejoined_entry_back_at_the_same_human_label_leaves_silently` | WC-79 |
-| `test_watch_only_start_shows_joined_labels_without_deciding` | WC-80 |
-| `test_watch_only_decides_the_joined_labels_at_the_first_due_read` | WC-80 |
-| `test_start_without_watch_only_decides_the_joined_labels` | WC-80 |
+| `test_watch_only_start_shows_joined_labels_without_deciding` | dropped: option — no `--watch-only` in epic mode (WC-07, WX-44); each start re-sends the current decision state (WX-46) |
+| `test_watch_only_decides_the_joined_labels_at_the_first_due_read` | dropped: option — as above |
+| `test_start_without_watch_only_decides_the_joined_labels` | WC-88 (label results of joined members follow the start read; WX-38) |
 | `test_an_entry_no_longer_a_candidate_leaves_silently` | WC-79 |
 | `test_events_of_current_entries_come_before_the_rebuild` | WC-79 |
 | `test_reads_when_due_while_every_entry_has_a_running_build` | dropped: internal — `IssueCacheSource` keeps its own interval (issue decision 13) |
@@ -271,8 +271,8 @@ Transitional: #1878 deletes this file together with the old watcher and its test
 | `test_no_candidates_list_with_a_pattern_matching_nothing` | WC-85 |
 | `test_done_when_the_epic_closes` | WC-81 |
 | `test_done_when_every_candidate_is_closed_or_merged` | WC-82 |
-| `test_since_findings_are_unresolved_events_and_the_watch_goes_on` | WC-78 |
-| `test_since_names_matching_no_open_candidate_print_no_result` | WC-78 |
+| `test_since_findings_are_unresolved_events_and_the_watch_goes_on` | dropped: option — no `--since` in epic mode (WC-07, WX-44) |
+| `test_since_names_matching_no_open_candidate_print_no_result` | dropped: option — as above |
 | `test_a_status_change_of_a_left_candidates_build_does_not_rejoin_it` | WC-88 (the label result waits for the build, WX-38) |
 
 ## test_watch_epic_polls.py
