@@ -55,9 +55,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 6: Decisions and `status.md` rows (`epic_run.py`) — [step_6.md](./steps/step_6.md)
 
-- [ ] Implementation (tests + production code: `Decision`, `StatusRow`, `Plan`, `plan`, `status_markdown`; `epic._merged` → `is_merged`)
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code: `Decision`, `StatusRow`, `Plan`, `plan`, `status_markdown`; `epic._merged` → `is_merged`)
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 7: `EpicWatch` wiring: run set, scope, `run.toml`, done rule — [step_7.md](./steps/step_7.md)
 

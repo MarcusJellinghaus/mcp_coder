@@ -70,7 +70,7 @@ def is_member(snapshot: HubSnapshot, key: IssueKey, labels: LabelCatalogue) -> b
     )
 
 
-def _merged(issue: IssueData, labels: LabelCatalogue) -> bool:
+def is_merged(issue: IssueData, labels: LabelCatalogue) -> bool:
     """Return whether the issue carries the merged status label."""
     return any(
         info is not None and info.internal_id == "merged"
@@ -109,7 +109,7 @@ def epic_done(
         if child is None:
             if not read(key):
                 return False
-        elif child["state"] != "closed" and not _merged(child, labels):
+        elif child["state"] != "closed" and not is_merged(child, labels):
             return False
     return True
 
