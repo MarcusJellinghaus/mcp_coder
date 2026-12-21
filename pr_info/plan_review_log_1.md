@@ -25,3 +25,20 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-21
+
+**Findings**:
+
+`pr_info/steps/step_5.md:71` — medium — The `EVENT: waiting` dedupe key `("waiting", entry.key, es.printed, since)` uses `since` from `wait_start`, which is recomputed from `BUILD_LIST` on every step. That list holds only the 50 newest builds per job path (`RECENT_LIMIT`). During a long wait, other issues' builds can push the entry's last build out of the list. `since` then falls back to the earlier `first_seen`, the key changes, and a second `EVENT: waiting` fires for the same wait, which is what the issue says must not happen. Keep `since` from going backwards: store the wait start per entry and only ever raise it. Alternatively, key the event on the newest finished build instead of the recomputed time, and add a test for this case. Same issue in `pr_info/steps/summary.md:25`, which describes `wait_start` as "computed per step, no new state".
+
+**Decisions**:
+
+tasks
+
+- Fix the duplicate 'EVENT: waiting' in pr_info/steps/step_5.md (around line 71). `since` is recomputed from BUILD_LIST, which keeps only the 50 newest builds per job path (RECENT_LIMIT). During a long wait it can fall back to the earlier first_seen, so the dedupe key changes and the event fires twice. Store the wait start per entry and only ever raise it, never lower it. Alternatively, key the event on the newest finished build rather than the recomputed time. Add a test step: the entry's last build drops out of BUILD_LIST during a wait and no second 'EVENT: waiting' is emitted. Update pr_info/steps/summary.md (around line 25) to match, since it currently says wait_start is 'computed per step, no new state'.
+
+**Changes**:
+
+applied
+applied
