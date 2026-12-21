@@ -12,15 +12,16 @@ Config can be provided via config.toml or MCP_CODER_LLM_LANGCHAIN_* env vars.
 """
 
 import json
-import sys
 import uuid
 from pathlib import Path
 
 import pytest
 
 from tests.external_config_checks import (
-    _missing_langchain_credentials,
+    MCP_WORKSPACE_MISSING,
+    find_mcp_workspace,
     missing_langchain_config,
+    missing_langchain_credentials,
 )
 
 pytestmark = pytest.mark.langchain_integration
@@ -28,7 +29,7 @@ pytestmark = pytest.mark.langchain_integration
 
 def _require_langchain_config() -> None:
     """Skip the test if LangChain is not configured with valid credentials."""
-    missing = _missing_langchain_credentials()
+    missing = missing_langchain_credentials()
     if missing:
         pytest.skip("; ".join(missing))
 
@@ -77,13 +78,10 @@ class TestLangchainIntegration:
 
 def _find_mcp_workspace() -> str:
     """Return the path to mcp-workspace, or skip if not installed."""
-    venv_scripts = Path(sys.executable).parent
-    for name in ("mcp-workspace.exe", "mcp-workspace"):
-        candidate = venv_scripts / name
-        if candidate.exists():
-            return str(candidate)
-    pytest.skip("mcp-workspace not installed in venv")
-    return ""  # unreachable, keeps mypy happy
+    fs_server = find_mcp_workspace()
+    if fs_server is None:
+        pytest.skip(MCP_WORKSPACE_MISSING)
+    return str(fs_server)
 
 
 def _create_agent_mcp_config(tmp_path: Path) -> tuple[str, Path]:

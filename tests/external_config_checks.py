@@ -32,6 +32,11 @@ LOGIN_PROMPT = "Reply with OK"
 
 _LOGIN_TIMEOUT_SECONDS = 60
 _COPILOT_LOGIN_TIMEOUT_SECONDS = 120
+# Tail of the raw CLI output kept in a failure message; the error is at the end.
+_CLI_OUTPUT_LIMIT = 2000
+
+MCP_WORKSPACE_MISSING = "mcp-workspace not installed in venv"
+MCP_CONFIG_MISSING = "No .mcp.json found"
 
 # backend -> (display name, API key env var)
 _LANGCHAIN_KEY_VARS: dict[str, tuple[str, str]] = {
@@ -68,7 +73,7 @@ def _installed(name: str) -> bool:
         return False
 
 
-def _missing_langchain_credentials() -> list[str]:
+def missing_langchain_credentials() -> list[str]:
     """List what is missing for a plain langchain request to the backend."""
     if not _installed("langchain_core"):
         return ["langchain-core not installed"]
@@ -94,25 +99,55 @@ def _missing_langchain_credentials() -> list[str]:
     return missing
 
 
+def find_mcp_workspace() -> Path | None:
+    """Return the mcp-workspace executable of the running venv, or ``None``."""
+    venv_scripts = Path(sys.executable).parent
+    for name in ("mcp-workspace.exe", "mcp-workspace"):
+        candidate = venv_scripts / name
+        if candidate.exists():
+            return candidate
+    return None
+
+
+def find_mcp_config() -> Path | None:
+    """Return the project's ``.mcp.json`` (repo root, then cwd), or ``None``."""
+    for directory in (REPO_DIR, Path.cwd()):
+        candidate = directory / ".mcp.json"
+        if candidate.is_file():
+            return candidate
+    return None
+
+
 def missing_langchain_config() -> list[str]:
     """List what is missing for the ``langchain_integration`` group."""
-    missing = _missing_langchain_credentials()
+    missing = missing_langchain_credentials()
     missing.extend(
         f"{package} not installed"
         for package in _LANGCHAIN_AGENT_PACKAGES
         if not _installed(package)
     )
-    venv_scripts = Path(sys.executable).parent
-    if not any(
-        (venv_scripts / name).exists()
-        for name in ("mcp-workspace.exe", "mcp-workspace")
-    ):
-        missing.append("mcp-workspace not installed in venv")
-    if not any(
-        (directory / ".mcp.json").is_file() for directory in (REPO_DIR, Path.cwd())
-    ):
-        missing.append("No .mcp.json found")
+    if find_mcp_workspace() is None:
+        missing.append(MCP_WORKSPACE_MISSING)
+    if find_mcp_config() is None:
+        missing.append(MCP_CONFIG_MISSING)
     return missing
+
+
+def _cli_failure(cli: str, exc: CalledProcessError, cwd: str) -> str:
+    """Describe a failed CLI call with its raw stderr and output.
+
+    The CLI's stream log lies under the temporary *cwd*, which is deleted
+    when the check returns, so the message carries the log's content rather
+    than its path. ``exc.output`` takes precedence when the CLI wrapper set it.
+    """
+    output = str(exc.output or "") or "".join(
+        path.read_text(encoding="utf-8", errors="replace")
+        for path in sorted(Path(cwd).rglob("*.ndjson"))
+    )
+    message = f"{cli} CLI call failed: {exc.stderr or exc}"
+    if output.strip():
+        message += f"; CLI output: {output.strip()[-_CLI_OUTPUT_LIMIT:]}"
+    return message
 
 
 def missing_claude_cli_config() -> list[str]:
@@ -131,7 +166,7 @@ def missing_claude_cli_config() -> list[str]:
         except LLMAuthError as exc:
             return [f"Claude CLI not logged in: {exc}"]
         except CalledProcessError as exc:
-            return [f"Claude CLI call failed: {exc.stderr or exc}"]
+            return [_cli_failure("Claude", exc, cwd)]
         except TimeoutExpired:
             return [f"Claude CLI call timed out after {_LOGIN_TIMEOUT_SECONDS} s"]
     return []
@@ -142,7 +177,7 @@ def missing_copilot_cli_config() -> list[str]:
 
     Sends ``LOGIN_PROMPT`` from a temporary directory, so no project
     ``.mcp.json`` takes part in the login check. Copilot has no auth-error
-    mapping, so a failed call is reported with the raw CLI stderr.
+    mapping, so a failed call is reported with the raw CLI stderr and output.
     """
     try:
         find_executable("copilot", install_hint="")
@@ -154,7 +189,7 @@ def missing_copilot_cli_config() -> list[str]:
                 LOGIN_PROMPT, timeout=_COPILOT_LOGIN_TIMEOUT_SECONDS, cwd=cwd
             )
         except CalledProcessError as exc:
-            return [f"Copilot CLI call failed: {exc.stderr or exc}"]
+            return [_cli_failure("Copilot", exc, cwd)]
         except TimeoutExpired:
             return [
                 f"Copilot CLI call timed out after {_COPILOT_LOGIN_TIMEOUT_SECONDS} s"

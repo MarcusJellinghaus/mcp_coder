@@ -51,11 +51,11 @@ class TestInstalled:
 
 
 class TestMissingLangchainCredentials:
-    """_missing_langchain_credentials names each missing credential item."""
+    """missing_langchain_credentials names each missing credential item."""
 
     def test_langchain_core_missing(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _all_installed(monkeypatch, except_="langchain_core")
-        assert checks._missing_langchain_credentials() == [
+        assert checks.missing_langchain_credentials() == [
             "langchain-core not installed"
         ]
 
@@ -66,14 +66,14 @@ class TestMissingLangchainCredentials:
             raise RuntimeError("bad toml")
 
         monkeypatch.setattr(checks, "_load_langchain_config", _raise)
-        assert checks._missing_langchain_credentials() == [
+        assert checks.missing_langchain_credentials() == [
             "Could not load langchain config: bad toml"
         ]
 
     def test_backend_and_model_missing(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _all_installed(monkeypatch)
         _set_config(monkeypatch, {"backend": None, "model": None, "api_key": None})
-        assert checks._missing_langchain_credentials() == [
+        assert checks.missing_langchain_credentials() == [
             "llm.langchain.backend not set in config.toml",
             "llm.langchain.model not set in config.toml",
         ]
@@ -108,23 +108,23 @@ class TestMissingLangchainCredentials:
     ) -> None:
         _all_installed(monkeypatch)
         _set_config(monkeypatch, {"backend": backend, "model": "m", "api_key": None})
-        assert checks._missing_langchain_credentials() == [message]
+        assert checks.missing_langchain_credentials() == [message]
 
         monkeypatch.setenv(env_var, "secret")
-        assert checks._missing_langchain_credentials() == []
+        assert checks.missing_langchain_credentials() == []
 
         monkeypatch.delenv(env_var)
         _set_config(
             monkeypatch, {"backend": backend, "model": "m", "api_key": "secret"}
         )
-        assert checks._missing_langchain_credentials() == []
+        assert checks.missing_langchain_credentials() == []
 
     def test_backend_without_key_requirement(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         _all_installed(monkeypatch)
         _set_config(monkeypatch, {"backend": "ollama", "model": "m", "api_key": None})
-        assert checks._missing_langchain_credentials() == []
+        assert checks.missing_langchain_credentials() == []
 
 
 class TestMissingLangchainConfig:
@@ -152,6 +152,8 @@ class TestMissingLangchainConfig:
 
     def test_everything_present(self, configured: Path) -> None:
         assert checks.missing_langchain_config() == []
+        assert checks.find_mcp_workspace() == configured / "mcp-workspace"
+        assert checks.find_mcp_config() == checks.REPO_DIR / ".mcp.json"
 
     @pytest.mark.parametrize("package", ["langchain_mcp_adapters", "mcp", "langgraph"])
     def test_package_missing(
@@ -170,6 +172,7 @@ class TestMissingLangchainConfig:
 
     def test_mcp_workspace_missing(self, configured: Path) -> None:
         (configured / "mcp-workspace").unlink()
+        assert checks.find_mcp_workspace() is None
         assert checks.missing_langchain_config() == [
             "mcp-workspace not installed in venv"
         ]
@@ -181,11 +184,13 @@ class TestMissingLangchainConfig:
 
     def test_mcp_json_missing(self, configured: Path) -> None:
         (checks.REPO_DIR / ".mcp.json").unlink()
+        assert checks.find_mcp_config() is None
         assert checks.missing_langchain_config() == ["No .mcp.json found"]
 
     def test_mcp_json_in_cwd(self, configured: Path) -> None:
         (checks.REPO_DIR / ".mcp.json").unlink()
         (Path.cwd() / ".mcp.json").write_text("{}", encoding="utf-8")
+        assert checks.find_mcp_config() == Path.cwd() / ".mcp.json"
         assert checks.missing_langchain_config() == []
 
 
@@ -233,6 +238,22 @@ class TestMissingClaudeCliConfig:
         assert len(missing) == 1
         assert "boom" in missing[0]
 
+    def test_call_failed_reports_stream_log(self, ask: MagicMock) -> None:
+        """The stream log under the deleted temp cwd is quoted, not just named."""
+
+        def _fail(question: str, **kwargs: str) -> None:
+            log = Path(kwargs["cwd"]) / "logs" / "claude-sessions" / "s.ndjson"
+            log.parent.mkdir(parents=True)
+            log.write_text('{"result": "Invalid API key"}\n', encoding="utf-8")
+            raise CalledProcessError(
+                1, "claude", output="", stderr=f"CLI failed. Stream file: {log}"
+            )
+
+        ask.side_effect = _fail
+        missing = checks.missing_claude_cli_config()
+        assert len(missing) == 1
+        assert "Invalid API key" in missing[0]
+
     def test_timed_out(self, ask: MagicMock) -> None:
         ask.side_effect = TimeoutExpired("claude", 60)
         missing = checks.missing_claude_cli_config()
@@ -273,6 +294,18 @@ class TestMissingCopilotCliConfig:
         missing = checks.missing_copilot_cli_config()
         assert len(missing) == 1
         assert "not authenticated" in missing[0]
+
+    def test_call_failed_reports_stdout(self, ask: MagicMock) -> None:
+        """Stdout is quoted when stderr only points at the stream file."""
+        ask.side_effect = CalledProcessError(
+            1,
+            "copilot",
+            output='{"type": "error", "message": "No authentication found"}',
+            stderr="Stream file: /tmp/gone/session.ndjson",
+        )
+        missing = checks.missing_copilot_cli_config()
+        assert len(missing) == 1
+        assert "No authentication found" in missing[0]
 
     def test_timed_out(self, ask: MagicMock) -> None:
         ask.side_effect = TimeoutExpired("copilot", 120)
