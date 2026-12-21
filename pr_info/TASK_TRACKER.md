@@ -27,9 +27,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 See [step_1.md](./steps/step_1.md)
 
-- [ ] Implementation: update `docs/hub/watch-contract.md` (timers, line formats, WX-40–WX-42, WC rows, new WC-96–WC-99) and `.claude/skills/jenkins_watch/SKILL.md`
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: update `docs/hub/watch-contract.md` (timers, line formats, WX-40–WX-42, WC rows, new WC-96–WC-99) and `.claude/skills/jenkins_watch/SKILL.md`
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 2: Label lines — no `A → A`, GitHub-read duplicate suppressed
 
