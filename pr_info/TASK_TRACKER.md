@@ -23,6 +23,15 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ## Tasks
 
-<!-- Tasks populated from pr_info/steps/ by prepare_task_tracker -->
+### Step 1: docs — document mcp-tools-py `external-markers` in `toolkits.md` and `toolkit-interface.md`
+
+See [step_1.md](./steps/step_1.md)
+
+- [ ] Implementation (docs edits per step_1.md; no tests apply)
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared
 
 ## Pull Request
+
+- [ ] PR review — review all changes against the issue and plan
+- [ ] PR summary prepared
