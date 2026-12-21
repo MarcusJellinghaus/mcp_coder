@@ -24,7 +24,6 @@ from mcp_coder.mcp_workspace_git import (
     fetch_remote,
     get_conflict_blob_info,
     get_latest_commit_sha,
-    get_working_tree_status,
     git_push,
     has_staged_changes,
     is_rebase_in_progress,
@@ -59,6 +58,7 @@ from .git_only import (
     RebaseOutcome,
     RebaseReason,
     _check_branch_not_moved,
+    _is_clean,
     _reset_hard,
 )
 from .guards import (
@@ -74,16 +74,6 @@ from .prompt import (
 from .session import _prompt_in_session
 
 logger = logging.getLogger(__name__)
-
-
-def _is_clean(project_dir: Path) -> bool:
-    """Fail-closed clean check: a git failure is never clean.
-
-    Returns:
-        True only if the status query succeeded and the tree is clean.
-    """
-    status = get_working_tree_status(project_dir)
-    return status["success"] and status["clean"]
 
 
 def _rebase_in_progress_or_none(project_dir: Path) -> bool | None:

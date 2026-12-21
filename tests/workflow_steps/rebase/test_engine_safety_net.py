@@ -13,6 +13,7 @@ import pytest
 from mcp_coder.llm.interface import LLMTimeoutError
 from mcp_coder.utils.log_utils import OUTPUT
 from mcp_coder.workflow_steps.rebase import engine as rebase_module
+from mcp_coder.workflow_steps.rebase import git_only as git_only_module
 from mcp_coder.workflow_steps.rebase.git_only import RebaseOutcome
 from tests.rebase_fixtures import (
     _CLEAN_STATUS,
@@ -145,7 +146,7 @@ def test_success_shape_false_when_status_fails(
     """A failed ``get_working_tree_status`` is never clean (fail-closed)."""
     monkeypatch.setattr(rebase_module, "is_rebase_in_progress", lambda _pd: False)
     monkeypatch.setattr(
-        rebase_module, "get_working_tree_status", lambda _pd: _FAILED_STATUS
+        git_only_module, "get_working_tree_status", lambda _pd: _FAILED_STATUS
     )
     monkeypatch.setattr(rebase_module, "get_latest_commit_sha", lambda _pd: "newsha")
 
@@ -162,7 +163,7 @@ def test_success_shape_false_when_state_probe_raises(
 
     monkeypatch.setattr(rebase_module, "is_rebase_in_progress", _raise)
     monkeypatch.setattr(
-        rebase_module, "get_working_tree_status", lambda _pd: _CLEAN_STATUS
+        git_only_module, "get_working_tree_status", lambda _pd: _CLEAN_STATUS
     )
     monkeypatch.setattr(rebase_module, "get_latest_commit_sha", lambda _pd: "newsha")
 

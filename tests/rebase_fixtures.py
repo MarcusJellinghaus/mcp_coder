@@ -189,7 +189,7 @@ def patched(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
     monkeypatch.setattr(rebase_module, "_rebase_success_shape", success_shape)
     monkeypatch.setattr(rebase_module, "rebase_abort", abort)
     monkeypatch.setattr(rebase_step_module, "reset_hard", reset)
-    monkeypatch.setattr(rebase_module, "get_working_tree_status", status)
+    monkeypatch.setattr(rebase_step_module, "get_working_tree_status", status)
     monkeypatch.setattr(rebase_module, "git_push", push)
 
     # Branch-moved check's collaborators — the check passes by default.
