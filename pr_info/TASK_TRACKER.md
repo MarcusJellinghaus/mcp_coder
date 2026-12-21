@@ -23,6 +23,25 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ## Tasks
 
-<!-- Tasks populated from pr_info/steps/ by prepare_task_tracker -->
+### Step 1: Delete the old watcher code, its tests and the orphaned helpers — [step_1.md](./steps/step_1.md)
+
+- [ ] Implementation (delete watcher modules, launchers and their tests; remove `GROUP_NAME`, `issue_pattern`, `log_label`; update tests, docstrings, `tach.toml`, `vulture_whitelist.py`)
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared
+
+### Step 2: Skills — drop the old watcher, use the build tools — [step_2.md](./steps/step_2.md)
+
+- [ ] Implementation (edit `.claude/skills/jenkins_watch/SKILL.md` and `.claude/skills/epic_run/SKILL.md`)
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared
+
+### Step 3: Live docs — drop the old watcher — [step_3.md](./steps/step_3.md)
+
+- [ ] Implementation (delete `docs/hub/watch-test-mapping.md`; edit hub and repository-setup docs; final leftover search)
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared
 
 ## Pull Request
+
+- [ ] PR review: review the full branch diff against the base branch
+- [ ] PR summary prepared
