@@ -496,3 +496,7 @@ packages-no-deps = [
 
 [tool.mcp-coder.toolkit]
 toolkit = "mcp-tools-py"
+
+# Automated rebase: unit tests only; CI runs the integration groups after the push.
+[tool.mcp-coder.toolkit.bindings]
+rebase_automated = ["check@standard", "test@quick"]
