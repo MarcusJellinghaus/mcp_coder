@@ -23,6 +23,61 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ## Tasks
 
-<!-- Tasks populated from pr_info/steps/ by prepare_task_tracker -->
+### Step 1: Contract and docs — [step_1.md](./steps/step_1.md)
+
+- [ ] Implementation (update `watch-contract.md`, `cli-reference.md`, `open-decisions.md` D-31, `watch-test-mapping.md`; docs only)
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared
+
+### Step 2: Epic mode survives Jenkins outages — [step_2.md](./steps/step_2.md)
+
+- [ ] Implementation (tests + production code: `LISTING_FRESH`, `jenkins-down` / `jenkins-back`, quiet line before start, freshness rule)
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared
+
+### Step 3: Run folder and CLI flags — [step_3.md](./steps/step_3.md)
+
+- [ ] Implementation (tests + production code: `run_state.run_dir`, epic flag rejections, run folder created and passed as `log_dir`)
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared
+
+### Step 4: `run.toml` reader — [step_4.md](./steps/step_4.md)
+
+- [ ] Implementation (tests + production code: `RunConfig`, `Handoff`, `parse_entry`, `parse_run_config`, `RunConfigReader`)
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared
+
+### Step 5: Run set and outside blockers (`epic_run.py`) — [step_5.md](./steps/step_5.md)
+
+- [ ] Implementation (tests + production code: `body_children`, `Outside`, `RunSet`, `run_set`; `epic.candidates` takes `issues` + `links`)
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared
+
+### Step 6: Decisions and `status.md` rows (`epic_run.py`) — [step_6.md](./steps/step_6.md)
+
+- [ ] Implementation (tests + production code: `Decision`, `StatusRow`, `Plan`, `plan`, `status_markdown`; `epic._merged` → `is_merged`)
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared
+
+### Step 7: `EpicWatch` wiring: run set, scope, `run.toml`, done rule — [step_7.md](./steps/step_7.md)
+
+- [ ] Implementation (tests + production code: `RunConfigReader` and `run_set` wired in, `--issues` / `--since` / `--watch-only` paths removed, done rule on unheld members, existing epic scenarios and contract WC rows updated)
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared
+
+### Step 8: `EpicWatch` wiring: decision events, dedupe, `status.md` — [step_8.md](./steps/step_8.md)
+
+- [ ] Implementation (tests + production code: `write_status`, `_before_start` hook, `_decision_events` with dedupe, `status.md` writing, existing epic scenarios and contract WC rows updated)
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared
+
+### Step 9: `/epic_run` skill — [step_9.md](./steps/step_9.md)
+
+- [ ] Implementation (rewrite epic mode in `SKILL.md`; move list-mode rules to `watch_list_mode.md`; skill text only)
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared
 
 ## Pull Request
+
+- [ ] PR review: review the full branch diff against the base branch and address findings
+- [ ] PR summary prepared (summary of changes, design decisions, contract rows added)
