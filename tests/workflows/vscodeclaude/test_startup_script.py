@@ -104,8 +104,17 @@ class TestCreateStartupScript:
         spec = read_session_spec(tmp_path)
         assert spec.commands == ["/implementation_review_supervisor"]
         # The single interactive claude launch carries the command + issue.
-        argv = build_claude_argv(spec, prompt=f"{spec.commands[0]} {spec.issue_number}")
+        prompt = f"{spec.commands[0]} {spec.issue_number}"
+        argv = build_claude_argv(spec, prompt=prompt)
         assert "/implementation_review_supervisor 123" in argv
+        extra = str(tmp_path / "extra.json")
+        argv = build_claude_argv(spec, prompt=prompt, extra_mcp_config=extra)
+        assert argv[1:5] == [
+            "--mcp-config",
+            spec.mcp_config,
+            extra,
+            "--strict-mcp-config",
+        ]
 
     def test_multi_command_spec(
         self,

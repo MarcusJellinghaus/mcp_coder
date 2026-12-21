@@ -191,6 +191,7 @@ def build_claude_argv(
     *,
     prompt: str | None = None,
     session_id: str | None = None,
+    extra_mcp_config: str | None = None,
 ) -> list[str]:
     """Build the interactive ``claude`` argv.
 
@@ -198,15 +199,26 @@ def build_claude_argv(
     always present. With no ``prompt`` the call is bare (intervention). With a
     ``session_id`` the prior conversation is resumed via ``--resume``.
 
+    One ``--mcp-config`` takes the repo file and the optional extra file, and
+    ``--strict-mcp-config`` ends that path list, so it must stay between the
+    paths and ``--resume`` / the prompt. The extra file is dropped for an
+    untrusted issue body here, not in the caller, because the intervention
+    branch of ``orchestrate`` calls this function bare.
+
     Args:
-        spec: The session spec carrying ``mcp_config``.
+        spec: The session spec carrying ``mcp_config`` and ``untrusted_body``.
         prompt: Prompt text, or ``None`` for a bare interactive launch.
         session_id: Session ID to resume, or ``None``.
+        extra_mcp_config: Path of an extra MCP config file placed after the
+            repo file, or ``None``. Ignored when ``spec.untrusted_body`` is set.
 
     Returns:
         The argv list for ``claude``.
     """
-    argv = ["claude", "--mcp-config", spec.mcp_config, "--strict-mcp-config"]
+    paths = [spec.mcp_config]
+    if extra_mcp_config and not spec.untrusted_body:
+        paths.append(extra_mcp_config)
+    argv = ["claude", "--mcp-config", *paths, "--strict-mcp-config"]
     if prompt is None:
         return argv
     if session_id:
@@ -312,7 +324,13 @@ def run_first_step(
     return session_id
 
 
-def orchestrate(spec: SessionSpec, cwd: Path, env: dict[str, str]) -> None:
+def orchestrate(
+    spec: SessionSpec,
+    cwd: Path,
+    env: dict[str, str],
+    *,
+    extra_mcp_config: str | None = None,
+) -> None:
     """Drive the interactive/automated ``claude`` flow for one session.
 
     Mirrors the flow shapes of the retired shell templates: intervention or
@@ -327,9 +345,17 @@ def orchestrate(spec: SessionSpec, cwd: Path, env: dict[str, str]) -> None:
         spec: The session spec.
         cwd: The session/project directory.
         env: The shared subprocess environment.
+        extra_mcp_config: Path of an extra MCP config file for the interactive
+            ``claude`` launches, or ``None``. Automated ``mcp-coder prompt``
+            steps never get it.
     """
     if spec.is_intervention or spec.issue_number is None:
-        subprocess.run(build_claude_argv(spec), env=env, cwd=str(cwd), check=False)
+        subprocess.run(
+            build_claude_argv(spec, extra_mcp_config=extra_mcp_config),
+            env=env,
+            cwd=str(cwd),
+            check=False,
+        )
         return
 
     cmds = spec.commands
@@ -338,7 +364,11 @@ def orchestrate(spec: SessionSpec, cwd: Path, env: dict[str, str]) -> None:
 
     if spec.untrusted_body:
         subprocess.run(
-            build_claude_argv(spec, prompt=UNTRUSTED_REVIEW_PROMPT),
+            build_claude_argv(
+                spec,
+                prompt=UNTRUSTED_REVIEW_PROMPT,
+                extra_mcp_config=extra_mcp_config,
+            ),
             env=env,
             cwd=str(cwd),
             check=False,
@@ -348,7 +378,7 @@ def orchestrate(spec: SessionSpec, cwd: Path, env: dict[str, str]) -> None:
     if len(cmds) == 1:
         prompt = _first_prompt(cmds[0], spec.issue_number)
         subprocess.run(
-            build_claude_argv(spec, prompt=prompt),
+            build_claude_argv(spec, prompt=prompt, extra_mcp_config=extra_mcp_config),
             env=env,
             cwd=str(cwd),
             check=False,
@@ -367,7 +397,12 @@ def orchestrate(spec: SessionSpec, cwd: Path, env: dict[str, str]) -> None:
             # Non-fatal: preserve old-template parity — warn and continue.
             print(f"WARNING: Step {step_number} encountered an error. Continuing...")
     subprocess.run(
-        build_claude_argv(spec, prompt=cmds[-1], session_id=session_id),
+        build_claude_argv(
+            spec,
+            prompt=cmds[-1],
+            session_id=session_id,
+            extra_mcp_config=extra_mcp_config,
+        ),
         env=env,
         cwd=str(cwd),
         check=False,

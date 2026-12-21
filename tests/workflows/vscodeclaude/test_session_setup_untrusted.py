@@ -54,9 +54,11 @@ def _make_spec(
     )
 
 
-def _run_orchestrate(spec: SessionSpec, tmp_path: Path) -> MagicMock:
+def _run_orchestrate(
+    spec: SessionSpec, tmp_path: Path, *, extra_mcp_config: str | None = None
+) -> MagicMock:
     with patch(_RUN_TARGET, return_value=MagicMock(returncode=0)) as run:
-        orchestrate(spec, tmp_path, {})
+        orchestrate(spec, tmp_path, {}, extra_mcp_config=extra_mcp_config)
     return run
 
 
@@ -109,6 +111,28 @@ def test_orchestrate_untrusted_intervention_is_bare(tmp_path: Path) -> None:
 
     assert run.call_count == 1
     assert run.call_args.args[0] == build_claude_argv(spec)
+
+
+def test_orchestrate_untrusted_review_drops_extra_config(tmp_path: Path) -> None:
+    extra = str(tmp_path / "extra.json")
+    spec = _make_spec()
+    run = _run_orchestrate(spec, tmp_path, extra_mcp_config=extra)
+
+    argv = run.call_args.args[0]
+    assert argv == build_claude_argv(spec, prompt=UNTRUSTED_REVIEW_PROMPT)
+    assert extra not in argv
+
+
+def test_orchestrate_untrusted_intervention_drops_extra_config(
+    tmp_path: Path,
+) -> None:
+    extra = str(tmp_path / "extra.json")
+    spec = _make_spec(is_intervention=True)
+    run = _run_orchestrate(spec, tmp_path, extra_mcp_config=extra)
+
+    argv = run.call_args.args[0]
+    assert argv == build_claude_argv(spec)
+    assert extra not in argv
 
 
 def test_orchestrate_untrusted_no_commands_runs_nothing(tmp_path: Path) -> None:
