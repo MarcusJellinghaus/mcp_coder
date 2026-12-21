@@ -115,7 +115,6 @@ Created:
 
 - `src/mcp_coder/workflow_steps/rebase/check_loop.py`
 - `tests/workflow_steps/rebase/test_check_loop.py`
-- `tests/workflow_steps/rebase/test_check_loop_real_git.py`
 
 Modified:
 
@@ -146,5 +145,5 @@ Modified:
 4. `check_loop.py` (standalone, unit-tested)
 5. Wire the loop into the engine, request-scoped fix prompt, fixture and test
    rewrites
-6. Real-git round-trip test (`git_integration`)
+6. Real-git round-trip test (`git_integration`, in `test_engine_branch_moved.py`)
 7. Docs

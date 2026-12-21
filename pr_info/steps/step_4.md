@@ -56,6 +56,10 @@ while i < len(requests):
 return LoopResult(None, len(seen), seconds)
 ```
 
+The "Fixing N regression(s) in <request> (attempt a/2)..." line is logged at
+`OUTPUT` level, as in today's `_fix_turn`, so that step 5's assertion in
+`fix_conflict/test_output_lines.py` holds.
+
 `check` is a closure inside `verify_and_fix` that calls `_run_check` and adds
 its wall time to a `nonlocal seconds`, also when it raises. A verification
 `CheckRunError` propagates; the engine handles it.

@@ -6,31 +6,29 @@ after a failed one the branch is at `pre_sha`; tested against a real git repo".
 
 ## WHERE
 
-- New `tests/workflow_steps/rebase/test_check_loop_real_git.py`, marked
-  `pytestmark = pytest.mark.git_integration`.
+- `tests/workflow_steps/rebase/test_engine_branch_moved.py` — two new cases in
+  the existing `TestRealGit` class (already marked `git_integration`). The
+  tests call `run_llm_rebase`, so they stay with the engine's real-git tests.
+  No new test file.
 
 ## WHAT
 
-A fixture `real_rebase(bare_remote, monkeypatch)` that stubs everything except
-git:
+Reuse the existing `all_checks` fixture (after step 5 it stubs everything
+except git: `_preflight`, `_resolve_base_branch`, `prepare_llm_environment`,
+`rebase_module.get_binding` → `("test@quick",)`, and `check_loop._run_check`).
+Each case sets `all_checks.side_effect` to a stub that records
+`bare_remote.local.head.commit.hexsha` on every call.
 
-- `rebase_module._preflight` → `None`;
-- `rebase_module._resolve_base_branch` → `("main", None)`;
-- `rebase_module.prepare_llm_environment` → `{}`;
-- `rebase_module.get_binding` → `("test@quick",)`;
-- `check_loop._run_check` → a stub that records
-  `bare_remote.local.head.commit.hexsha` on every call.
-
-`_prompt_in_session` is patched to fail the test if called (no fix turn is
-expected).
+Patch `rebase_module._prompt_in_session` in each case to fail the test if
+called (no fix turn is expected).
 
 ## ALGORITHM
 
 ```
 base: bare_remote.move_base("base2"); bare_remote.commit_local("local1"); pre_sha = local HEAD
-case 1 (pre-existing failure): stub returns {"test: t::x"} on every call
+case 1 (pre-existing failure): stub returns ({"test: t::x"}, "") on every call
     → run_llm_rebase(...) == "ok"; heads seen = [rebased, pre_sha]; local HEAD == remote_sha() == rebased
-case 2 (baseline cannot run): call 1 returns {"test: t::x"}, call 2 raises CheckRunError
+case 2 (baseline cannot run): call 1 returns ({"test: t::x"}, ""), call 2 raises CheckRunError
     → reason "rebase_failed", needs_human; local HEAD == pre_sha; remote_sha() unchanged
 ```
 
@@ -40,19 +38,17 @@ from `pre_sha`.
 ## DATA
 
 Assertions compare tuples, so a failure shows the reason and the SHAs
-together, as in `test_engine_branch_moved.py`.
+together, as the existing `TestRealGit` cases do.
 
 ## Tests
 
-The test is the deliverable. If `bare_remote` (in `tests/conftest.py`) lacks
-`move_base` or `commit_local`, write one line to `pr_info/.blocked.txt` and
-stop.
+The tests are the deliverable.
 
 ## LLM prompt
 
 > Read `pr_info/steps/summary.md` and `pr_info/steps/step_6.md`. Implement
-> step 6 only. Create
-> `tests/workflow_steps/rebase/test_check_loop_real_git.py` with the
-> `git_integration` marker and the two cases described, using the
-> `bare_remote` fixture. Run this file with the `git_integration` marker,
-> plus the project's checks; all must pass. Make exactly one commit.
+> step 6 only. Add the two cases described to the `TestRealGit` class in
+> `tests/workflow_steps/rebase/test_engine_branch_moved.py`, reusing its
+> `all_checks` fixture and the `bare_remote` fixture. Run this file with the
+> `git_integration` marker, plus the project's checks; all must pass. Make
+> exactly one commit.

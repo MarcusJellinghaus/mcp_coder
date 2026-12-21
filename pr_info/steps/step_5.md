@@ -148,6 +148,13 @@ New or changed engine-level tests:
 - `test_engine_branch_moved.py` / `test_fallback.py` real-git fixtures: patch
   `check_loop._run_check` and `rebase_module.get_binding` instead of
   `_run_all_checks`; update call counts (a clean run is one call per request).
+  The `all_checks` fixture in `test_engine_branch_moved.py` keeps its name and
+  patches `rebase_module.get_binding` → `("test@quick",)`; step 6 reuses it.
+- `test_engine_branch_moved.py::test_foreign_commit_fetched_just_before_the_push`:
+  do the foreign push and fetch on the **first** check call (the post-rebase
+  verification), not on `all_checks.call_count == 2`. A clean run now makes
+  only one check call per request, so there is no second call. The stub takes
+  `(project_dir, request)` and returns `(set(), "")`.
 
 ## LLM prompt
 
