@@ -22,6 +22,8 @@ Contract: `docs/hub/watch-contract.md` (updated first, step 1). Every step refer
    evaluated when Jenkins is good on this step *and* the `BUILD_LIST` fact is younger than
    `LISTING_FRESH` (2 min; the Jenkins source polls every 10 s). This covers the outage, the
    first steps after it and a machine waking from sleep (the loop steps on the last, old snapshot).
+   Time without a fresh listing does not count towards a wait: after a stale spell, each entry's
+   wait restarts at the first fresh listing, so no `waiting` fires at `jenkins-back` or on wake.
    No settle timer, no sleep detection.
 3. **Run folder replaces `--log-dir` in epic mode.** `.scratch/epic_run_<N>/`, or
    `.scratch/epic_run_<owner>_<repo>_<N>/` when the epic's repo is not the checkout's git remote.

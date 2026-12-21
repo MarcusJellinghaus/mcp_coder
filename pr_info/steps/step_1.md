@@ -26,7 +26,8 @@ Docs-only commit: the contract is updated before any code (issue constraint). No
    `--epic` → exit 2 when its value is not the default (`.scratch`). `--log-dir`: epic mode uses the
    run folder.
 3. **Fixed timers**: Jenkins error window — epic mode prints `jenkins-down` instead of ending;
-   new row `LISTING_FRESH` 2 min (`stuck` / `waiting` only on a fresh build listing, epic mode).
+   new row `LISTING_FRESH` 2 min (`stuck` / `waiting` only on a fresh build listing, epic mode;
+   after a stale spell the wait restarts at the first fresh listing).
 4. **New section "Run folder"** (after "Options"):
    - Path: `.scratch/epic_run_<N>/`; epic in another repo than the checkout's git remote:
      `.scratch/epic_run_<owner>_<repo>_<N>/`. Derived from `--epic N` and the repo, created by the
@@ -77,7 +78,8 @@ Docs-only commit: the contract is updated before any code (issue constraint). No
    - WX-45 run set (sub-issues, `## Children in other repos`, `added`) replaces `--issues` extras;
      outside blockers watched in scope; amend WX-16's "`--issues` still adds entries";
    - WX-46 decision events and `status.md`;
-   - WX-47 `stuck` / `waiting` only on a fresh build listing (`LISTING_FRESH`).
+   - WX-47 `stuck` / `waiting` only on a fresh build listing (`LISTING_FRESH`); time without one
+     (outage, sleep) does not count towards a wait.
 8. **Scenarios "Epic (epic)"**:
    - Setting paragraph: drop `--issues`, `--since`, `--watch-only`; mention the run folder = log dir
      and that `nothing-left` / `merge` lines appear where the state calls for them.

@@ -21,9 +21,13 @@ Skill-text commit; no Python tests.
   `--log-dir`, `--watch-only`, `--since`, `--issues`); `n` picked as now; Monitor on
   `mcp-coder watch --follow` as `/jenkins_watch`. Run folder `.scratch/epic_run_<N>/` (other repo:
   `.scratch/epic_run_<owner>_<repo>_<N>/`).
-- **Old installed tool:** no `status.md` in the run folder after the start → tell the user to update
-  the installed mcp-coder; stop. `status.md` needs only the first GitHub read, not Jenkins, so a
-  Jenkins outage at start doesn't trigger this. No fallback to `tools/jenkins_watch.sh` in epic mode.
+- **Old installed tool:** check for `status.md` in the run folder only once the follower reports
+  the watcher's `watching` line or a decision event (the watcher writes `status.md` in the step
+  that prints them), or 3 min after launch, whichever comes first. Never check right after the
+  launch: the first GitHub read is still running then. No `status.md` at that point → tell the
+  user to update the installed mcp-coder; stop. `status.md` needs only the first GitHub read, not
+  Jenkins, so a Jenkins outage at start doesn't trigger this. No fallback to
+  `tools/jenkins_watch.sh` in epic mode.
 - **Resume:** an existing `run.toml` → one line (`resuming: held #12, merge on, 1 hand-off used`),
   offer to start fresh (fresh = `run.toml` replaced by an empty one through `save_file`).
 - **Status table:** from `status.md` (no per-issue GitHub reads for the table).

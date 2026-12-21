@@ -28,9 +28,13 @@ def _jenkins_lines(self, out: Out, jenkins: JenkinsState | None, error: str | No
 
 def _listing_fresh(self, snapshot: HubSnapshot, now: datetime) -> bool:
     """Return whether Jenkins is good and ``BUILD_LIST`` was fetched within ``LISTING_FRESH``."""
+
+def _track_freshness(self, snapshot: HubSnapshot | None, now: datetime) -> None:
+    """Record the first fresh listing after a stale spell in ``_fresh_since``."""
 ```
 
-New attribute in `EpicWatch.__init__`: `self._jenkins_down = False`.
+New attributes in `EpicWatch.__init__`: `self._jenkins_down = False`, `self._stale = False`,
+`self._fresh_since: datetime | None = None`.
 
 ## HOW
 
@@ -40,8 +44,14 @@ New attribute in `EpicWatch.__init__`: `self._jenkins_down = False`.
   `self._said_at = now` on the first step when it is `None`, so the quiet line also prints before
   the start.
 - `_row_event` returns at once when `not self._listing_fresh(snapshot, out.now)` — no `stuck`,
-  no `waiting:` line, no `EVENT: waiting` from stale data. `wait_start` / `es.wait_from` are not
-  touched (they only rise).
+  no `waiting:` line, no `EVENT: waiting` from stale data.
+- Time without a fresh listing does not count towards the wait. `EpicWatch.step` calls
+  `_track_freshness(snapshot, now)` once per step: a step without a fresh listing sets
+  `self._stale = True`; the first step with a fresh listing after that sets
+  `self._fresh_since = <that BUILD_LIST fact's fetched_at>` and `self._stale = False`. In
+  `_row_event`, after `wait_start(...)`, the wait start is raised to `self._fresh_since` when both
+  are set (`es.wait_from = since = max(since, self._fresh_since)`), so an outage or a sleep restarts
+  every entry's wait at the first fresh listing after it. `wait_from` still only rises.
 - `jenkins_state` (`state.py`) and `BUILD_LIST` (`sources/jenkins.py`) are reused; `Fact.fetched_at`
   is the listing time.
 
@@ -62,6 +72,16 @@ _jenkins_lines(out, jenkins, error):
 _listing_fresh(snapshot, now):
     state, _ = jenkins_state(snapshot); fact = snapshot.global_facts.get(BUILD_LIST)
     return state == "good" and fact is not None and fact.fetched_at is not None and now - fact.fetched_at <= LISTING_FRESH
+
+_track_freshness(snapshot, now):                 # first thing in EpicWatch.step
+    if snapshot is None: return
+    if not self._listing_fresh(snapshot, now): self._stale = True; return
+    if self._stale: self._stale = False; self._fresh_since = snapshot.global_facts[BUILD_LIST].fetched_at
+
+_row_event (waiting part):
+    since = wait_start(es.wait_from, es.first_seen, own)
+    if since is not None and self._fresh_since is not None: since = max(since, self._fresh_since)
+    es.wait_from = since
 ```
 
 ## Tests (write first)
@@ -80,11 +100,18 @@ In `tests/hub/core/watch/test_scenarios_epic_end.py`:
    `status-08:ready-pr`, nothing running or queued), start and let the `waiting:` line print but
    not yet the event; then advance the clock by 1 h **without** ticking the engine
    (`harness.clock.advance(...)`, then `harness.watch.step(harness.recorder.last, harness.clock())`):
-   that output has no `EVENT: waiting`. After a normal `harness.advance()` (fresh listing) the
-   event prints once.
+   that output has no `EVENT: waiting`. After a normal `harness.advance()` (fresh listing) there is
+   still no `EVENT: waiting`: the wait restarts at that listing. The event prints once, only after
+   `--idle` more from the first fresh listing after the wake (advance in 1-min steps; assert the
+   time of the single `EVENT: waiting`).
 4. `test_no_stuck_during_an_outage`: 43 at `status-06:implementing`, no build; Jenkins fails from
    start+1 min for 10 min: no `EVENT: stuck` while it fails.
-5. Mode-`issues` regression stays covered by the existing `RESULT: jenkins-error` tests (unchanged).
+5. `test_no_waiting_event_at_jenkins_back`: setting of WC-75 (43 at `status-08:ready-pr`, nothing
+   running or queued), `idle` shorter than the outage (e.g. 5 min, so without the fix the wait
+   would be due at recovery); Jenkins fails from start+1 min for 10 min, then recovers. The step
+   that prints `jenkins-back` and the steps up to `idle` after the first fresh listing print no
+   `EVENT: waiting`; it prints once after that.
+6. Mode-`issues` regression stays covered by the existing `RESULT: jenkins-error` tests (unchanged).
 
 Keep `test_follower_regexes_match_the_watch_lines` passing (new lines go through `out.say`, i.e.
 `stamped`).
