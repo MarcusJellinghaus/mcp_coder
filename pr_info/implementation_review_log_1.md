@@ -28,3 +28,26 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-21
+
+**Findings**:
+
+`.claude/skills/epic_run/SKILL.md:34` — medium — Issue #1968 requires the untrusted-epic stop to happen before the watcher starts, because the watcher takes members from the epic body's `## Children in other repos`. The new Start sequence (run folder, resume, config, watcher) has no epic read or trust check before launching `mcp-coder watch --epic`. The old per-issue and work-order reads that used to surface untrusted text at start are gone, so an untrusted epic body can now add members before the user is asked.
+`src/mcp_coder/hub/core/watch/run_state.py:243` — medium — `RunConfigReader.read` catches only `FileNotFoundError` around `stat()`. On Windows, `save_file` deletes `run.toml` before its replace, and a file that is still being deleted (another handle open, e.g. a virus scanner or the watcher's own read) makes `stat()` raise `PermissionError`. That error is not caught and ends the watcher with a crash. `read_bytes` already catches every `OSError` and retries next step; `stat()` should do the same.
+`tests/hub/core/watch/test_run_state.py:1` — low — No test covers `stat()` or `read_bytes()` raising a non-`FileNotFoundError` `OSError`. A test should show the watcher keeps the last good values and retries on the next step.
+
+**Decisions**:
+
+tasks
+
+- In .claude/skills/epic_run/SKILL.md Start sequence (~line 34): before launching `mcp-coder watch --epic`, add a step that reads the epic issue and runs the trust check. If the epic body, including its `## Children in other repos` section, comes from an untrusted author, stop and ask the user before the watcher starts, so untrusted text cannot add members without approval.
+- In src/mcp_coder/hub/core/watch/run_state.py `RunConfigReader.read` (~line 243): catch every `OSError` around `stat()`, not only `FileNotFoundError`, and handle it like `read_bytes` does: keep the last good values and retry on the next step. A `PermissionError` from a file being deleted on Windows must not crash the watcher.
+- In tests/hub/core/watch/test_run_state.py: add tests where `stat()` and `read_bytes()` raise a non-`FileNotFoundError` `OSError`, such as `PermissionError`. Each test asserts that the last good config is kept and that the next read picks up the file once it is readable.
+
+**Changes**:
+
+applied
+applied
+applied
+applied
