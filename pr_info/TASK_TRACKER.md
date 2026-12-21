@@ -49,9 +49,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 5: Run set and outside blockers (`epic_run.py`) — [step_5.md](./steps/step_5.md)
 
-- [ ] Implementation (tests + production code: `body_children`, `Outside`, `RunSet`, `run_set`; `epic.candidates` takes `issues` + `links`)
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code: `body_children`, `Outside`, `RunSet`, `run_set`; `epic.candidates` takes `issues` + `links`)
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 6: Decisions and `status.md` rows (`epic_run.py`) — [step_6.md](./steps/step_6.md)
 

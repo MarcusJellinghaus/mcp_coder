@@ -240,7 +240,7 @@ class EpicWatch(Watch):  # pylint: disable=too-many-instance-attributes
 
     def _prepare(self, out: Out, snapshot: HubSnapshot) -> None:
         """Derive the candidates; leave non-candidates; before the start, join members."""
-        found = candidates(snapshot, self._epic, self._registry)
+        found = candidates(snapshot.issues, snapshot.links, self._epic, self._registry)
         self._candidates = found
         extras = [entry.key for entry in self._extras]
         scope = frozenset({self._epic, *found, *extras})

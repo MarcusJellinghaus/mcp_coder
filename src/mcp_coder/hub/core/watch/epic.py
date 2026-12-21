@@ -10,14 +10,14 @@ at a merged label, or gone from a successfully read cache.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 
 from mcp_coder.jenkins_operations.models import BuildInfo
 from mcp_coder.mcp_workspace_github import IssueData
 
 from ..labels import LabelCatalogue
 from ..links import ref_key
-from ..model import HubSnapshot, IssueKey
+from ..model import HubSnapshot, IssueKey, LinkIndex
 from ..repos import RepoRegistry
 from .labels import issue_status
 from .state import newest
@@ -33,17 +33,19 @@ _NO_FIELDS = (
 
 
 def candidates(
-    snapshot: HubSnapshot, epic: IssueKey, registry: RepoRegistry
+    issues: Mapping[IssueKey, IssueData],
+    links: LinkIndex,
+    epic: IssueKey,
+    registry: RepoRegistry,
 ) -> tuple[IssueKey, ...]:
     """Return the epic's sub-issues in configured repos, in link order.
 
-    ``LinkIndex.epics[epic]``, else the sub-issue refs of
-    ``snapshot.issues[epic]`` (a closed epic is not in ``LinkIndex``). Never
-    the epic itself.
+    ``links.epics[epic]``, else the sub-issue refs of ``issues[epic]`` (a
+    closed epic is not in ``LinkIndex``). Never the epic itself.
     """
-    keys = snapshot.links.epics.get(epic)
+    keys = links.epics.get(epic)
     if keys is None:
-        issue = snapshot.issues.get(epic)
+        issue = issues.get(epic)
         refs = (issue.get("sub_issues") or []) if issue is not None else []
         keys = tuple(
             ref_key(registry, ref["repo_full_name"], ref["number"]) for ref in refs
