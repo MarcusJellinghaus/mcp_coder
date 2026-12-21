@@ -24,3 +24,23 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-21
+
+**Findings**:
+
+pr_info/steps/step_3.md:94 — high — The step tells the new test file to copy the flow file's fake-run pattern. That pattern imports `subprocess` for `CompletedProcess`, but `.importlinter` forbids `subprocess` everywhere except `tests.workflows.vscodeclaude.test_session_setup_flow`. So `test_session_setup_extra_mcp.py` would break the import contract in CI. mypy, ruff and pytest still pass, so the step's own checks won't catch it. Fix: tell the step to have the local fake return `types.SimpleNamespace(returncode=0, stdout="", stderr="")` and not import `subprocess`. The alternative is to add the new test file to both `ignore_imports` lists in `.importlinter` and list that change under WHERE.
+pr_info/steps/step_2.md:84 — low — The issue's acceptance list names the repo session (no issue number) as an interactive launch that must get the extra path. The planned `orchestrate` flow tests cover only intervention, single-command and multi-command sessions. Add a repo-session spec (`issue_number=None`) whose bare `claude` argv must contain `extra`.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_3.md (around line 94), have the fake run in `tests/workflows/vscodeclaude/test_session_setup_extra_mcp.py` return `types.SimpleNamespace(returncode=0, stdout="", stderr="")` instead of `subprocess.CompletedProcess`. Say explicitly that the file must not import `subprocess`, because `.importlinter` allows that import only in `test_session_setup_flow`.
+- In pr_info/steps/step_2.md (around line 84), add an `orchestrate` flow test for a repo session (`issue_number=None`): the bare `claude` argv must contain the extra MCP config path.
+
+**Changes**:
+
+applied
+applied
+applied
