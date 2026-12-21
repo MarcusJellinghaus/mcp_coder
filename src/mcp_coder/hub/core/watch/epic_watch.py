@@ -36,10 +36,9 @@ from .epic import (
     is_member,
     no_candidates_note,
 )
-from .labels import waiting_text
 from .lines import entry_prefix, event_text, result_text
 from .options import Entry, WatchOptions
-from .state import Out, StepOutput, any_running
+from .state import Out, StepOutput, any_running, wait_start
 from .step import Watch
 
 Builds = Mapping[IssueKey, Sequence[BuildInfo]]
@@ -291,7 +290,9 @@ class EpicWatch(Watch):  # pylint: disable=too-many-instance-attributes
         for entry in entries:
             state_key = self._state_key(snapshot, builds, entry.key)
             if state_key not in self._reported:
-                self._row_event(out, snapshot, entry, state_key)
+                self._row_event(
+                    out, snapshot, entry, state_key, builds.get(entry.key, ())
+                )
 
     def _stalled(
         self, out: Out, snapshot: HubSnapshot, entry: Entry, own: Sequence[BuildInfo]
@@ -367,16 +368,18 @@ class EpicWatch(Watch):  # pylint: disable=too-many-instance-attributes
             out.say(f"{entry_prefix(entry)}next: {commands}")
         self._event(out, name, entry, detail)
 
-    def _row_event(
+    def _row_event(  # pylint: disable=too-many-arguments,too-many-positional-arguments
         self,
         out: Out,
         snapshot: HubSnapshot,
         entry: Entry,
         state_key: tuple[IssueKey, EntryState],
+        own: Sequence[BuildInfo],
     ) -> None:
         """Apply the ``MISMATCH`` cell: ``stuck`` once per state, ``waiting:`` lines.
 
-        A pickup label held for ``--idle`` gives one ``EVENT: waiting`` per wait.
+        A pickup label held for ``--idle`` from the wait start (``wait_start``
+        over the entry's builds ``own``) gives one ``EVENT: waiting`` per wait.
         """
         row = self._row(snapshot, entry.key)
         if row is None:
@@ -388,14 +391,8 @@ class EpicWatch(Watch):  # pylint: disable=too-many-instance-attributes
             if self._fresh(("stuck", *state_key)):
                 self._event(out, "stuck", entry, f"{label} ({mismatch.reason})")
             return
-        text = None
-        if mismatch is not None:
-            bot_on = row.repo_name in snapshot.launch_repos.get("bot", ())
-            text = waiting_text(mismatch, bot_on)
-            if text != es.waiting:
-                out.say(f"{entry_prefix(entry)}{text}")
-        es.waiting = text
-        since = es.first_seen
+        since = es.wait_from = wait_start(es.wait_from, es.first_seen, own)
+        text = self._waiting(out, snapshot, entry, row, mismatch, since)
         if text is None or since is None or out.now - since < self.options.idle:
             return
         if self._fresh(("waiting", entry.key, es.printed, since)):

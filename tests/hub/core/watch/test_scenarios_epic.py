@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import replace
-from datetime import timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, cast
 
@@ -29,6 +29,7 @@ from tests.hub.core.watch.harness import (
     START,
     WatchHarness,
     make_build,
+    waiting_since,
 )
 
 MakeHarness = Callable[..., WatchHarness]
@@ -382,7 +383,7 @@ def test_wc75_waiting_event_once_per_wait(make_harness: MakeHarness) -> None:
     assert harness.lines() == [
         ts(f"43 label: {READY_PR}"),
         ts("watching 43; 0 builds known"),
-        ts(f"43 {WAITING_IDLE}"),
+        ts(f"43 {WAITING_IDLE}{waiting_since(START)}"),
         event(f"waiting 43 {READY_PR} ({WAITING_IDLE})"),
     ]
 
@@ -403,12 +404,71 @@ def test_wc76_waiting_event_names_busy_executors(make_harness: MakeHarness) -> N
     harness.wait_for("EVENT: waiting", LONG)
 
     busy = "waiting: executors busy 2/2; queue: 1"
-    assert harness.lines() == [
+    expected = [
         ts(f"43 label: {READY_PR}"),
         ts("watching 43; 0 builds known"),
-        ts(f"43 {busy}"),
+        ts(f"43 {busy}{waiting_since(START)}"),
         event(f"waiting 43 {READY_PR} ({busy})"),
     ]
+    assert harness.lines() == expected
+
+    harness.jenkins.summary = ExecutorSummary(
+        2, 2, 2, queued_labels=("other - #99 - implement", "other - #98 - implement")
+    )
+    run_for(harness, 10 * MINUTE)
+
+    assert harness.lines() == expected
+
+
+def _wait_after_a_long_build(
+    make_harness: MakeHarness,
+) -> tuple[WatchHarness, datetime]:
+    """43's #1 runs 90 min; 30 min in, 43 turns to ``status-08``; #1 ends ``success``.
+
+    Returns:
+        The harness, stepped up to #1's end, and #1's end.
+    """
+    harness = make_harness(idle=timedelta(minutes=5))
+    set_epic(harness, (K43,))
+    harness.cache.set_issue(43, [IMPL])
+    harness.jenkins.builds = [make_build(1, status="running", minutes_ago=0)]
+    harness.start()
+    harness.wait_for("watching", LONG)
+    _grow(harness, timedelta(minutes=30), MINUTE)
+    harness.cache.set_issue(43, [READY_PR])
+    harness.wait_for(f"43 label: {READY_PR}", LONG)
+    _grow(harness, timedelta(minutes=90), MINUTE)
+    end = harness.clock()
+    harness.jenkins.finish(1, "success", end)
+    return harness, end
+
+
+def test_wc98_no_waiting_event_right_after_a_long_build(
+    make_harness: MakeHarness,
+) -> None:
+    harness, end = _wait_after_a_long_build(make_harness)
+    wait_count(harness, f"EVENT: waiting 43 {READY_PR}", 1)
+
+    assert harness.clock() - end >= timedelta(minutes=5)
+    lines = harness.lines()
+    assert ts(line43("success")) in lines
+    assert [line for line in lines if "43 waiting:" in line] == [
+        ts(f"43 {WAITING_IDLE}{waiting_since(end)}")
+    ]
+    assert lines[-1] == event(f"waiting 43 {READY_PR} ({WAITING_IDLE})")
+
+
+def test_wc98_build_leaving_the_list_gives_no_second_waiting_event(
+    make_harness: MakeHarness,
+) -> None:
+    harness, _ = _wait_after_a_long_build(make_harness)
+    wait_count(harness, f"EVENT: waiting 43 {READY_PR}", 1)
+    harness.jenkins.remove(1)
+    run_for(harness, LONG)
+
+    lines = harness.lines()
+    assert sum("EVENT: waiting 43" in line for line in lines) == 1
+    assert sum("43 waiting:" in line for line in lines) == 1
 
 
 def test_wc77_stuck_event_and_the_entry_stays(make_harness: MakeHarness) -> None:

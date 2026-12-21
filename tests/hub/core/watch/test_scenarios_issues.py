@@ -28,6 +28,7 @@ from tests.hub.core.watch.harness import (
     START,
     WatchHarness,
     make_build,
+    waiting_since,
 )
 
 MakeHarness = Callable[..., WatchHarness]
@@ -45,6 +46,7 @@ PR_CREATED = "status-10:pr-created"
 MERGED = "status-99:merged"
 LISTED = "; listed HH:MM:SS"
 WAITING_IDLE = "waiting: nothing running or queued"
+SINCE_START = waiting_since(START)
 LONG = timedelta(minutes=30)
 
 OPEN_PR = PrHealth(12, branch="12-x", branch_status="linked", pr_number=7)
@@ -208,7 +210,7 @@ def test_wc51_quiet_log_is_stalled_for_its_entry(make_harness: MakeHarness) -> N
         ts(f"43 label: {READY_PR}"),
         ts(f"owner/repo#12 label: {IMPL}"),
         ts("watching 43,owner/repo#12; 1 builds known"),
-        ts(f"43 {WAITING_IDLE}"),
+        ts(f"43 {WAITING_IDLE}{SINCE_START}"),
         ts(f"no new log output for 60 min: {line12('running')}"),
         f"  log: {saved_name(log_dir, 12, 2)} (last 20 lines, not scanned)",
         ts(f"RESULT: stalled owner/repo#12{LISTED}"),
@@ -332,8 +334,8 @@ def test_wc60_waiting_pickup_entries_do_not_hold_idle(
         ts(f"43 label: {READY_PR}"),
         ts(f"owner/repo#12 label: {PLAN_READY}"),
         ts("watching 43,owner/repo#12; 0 builds known"),
-        ts(f"43 {WAITING_IDLE}"),
-        ts(f"owner/repo#12 {WAITING_IDLE}"),
+        ts(f"43 {WAITING_IDLE}{SINCE_START}"),
+        ts(f"owner/repo#12 {WAITING_IDLE}{SINCE_START}"),
         ts(f"RESULT: idle{LISTED}"),
     ]
     assert harness.clock() - START == timedelta(minutes=5)
@@ -451,7 +453,7 @@ def test_wc66_failed_repo_read_watches_the_builds_only(
             "watching the builds only"
         ),
         ts("watching 43,owner/repo#12; 0 builds known"),
-        ts(f"43 {WAITING_IDLE}"),
+        ts(f"43 {WAITING_IDLE}{SINCE_START}"),
         ts(f"RESULT: idle{LISTED}"),
     ]
     assert harness.err == []
@@ -495,7 +497,7 @@ def test_wc67_builds_of_no_entry_print_nothing(make_harness: MakeHarness) -> Non
     assert harness.lines() == [
         ts(f"43 label: {READY_PR}"),
         ts("watching 43; 0 builds known"),
-        ts(f"43 {WAITING_IDLE}"),
+        ts(f"43 {WAITING_IDLE}{SINCE_START}"),
         ts(f"RESULT: idle{LISTED}"),
     ]
     assert not harness.options.log_dir.exists()

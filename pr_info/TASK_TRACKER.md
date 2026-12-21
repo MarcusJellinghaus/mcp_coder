@@ -59,9 +59,9 @@ See [step_4.md](./steps/step_4.md)
 
 See [step_5.md](./steps/step_5.md)
 
-- [ ] Implementation (tests + production code): `waiting_cause()`, `waiting_line()`, `wait_start()`, `EntryState.wait_from`, `WatchChecks._waiting()`, `_row_checks`, `EpicWatch._row_event`; WC-76 extension, WC-98 tests, `waiting since` expectations
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code): `waiting_cause()`, `waiting_line()`, `wait_start()`, `EntryState.wait_from`, `WatchChecks._waiting()`, `_row_checks`, `EpicWatch._row_event`; WC-76 extension, WC-98 tests, `waiting since` expectations
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 6: Epic quiet-period line
 

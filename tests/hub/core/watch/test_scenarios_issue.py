@@ -25,6 +25,7 @@ from tests.hub.core.watch.harness import (
     WatchHarness,
     issue_entry,
     make_build,
+    waiting_since,
 )
 from tests.hub.session_fixtures import make_assessment, make_session
 
@@ -265,7 +266,7 @@ def test_wc27_wc28_pickup_label_waits_then_idle(
     assert harness.lines() == [
         ts(f"label: {READY_PR}"),
         ts("watching 43; 0 builds known"),
-        ts(f"{WAITING_IDLE}{suffix}"),
+        ts(f"{WAITING_IDLE}{suffix}{waiting_since(START)}"),
         ts("RESULT: idle"),
     ]
     assert harness.clock() - START == timedelta(minutes=20)

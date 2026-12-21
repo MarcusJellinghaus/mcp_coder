@@ -230,6 +230,11 @@ _LISTED = re.compile(r"listed \d\d:\d\d:\d\d")
 _LOG_TIME = re.compile(r"_\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d\.txt")
 
 
+def waiting_since(at: datetime) -> str:
+    """Return the ``; waiting since HH:MM`` end of a ``waiting:`` line (local time)."""
+    return f"; waiting since {at.astimezone():%H:%M}"
+
+
 def normalise(line: str) -> str:
     """Replace the line's time stamps by the contract's placeholders."""
     line = _STAMP.sub("[HH:MM:SS] ", line)
