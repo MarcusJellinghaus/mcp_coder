@@ -51,6 +51,23 @@ _CI_FIX_RERUN_SCOPE = (
     "(tests, lint or other jobs) and the tests of the code you changed."
 )
 
+_PLAN_STEP_TESTS = (
+    "**TESTS**: the test files to write or change; the slow or integration tests "
+    "that exercise this step, as test files or as test groups named in the "
+    'project\'s rules ("none" if none); tests that need external services only '
+    "when the step is about that service"
+)
+
+_PLAN_REVIEW_TESTS_CHECK = (
+    "Each step needs a TESTS item that matches the step; "
+    "a missing or mismatched TESTS item is a `high` finding."
+)
+
+_TESTS_ITEM_PINS = [
+    ("Implementation Plan Creation", _PLAN_STEP_TESTS),
+    ("Review Plan Reviewer", _PLAN_REVIEW_TESTS_CHECK),
+]
+
 
 def _load(name: str) -> str:
     """Load a prompt section from the shipped prompts.md."""
@@ -150,3 +167,9 @@ def test_fix_prompts_forbid_full_suite(prompt_name: str) -> None:
 def test_ci_fix_prompt_reruns_failing_and_changed() -> None:
     """The CI fix re-runs the failing checks and the tests of the changed code."""
     assert _CI_FIX_RERUN_SCOPE in _load("CI Fix Prompt")
+
+
+@pytest.mark.parametrize(("prompt_name", "text"), _TESTS_ITEM_PINS)
+def test_prompt_carries_step_tests_wording(prompt_name: str, text: str) -> None:
+    """Plan, plan-review and implement prompts agree on each step's TESTS item."""
+    assert text in _load(prompt_name)

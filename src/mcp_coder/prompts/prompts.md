@@ -313,6 +313,7 @@ Also list the folders \ modules \ files that should be created or modified by th
 - **HOW**: Integration points (decorators, imports, etc.)
 - **ALGORITHM**: 5-6 line pseudocode for core logic (if any)
 - **DATA**: Return values and data structures
+- **TESTS**: the test files to write or change; the slow or integration tests that exercise this step, as test files or as test groups named in the project's rules ("none" if none); tests that need external services only when the step is about that service
 ```
 
 ## CI Pipeline Checks
@@ -460,6 +461,7 @@ planning artifacts only.
 is internally consistent, follows KISS, and is buildable as a sequence of one-commit TDD steps.
 Report only substantive findings (missing requirements, contradictions, wrong sequencing,
 untestable steps, scope creep). Skip cosmetic nitpicks and speculative rewrites.
+Each step needs a TESTS item that matches the step; a missing or mismatched TESTS item is a `high` finding.
 
 **Round context:** This is round `{round_number}` of `{max_rounds}`. From round
 `{strict_from_round}` onward only `critical`/`high` findings will be acted on — spend your
