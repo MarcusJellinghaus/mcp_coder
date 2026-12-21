@@ -84,6 +84,8 @@ Use an absolute extra path built from `tmp_path`, e.g. `str(tmp_path / "extra.js
 - Intervention, single command and multi command `orchestrate(..., extra_mcp_config=extra)`:
   every `claude` argv contains `extra` right after `.mcp.json`; no `prompt`
   (mcp-coder step) argv contains `extra`.
+- Repo session (`issue_number=None`) `orchestrate(..., extra_mcp_config=extra)`:
+  the single bare `claude` argv contains `extra` right after `.mcp.json`.
 
 `test_startup_script.py`: in the single-command spec test, add
 `build_claude_argv(spec, prompt=..., extra_mcp_config=extra)` and assert

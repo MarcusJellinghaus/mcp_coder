@@ -91,7 +91,11 @@ small helper such as `_set_extra(monkeypatch, value)`.
 ## Tests (write first), new file `tests/workflows/vscodeclaude/test_session_setup_extra_mcp.py`
 
 New class `TestExtraMcpConfig` in its own file (keeps `test_session_setup_flow.py`
-under the file-size limit). Reuse the flow file's fake-run pattern locally. Use files under `tmp_path`, the repo file
+under the file-size limit). Use a local recording fake for
+`session_setup.subprocess.run` (patched by string target, as in the flow file)
+that returns `types.SimpleNamespace(returncode=0, stdout="", stderr="")`, not
+`subprocess.CompletedProcess`. This file must not import `subprocess`:
+`.importlinter` allows that import only in `test_session_setup_flow`. Use files under `tmp_path`, the repo file
 `tmp_path / ".mcp.json"` with `{"mcpServers": {"a": {}}}`, and the extra file
 `{"mcpServers": {"wiki": {}}}`.
 
