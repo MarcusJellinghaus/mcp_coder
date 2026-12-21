@@ -167,6 +167,26 @@ def test_wc110_held_again_then_released_fires_again(
     assert _count(harness, "EVENT: analyse 43") == 2
 
 
+def test_wc104_run_toml_gone_mid_run_keeps_the_member_held(
+    make_harness: MakeHarness,
+) -> None:
+    harness = make_harness()
+    set_epic(harness)
+    harness.cache.set_issue(43, [CREATED])
+    harness.cache.set_issue(44, [IMPL])
+    harness.jenkins.builds = [make_build(2, status="running", issue=44)]
+    write_run_toml(harness, 'held = ["43"]\n')
+    _start(harness)
+    run_for(harness, timedelta(minutes=2))
+
+    (harness.options.log_dir / "run.toml").unlink()
+    run_for(harness, LONG)
+
+    assert _count(harness, "EVENT: analyse 43") == 0
+    assert _count(harness, "note: run.toml: missing; keeping the last good values") == 1
+    assert _rows(harness)["43"][7] == "held"
+
+
 def test_wc109_final_round_without_an_open_blocker(make_harness: MakeHarness) -> None:
     harness = make_harness()
     set_epic(harness, (K43,))

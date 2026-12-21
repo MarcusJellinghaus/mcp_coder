@@ -641,10 +641,11 @@ class TestRunFolder:
     ) -> None:
         folder = tmp_path / ".scratch" / "epic_run_40"
         folder.mkdir(parents=True)
-        (folder / "run.toml").write_text('held = ["43"]\n', encoding="utf-8")
+        text = 'version = 1\nheld = ["43"]\n'
+        (folder / "run.toml").write_text(text, encoding="utf-8")
         assert _execute("--epic", "40") == 0
         assert run.calls[0].log_dir == Path(".scratch/epic_run_40")
-        assert (folder / "run.toml").read_text(encoding="utf-8") == 'held = ["43"]\n'
+        assert (folder / "run.toml").read_text(encoding="utf-8") == text
 
     def test_wc102_epic_in_another_repo(self, run: Recorder, tmp_path: Path) -> None:
         assert _execute("--epic", "12", "--repo", "other") == 0

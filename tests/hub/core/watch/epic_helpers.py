@@ -93,7 +93,7 @@ def set_epic(
 
 
 def write_run_toml(harness: WatchHarness, text: str) -> None:
-    """Write ``run.toml`` into the run folder (``options.log_dir``); bump its mtime.
+    """Write ``version = 1`` and ``text`` as the run folder's ``run.toml``; bump its mtime.
 
     The mtime moves at least 1 s past the previous file's, so the reader
     sees every write as a change.
@@ -101,7 +101,7 @@ def write_run_toml(harness: WatchHarness, text: str) -> None:
     path = harness.options.log_dir / "run.toml"
     path.parent.mkdir(parents=True, exist_ok=True)
     old = path.stat().st_mtime_ns if path.exists() else 0
-    path.write_text(text, encoding="utf-8")
+    path.write_text("version = 1\n" + text, encoding="utf-8")
     mtime = max(path.stat().st_mtime_ns, old + 1_000_000_000)
     os.utime(path, ns=(mtime, mtime))
 

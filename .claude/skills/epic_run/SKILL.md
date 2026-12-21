@@ -29,7 +29,7 @@ Pointers: `/jenkins_watch` for the watcher mechanics; `watch_list_mode.md` in th
 Once per `/epic_run` invocation, in this order:
 
 1. **Run folder:** `.scratch/epic_run_<N>/`; for an epic in another repo than the checkout's git remote `.scratch/epic_run_<owner>_<repo>_<N>/`. The watcher creates it.
-2. **Resume:** `run.toml` exists there → read it, say one line (e.g. `resuming: held #12, merge on, 1 hand-off used`) and offer to start fresh. The offer doesn't block; fresh → `run.toml` replaced by an empty one through `save_file`.
+2. **Resume:** `run.toml` exists there → read it, say one line (e.g. `resuming: held #12, merge on, 1 hand-off used`) and offer to start fresh. The offer doesn't block; fresh → `run.toml` replaced through `save_file` by a file holding only `version = 1`.
 3. **Config** ("Config").
 4. **Watcher:** `/jenkins_watch` step 1 with `mcp-coder watch --epic <N> [--repo <repo>] --output <run folder>/watch_<n>.out`: n picked as there, its Monitor on `mcp-coder watch --follow` as there. No `--log-dir`, `--watch-only`, `--since` or `--issues` (the watcher rejects them, exit 2). No fallback to `tools/jenkins_watch.sh` in the mcp-coder repository.
 5. **Old installed tool:** check for `status.md` in the run folder once the follower reports the watcher's `watching` line or a decision event, or 3 min after the launch, whichever comes first; never right after the launch (the first GitHub read still runs then). No `status.md` → tell the user to update the installed mcp-coder; stop. `status.md` needs only the first GitHub read, not Jenkins: a Jenkins outage at start doesn't trigger this.
@@ -66,10 +66,11 @@ One action per event; every watcher line: `watch_list_mode.md`, "Epic mode".
 ### `run.toml`
 
 - The run's choices; the watcher re-reads it on each change. Format: contract, "Run folder", `run.toml`. Entries spelled as in events: `"43"` or `"owner/repo#12"`.
-- Write it only with `save_file`, the whole file (read it, change one field, save it); never `edit_file` or `append_file`: they aren't atomic, the watcher could read half a file.
+- Write it only with `save_file`, the whole file (read it, change one field, save it); never `edit_file` or `append_file`: they empty the file before writing.
+- Every write includes `version = 1`. The watcher ignores a file without it (as an empty or missing one) and keeps the last good values.
 - Writes: hold / release → `held`; `merge-self` → `merge_self`; merge on / off → `merge`; each clear-cut hand-off fixed → `handoffs_done` (`{ issue, kind }`, one per member per kind); outside-blocker answers → `added` / `declined`.
 - Journal each change ("Logs").
-- `note: run.toml: <error>; keeping the last good values` → your last write doesn't parse: fix it with `save_file`.
+- `note: run.toml: <error>; keeping the last good values` → your last write doesn't parse: fix it with `save_file`. `note: run.toml: missing; …` right after your own `save_file` → nothing to do (the watcher reads the new file); otherwise write it again.
 
 ## Config
 

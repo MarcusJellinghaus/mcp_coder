@@ -20,8 +20,11 @@ SCRATCH = Path(".scratch")
 _ENTRY = re.compile(r"(?:(?P<repo>[^/#\s]+/[^/#\s]+)#)?(?P<issue>\d+)")
 """An entry string: ``"43"`` or ``"owner/repo#12"`` (the CLI's ``--issues`` item)."""
 
+VERSION = 1
+"""The only ``run.toml`` ``version`` the watch accepts."""
+
 _LISTS = ("held", "merge_self", "added", "declined")
-_ALLOWED = frozenset({*_LISTS, "merge", "handoffs_done"})
+_ALLOWED = frozenset({*_LISTS, "version", "merge", "handoffs_done"})
 _HANDOFF_KEYS = frozenset({"issue", "kind"})
 
 
@@ -166,6 +169,9 @@ def _handoffs(data: dict[str, Any], epic_repo: str) -> tuple[Handoff, ...]:
 def parse_run_config(text: str, epic_repo: str) -> RunConfig:
     """Parse ``run.toml``.
 
+    ``version = 1`` is required: an empty file or one without ``version``
+    is what a non-atomic write leaves behind, not a choice of defaults.
+
     Args:
         text: The file's text.
         epic_repo: The epic's ``owner/repo``, the repo of a bare number.
@@ -174,9 +180,15 @@ def parse_run_config(text: str, epic_repo: str) -> RunConfig:
         The values; absent fields keep their defaults.
 
     Raises:
-        ValueError: TOML error, unknown key, wrong type or bad entry (message names it).
+        ValueError: TOML error, no or unsupported ``version``, unknown key,
+            wrong type or bad entry (message names it).
     """
     data = tomllib.loads(text)
+    if "version" not in data:
+        raise ValueError(f"no version (expected version = {VERSION})")
+    version = data["version"]
+    if isinstance(version, bool) or version != VERSION:
+        raise ValueError(f"unsupported version {version!r} (expected {VERSION})")
     unknown = sorted(set(data) - _ALLOWED)
     if unknown:
         raise ValueError(f"unknown key {', '.join(unknown)}")
@@ -196,11 +208,11 @@ def parse_run_config(text: str, epic_repo: str) -> RunConfig:
 class RunConfigReader:
     """Re-reads ``run.toml`` when its mtime changes; keeps the last good values.
 
-    Never writes or deletes the file.
+    A file that goes missing keeps them too: ``save_file`` on Windows removes
+    the target before its replace. Never writes or deletes the file.
 
     Attributes:
-        config: The last good values; ``RunConfig()`` before any and while
-            the file is missing.
+        config: The last good values; ``RunConfig()`` before any.
     """
 
     def __init__(self, path: Path, epic_repo: str) -> None:
@@ -219,11 +231,12 @@ class RunConfigReader:
         """Refresh ``config`` when the file's mtime changed.
 
         A file that cannot be read is retried on the next call; a file that
-        does not parse is reported once per change.
+        does not parse, or goes missing after it existed, is reported once
+        per change and keeps the last good values.
 
         Returns:
-            The ``note:`` text (no time stamp) of a file that does not parse,
-            else ``None``.
+            The ``note:`` text (no time stamp) of a file that does not parse
+            or went missing, else ``None``.
         """
         try:
             mtime: int | None = self._path.stat().st_mtime_ns
@@ -233,8 +246,7 @@ class RunConfigReader:
             return None
         if mtime is None:
             self._mtime = None
-            self.config = RunConfig()
-            return None
+            return "note: run.toml: missing; keeping the last good values"
         try:
             raw = self._path.read_bytes()
         except OSError:
