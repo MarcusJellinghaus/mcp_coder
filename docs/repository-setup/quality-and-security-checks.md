@@ -54,7 +54,7 @@ triggered, or redundant with earlier gates. Every check runs at least once befor
 | vscodeclaude-template-install | — | ✅ | ✅ | Backup: its inputs (installer, `pyproject.toml`, sibling HEADs) rarely change |
 | check-forbidden-folders | — | ✅ | — | `pr_info/` is allowed on branches, not in a merge |
 | check-sensitive-files | — | ✅ | — | Advisory, PR diff only: warns, never fails on findings |
-| langchain-integration, coverage | — | ✅ | main push only | Calls real LLM APIs; `coverage` combines the test jobs of its own run and updates the badge on main |
+| coverage | — | ✅ | main push only | Combines the test jobs of its own run; updates the badge on main |
 
 ## Lint
 
@@ -128,8 +128,29 @@ Note: `mcp-coder verify` detects default setup through the API (needs Administra
 
 ## Tests
 
-pytest jobs `unit-tests`, `integration-tests` and `langchain-integration`, split by markers.
-See [`pyproject.toml`](../../pyproject.toml) `[tool.pytest.ini_options]`.
+pytest jobs `unit-tests` and `integration-tests` in [`ci.yml`](../../.github/workflows/ci.yml),
+split by markers (see [`pyproject.toml`](../../pyproject.toml) `[tool.pytest.ini_options]`),
+run on every event.
+
+- `unit-tests` excludes every registered `*integration` marker: the filter in
+  `.claude/CLAUDE.md`, the same as `test@quick`.
+- `integration-tests` selects the groups that need only local tools: `git_integration`,
+  `install_integration`, `mlflow_integration`, `setup_integration`, `textual_integration`,
+  `hub_ui_integration` (offscreen Qt), `toolkit_integration`, `crash_logging_integration`.
+- External groups (`claude_cli_integration`, `copilot_cli_integration`,
+  `langchain_integration`, `llm_integration`, `jenkins_integration`) run in the weekly Jenkins
+  job (MarcusJellinghaus/AutoRunner#99). `hub_probe_integration` is manual: it reads real user
+  data and needs `MCP_CODER_HUB_PROBE=1`.
+- Every pytest step runs with `-rfEs`, so failures, errors and skip reasons show in the log.
+  The JUnit XML is uploaded as `unit-tests-results` / `integration-tests-results`, also when
+  tests fail.
+- [`tests/test_ci_markers.py`](../../tests/test_ci_markers.py) fails when a registered
+  `*integration` marker is selected by no `ci.yml` job and isn't on its allow-list, or isn't
+  excluded by the `unit-tests` filter.
+- `MCP_CODER_GROUP_SKIP_CHECK=1`: the run fails when a registered `*integration` marker named
+  in `-m` (not after `not`) had no passed or failed test — all skipped, or none collected. Set
+  on the `integration-tests` step; AutoRunner#99 sets it in its Windows stages. Off by
+  default, so local runs where whole groups skip stay green.
 
 ## Repo hygiene
 

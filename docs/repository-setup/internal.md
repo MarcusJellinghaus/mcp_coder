@@ -41,7 +41,6 @@ See [`tools/mlflow/README.md`](../../tools/mlflow/README.md) for the full list.
 
 | File | Purpose |
 |---|---|
-| `.github/workflows/langchain-integration.yml` | Tests mcp-coder's own langchain integration |
 | `.github/workflows/publish.yml` | Publishes the mcp-coder package to PyPI |
 
 ## IDE Configuration

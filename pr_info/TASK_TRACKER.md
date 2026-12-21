@@ -49,9 +49,9 @@ See [step_3.md](./steps/step_3.md)
 ### Step 4: Docs and docstrings
 See [step_4.md](./steps/step_4.md)
 
-- [ ] Implementation: `quality-and-security-checks.md`, `internal.md`, `README.md`, langchain test docstrings; no remaining `langchain-integration` references
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: `quality-and-security-checks.md`, `internal.md`, `README.md`, langchain test docstrings; no remaining `langchain-integration` references
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ## Pull Request
 
