@@ -279,3 +279,81 @@ class TestMissingCopilotCliConfig:
         missing = checks.missing_copilot_cli_config()
         assert len(missing) == 1
         assert "timed out" in missing[0]
+
+
+class TestMissingJenkinsConfig:
+    """missing_jenkins_config reads env first, then the [jenkins] config."""
+
+    _ENV = {
+        "JENKINS_URL": "https://jenkins.example.com",
+        "JENKINS_USER": "user",
+        "JENKINS_TOKEN": "token",
+        "JENKINS_TEST_JOB": "folder/job",
+    }
+
+    @pytest.fixture(autouse=True)
+    def _no_jenkins_env(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        for var in self._ENV:
+            monkeypatch.delenv(var, raising=False)
+
+    @staticmethod
+    def _patch_config(
+        monkeypatch: pytest.MonkeyPatch, values: dict[str, str | None]
+    ) -> MagicMock:
+        def _get(
+            keys: list[tuple[str, str, str | None]],
+        ) -> dict[tuple[str, str], str | None]:
+            return {(section, key): values.get(key) for section, key, _ in keys}
+
+        mock = MagicMock(side_effect=_get)
+        monkeypatch.setattr(checks, "get_config_values", mock)
+        return mock
+
+    def test_all_env_set(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        for var, value in self._ENV.items():
+            monkeypatch.setenv(var, value)
+        config = self._patch_config(monkeypatch, {})
+        assert checks.missing_jenkins_config() == []
+        config.assert_not_called()
+
+    def test_config_provides_all(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        self._patch_config(
+            monkeypatch,
+            {
+                "server_url": "https://jenkins.example.com",
+                "username": "user",
+                "api_token": "token",
+                "test_job": "folder/job",
+            },
+        )
+        assert checks.missing_jenkins_config() == []
+
+    def test_nothing_configured(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        self._patch_config(monkeypatch, {})
+        assert checks.missing_jenkins_config() == [
+            "JENKINS_URL or [jenkins] server_url not set",
+            "JENKINS_USER or [jenkins] username not set",
+            "JENKINS_TOKEN or [jenkins] api_token not set",
+            "JENKINS_TEST_JOB or [jenkins] test_job not set",
+        ]
+
+    def test_env_and_config_combined(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setenv("JENKINS_URL", "https://jenkins.example.com")
+        monkeypatch.setenv("JENKINS_TEST_JOB", "folder/job")
+        config = self._patch_config(
+            monkeypatch, {"username": "user", "api_token": "token"}
+        )
+        assert checks.missing_jenkins_config() == []
+        config.assert_called_once_with(
+            [("jenkins", "username", None), ("jenkins", "api_token", None)]
+        )
+
+    def test_jenkins_settings_values(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setenv("JENKINS_URL", "https://jenkins.example.com")
+        self._patch_config(monkeypatch, {"username": "user", "api_token": ""})
+        assert checks.jenkins_settings() == {
+            "server_url": "https://jenkins.example.com",
+            "username": "user",
+            "api_token": None,
+            "test_job": None,
+        }

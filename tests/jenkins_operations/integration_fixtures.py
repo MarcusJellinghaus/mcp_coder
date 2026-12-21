@@ -4,13 +4,12 @@ Imported by the conftests that need them, not by the root conftest, so Jenkins
 setup stays out of unrelated test directories.
 """
 
-import os
 from collections.abc import Generator
-from typing import Any, cast
 
 import pytest
 
 from mcp_coder.jenkins_operations.client import JenkinsClient
+from tests.external_config_checks import jenkins_settings
 
 
 @pytest.fixture
@@ -28,51 +27,13 @@ def jenkins_test_setup() -> Generator[dict[str, str], None, None]:
     Raises:
         pytest.skip: If required configuration missing
     """
-    from mcp_coder.utils.user_config import get_config_values
-
-    # Check environment variables first
-    server_url = os.getenv("JENKINS_URL")
-    username = os.getenv("JENKINS_USER")
-    api_token = os.getenv("JENKINS_TOKEN")
-    test_job = os.getenv("JENKINS_TEST_JOB")
-
-    # Get any missing values from config file in one batch
-    missing_keys: list[tuple[str, str, str | None]] = []
-    if not server_url:
-        missing_keys.append(("jenkins", "server_url", None))
-    if not username:
-        missing_keys.append(("jenkins", "username", None))
-    if not api_token:
-        missing_keys.append(("jenkins", "api_token", None))
-    if not test_job:
-        missing_keys.append(("jenkins", "test_job", None))
-
-    if missing_keys:
-        config: dict[tuple[str, str], str | bool | int | list[Any] | None] = (
-            get_config_values(missing_keys)
-        )
-        if not server_url:
-            server_url = cast("str | None", config[("jenkins", "server_url")])
-        if not username:
-            username = cast("str | None", config[("jenkins", "username")])
-        if not api_token:
-            api_token = cast("str | None", config[("jenkins", "api_token")])
-        if not test_job:
-            test_job = cast("str | None", config[("jenkins", "test_job")])
-
-    # Check required configuration and skip if missing
-    if not server_url or not username or not api_token or not test_job:
+    settings = jenkins_settings()
+    setup = {key: value for key, value in settings.items() if value}
+    if len(setup) < len(settings):
         pytest.skip(
             "Jenkins not configured. Set JENKINS_URL, JENKINS_USER, JENKINS_TOKEN, JENKINS_TEST_JOB "
             "environment variables or configure in ~/.mcp_coder/config.toml [jenkins] section (including test_job)."
         )
-
-    setup = {
-        "server_url": server_url,
-        "username": username,
-        "api_token": api_token,
-        "test_job": test_job,
-    }
     yield setup
 
 

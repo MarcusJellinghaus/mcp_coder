@@ -21,6 +21,7 @@ from mcp_coder.llm.providers.langchain._config_source import _load_langchain_con
 from mcp_coder.llm.types import LLMAuthError
 from mcp_coder.utils.executable_finder import find_executable
 from mcp_coder.utils.subprocess_runner import CalledProcessError, TimeoutExpired
+from mcp_coder.utils.user_config import get_config_values
 
 REPO_DIR: Path = Path(__file__).resolve().parents[1]
 
@@ -35,6 +36,14 @@ _LANGCHAIN_KEY_VARS: dict[str, tuple[str, str]] = {
     "openai": ("OpenAI", "OPENAI_API_KEY"),
     "gemini": ("Gemini", "GEMINI_API_KEY"),
     "anthropic": ("Anthropic", "ANTHROPIC_API_KEY"),
+}
+
+# [jenkins] config key -> env var that takes priority over it
+JENKINS_ENV: dict[str, str] = {
+    "server_url": "JENKINS_URL",
+    "username": "JENKINS_USER",
+    "api_token": "JENKINS_TOKEN",
+    "test_job": "JENKINS_TEST_JOB",
 }
 
 _LANGCHAIN_AGENT_PACKAGES: tuple[str, ...] = (
@@ -149,3 +158,31 @@ def missing_copilot_cli_config() -> list[str]:
                 f"Copilot CLI call timed out after {_COPILOT_LOGIN_TIMEOUT_SECONDS} s"
             ]
     return []
+
+
+def jenkins_settings() -> dict[str, str | None]:
+    """Return the Jenkins test settings, keyed by ``[jenkins]`` config key.
+
+    Each value comes from its env var in ``JENKINS_ENV``, else from the
+    ``[jenkins]`` section of the user config; an unset or empty value is
+    ``None``. The config file is read at most once.
+    """
+    values: dict[str, str | None] = {
+        key: os.getenv(env_var) or None for key, env_var in JENKINS_ENV.items()
+    }
+    absent = [key for key, value in values.items() if not value]
+    if absent:
+        config = get_config_values([("jenkins", key, None) for key in absent])
+        for key in absent:
+            value = config[("jenkins", key)]
+            values[key] = value if isinstance(value, str) and value else None
+    return values
+
+
+def missing_jenkins_config() -> list[str]:
+    """List what is missing for the ``jenkins_integration`` group (offline)."""
+    return [
+        f"{JENKINS_ENV[key]} or [jenkins] {key} not set"
+        for key, value in jenkins_settings().items()
+        if not value
+    ]
