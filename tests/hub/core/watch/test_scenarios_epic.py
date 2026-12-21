@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 from datetime import datetime, timedelta
+from pathlib import Path
 
 from mcp_coder.jenkins_operations.models import ExecutorSummary
 from tests.hub.core.watch.epic_helpers import (
@@ -46,6 +47,14 @@ from tests.hub.core.watch.harness import (
     make_build,
     waiting_since,
 )
+
+
+def empty_block(log_dir: Path, number: int, issue: int) -> str:
+    """Return the ``log:`` header of a saved empty log (an unscripted download)."""
+    return (
+        f"  log: {saved_name(log_dir, issue, number)} (0 lines; no command section, "
+        "whole log scanned; error 0, decision 0, warning 0)"
+    )
 
 
 def test_wc71_log_label_then_read_gives_an_event(make_harness: MakeHarness) -> None:
@@ -95,7 +104,7 @@ def test_start_check_problem_prints_the_log_block(make_harness: MakeHarness) -> 
     at = lines.index(ts(f"newest {line43('failure')}"))
     assert lines[at + 1] == empty_block(log_dir, 1, 43)
     assert lines.index(event("problem 43")) > at + 1
-    assert len(list(log_dir.iterdir())) == 1
+    assert len(list(log_dir.glob("jenkins_log_*"))) == 1
 
 
 def test_wc72_failing_builds_give_one_event_each(make_harness: MakeHarness) -> None:
