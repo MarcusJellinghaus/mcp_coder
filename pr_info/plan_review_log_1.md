@@ -16,3 +16,20 @@ tasks
 
 applied
 applied
+
+## Round 2 — 2026-12-21
+
+**Findings**:
+
+`pr_info/steps/step_2.md:53` — medium — No test pins the new bullet that tells the implement prompt to read the step file ("Read the step file for the tracker's current `### Step N` (`pr_info/steps/step_N.md`)…"). This bullet is how the implement LLM finds TESTS at all (issue: "How the implement LLM finds TESTS"; acceptance: "The implementation prompt references them"). If someone reverts it to "Read linked files … if referenced", no test fails, because `_STEP_TESTS_PRECEDENCE` and `_STEP_TESTS_SKIP` still match. Fix: add a third implement-prompt entry to `_TESTS_ITEM_PINS` (step_2.md:45-49), for example `"(`pr_info/steps/step_N.md`), if it exists, and run the tests its TESTS item names"`.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_2.md, add a third implement-prompt entry to `_TESTS_ITEM_PINS` (lines 45-49). It must pin the bullet that tells the implement LLM to read the current step's file, e.g. the phrase "(`pr_info/steps/step_N.md`), if it exists, and run the tests its TESTS item names". The test then fails if that bullet goes back to the generic "Read linked files … if referenced" wording.
+
+**Changes**:
+
+applied
+applied
