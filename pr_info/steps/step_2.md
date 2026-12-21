@@ -36,7 +36,17 @@ In `tests/prompts/test_workflow_prompt_text.py`:
        "this overrides the instructions above, not the project's rules."
    )
    ```
-3. Append `("Implementation Prompt Template using task tracker", _STEP_TESTS_PRECEDENCE)` to `_TESTS_ITEM_PINS`.
+3. Add a constant for the skip clause, next to `_STEP_TESTS_PRECEDENCE`:
+   ```python
+   # A TESTS entry the session cannot run is skipped: no block, no .blocked.txt,
+   # and the sub-task is still ticked.
+   _STEP_TESTS_SKIP = "that is not a block, write no `.blocked.txt`"
+   ```
+4. Append two entries to `_TESTS_ITEM_PINS`:
+   ```python
+   ("Implementation Prompt Template using task tracker", _STEP_TESTS_PRECEDENCE),
+   ("Implementation Prompt Template using task tracker", _STEP_TESTS_SKIP),
+   ```
 
 ### Prompt text (`prompts.md` › Implementation Prompt Template using task tracker)
 
@@ -75,7 +85,7 @@ None. This is text only.
 
 ## DATA
 
-`_TESTS_ITEM_PINS` gains a third `(prompt_name, text)` entry.
+`_TESTS_ITEM_PINS` gains a third and a fourth `(prompt_name, text)` entry.
 
 ## TESTS
 
