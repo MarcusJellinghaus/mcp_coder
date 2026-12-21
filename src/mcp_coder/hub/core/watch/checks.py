@@ -10,13 +10,15 @@ decides the order.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from datetime import datetime
 
 from mcp_coder.jenkins_operations.builds import describe
+from mcp_coder.jenkins_operations.label_mismatch import MismatchResult
 from mcp_coder.jenkins_operations.models import BuildInfo
 
 from ..assess.jenkins_cell import JENKINS_CELL
 from ..assess.jenkins_mismatch import MISMATCH, waiting_on_job
-from ..model import HubSnapshot, IssueKey
+from ..model import HubSnapshot, IssueKey, RowView
 from ..repos import RepoName
 from .base import WatchBase
 from .builds import build_ref, stalled_lines
@@ -26,11 +28,13 @@ from .labels import (
     label_commands,
     label_result,
     next_commands,
+    waiting_cause,
+    waiting_line,
     waiting_text,
 )
 from .lines import entry_prefix
 from .options import IDLE_MINUTES, Entry
-from .state import Out, StepOutput, any_running, newest
+from .state import Out, StepOutput, any_running, newest, wait_start
 
 
 class WatchChecks(WatchBase):
@@ -136,7 +140,6 @@ class WatchChecks(WatchBase):
         Returns:
             ``stuck`` for M1–M3, the follow-up timer's ``your-turn``, else ``None``.
         """
-        bot_repos = snapshot.launch_repos.get("bot", ())
         stuck: list[Entry] = []
         detail = ""
         for entry in self._entries:
@@ -154,12 +157,10 @@ class WatchChecks(WatchBase):
                 continue
             if stuck:
                 continue
-            text = None
-            if mismatch is not None:
-                text = waiting_text(mismatch, row.repo_name in bot_repos)
-                if text != es.waiting:
-                    out.say(f"{entry_prefix(entry)}{text}")
-            es.waiting = text
+            es.wait_from = wait_start(
+                es.wait_from, es.first_seen, builds.get(entry.key, ())
+            )
+            self._waiting(out, snapshot, entry, row, mismatch, es.wait_from)
             if (
                 ended := self._follow_up_timer(out, snapshot, entry, builds)
             ) is not None:
@@ -167,6 +168,33 @@ class WatchChecks(WatchBase):
         if stuck:
             return self._end(out, "stuck", stuck, detail)
         return None
+
+    def _waiting(  # pylint: disable=too-many-arguments,too-many-positional-arguments
+        self,
+        out: Out,
+        snapshot: HubSnapshot,
+        entry: Entry,
+        row: RowView,
+        mismatch: MismatchResult | None,
+        since: datetime | None,
+    ) -> str | None:
+        """Print ``waiting:`` when its cause changed; remember the cause.
+
+        Returns:
+            The waiting text (``EVENT: waiting`` detail); ``None`` when not waiting.
+        """
+        es = self._state.entries[entry.key]
+        if mismatch is None:
+            es.waiting = None
+            return None
+        text = waiting_text(
+            mismatch, row.repo_name in snapshot.launch_repos.get("bot", ())
+        )
+        cause = waiting_cause(text)
+        if cause != es.waiting:
+            out.say(entry_prefix(entry) + waiting_line(text, since))
+        es.waiting = cause
+        return text
 
     def _follow_up_timer(
         self,

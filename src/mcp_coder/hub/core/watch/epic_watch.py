@@ -14,7 +14,9 @@ state) and the keys of its other events, each printed once.
 
 from __future__ import annotations
 
+import dataclasses
 from collections.abc import Mapping, Sequence
+from datetime import datetime
 
 from mcp_coder.jenkins_operations.builds import describe
 from mcp_coder.jenkins_operations.log_cache import LogCache
@@ -26,7 +28,7 @@ from ..labels import LabelCatalogue
 from ..model import HubSnapshot, IssueKey
 from ..repos import RepoRegistry
 from ..sources.jenkins import FINISHED_BUILDS
-from .builds import build_key, stalled_lines
+from .builds import build_key, named, stalled_lines
 from .epic import (
     EntryState,
     candidates,
@@ -36,13 +38,15 @@ from .epic import (
     is_member,
     no_candidates_note,
 )
-from .labels import waiting_text
-from .lines import entry_prefix, event_text, result_text
-from .options import Entry, WatchOptions
-from .state import Out, StepOutput, any_running
+from .lines import entry_prefix, event_text, result_text, stamped
+from .options import QUIET_LINE_AFTER, Entry, WatchOptions
+from .state import Out, StepOutput, any_running, wait_start
 from .step import Watch
 
 Builds = Mapping[IssueKey, Sequence[BuildInfo]]
+
+QUIET_LINE = "still watching"
+"""Epic mode's quiet-period line: no ``EVENT:``, so ``/epic_run`` does not act."""
 
 
 class EpicWatch(Watch):  # pylint: disable=too-many-instance-attributes
@@ -72,6 +76,28 @@ class EpicWatch(Watch):  # pylint: disable=too-many-instance-attributes
         self._reported: set[tuple[IssueKey, EntryState]] = set()
         self._events: set[tuple[object, ...]] = set()
         self._noted = False
+        self._said_at: datetime | None = None
+
+    # ------------------------------------------------------------------ step
+
+    def step(self, snapshot: HubSnapshot | None, now: datetime) -> StepOutput:
+        """Add ``still watching`` after ``QUIET_LINE_AFTER`` without a printed line.
+
+        Returns:
+            ``Watch.step``'s output, or the quiet line when it has none.
+        """
+        output = super().step(snapshot, now)
+        if output.lines or not self._state.started:
+            self._said_at = now
+            return output
+        if (
+            output.exit_code is None
+            and self._said_at is not None
+            and now - self._said_at >= QUIET_LINE_AFTER
+        ):
+            self._said_at = now
+            return dataclasses.replace(output, lines=(stamped(now, QUIET_LINE),))
+        return output
 
     # ------------------------------------------------------------------ lookups
 
@@ -159,6 +185,8 @@ class EpicWatch(Watch):  # pylint: disable=too-many-instance-attributes
         """Count the builds of newly watched keys as seen: no build line, no result.
 
         Before the start only finished builds: the start prints running ones.
+        A running build without a name of its own is not recorded: its line
+        prints once it is named.
         """
         if not new:
             return
@@ -172,7 +200,10 @@ class EpicWatch(Watch):  # pylint: disable=too-many-instance-attributes
         if statuses is None:
             return
         for build in self._listed_builds(snapshot):
-            if self._build_key(build) in new and (started or build.status != "running"):
+            running = build.status == "running"
+            if running and not (started and named(build)):
+                continue
+            if self._build_key(build) in new:
                 statuses[build_key(build)] = build.status
 
     def _gate_ready(self, snapshot: HubSnapshot) -> bool:
@@ -286,19 +317,25 @@ class EpicWatch(Watch):  # pylint: disable=too-many-instance-attributes
         for entry in entries:
             state_key = self._state_key(snapshot, builds, entry.key)
             if state_key not in self._reported:
-                self._row_event(out, snapshot, entry, state_key)
+                self._row_event(
+                    out, snapshot, entry, state_key, builds.get(entry.key, ())
+                )
 
     def _stalled(
         self, out: Out, snapshot: HubSnapshot, entry: Entry, own: Sequence[BuildInfo]
     ) -> None:
-        """Once per quiet spell of the entry's running build: tail, ``EVENT: stalled``."""
+        """Once per quiet spell of the entry's named running build: tail, ``EVENT: stalled``."""
         row = self._row(snapshot, entry.key)
         cell = row.cells.get(JENKINS_CELL) if row is not None else None
         tail = cell.log_tail if cell is not None else None
         if tail is None or tail.quiet_since is None:
             return
         build = next(
-            (b for b in own if b.number == tail.number and b.status == "running"),
+            (
+                b
+                for b in own
+                if b.number == tail.number and b.status == "running" and named(b)
+            ),
             None,
         )
         if build is None or not self._fresh(
@@ -314,9 +351,13 @@ class EpicWatch(Watch):  # pylint: disable=too-many-instance-attributes
         self._event(out, "stalled", entry, "")
 
     def _heartbeat(self, out: Out, entry: Entry, own: Sequence[BuildInfo]) -> None:
-        """Once per ``--report`` interval from a running build's start: ``still``, event."""
+        """Once per ``--report`` interval from a running build's start: ``still``, event.
+
+        A running build without a name of its own gets none, as its
+        ``running`` line waits for the name.
+        """
         for build in sorted(own, key=lambda b: (b.timestamp, b.number)):
-            if build.status != "running":
+            if build.status != "running" or not named(build):
                 continue
             intervals = (out.now - build.timestamp) // self.options.report
             if intervals < 1 or not self._fresh(
@@ -331,7 +372,9 @@ class EpicWatch(Watch):  # pylint: disable=too-many-instance-attributes
     ) -> None:
         """Decide an armed read once the entry's build ended; once per state.
 
-        An open issue without its row yet keeps the read armed.
+        An open issue without its row yet keeps the read armed. ``done``
+        prints once per entry: a later label change of a closed issue is
+        no new result.
         """
         es = self._state.entries[entry.key]
         issue = snapshot.issues.get(entry.key)
@@ -354,20 +397,24 @@ class EpicWatch(Watch):  # pylint: disable=too-many-instance-attributes
             return
         self._reported.add(state_key)
         name, detail, commands = decided
+        if name == "done" and not self._fresh(("done", entry.key)):
+            return
         if commands is not None:
             out.say(f"{entry_prefix(entry)}next: {commands}")
         self._event(out, name, entry, detail)
 
-    def _row_event(
+    def _row_event(  # pylint: disable=too-many-arguments,too-many-positional-arguments
         self,
         out: Out,
         snapshot: HubSnapshot,
         entry: Entry,
         state_key: tuple[IssueKey, EntryState],
+        own: Sequence[BuildInfo],
     ) -> None:
         """Apply the ``MISMATCH`` cell: ``stuck`` once per state, ``waiting:`` lines.
 
-        A pickup label held for ``--idle`` gives one ``EVENT: waiting`` per wait.
+        A pickup label held for ``--idle`` from the wait start (``wait_start``
+        over the entry's builds ``own``) gives one ``EVENT: waiting`` per wait.
         """
         row = self._row(snapshot, entry.key)
         if row is None:
@@ -379,14 +426,8 @@ class EpicWatch(Watch):  # pylint: disable=too-many-instance-attributes
             if self._fresh(("stuck", *state_key)):
                 self._event(out, "stuck", entry, f"{label} ({mismatch.reason})")
             return
-        text = None
-        if mismatch is not None:
-            bot_on = row.repo_name in snapshot.launch_repos.get("bot", ())
-            text = waiting_text(mismatch, bot_on)
-            if text != es.waiting:
-                out.say(f"{entry_prefix(entry)}{text}")
-        es.waiting = text
-        since = es.first_seen
+        since = es.wait_from = wait_start(es.wait_from, es.first_seen, own)
+        text = self._waiting(out, snapshot, entry, row, mismatch, since)
         if text is None or since is None or out.now - since < self.options.idle:
             return
         if self._fresh(("waiting", entry.key, es.printed, since)):

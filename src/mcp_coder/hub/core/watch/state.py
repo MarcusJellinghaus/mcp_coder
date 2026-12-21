@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Literal
 
+from mcp_coder.jenkins_operations.builds import build_end
 from mcp_coder.jenkins_operations.models import BuildInfo
 
 from ..model import HubSnapshot, IssueKey
@@ -50,7 +51,11 @@ class EntryState:
     cache_checked: bool = False
     """The not-in-cache check ran on a successful read of the entry's repo."""
     waiting: str | None = None
-    """Text of the last ``waiting:`` line while the rule still fires."""
+    """Cause (``waiting_cause``) of the last ``waiting:`` line while the rule still fires."""
+    logged: str | None = None
+    """Label the last log-scan ``  label:`` line announced; cleared by the next label change read."""
+    wait_from: datetime | None = None
+    """Wait start of the last ``waiting:`` check; only ever raised (``wait_start``)."""
 
 
 @dataclass
@@ -121,6 +126,23 @@ def jenkins_state(snapshot: HubSnapshot) -> tuple[JenkinsState | None, str | Non
 def any_running(builds: Iterable[BuildInfo]) -> bool:
     """Return whether one of the builds runs."""
     return any(build.status == "running" for build in builds)
+
+
+def wait_start(
+    previous: datetime | None, first_seen: datetime | None, builds: Iterable[BuildInfo]
+) -> datetime | None:
+    """Return the wait start: the latest of ``previous``, ``first_seen`` and a build end.
+
+    ``previous`` is the stored wait start, ``first_seen`` the label's first
+    sighting, the build ends those of the entry's finished builds; a running
+    build or one without a duration has none. ``previous`` keeps the start
+    from moving back when the entry's last build drops out of the build list
+    (``RECENT_LIMIT`` newest builds per job path).
+    """
+    ends = [build_end(b) for b in builds if b.status != "running"]
+    return max(
+        (t for t in (previous, first_seen, *ends) if t is not None), default=None
+    )
 
 
 def newest(builds: Iterable[BuildInfo]) -> BuildInfo | None:

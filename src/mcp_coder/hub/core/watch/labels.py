@@ -6,7 +6,9 @@ the result comes from the row's ``WHOSE_TURN`` cell, never from display text.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Sequence
+from datetime import datetime
 
 from mcp_coder.jenkins_operations.console_log import status_labels
 from mcp_coder.jenkins_operations.label_mismatch import MismatchResult
@@ -62,6 +64,18 @@ def waiting_text(mismatch: MismatchResult, launch_bot_on: bool) -> str:
     if launch_bot_on:
         return mismatch.reason
     return f"{mismatch.reason}; {LAUNCH_BOT_OFF}"
+
+
+def waiting_cause(text: str) -> str:
+    """Return the ``waiting:`` text without numbers: a count change alone is no new cause."""
+    return re.sub(r"\d+", "", text)
+
+
+def waiting_line(text: str, since: datetime | None) -> str:
+    """Return ``<text>; waiting since HH:MM`` (local time); ``text`` without a start."""
+    if since is None:
+        return text
+    return f"{text}; waiting since {since.astimezone():%H:%M}"
 
 
 def is_failure(label: str, catalogue: LabelCatalogue) -> bool:

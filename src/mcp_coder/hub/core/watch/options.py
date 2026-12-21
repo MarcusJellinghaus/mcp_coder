@@ -20,6 +20,12 @@ IDLE_MINUTES = timedelta(minutes=10)
 """Mode ``issue`` at a ``bots_follow_up`` label: ``your-turn`` after this unchanged."""
 JENKINS_ERROR_WINDOW = timedelta(minutes=5)
 """Jenkins failing on every snapshot this long ends the watch (``jenkins-error``)."""
+QUIET_LINE_AFTER = timedelta(minutes=25)
+"""Epic mode: a ``still watching`` line after this long without a printed line.
+
+Below the Monitor's 30 min and the follower's 35-min idle limit
+(``IDLE_LIMIT_SECONDS`` in ``utils/watch_follow.py``).
+"""
 
 
 @dataclass(frozen=True)

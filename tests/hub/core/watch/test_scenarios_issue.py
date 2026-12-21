@@ -25,6 +25,7 @@ from tests.hub.core.watch.harness import (
     WatchHarness,
     issue_entry,
     make_build,
+    waiting_since,
 )
 from tests.hub.session_fixtures import make_assessment, make_session
 
@@ -125,11 +126,22 @@ def test_wc18_log_label_then_read_gives_your_turn(make_harness: MakeHarness) -> 
     assert harness.lines() == started(IMPL) + [
         build_line("success"),
         f"  label: {IMPL} → {REVIEW}",
-        ts(f"label: {REVIEW}"),
         NEXT_REVIEW,
         ts(f"RESULT: your-turn {REVIEW}"),
     ]
     assert not harness.options.log_dir.exists()
+
+
+def test_wc97_no_label_line_when_the_log_repeats_the_label(
+    make_harness: MakeHarness,
+) -> None:
+    harness = start_running(make_harness, REVIEW)
+    harness.jenkins.finish(7, "success", harness.clock(), label_log(IMPL, REVIEW))
+
+    assert harness.run(LONG) == 0
+    lines = harness.lines()
+    assert build_line("success") in lines
+    assert not [text for text in lines if text.startswith("  label: ")], lines
 
 
 def test_wc19_two_reads_without_status_label(make_harness: MakeHarness) -> None:
@@ -254,7 +266,7 @@ def test_wc27_wc28_pickup_label_waits_then_idle(
     assert harness.lines() == [
         ts(f"label: {READY_PR}"),
         ts("watching 43; 0 builds known"),
-        ts(f"{WAITING_IDLE}{suffix}"),
+        ts(f"{WAITING_IDLE}{suffix}{waiting_since(START)}"),
         ts("RESULT: idle"),
     ]
     assert harness.clock() - START == timedelta(minutes=20)
@@ -339,6 +351,31 @@ def test_wc31_build_waiting_for_an_agent_counts_as_queued(
     assert lines[-1] == ts("RESULT: problem")
 
 
+def test_wc96_running_line_waits_for_the_build_name(
+    make_harness: MakeHarness,
+) -> None:
+    harness = make_harness()
+    harness.cache.set_issue(labels=[IMPL])
+    harness.start()
+    unnamed = replace(
+        make_build(9, status="running"), display_name="#9", timestamp=harness.clock()
+    )
+    harness.jenkins.put(unnamed)
+    for _ in range(3):
+        harness.advance()
+    head = [ts(f"label: {IMPL}"), ts("watching 43; 0 builds known")]
+    assert harness.lines() == head
+
+    harness.jenkins.put(
+        replace(unnamed, display_name="mcp_coder - #43 - implement - #9")
+    )
+    for _ in range(3):
+        harness.advance()
+
+    assert harness.exit_code is None
+    assert harness.lines() == [*head, build_line("running", 9)]
+
+
 SCANNED_LOG = (
     "Started\n"
     "command execution ===\n"
@@ -396,7 +433,6 @@ def run_to_pr_created(make_harness: MakeHarness) -> WatchHarness:
     assert harness.lines() == started(PR_CREATING, step="create-pr") + [
         build_line("success", step="create-pr"),
         f"  label: {PR_CREATING} → {PR_CREATED}",
-        ts(f"label: {PR_CREATED}"),
         ts("PR created"),
     ]
     return harness
