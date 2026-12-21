@@ -42,9 +42,9 @@ See [step_2.md](./steps/step_2.md)
 ### Step 3: Rewire `ci.yml` and add the guard test
 See [step_3.md](./steps/step_3.md)
 
-- [ ] Implementation (tests + production code): guard tests, `find_marker_wiring_problems` and `ALLOW_LIST` in `tests/test_ci_markers.py`, `ci.yml` filters/`-rfEs`/JUnit uploads/env var, remove `langchain-integration` job, `coverage.needs`
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code): guard tests, `find_marker_wiring_problems` and `ALLOW_LIST` in `tests/test_ci_markers.py`, `ci.yml` filters/`-rfEs`/JUnit uploads/env var, remove `langchain-integration` job, `coverage.needs`
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 4: Docs and docstrings
 See [step_4.md](./steps/step_4.md)
