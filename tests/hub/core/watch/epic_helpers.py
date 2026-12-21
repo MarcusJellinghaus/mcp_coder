@@ -7,6 +7,7 @@ named by their number. Import ``fixture_make_harness`` into a test module (as
 
 from __future__ import annotations
 
+import os
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import replace
 from datetime import timedelta
@@ -77,15 +78,32 @@ def set_epic(
     *,
     state: str = "open",
     fields: bool = True,
+    body: str = "",
 ) -> None:
     """Put epic #40 into the cache with ``children`` as its ``sub_issues`` refs.
 
-    ``fields=False`` leaves the ``sub_issues`` field out (an old cache).
+    ``fields=False`` leaves the ``sub_issues`` field out (an old cache);
+    ``body`` is the epic's body text.
     """
     harness.cache.set_issue(40, [], state=state)
+    epic = cast(dict[str, Any], harness.cache.issues["mcp_coder"][40])
+    epic["body"] = body
     if fields:
-        epic = cast(dict[str, Any], harness.cache.issues["mcp_coder"][40])
         epic["sub_issues"] = [make_ref(repo, number) for repo, number in children]
+
+
+def write_run_toml(harness: WatchHarness, text: str) -> None:
+    """Write ``version = 1`` and ``text`` as the run folder's ``run.toml``; bump its mtime.
+
+    The mtime moves at least 1 s past the previous file's, so the reader
+    sees every write as a change.
+    """
+    path = harness.options.log_dir / "run.toml"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    old = path.stat().st_mtime_ns if path.exists() else 0
+    path.write_text("version = 1\n" + text, encoding="utf-8")
+    mtime = max(path.stat().st_mtime_ns, old + 1_000_000_000)
+    os.utime(path, ns=(mtime, mtime))
 
 
 def set_pr(harness: WatchHarness, health: PrHealth) -> None:
@@ -119,16 +137,20 @@ def fixture_make_harness(
 ) -> Iterator[MakeHarness]:
     """Return a factory of mode-``epic`` harnesses (Launch bot on); stop them after.
 
-    After the test, every key set the watch asked for must hold the epic.
+    The run folder (``log_dir``) exists, as the CLI creates it before the
+    watch starts. After the test, every key set the watch asked for must
+    hold the epic.
     """
     made: list[WatchHarness] = []
 
     def make(**overrides: Any) -> WatchHarness:
         options = WatchOptions(mode="epic", epic=EPIC, log_dir=tmp_path / "logs")
+        options = replace(options, **overrides)
+        options.log_dir.mkdir(parents=True, exist_ok=True)
         harness = WatchHarness(
             tmp_path,
             monkeypatch,
-            replace(options, **overrides),
+            options,
             hub_json={"launch": {"bot": True}},
         )
         made.append(harness)

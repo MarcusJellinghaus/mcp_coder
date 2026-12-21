@@ -1,23 +1,25 @@
-"""Epic mode's rules, computed from each snapshot: candidates, members, done.
+"""Epic mode's rules, computed from each snapshot: sub-issues, entries, done.
 
-The candidates of an epic are its sub-issues in configured repos: the
+``candidates`` returns an epic's sub-issues in configured repos: the
 ``LinkIndex.epics`` children of an open epic, else the sub-issue refs of the
-cached epic (a closed epic is no ``LinkIndex`` parent). A candidate is a
-member while it is open at one bot (pickup / busy) or ``bots_follow_up``
-label. The epic is done when it is closed, or when every candidate is closed,
-at a merged label, or gone from a successfully read cache.
+cached epic (a closed epic is no ``LinkIndex`` parent). They are one part of
+the run set (``epic_run.run_set``), where the watch's entries come from. A
+run-set member joins as an entry while ``is_member`` holds: open at one bot
+(pickup / busy) or ``bots_follow_up`` label. The epic is done when it is
+closed, or when every given key (the unheld members) is closed, at a merged
+label, or gone from a successfully read cache.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 
 from mcp_coder.jenkins_operations.models import BuildInfo
 from mcp_coder.mcp_workspace_github import IssueData
 
 from ..labels import LabelCatalogue
 from ..links import ref_key
-from ..model import HubSnapshot, IssueKey
+from ..model import HubSnapshot, IssueKey, LinkIndex
 from ..repos import RepoRegistry
 from .labels import issue_status
 from .state import newest
@@ -33,17 +35,19 @@ _NO_FIELDS = (
 
 
 def candidates(
-    snapshot: HubSnapshot, epic: IssueKey, registry: RepoRegistry
+    issues: Mapping[IssueKey, IssueData],
+    links: LinkIndex,
+    epic: IssueKey,
+    registry: RepoRegistry,
 ) -> tuple[IssueKey, ...]:
     """Return the epic's sub-issues in configured repos, in link order.
 
-    ``LinkIndex.epics[epic]``, else the sub-issue refs of
-    ``snapshot.issues[epic]`` (a closed epic is not in ``LinkIndex``). Never
-    the epic itself.
+    ``links.epics[epic]``, else the sub-issue refs of ``issues[epic]`` (a
+    closed epic is not in ``LinkIndex``). Never the epic itself.
     """
-    keys = snapshot.links.epics.get(epic)
+    keys = links.epics.get(epic)
     if keys is None:
-        issue = snapshot.issues.get(epic)
+        issue = issues.get(epic)
         refs = (issue.get("sub_issues") or []) if issue is not None else []
         keys = tuple(
             ref_key(registry, ref["repo_full_name"], ref["number"]) for ref in refs
@@ -68,7 +72,7 @@ def is_member(snapshot: HubSnapshot, key: IssueKey, labels: LabelCatalogue) -> b
     )
 
 
-def _merged(issue: IssueData, labels: LabelCatalogue) -> bool:
+def is_merged(issue: IssueData, labels: LabelCatalogue) -> bool:
     """Return whether the issue carries the merged status label."""
     return any(
         info is not None and info.internal_id == "merged"
@@ -83,18 +87,18 @@ def epic_done(
     labels: LabelCatalogue,
     read: Callable[[IssueKey], bool],
 ) -> bool:
-    """Return whether the epic is closed, or every candidate is finished.
+    """Return whether the epic is closed, or every key is finished.
 
     Args:
         snapshot: The hub snapshot.
         epic: The epic's key.
-        keys: The candidates (and the ``--issues`` extras).
+        keys: The run set's members not held in ``run.toml``.
         labels: The workflow labels.
         read: Whether the key's repo was read successfully; a key missing
             from the cache counts as gone only then.
 
     Returns:
-        ``True`` for a closed epic, or for candidates that are all closed,
+        ``True`` for a closed epic, or for keys that are all closed,
         at a merged label, or gone from the cache; ``False`` without any.
     """
     issue = snapshot.issues.get(epic)
@@ -107,7 +111,7 @@ def epic_done(
         if child is None:
             if not read(key):
                 return False
-        elif child["state"] != "closed" and not _merged(child, labels):
+        elif child["state"] != "closed" and not is_merged(child, labels):
             return False
     return True
 

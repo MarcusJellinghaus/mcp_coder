@@ -31,6 +31,7 @@ from tests.hub.core.watch.epic_helpers import (
     set_epic,
     ts,
     wait_count,
+    write_run_toml,
 )
 from tests.hub.core.watch.epic_helpers import (
     fixture_make_harness as fixture_make_harness,
@@ -39,6 +40,7 @@ from tests.hub.core.watch.harness import (
     JOB,
     MCP_CODER,
     MINUTE,
+    OTHER,
     START,
     WatchHarness,
     make_build,
@@ -74,6 +76,7 @@ def test_wc71_log_label_then_read_gives_an_event(make_harness: MakeHarness) -> N
         f"  label: {PLANNING} → {PLAN_REVIEW}",
         ts("43 next: /plan_review_supervisor"),
         event(f"your-turn 43 {PLAN_REVIEW}"),
+        event("nothing-left 43,44"),
         QUIET,
     ]
 
@@ -413,28 +416,6 @@ def test_wc77_stuck_event_and_the_entry_stays(make_harness: MakeHarness) -> None
     ]
 
 
-def test_wc78_since_findings_of_open_candidates(make_harness: MakeHarness) -> None:
-    harness = make_harness(since=120.0)
-    set_epic(harness)
-    harness.cache.set_issue(43, [IMPL])
-    harness.cache.set_issue(44, [PLAN_REVIEW])
-    harness.jenkins.builds = [
-        make_build(1, status="failure", minutes_ago=15, minutes=5),
-        make_build(2, status="failure", issue=44, minutes_ago=40, minutes=10),
-    ]
-    harness.start()
-    harness.wait_for("watching", LONG)
-
-    assert harness.lines() == [
-        ts(f"43 label: {IMPL}"),
-        ts(f"unresolved 43: {JOB} #1 failure"),
-        ts(f"unresolved 44: {JOB} #2 failure"),
-        event("unresolved 43"),
-        event("unresolved 44"),
-        ts("watching 43; 2 builds known"),
-    ]
-
-
 def test_wc79_one_event_per_state(make_harness: MakeHarness) -> None:
     step = 2 * MINUTE  # every step reads the issue
     harness = make_harness()
@@ -453,8 +434,10 @@ def test_wc79_one_event_per_state(make_harness: MakeHarness) -> None:
         ts(f"43 label: {PLAN_REVIEW}"),
         ts("43 next: /plan_review_supervisor"),
         event(f"your-turn 43 {PLAN_REVIEW}"),
+        event("nothing-left 43"),
         ts(f"43 label: {IMPL}"),
         ts(f"43 label: {PLAN_REVIEW}"),
+        event("nothing-left 43"),
     ]
 
 
@@ -478,30 +461,7 @@ def test_wc79_child_no_longer_a_sub_issue_leaves_silently(
     assert not any("EVENT: your-turn 44" in line for line in lines)
 
 
-def test_wc80_watch_only_decides_on_the_first_read_after_start(
-    make_harness: MakeHarness,
-) -> None:
-    harness = make_harness(watch_only=True)
-    set_epic(harness)
-    harness.cache.set_issue(43, [IMPL, "Epic"])
-    harness.cache.set_issue(44, [IMPL], blocked_by_open=1)
-    harness.start()
-    harness.wait_for("watching", LONG)
-    assert not any("EVENT:" in line for line in harness.lines())
-    harness.wait_for("EVENT: your-turn 44", LONG)
-
-    assert harness.lines() == [
-        ts(f"43 label: {IMPL}"),
-        ts(f"44 label: {IMPL}"),
-        ts("watching 43,44; 0 builds known"),
-        event(f"your-turn 43 {IMPL} (Epic)"),
-        event(f"your-turn 44 {IMPL} (blocked by dependency)"),
-    ]
-
-
-def test_wc80_without_watch_only_events_follow_the_start(
-    make_harness: MakeHarness,
-) -> None:
+def test_label_results_follow_the_start(make_harness: MakeHarness) -> None:
     harness = make_harness()
     set_epic(harness)
     harness.cache.set_issue(43, [IMPL, "Epic"])
@@ -516,3 +476,105 @@ def test_wc80_without_watch_only_events_follow_the_start(
         event(f"your-turn 43 {IMPL} (Epic)"),
         event(f"your-turn 44 {IMPL} (blocked by dependency)"),
     ]
+
+
+UNWATCHED_NOTE = (
+    "note: nobody/else#3: repo without a [coordinator.repos.*] section; "
+    "watched, not offered"
+)
+CHILDREN_BODY = """Intro
+
+## Children in other repos
+
+- owner/repo#12
+- nobody/else#3
+
+## Related
+
+- owner/repo#13
+"""
+
+
+def test_wc105_child_under_children_in_other_repos_is_a_member(
+    make_harness: MakeHarness,
+) -> None:
+    harness = make_harness()
+    set_epic(harness, (), body=CHILDREN_BODY)
+    harness.cache.set_issue(12, [IMPL], section="other")
+    harness.cache.set_issue(13, [IMPL], section="other")
+    harness.jenkins.builds = [
+        make_build(2, status="running", issue=12, repo="other", minutes_ago=10),
+        make_build(3, status="running", issue=13, repo="other", minutes_ago=10),
+    ]
+    harness.start()
+    harness.wait_for("watching", LONG)
+    harness.jenkins.finish(2, "failure", harness.clock())
+    harness.jenkins.finish(3, "failure", harness.clock())
+    harness.wait_for("EVENT: problem owner/repo#12", LONG)
+    run_for(harness, 5 * MINUTE)
+
+    lines = harness.lines()
+    assert lines.count(ts(UNWATCHED_NOTE)) == 1
+    assert [line for line in lines if UNWATCHED_NOTE not in line][:3] == [
+        ts("running  #2  other - #12 - implement - #2"),
+        ts(f"owner/repo#12 label: {IMPL}"),
+        ts("watching owner/repo#12; 1 builds known"),
+    ]
+    assert not any("#13" in line for line in lines), lines
+    assert all((OTHER, 13) not in keys for keys in harness.key_sets)
+
+
+def test_wc108_added_issue_stays_a_member_without_its_blocker_link(
+    make_harness: MakeHarness,
+) -> None:
+    k9 = (OTHER, 9)
+    harness = make_harness()
+    set_epic(harness, (K43,))
+    harness.cache.set_issue(43, [PLAN_REVIEW], blocked_by=[(OTHER, 9, "open")])
+    harness.cache.set_issue(9, [IMPL], section="other")
+    write_run_toml(harness, 'added = ["owner/repo#9"]\n')
+    harness.start()
+    harness.wait_for("watching", LONG)
+
+    assert harness.lines() == [
+        ts(f"owner/repo#9 label: {IMPL}"),
+        ts("watching owner/repo#9; 0 builds known"),
+    ]
+    harness.cache.set_issue(43, [PLAN_REVIEW])
+    run_for(harness, 5 * MINUTE)
+    harness.cache.set_issue(9, [PLAN_REVIEW], section="other")
+    harness.wait_for("EVENT: your-turn owner/repo#9", LONG)
+
+    assert ts(f"owner/repo#9 label: {PLAN_REVIEW}") in harness.lines()
+    assert k9 in harness.key_sets[-1]
+    assert not any("outside" in line for line in harness.lines())
+
+
+def test_wc107_outside_blocker_joins_the_scope_and_an_epic_is_not_offered(
+    make_harness: MakeHarness,
+) -> None:
+    k9 = (OTHER, 9)
+    note = "note: owner/repo#9: an epic; watched, not offered"
+    harness = make_harness()
+    set_epic(harness, (K43,))
+    harness.cache.set_issue(43, [IMPL])
+    harness.start()
+    harness.wait_for("watching", LONG)
+    assert all(k9 not in keys for keys in harness.key_sets)
+
+    harness.cache.set_issue(43, [IMPL], blocked_by=[(OTHER, 9, "open")])
+    end = harness.clock() + LONG
+    while not harness.key_sets or k9 not in harness.key_sets[-1]:
+        assert harness.clock() < end, harness.key_sets
+        harness.advance()
+    run_for(harness, 3 * MINUTE)
+    assert not any("owner/repo#9" in line for line in harness.lines())
+
+    harness.cache.set_issue(9, ["Epic"], section="other")
+    harness.wait_for(note, LONG)
+    run_for(harness, 10 * MINUTE)
+
+    lines = harness.lines()
+    assert lines.count(ts(note)) == 1
+    assert [line for line in lines if "owner/repo#9" in line] == [ts(note)]
+    assert k9 in harness.key_sets[-1]

@@ -13,7 +13,7 @@ from typing import Any
 
 import pytest
 
-from mcp_coder.hub.core.watch.options import Entry
+from mcp_coder.hub.core.watch.options import QUIET_LINE_AFTER
 from mcp_coder.utils import watch_follow
 from tests.hub.core.watch.epic_helpers import (
     IMPL,
@@ -27,6 +27,7 @@ from tests.hub.core.watch.epic_helpers import (
     PLAN_REVIEW,
     PR_CREATED,
     QUIET,
+    READY_PR,
     MakeHarness,
     event,
     line43,
@@ -35,11 +36,19 @@ from tests.hub.core.watch.epic_helpers import (
     set_epic,
     set_pr,
     ts,
+    write_run_toml,
 )
 from tests.hub.core.watch.epic_helpers import (
     fixture_make_harness as fixture_make_harness,
 )
-from tests.hub.core.watch.harness import MINUTE, WatchHarness, make_build
+from tests.hub.core.watch.harness import (
+    MCP_CODER,
+    MINUTE,
+    START,
+    WatchHarness,
+    make_build,
+    waiting_since,
+)
 
 
 def _start_running_43(make_harness: MakeHarness) -> WatchHarness:
@@ -105,16 +114,114 @@ def test_wc82_children_gone_from_the_cache_is_done(make_harness: MakeHarness) ->
     assert harness.lines()[-1] == ts(f"RESULT: done 40{LISTED}")
 
 
-def test_wc83_jenkins_error_ends_the_epic_watch(make_harness: MakeHarness) -> None:
+def test_wc83_jenkins_outage_does_not_end_the_epic_watch(
+    make_harness: MakeHarness,
+) -> None:
     harness = _start_running_43(make_harness)
     harness.jenkins.error = "down"
+    run_for(harness, 10 * MINUTE)
+    harness.jenkins.error = None
+    harness.wait_for("jenkins-back", LONG)
 
-    assert harness.run(LONG) == 3
     assert harness.lines() == RUNNING_43_START + [
         ts("Jenkins error: down"),
-        ts("Jenkins error: down"),
-        ts(f"RESULT: jenkins-error{LISTED}"),
+        ts("jenkins-down: down"),
+        ts("jenkins-back"),
     ]
+    assert harness.exit_code is None
+    assert not any("RESULT:" in line for line in harness.out)
+
+
+def test_jenkins_down_at_start_keeps_the_follower_alive(
+    make_harness: MakeHarness,
+) -> None:
+    harness = make_harness()
+    set_epic(harness, (K43,))
+    harness.cache.set_issue(43, [IMPL])
+    harness.jenkins.error = "down"
+    harness.start()
+    said = [harness.clock()] if harness.out else []
+    end = harness.clock() + timedelta(minutes=60)
+    while harness.clock() < end:
+        before = len(harness.out)
+        harness.advance(5 * MINUTE)
+        assert harness.exit_code is None, harness.lines()
+        if len(harness.out) > before:
+            said.append(harness.clock())
+
+    lines = harness.lines()
+    assert lines.count(ts("jenkins-down: down")) == 1
+    assert QUIET in lines
+    times = [START, *said, harness.clock()]
+    gaps = [b - a for a, b in zip(times, times[1:], strict=False)]
+    assert max(gaps) <= QUIET_LINE_AFTER, lines
+
+
+WAITING_IDLE = "waiting: nothing running or queued"
+
+
+def _start_ready_pr(make_harness: MakeHarness, idle: timedelta) -> WatchHarness:
+    """Start watching 43 at ``status-08`` with nothing running or queued."""
+    harness = make_harness(idle=idle)
+    set_epic(harness, (K43,))
+    harness.cache.set_issue(43, [READY_PR])
+    harness.start()
+    harness.wait_for("43 waiting:", LONG)
+    return harness
+
+
+def test_no_waiting_event_from_a_stale_listing(make_harness: MakeHarness) -> None:
+    idle = timedelta(minutes=20)
+    harness = _start_ready_pr(make_harness, idle)
+    assert ts(f"43 {WAITING_IDLE}{waiting_since(START)}") in harness.lines()
+    assert not any("EVENT:" in line for line in harness.out)
+
+    # the machine sleeps: no engine tick, the step sees the last, old snapshot
+    harness.clock.advance(timedelta(hours=1))
+    woke = harness.watch.step(harness.recorder.last, harness.clock())
+    harness.out.extend(woke.lines)
+    assert not any("EVENT: waiting" in line for line in woke.lines), woke.lines
+
+    harness.advance()
+    fresh = harness.clock()
+    assert not any("EVENT: waiting" in line for line in harness.out)
+
+    # the wait restarts at the first fresh listing after the sleep
+    harness.wait_for("EVENT: waiting", LONG)
+    assert harness.clock() - fresh == idle
+    assert sum("EVENT: waiting" in line for line in harness.out) == 1
+    assert harness.lines()[-1] == event(f"waiting 43 {READY_PR} ({WAITING_IDLE})")
+
+
+def test_no_stuck_during_an_outage(make_harness: MakeHarness) -> None:
+    harness = make_harness()
+    set_epic(harness, (K43,))
+    harness.cache.set_issue(43, [IMPL])
+    harness.start()
+    harness.wait_for("watching", LONG)
+    harness.advance()
+    harness.jenkins.error = "down"
+    run_for(harness, 10 * MINUTE)
+
+    lines = harness.lines()
+    assert ts("jenkins-down: down") in lines
+    assert not any("EVENT: stuck" in line for line in lines), lines
+
+
+def test_no_waiting_event_at_jenkins_back(make_harness: MakeHarness) -> None:
+    idle = timedelta(minutes=5)
+    harness = _start_ready_pr(make_harness, idle)
+    harness.advance()
+    harness.jenkins.error = "down"
+    run_for(harness, 10 * MINUTE)
+    harness.jenkins.error = None
+    harness.wait_for("jenkins-back", LONG)
+    back = harness.clock()
+
+    assert not any("EVENT: waiting" in line for line in harness.out), harness.lines()
+    harness.wait_for("EVENT: waiting", LONG)
+    assert harness.clock() - back == idle
+    assert sum("EVENT: waiting" in line for line in harness.out) == 1
 
 
 PR_CREATED_START = [
@@ -122,6 +229,7 @@ PR_CREATED_START = [
     ts("43 PR created"),
     ts("watching 43; 0 builds known"),
 ]
+MERGE_7 = event("merge 43 PR #7 unknown")
 
 
 def _start_pr_created(make_harness: MakeHarness, **overrides: Any) -> WatchHarness:
@@ -140,7 +248,7 @@ def test_wc84_no_idle_result_in_epic_mode(make_harness: MakeHarness) -> None:
     run_for(harness, timedelta(hours=3), 10 * MINUTE)
 
     # with 10-min steps a quiet line falls 30 min after the last line
-    assert harness.lines() == PR_CREATED_START + [QUIET] * 6
+    assert harness.lines() == PR_CREATED_START + [MERGE_7] + [QUIET] * 6
     raw = harness.out[-1]
     assert watch_follow.EVENT.match(raw)
     assert "EVENT:" not in raw
@@ -198,38 +306,88 @@ def test_wc86_sub_issue_of_another_repo(make_harness: MakeHarness) -> None:
     assert harness.exit_code is None
 
 
-def test_wc86_issues_add_entries_that_are_no_sub_issue(
+def test_wc86_added_issue_that_is_no_sub_issue_is_a_member(
     make_harness: MakeHarness,
 ) -> None:
-    harness = make_harness(entries=(Entry("owner/repo#12", K12),))
-    set_epic(harness, (K43,))
-    harness.cache.set_issue(43, [IMPL])
-    harness.cache.set_issue(12, [PLAN_REVIEW], section="other")
-    harness.start()
-    harness.wait_for("watching", LONG)
-
-    lines = harness.lines()
-    assert ts(f"43 label: {IMPL}") in lines
-    assert ts(f"owner/repo#12 label: {PLAN_REVIEW}") in lines
-    assert ts("watching 43,owner/repo#12; 0 builds known") in lines
-
-
-def test_wc99_done_once_per_entry(make_harness: MakeHarness) -> None:
-    harness = make_harness(entries=(Entry("owner/repo#12", K12),))
+    harness = make_harness()
     set_epic(harness, (K43,))
     harness.cache.set_issue(43, [IMPL])
     harness.cache.set_issue(12, [IMPL], section="other")
+    write_run_toml(harness, 'added = ["owner/repo#12"]\n')
     harness.start()
     harness.wait_for("watching", LONG)
-    harness.cache.set_issue(12, [IMPL], section="other", state="closed")
-    harness.wait_for("EVENT: done owner/repo#12", LONG)
-    harness.cache.set_issue(12, [MERGED], section="other", state="closed")
+
+    assert harness.lines() == [
+        ts(f"43 label: {IMPL}"),
+        ts(f"owner/repo#12 label: {IMPL}"),
+        ts("watching 43,owner/repo#12; 0 builds known"),
+    ]
+    assert K12 in harness.key_sets[-1]
+
+
+def test_wc99_done_once_per_entry(make_harness: MakeHarness) -> None:
+    k77 = (MCP_CODER, 77)
+    harness = make_harness()
+    set_epic(harness)
+    harness.cache.set_issue(43, [IMPL])
+    harness.cache.set_issue(44, [IMPL], state="closed")
+    harness.cache.set_issue(77, [IMPL])
+    harness.jenkins.builds = [make_build(1, status="running")]
+    write_run_toml(harness, 'added = ["77"]\n')
+    harness.start()
+    harness.wait_for("watching", LONG)
+    harness.cache.set_issue(77, [IMPL], state="closed")
+    harness.wait_for("EVENT: done 77", LONG)
+    harness.cache.set_issue(77, [MERGED], state="closed")
     run_for(harness, LONG)
 
     lines = harness.lines()
-    assert event("done owner/repo#12 closed") in lines
-    assert ts(f"owner/repo#12 label: {MERGED}") in lines
-    assert sum("EVENT: done owner/repo#12" in line for line in lines) == 1
+    assert lines[:4] == [
+        ts(line43("running")),
+        ts(f"43 label: {IMPL}"),
+        ts(f"77 label: {IMPL}"),
+        ts("watching 43,77; 1 builds known"),
+    ]
+    assert event("done 77 closed") in lines
+    assert sum("EVENT: done 77" in line for line in lines) == 1
+    assert not any("RESULT:" in line for line in lines)
+    assert k77 in harness.key_sets[-1]
+
+
+def test_held_member_does_not_keep_the_run_open(make_harness: MakeHarness) -> None:
+    harness = make_harness()
+    set_epic(harness)
+    harness.cache.set_issue(43, [IMPL])
+    harness.cache.set_issue(44, [PLAN_REVIEW])
+    write_run_toml(harness, 'held = ["44"]\n')
+    harness.start()
+    harness.wait_for("watching", LONG)
+    harness.cache.set_issue(43, [MERGED])
+
+    assert harness.run(LONG, 2 * MINUTE) == 0
+    assert harness.lines()[-1] == ts(f"RESULT: done 40{LISTED}")
+
+
+def test_wc104_bad_run_toml_keeps_the_last_good_values(
+    make_harness: MakeHarness,
+) -> None:
+    step = 2 * MINUTE
+    harness = make_harness()
+    set_epic(harness)
+    harness.cache.set_issue(43, [IMPL])
+    harness.cache.set_issue(44, [PLAN_REVIEW])
+    write_run_toml(harness, 'held = ["44"]\n')
+    harness.start()
+    harness.wait_for("watching", LONG)
+    write_run_toml(harness, 'held = ["4')
+    run_for(harness, 3 * step, step)
+    harness.cache.set_issue(43, [MERGED])
+
+    assert harness.run(LONG, step) == 0
+    notes = [line for line in harness.lines() if "run.toml" in line]
+    assert len(notes) == 1, notes
+    assert notes[0].startswith(ts("note: run.toml: "))
+    assert notes[0].endswith("; keeping the last good values")
 
 
 def test_wc87_merged_pr_is_your_turn_once(make_harness: MakeHarness) -> None:
@@ -239,6 +397,7 @@ def test_wc87_merged_pr_is_your_turn_once(make_harness: MakeHarness) -> None:
     run_for(harness, LONG)
 
     assert harness.lines() == PR_CREATED_START + [
+        MERGE_7,
         event(f"your-turn 43 {PR_CREATED} (no open PR)"),
         QUIET,
     ]

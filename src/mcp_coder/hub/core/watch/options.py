@@ -19,7 +19,12 @@ Mode = Literal["issue", "issues", "epic", "all"]
 IDLE_MINUTES = timedelta(minutes=10)
 """Mode ``issue`` at a ``bots_follow_up`` label: ``your-turn`` after this unchanged."""
 JENKINS_ERROR_WINDOW = timedelta(minutes=5)
-"""Jenkins failing on every snapshot this long ends the watch (``jenkins-error``)."""
+"""Jenkins failing on every snapshot this long ends the watch (``jenkins-error``).
+
+Epic mode prints ``jenkins-down`` instead and goes on.
+"""
+LISTING_FRESH = timedelta(minutes=2)
+"""Epic mode: ``stuck`` / ``waiting`` only while the build listing is younger than this."""
 QUIET_LINE_AFTER = timedelta(minutes=25)
 """Epic mode: a ``still watching`` line after this long without a printed line.
 
@@ -44,7 +49,7 @@ class WatchOptions:  # pylint: disable=too-many-instance-attributes
 
     mode: Mode
     entries: tuple[Entry, ...] = ()
-    """issue: one; issues: the listed ones; epic: ``--issues`` extras; all: none."""
+    """issue: one; issues: the listed ones; epic: none; all: none."""
     epic: IssueKey | None = None
     repos: frozenset[RepoName] = frozenset()
     """Mode ``all``: the repos with an ``executor_job_path`` at start."""
@@ -52,6 +57,7 @@ class WatchOptions:  # pylint: disable=too-many-instance-attributes
     stall: timedelta = timedelta(minutes=60)
     report: timedelta = timedelta(minutes=120)
     log_dir: Path = Path(".scratch")
+    """Folder of saved build logs; epic mode: the run folder."""
     watch_only: bool = False
     since: float | time | None = None
     """``--since``: minutes back, or a clock time; ``None`` without it."""

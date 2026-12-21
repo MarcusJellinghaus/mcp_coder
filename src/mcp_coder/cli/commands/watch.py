@@ -8,7 +8,8 @@ parser) never loads the hub engine.
 Start checks run before the engine starts, each ending the command with an
 ``mcp-coder watch: error: <text>`` line on stderr and no stdout line: GitHub
 token (2), repo resolution and section config (2), Jenkins credentials (3),
-then ``--output`` (2).
+then ``--output`` (2). Epic mode creates its run folder (the log dir) before
+``--output`` is opened.
 
 ``--follow FILE`` tails a watch's ``--output`` file through the stdlib-only
 ``utils.watch_follow``: no engine, no ``hub`` import.
@@ -153,6 +154,17 @@ def validate_watch(args: argparse.Namespace, parser: argparse.ArgumentParser) ->
             parser.error("argument --follow: not allowed with other watch options")
     if args.issue is not None and args.epic is not None:
         parser.error("argument --epic: not allowed with argument --issue")
+    if args.epic is not None:
+        # Epic mode derives its own run folder: --log-dir only at its default.
+        rejected = {
+            "--issues": args.issues is not None,
+            "--watch-only": args.watch_only,
+            "--since": args.since is not None,
+            "--log-dir": args.log_dir != WATCH_DEFAULTS["log_dir"],
+        }
+        for flag, given in rejected.items():
+            if given:
+                parser.error(f"argument {flag}: not allowed with argument --epic")
     if args.issue is not None and args.since is not None:
         parser.error("argument --since: not allowed with argument --issue")
     if args.repo is not None and (
@@ -281,13 +293,30 @@ def _config_problems(registry: RepoRegistry, sections: list[RepoSection]) -> lis
     return list(dict.fromkeys(problems))
 
 
+def _key(section: RepoSection, number: int) -> tuple[str, int]:
+    """Return the issue key ``(owner/repo, number)`` of a section's issue."""
+    return (RepoIdentifier.from_repo_url(section.repo_url).full_name, number)
+
+
 def _options(
     args: argparse.Namespace,
     registry: RepoRegistry,
     entries: list[ParsedEntry],
-    epic: ParsedEntry | None,
+    epic: tuple[str, int] | None,
+    log_dir: Path,
 ) -> WatchOptions:
-    """Return the watch options of resolved, config-checked arguments."""
+    """Return the watch options of resolved, config-checked arguments.
+
+    Args:
+        args: The parsed arguments.
+        registry: The repo registry.
+        entries: The resolved entries.
+        epic: The epic's issue key, if any.
+        log_dir: ``--log-dir``; epic mode: the run folder.
+
+    Returns:
+        The options for ``run_watch``.
+    """
     from ...hub.core.repos import (  # noqa: PLC0415  # hub stays lazy
         RepoName,
     )
@@ -296,14 +325,10 @@ def _options(
         WatchOptions,
     )
 
-    def key(section: RepoSection, number: int) -> tuple[str, int]:
-        """Return the issue key ``(owner/repo, number)`` of a section's issue."""
-        return (RepoIdentifier.from_repo_url(section.repo_url).full_name, number)
-
     watched: list[Entry] = []
     keys: set[tuple[str, int]] = set()
     for name, section, number in entries:
-        entry_key = key(section, number)
+        entry_key = _key(section, number)
         if entry_key not in keys:
             keys.add(entry_key)
             watched.append(Entry(name=name, key=entry_key))
@@ -322,12 +347,12 @@ def _options(
     return WatchOptions(
         mode=mode,
         entries=tuple(watched),
-        epic=key(epic[1], epic[2]) if epic is not None else None,
+        epic=epic,
         repos=repos if mode == "all" else frozenset(),
         idle=timedelta(minutes=args.idle),
         stall=timedelta(minutes=args.stall),
         report=timedelta(minutes=args.report),
-        log_dir=args.log_dir,
+        log_dir=log_dir,
         watch_only=args.watch_only,
         since=args.since,
     )
@@ -386,7 +411,18 @@ def _watch(args: argparse.Namespace) -> int:
     except ValueError as exc:
         _error(str(exc))
         return 3
-    options = _options(args, registry, entries, epic)
+    epic_key = _key(epic[1], epic[2]) if epic is not None else None
+    log_dir: Path = args.log_dir
+    if epic_key is not None:
+        from ...hub.core.watch.run_state import (  # noqa: PLC0415  # hub stays lazy
+            run_dir,
+        )
+
+        identifier = get_repository_identifier(Path.cwd())
+        log_dir = run_dir(epic_key, identifier.full_name if identifier else None)
+        # Before --output: the skill's output file lies inside the run folder.
+        log_dir.mkdir(parents=True, exist_ok=True)
+    options = _options(args, registry, entries, epic_key, log_dir)
     with ExitStack() as stack:
         if args.output is not None:
             try:

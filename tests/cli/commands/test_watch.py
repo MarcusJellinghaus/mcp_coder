@@ -25,6 +25,7 @@ from mcp_coder.hub.core.watch import Entry, WatchOptions
 from mcp_coder.jenkins_operations import client as jenkins_client
 from mcp_coder.mcp_workspace_github import RepoIdentifier
 from mcp_coder.utils import repo_config, user_config
+from mcp_coder.utils.tee_output import tee_output
 
 CONFIG = """
 [coordinator.repos.mcp_coder]
@@ -177,6 +178,37 @@ class TestArguments:
         captured = capsys.readouterr()
         assert captured.out == ""
         assert "unrecognized arguments" in captured.err
+
+    @pytest.mark.parametrize(
+        ("argv", "flag"),
+        [
+            (["--epic", "40", "--issues", "12"], "--issues"),
+            (["--epic", "40", "--watch-only"], "--watch-only"),
+            (["--epic", "40", "--since", "30"], "--since"),
+            (["--epic", "40", "--log-dir", "x"], "--log-dir"),
+        ],
+    )
+    def test_wx44_flag_not_allowed_with_epic_exit_2(
+        self, argv: list[str], flag: str, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        with pytest.raises(SystemExit) as exc_info:
+            _main(*argv)
+        assert exc_info.value.code == 2
+        captured = capsys.readouterr()
+        assert captured.out == ""
+        assert f"argument {flag}: not allowed with argument --epic" in captured.err
+
+    def test_epic_with_the_default_log_dir_is_valid(self) -> None:
+        args = _args("--epic", "40", "--log-dir", ".scratch")
+        assert args.log_dir == Path(".scratch")
+
+    @pytest.mark.parametrize(
+        "argv",
+        [["--issues", "12", "--watch-only"], ["--issues", "12", "--log-dir", "x"]],
+    )
+    def test_issues_keeps_watch_only_and_log_dir(self, argv: list[str]) -> None:
+        args = _args(*argv)
+        assert args.issues == "12"
 
     def test_repo_with_epic_is_valid(self) -> None:
         args = _args("--repo", "other", "--epic", "5")
@@ -424,8 +456,7 @@ class TestStartChecks:
             (["--issues", "12x"], "--issues: invalid entry '12x'"),
             (["--issues", "12", "--repo", "nosuch"], "--repo nosuch: "),
             (["--issues", "12", "--repo", "nourl"], "--repo nourl: repo_url missing"),
-            (["--epic", "5", "--issues", "abc"], "--issues: invalid entry 'abc'"),
-            (["--epic", "5", "--issues", "12", "--repo", "nosuch"], "--repo nosuch: "),
+            (["--epic", "5", "--repo", "nosuch"], "--repo nosuch: "),
         ],
     )
     def test_wc70_bad_issues_or_repo_exit_2(
@@ -445,7 +476,7 @@ class TestStartChecks:
 
     @pytest.mark.parametrize(
         "argv",
-        [["--issues", "12"], ["--epic", "5", "--issues", "12"], ["--issue", "12"]],
+        [["--issues", "12"], ["--epic", "5"], ["--issue", "12"]],
     )
     def test_wc70_bare_entry_without_repo_and_remote_exit_2(
         self,
@@ -534,25 +565,6 @@ class TestOptions:
             ("43", "mcp_coder", 43)
         ]
 
-    def test_epic_mode_with_extra_entries_and_timers(self, run: Recorder) -> None:
-        argv = ["--epic", "5", "--issues", "43", "--idle", "5", "--stall", "30"]
-        argv += ["--report", "90", "--log-dir", "logs_x", "--watch-only"]
-        argv += ["--since", "15"]
-        assert _execute(*argv) == 0
-        assert run.calls == [
-            WatchOptions(
-                mode="epic",
-                entries=(Entry("43", ("me/mcp_coder", 43)),),
-                epic=("me/mcp_coder", 5),
-                idle=timedelta(minutes=5),
-                stall=timedelta(minutes=30),
-                report=timedelta(minutes=90),
-                log_dir=Path("logs_x"),
-                watch_only=True,
-                since=15.0,
-            )
-        ]
-
     def test_all_mode_watches_the_repos_with_an_executor_job(
         self, run: Recorder
     ) -> None:
@@ -565,6 +577,93 @@ class TestOptions:
     def test_exit_code_is_the_watch_result(self, run: Recorder) -> None:
         run.body = lambda: 3
         assert _execute("--issue", "43") == 3
+
+
+class TestRunFolder:
+    """Epic mode: the run folder is created and handed over as the log dir."""
+
+    @pytest.fixture(autouse=True)
+    def _cwd(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+        monkeypatch.chdir(tmp_path)
+
+    def test_epic_mode_with_timers(self, run: Recorder) -> None:
+        argv = ["--epic", "5", "--idle", "5", "--stall", "30", "--report", "90"]
+        assert _execute(*argv) == 0
+        assert run.calls == [
+            WatchOptions(
+                mode="epic",
+                epic=("me/mcp_coder", 5),
+                idle=timedelta(minutes=5),
+                stall=timedelta(minutes=30),
+                report=timedelta(minutes=90),
+                log_dir=Path(".scratch/epic_run_5"),
+            )
+        ]
+
+    def test_wc102_default_log_dir_is_replaced_by_the_run_folder(
+        self, run: Recorder, tmp_path: Path
+    ) -> None:
+        assert _execute("--epic", "40", "--log-dir", ".scratch") == 0
+        assert run.calls[0].log_dir == Path(".scratch/epic_run_40")
+        assert (tmp_path / ".scratch" / "epic_run_40").is_dir()
+
+    def test_wc102_folder_created_before_output_is_opened(
+        self,
+        run: Recorder,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        folder = tmp_path / ".scratch" / "epic_run_40"
+        seen: list[bool] = []
+
+        def tee(path: Path) -> object:
+            seen.append(folder.is_dir())
+            return tee_output(path)
+
+        monkeypatch.setattr(watch, "tee_output", tee)
+
+        def body() -> int:
+            print("[10:00:00] watching none; 0 builds known")
+            return 0
+
+        run.body = body
+        output = ".scratch/epic_run_40/watch_1.out"
+        assert _execute("--epic", "40", "--output", output) == 0
+        assert seen == [True]
+        assert run.calls[0].log_dir == Path(".scratch/epic_run_40")
+        assert (folder / "watch_1.out").read_text(encoding="utf-8") == (
+            capsys.readouterr().out
+        )
+
+    def test_wc102_existing_folder_is_reused(
+        self, run: Recorder, tmp_path: Path
+    ) -> None:
+        folder = tmp_path / ".scratch" / "epic_run_40"
+        folder.mkdir(parents=True)
+        text = 'version = 1\nheld = ["43"]\n'
+        (folder / "run.toml").write_text(text, encoding="utf-8")
+        assert _execute("--epic", "40") == 0
+        assert run.calls[0].log_dir == Path(".scratch/epic_run_40")
+        assert (folder / "run.toml").read_text(encoding="utf-8") == text
+
+    def test_wc102_epic_in_another_repo(self, run: Recorder, tmp_path: Path) -> None:
+        assert _execute("--epic", "12", "--repo", "other") == 0
+        assert run.calls[0].epic == ("owner/repo", 12)
+        assert run.calls[0].log_dir == Path(".scratch/epic_run_owner_repo_12")
+        assert (tmp_path / ".scratch" / "epic_run_owner_repo_12").is_dir()
+
+    def test_wc102_no_git_remote_gives_the_long_form(
+        self, run: Recorder, remote: MagicMock
+    ) -> None:
+        remote.return_value = None
+        assert _execute("--epic", "12", "--repo", "other") == 0
+        assert run.calls[0].log_dir == Path(".scratch/epic_run_owner_repo_12")
+
+    def test_other_modes_keep_log_dir(self, run: Recorder, tmp_path: Path) -> None:
+        assert _execute("--issues", "43", "--log-dir", "logs_x") == 0
+        assert run.calls[0].log_dir == Path("logs_x")
+        assert not (tmp_path / ".scratch").exists()
 
 
 class TestCrash:

@@ -1,15 +1,32 @@
 """Epic mode of the watch: entries derived from each snapshot, results as events.
 
-Each step computes the epic's candidates (``epic.candidates``) and asks for
-``{epic} | candidates | --issues entries`` as the watched keys when that set
-changed. Before the start, open candidates at a bot or follow-up label join;
-after it, the events of the current entries come first, then the joins of the
-same read. A result is an ``EVENT:`` line and the watch goes on; only
-``RESULT: done <epic>`` and ``RESULT: jenkins-error`` end it.
+Each step re-reads ``run.toml`` when it changed (``RunConfigReader``),
+computes the run set (``epic_run.run_set``: sub-issues, the epic body's
+``## Children in other repos`` refs, ``added``) and asks for ``{epic} |
+members | outside blockers of configured repos`` as the watched keys when
+that set changed. Before the start, open members at a bot or follow-up label
+join; after it, the events of the current entries come first, then the joins
+of the same read. A result is an ``EVENT:`` line and the watch goes on; only
+``RESULT: done <epic>`` ends it: the epic closed, or every unheld member
+finished. ``--issues``, ``--since`` and ``--watch-only`` do not apply.
+
+Decision events (``epic_run.plan``: ``analyse``, ``final-round``,
+``close-blocker``, ``merge``, ``outside-blocker``, ``nothing-left``) and the
+run folder's ``status.md`` need GitHub data only: before the start they come
+from every step whose watched repos were read (``_before_start``, also while
+Jenkins is down), after it once per step after the entry events. Each prints
+when its key's state differs from the last one sent; a key without a pending
+decision is cleared, so its return fires again.
+
+A Jenkins outage never ends it: ``jenkins-down`` once after the error window,
+``jenkins-back`` once on recovery. ``stuck`` / ``waiting`` are decided only on
+a fresh build listing (``LISTING_FRESH``); after a stale spell (outage, sleep)
+every wait restarts at the first fresh listing.
 
 What the epic remembers: the ``(entry, state)`` pairs of its ``your-turn`` /
 ``done`` events (an entry leaves after one and joins again only at another
-state) and the keys of its other events, each printed once.
+state), the keys of its other entry events, each printed once, the last
+decision state per key and the last ``status.md`` text.
 """
 
 from __future__ import annotations
@@ -24,29 +41,55 @@ from mcp_coder.jenkins_operations.models import BuildInfo
 
 from ..assess.jenkins_cell import JENKINS_CELL
 from ..assess.jenkins_mismatch import MISMATCH
+from ..assess.pr_cell import PR_CELL, PrCell
 from ..labels import LabelCatalogue
 from ..model import HubSnapshot, IssueKey
 from ..repos import RepoRegistry
-from ..sources.jenkins import FINISHED_BUILDS
+from ..sources.jenkins import BUILD_LIST, FINISHED_BUILDS
 from .builds import build_key, named, stalled_lines
 from .epic import (
     EntryState,
-    candidates,
     entry_name,
     entry_state,
     epic_done,
     is_member,
     no_candidates_note,
 )
+from .epic_run import (
+    UNWATCHED_REPO,
+    Decision,
+    Plan,
+    RunSet,
+    plan,
+    run_set,
+    status_markdown,
+)
 from .lines import entry_prefix, event_text, result_text, stamped
-from .options import QUIET_LINE_AFTER, Entry, WatchOptions
-from .state import Out, StepOutput, any_running, wait_start
+from .options import (
+    JENKINS_ERROR_WINDOW,
+    LISTING_FRESH,
+    QUIET_LINE_AFTER,
+    Entry,
+    WatchOptions,
+)
+from .run_state import RunConfigReader, write_status
+from .state import (
+    JenkinsState,
+    Out,
+    StepOutput,
+    any_running,
+    jenkins_state,
+    wait_start,
+)
 from .step import Watch
 
 Builds = Mapping[IssueKey, Sequence[BuildInfo]]
 
 QUIET_LINE = "still watching"
 """Epic mode's quiet-period line: no ``EVENT:``, so ``/epic_run`` does not act."""
+
+NOTHING_LEFT = "nothing-left"
+STATUS_FILE = "status.md"
 
 
 class EpicWatch(Watch):  # pylint: disable=too-many-instance-attributes
@@ -60,34 +103,50 @@ class EpicWatch(Watch):  # pylint: disable=too-many-instance-attributes
         labels: LabelCatalogue,
         registry: RepoRegistry,
     ) -> None:
-        """Hold the epic and its ``--issues`` extras (always entries).
+        """Hold the epic and the reader of the run folder's ``run.toml``.
+
+        ``options.entries``, ``since`` and ``watch_only`` are ignored: the
+        entries come from the run set, and the CLI rejects those flags.
 
         Raises:
             ValueError: ``options.epic`` is not set.
         """
+        options = dataclasses.replace(options, entries=(), since=None, watch_only=False)
         super().__init__(options, log_cache=log_cache, labels=labels, registry=registry)
         if options.epic is None:
             raise ValueError("epic mode needs options.epic")
         self._epic: IssueKey = options.epic
-        self._extras = options.entries
-        self._candidates: tuple[IssueKey, ...] = ()
-        self._scope = frozenset({self._epic, *(e.key for e in options.entries)})
+        self._reader = RunConfigReader(options.log_dir / "run.toml", self._epic[0])
+        self._run = RunSet((), (), ())
+        self._noted_keys: set[IssueKey] = set()
+        self._scope = frozenset({self._epic})
         self._scope_changed = False
         self._reported: set[tuple[IssueKey, EntryState]] = set()
         self._events: set[tuple[object, ...]] = set()
         self._noted = False
         self._said_at: datetime | None = None
+        self._jenkins_down = False
+        self._stale = False
+        self._fresh_since: datetime | None = None
+        self._sent: dict[IssueKey, tuple[object, ...] | None] = {}
+        """The last decision state printed per key; ``None``: none pending."""
+        self._status_text: str | None = None
+        """The text of the last written ``status.md``."""
 
     # ------------------------------------------------------------------ step
 
     def step(self, snapshot: HubSnapshot | None, now: datetime) -> StepOutput:
         """Add ``still watching`` after ``QUIET_LINE_AFTER`` without a printed line.
 
+        The quiet line also prints before the start gate opens, so a watch
+        whose Jenkins is down at start keeps the follower alive.
+
         Returns:
             ``Watch.step``'s output, or the quiet line when it has none.
         """
+        self._track_freshness(snapshot, now)
         output = super().step(snapshot, now)
-        if output.lines or not self._state.started:
+        if output.lines or self._said_at is None:
             self._said_at = now
             return output
         if (
@@ -98,6 +157,65 @@ class EpicWatch(Watch):  # pylint: disable=too-many-instance-attributes
             self._said_at = now
             return dataclasses.replace(output, lines=(stamped(now, QUIET_LINE),))
         return output
+
+    def _jenkins_lines(
+        self, out: Out, jenkins: JenkinsState | None, error: str | None
+    ) -> StepOutput | None:
+        """Epic mode: ``jenkins-down`` once after the window, ``jenkins-back`` once after it.
+
+        ``Jenkins error:`` still prints at the outage start.
+
+        Returns:
+            Always ``None``: a Jenkins outage never ends an epic watch.
+        """
+        state = self._state
+        if jenkins == "good":
+            state.jenkins_error_since = None
+            if self._jenkins_down:
+                self._jenkins_down = False
+                out.say("jenkins-back")
+            return None
+        if jenkins != "failed":
+            return None
+        if state.jenkins_error_since is None:
+            state.jenkins_error_since = out.now
+            out.say(f"Jenkins error: {error}")
+            return None
+        if (
+            not self._jenkins_down
+            and out.now - state.jenkins_error_since >= JENKINS_ERROR_WINDOW
+        ):
+            self._jenkins_down = True
+            out.say(f"jenkins-down: {error}")
+        return None
+
+    @staticmethod
+    def _listing_fresh(snapshot: HubSnapshot, now: datetime) -> bool:
+        """Return whether Jenkins is good and ``BUILD_LIST`` was fetched within ``LISTING_FRESH``."""
+        jenkins, _ = jenkins_state(snapshot)
+        fact = snapshot.global_facts.get(BUILD_LIST)
+        return (
+            jenkins == "good"
+            and fact is not None
+            and fact.error is None
+            and fact.fetched_at is not None
+            and now - fact.fetched_at <= LISTING_FRESH
+        )
+
+    def _track_freshness(self, snapshot: HubSnapshot | None, now: datetime) -> None:
+        """Record the first fresh listing after a stale spell in ``_fresh_since``.
+
+        Time without a fresh listing (outage, sleep) does not count towards a
+        wait: ``_row_event`` restarts each wait at ``_fresh_since``.
+        """
+        if snapshot is None:
+            return
+        if not self._listing_fresh(snapshot, now):
+            self._stale = True
+            return
+        if self._stale:
+            self._stale = False
+            self._fresh_since = snapshot.global_facts[BUILD_LIST].fetched_at
 
     # ------------------------------------------------------------------ lookups
 
@@ -131,15 +249,14 @@ class EpicWatch(Watch):  # pylint: disable=too-many-instance-attributes
         )
 
     def _assign(self, entries: Sequence[Entry]) -> None:
-        """Set the entries, candidates in link order, then the other extras.
+        """Set the entries in run-set order.
 
-        Candidates come from the cache, so their not-in-cache check is skipped.
+        Members come from the cache, so their not-in-cache check is skipped.
         """
-        order = {key: n for n, key in enumerate(self._candidates)}
+        order = {key: n for n, key in enumerate(self._run.members)}
         self._set_entries(sorted(entries, key=lambda e: order.get(e.key, len(order))))
         for entry in entries:
-            if entry not in self._extras:
-                self._state.entries[entry.key].cache_checked = True
+            self._state.entries[entry.key].cache_checked = True
 
     def _fresh(self, key: tuple[object, ...]) -> bool:
         """Return whether an event key is new, and remember it."""
@@ -155,17 +272,29 @@ class EpicWatch(Watch):  # pylint: disable=too-many-instance-attributes
     # ------------------------------------------------------------------ entries
 
     def _prepare(self, out: Out, snapshot: HubSnapshot) -> None:
-        """Derive the candidates; leave non-candidates; before the start, join members."""
-        found = candidates(snapshot, self._epic, self._registry)
-        self._candidates = found
-        extras = [entry.key for entry in self._extras]
-        scope = frozenset({self._epic, *found, *extras})
+        """Read ``run.toml``; derive the run set; leave non-members; before the start, join.
+
+        The watch scope is the epic, the members and the outside blockers of
+        configured repos, so those get their labels and parent cached.
+        """
+        if (note := self._reader.read()) is not None:
+            out.say(note)
+        self._run = run_set(
+            self._epic,
+            snapshot.issues,
+            snapshot.links,
+            self._reader.config.added,
+            self._registry,
+            self._labels,
+        )
+        found = self._run.members
+        scope = frozenset({self._epic, *self._run.scope(self._registry)})
         self._scope_changed = scope != self._scope
         if self._scope_changed:
             self._scope = out.keys = scope
-        kept = [e for e in self._entries if e in self._extras or e.key in found]
+        kept = [e for e in self._entries if e.key in found]
         open_found = [key for key in found if not self._closed(snapshot, key)]
-        watched = frozenset({*open_found, *extras, *(e.key for e in kept)})
+        watched = frozenset({*open_found, *(e.key for e in kept)})
         self._baseline(snapshot, watched - self._keys)
         self._keys = watched
         if not self._state.started:
@@ -180,6 +309,27 @@ class EpicWatch(Watch):  # pylint: disable=too-many-instance-attributes
         if not self._noted and not found and self._read(snapshot, self._epic):
             self._noted = True
             out.say(no_candidates_note(self._epic[1], snapshot.issues.get(self._epic)))
+        self._not_offered_notes(out)
+
+    def _not_offered_notes(self, out: Out) -> None:
+        """Print ``note: <entry>: <reason>; watched, not offered`` once per key.
+
+        For each outside blocker whose reason is settled and set, and each
+        child in a repo without a ``[coordinator.repos.*]`` section.
+        """
+        reasons = [
+            (item.key, item.reason)
+            for item in self._run.outside
+            if item.known and item.reason
+        ]
+        reasons += [(key, UNWATCHED_REPO) for key in self._run.unwatched_children]
+        for key, reason in reasons:
+            if key in self._noted_keys:
+                continue
+            self._noted_keys.add(key)
+            out.say(
+                f"note: {entry_name(key, self._epic)}: {reason}; watched, not offered"
+            )
 
     def _baseline(self, snapshot: HubSnapshot, new: frozenset[IssueKey]) -> None:
         """Count the builds of newly watched keys as seen: no build line, no result.
@@ -215,15 +365,15 @@ class EpicWatch(Watch):  # pylint: disable=too-many-instance-attributes
         return not self._scope_changed and super()._gate_ready(snapshot)
 
     def _join(self, out: Out, snapshot: HubSnapshot, builds: Builds) -> list[Entry]:
-        """Join the open candidates now at a bot or follow-up label; print their label.
+        """Join the open members now at a bot or follow-up label; print their label.
 
         Returns:
-            The joined entries, in candidate order.
+            The joined entries, in run-set order.
         """
         current = set(self._by_key)
         joined = [
             self._entry(key)
-            for key in self._candidates
+            for key in self._run.members
             if key not in current and self._joins(snapshot, builds, key)
         ]
         if joined:
@@ -242,21 +392,14 @@ class EpicWatch(Watch):  # pylint: disable=too-many-instance-attributes
         problems: Sequence[Entry],
         turns: Sequence[tuple[str, BuildInfo]],
     ) -> StepOutput:
-        """Open the start gate: ``--since`` findings and their events, ``watching``.
+        """Open the start gate: ``watching``, then the step's events.
 
         Returns:
-            The start's events; exit 2 for an ``--issues`` entry not in the cache.
+            The start's events; ``RESULT: done <epic>`` when the epic is done.
         """
         state = self._state
         state.started = True
         state.started_at = state.idle_anchor = out.now
-        if (missing := self._not_in_cache(out, snapshot)) is not None:
-            return missing
-        for finding in state.findings:
-            out.say(self._finding_line(finding))
-        for finding in state.findings:
-            if self._fresh(("unresolved", finding.key, build_key(finding.build))):
-                self._event(out, "unresolved", self._entry(finding.key), "")
         known = sum(len(own) for own in builds.values())
         out.say(f"watching {self._watching_text()}; {known} builds known")
         return self._results(
@@ -273,7 +416,9 @@ class EpicWatch(Watch):  # pylint: disable=too-many-instance-attributes
     ) -> StepOutput:
         """Print the events of the entries, then of the joins; end when the epic is done.
 
-        A failing build of a candidate that is no entry joins it.
+        A failing build of a member that is no entry joins it. The epic is
+        done when it is closed or every unheld member is finished: held
+        members do not keep the run open.
 
         Returns:
             ``RESULT: done <epic>`` (exit 0), else the step's output.
@@ -288,9 +433,13 @@ class EpicWatch(Watch):  # pylint: disable=too-many-instance-attributes
             self._event(out, "problem", entry, "")
         self._entry_events(out, snapshot, builds, self._entries)
         self._entry_events(out, snapshot, builds, self._join(out, snapshot, builds))
-        keys = [*self._candidates, *(entry.key for entry in self._extras)]
+        self._decision_events(out, snapshot)
         if epic_done(
-            snapshot, self._epic, keys, self._labels, lambda k: self._read(snapshot, k)
+            snapshot,
+            self._epic,
+            self._unheld(),
+            self._labels,
+            lambda k: self._read(snapshot, k),
         ):
             out.say(result_text("done", (), str(self._epic[1])) + self._suffix())
             return out.done(0)
@@ -298,11 +447,87 @@ class EpicWatch(Watch):  # pylint: disable=too-many-instance-attributes
             [
                 e
                 for e in self._entries
-                if e in self._extras
-                or self._state_key(snapshot, builds, e.key) not in self._reported
+                if self._state_key(snapshot, builds, e.key) not in self._reported
             ]
         )
         return out.done()
+
+    def _before_start(self, out: Out, snapshot: HubSnapshot) -> StepOutput:
+        """Before the start: the decision events and ``status.md`` once GitHub was read.
+
+        They need the watched repos read and an unchanged scope only (the
+        GitHub half of the start gate), so a Jenkins outage at start does not
+        hold them back.
+
+        Returns:
+            The step's output, without an exit code.
+        """
+        if self._gate_ready(snapshot):
+            self._decision_events(out, snapshot)
+        return out.done()
+
+    def _decision_events(self, out: Out, snapshot: HubSnapshot) -> None:
+        """Print each decision whose state differs from the last one sent; write ``status.md``.
+
+        A key without a pending decision (held, moved on) is cleared, so its
+        return fires again; ``nothing-left`` is kept under the epic's key.
+        """
+        prs: dict[IssueKey, PrCell] = {}
+        for row in snapshot.rows:
+            cell = row.cells.get(PR_CELL)
+            if cell is not None:
+                prs[row.key] = cell
+        result = plan(
+            self._epic,
+            snapshot.issues,
+            snapshot.links,
+            prs,
+            self._run,
+            self._reader.config,
+            self._labels,
+        )
+        pending = [(d, self._entry(d.key)) for d in result.decisions]
+        if result.waiting is not None:
+            members, outside = result.waiting
+            detail = f"(outside: {','.join(outside)})" if outside else ""
+            state = (NOTHING_LEFT, *result.waiting)
+            pending.append(
+                (
+                    Decision(NOTHING_LEFT, self._epic, detail, state),
+                    Entry(",".join(members), self._epic),
+                )
+            )
+        current = {decision.key for decision, _ in pending}
+        for decision, entry in pending:
+            if self._sent.get(decision.key) == decision.state:
+                continue
+            self._sent[decision.key] = decision.state
+            self._event(out, decision.name, entry, decision.detail)
+        for key in self._sent:
+            if key not in current:
+                self._sent[key] = None
+        self._write_status(result)
+
+    def _write_status(self, result: Plan) -> None:
+        """Rewrite the run folder's ``status.md`` when its text changed.
+
+        A failed replace keeps the old text unrecorded, so the next step retries.
+        """
+        text = status_markdown(
+            entry_name(self._epic, self._epic), self._reader.config.merge, result.rows
+        )
+        if text == self._status_text:
+            return
+        if write_status(self.options.log_dir / STATUS_FILE, text):
+            self._status_text = text
+
+    def _unheld(self) -> list[IssueKey]:
+        """Return the run set's members not in ``run.toml``'s ``held``."""
+        held = {
+            self._registry.canonical_key(repo, number) or (repo, number)
+            for repo, number in self._reader.config.held
+        }
+        return [key for key in self._run.members if key not in held]
 
     def _entry_events(
         self, out: Out, snapshot: HubSnapshot, builds: Builds, entries: Sequence[Entry]
@@ -414,10 +639,12 @@ class EpicWatch(Watch):  # pylint: disable=too-many-instance-attributes
         """Apply the ``MISMATCH`` cell: ``stuck`` once per state, ``waiting:`` lines.
 
         A pickup label held for ``--idle`` from the wait start (``wait_start``
-        over the entry's builds ``own``) gives one ``EVENT: waiting`` per wait.
+        over the entry's builds ``own``, raised to the first fresh listing
+        after a stale spell) gives one ``EVENT: waiting`` per wait. Nothing
+        is decided on a stale build listing.
         """
         row = self._row(snapshot, entry.key)
-        if row is None:
+        if row is None or not self._listing_fresh(snapshot, out.now):
             return
         es = self._state.entries[entry.key]
         mismatch = row.cells.get(MISMATCH)
@@ -426,7 +653,10 @@ class EpicWatch(Watch):  # pylint: disable=too-many-instance-attributes
             if self._fresh(("stuck", *state_key)):
                 self._event(out, "stuck", entry, f"{label} ({mismatch.reason})")
             return
-        since = es.wait_from = wait_start(es.wait_from, es.first_seen, own)
+        since = wait_start(es.wait_from, es.first_seen, own)
+        if since is not None and self._fresh_since is not None:
+            since = max(since, self._fresh_since)
+        es.wait_from = since
         text = self._waiting(out, snapshot, entry, row, mismatch, since)
         if text is None or since is None or out.now - since < self.options.idle:
             return
