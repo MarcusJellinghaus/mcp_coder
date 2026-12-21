@@ -170,7 +170,7 @@ await github.rest.issues.removeLabel({ owner, repo, issue_number: issueNumber, n
   .catch(() => {}); // Ignore errors if label doesn't exist
 await github.rest.issues.addLabels({ owner, repo, issue_number: issueNumber, labels: [target] });
 
-await say(`✅ Status set to \`${target}\` (from \`${current}\`): the bot starts the analysis.`);
+await say(`✅ Status set to \`${target}\` (from \`${current}\`).`);
 """
 
 
@@ -347,7 +347,7 @@ def write_github_actions(
     analyse-command.yml is written only with ``issue_conversation``; the
     Action can't read the user config, so the generator decides. With the
     flag off, an existing analyse-command.yml is left alone and a note is
-    logged.
+    logged; without the file, a line says that /analyse is not set up.
 
     Args:
         project_dir: Project root directory.
@@ -389,6 +389,12 @@ def write_github_actions(
             "%s left unchanged: issue_conversation is not on for this repository "
             "in this machine's config. Delete it if you switched the feature off.",
             analyse,
+        )
+    else:
+        logger.log(
+            OUTPUT,
+            "/analyse is not set up: issue_conversation is not on for this "
+            "repository in this machine's config.",
         )
 
     if dry_run:

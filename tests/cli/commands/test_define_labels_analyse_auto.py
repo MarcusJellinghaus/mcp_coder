@@ -5,6 +5,7 @@ status label that queues the analysis.
 """
 
 import json
+import logging
 from pathlib import Path
 from typing import Any
 
@@ -89,6 +90,10 @@ class TestAnalyseAutoCommand:
         cond = yaml.safe_load(_bundled_yml())["jobs"]["handle-analyse"]["if"]
         assert "contains(github.event.comment.body, '/analyse')" in cond
 
+    def test_success_reply_confirms_status_only(self) -> None:
+        """Success reply names the status; GitHub can't know whether a bot picks it up."""
+        assert "the bot starts" not in _script(_bundled_yml())
+
     @pytest.mark.parametrize("dry_run", [False, True])
     def test_write_github_actions_one_file(self, tmp_path: Path, dry_run: bool) -> None:
         result = write_github_actions(
@@ -101,3 +106,47 @@ class TestAnalyseAutoCommand:
             content = Path(analyse[0]).read_text(encoding="utf-8")
             assert content == _bundled_yml()
             assert '"/analyse_auto": "status-11a:issue-analysis-auto-bot"' in content
+
+
+_NOT_SET_UP = "/analyse is not set up"
+
+
+def _not_set_up_records(caplog: pytest.LogCaptureFixture) -> list[str]:
+    return [r.getMessage() for r in caplog.records if _NOT_SET_UP in r.getMessage()]
+
+
+class TestAnalyseNotSetUpLine:
+    """With the flag off and no analyse-command.yml, one line says /analyse is off."""
+
+    @pytest.mark.parametrize("dry_run", [False, True])
+    def test_flag_off_no_file_prints_line(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture, dry_run: bool
+    ) -> None:
+        caplog.set_level(logging.DEBUG)
+
+        result = write_github_actions(tmp_path, _config(), dry_run=dry_run)
+
+        assert len(_not_set_up_records(caplog)) == 1
+        assert not any("analyse" in Path(p).name for p in result)
+        assert not (tmp_path / ".github" / "workflows" / "analyse-command.yml").exists()
+
+    def test_flag_off_existing_file_no_line(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        workflows = tmp_path / ".github" / "workflows"
+        workflows.mkdir(parents=True)
+        (workflows / "analyse-command.yml").write_text("old", encoding="utf-8")
+        caplog.set_level(logging.DEBUG)
+
+        write_github_actions(tmp_path, _config())
+
+        assert not _not_set_up_records(caplog)
+
+    def test_flag_on_no_line(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        caplog.set_level(logging.DEBUG)
+
+        write_github_actions(tmp_path, _config(), issue_conversation=True)
+
+        assert not _not_set_up_records(caplog)

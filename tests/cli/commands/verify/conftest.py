@@ -243,6 +243,7 @@ def fake_probes(**overrides: Any) -> VerifyProbes:
         "lookup_reference_projects": MagicMock(return_value=([], [])),
         "find_context_claude_md": MagicMock(return_value=[]),
         "package_version": MagicMock(return_value="1.0.0"),
+        "issue_conversation": MagicMock(return_value=False),
     }
     return VerifyProbes(**{**defaults, **overrides})
 

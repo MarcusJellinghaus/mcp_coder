@@ -127,7 +127,7 @@ To automate label management, set up these GitHub Actions in your repository.
 > mcp-coder gh-tool define-labels --generate-github-actions
 > ```
 > This writes `label-new-issues.yml` and `approve-command.yml` to `.github/workflows/` based on the `default` and `promotes_to` fields in the bundled labels.
-> With `issue_conversation = true` for the repo in this machine's `config.toml`, it also writes `analyse-command.yml` (the [`/analyse` and `/analyse_auto` GitHub commands](../processes-prompts/processes/11-automated-issue-analysis.md)). With the flag off, an existing `analyse-command.yml` is left alone and a note is printed.
+> With `issue_conversation = true` for the repo in this machine's `config.toml`, it also writes `analyse-command.yml` (the [`/analyse` and `/analyse_auto` GitHub commands](../processes-prompts/processes/11-automated-issue-analysis.md)). With the flag off, an existing `analyse-command.yml` is left alone and a note is printed; without the file, a line says that `/analyse` is not set up.
 
 > Existing repositories: re-run `mcp-coder gh-tool define-labels --generate-github-actions` to pick up the `/approve` trust gate, `permissions: {}` and the pinned action.
 

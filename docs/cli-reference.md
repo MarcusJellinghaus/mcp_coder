@@ -613,7 +613,7 @@ mcp-coder gh-tool define-labels [OPTIONS]
 - `--dry-run` previews the changes without applying them.
 - `--init` assigns the default label to open issues without a status label.
 - `--validate` checks all open issues for errors (multiple status labels) and warnings (stale bot processes).
-- `--generate-github-actions` writes `label-new-issues.yml` and `approve-command.yml` to `.github/workflows/`, plus `analyse-command.yml` (`/analyse` and `/analyse_auto`) when `issue_conversation` is on for the repo.
+- `--generate-github-actions` writes `label-new-issues.yml` and `approve-command.yml` to `.github/workflows/`, plus `analyse-command.yml` (`/analyse` and `/analyse_auto`) when `issue_conversation` is on for the repo; with the flag off and no `analyse-command.yml`, it prints that `/analyse` is not set up.
 - `--all` enables all three optional operations.
 
 The summary reports both label sets:

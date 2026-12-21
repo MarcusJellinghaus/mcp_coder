@@ -23,6 +23,7 @@ from ....mcp_workspace import FileAccessVerification, verify_file_access
 from ....mcp_workspace_git import verify_git
 from ....mcp_workspace_github import github_security_rows, verify_github
 from ....utils.mcp_verification import ClaudeMCPStatus, parse_claude_mcp_list
+from ....utils.repo_config import get_repo_flag
 from ....utils.setup_config import SetupConfig
 from ....utils.toolkit import VerifyItem
 from ....utils.toolkit_runner import verify_toolkit
@@ -70,6 +71,7 @@ class VerifyProbes:
     ]
     find_context_claude_md: Callable[[Path], list[Path]]
     package_version: Callable[[str], str]
+    issue_conversation: Callable[[Path], bool]
 
 
 def _verify_langchain(**kwargs: Any) -> dict[str, Any]:
@@ -144,4 +146,5 @@ def real_probes() -> VerifyProbes:
         lookup_reference_projects=_lookup_reference_projects,
         find_context_claude_md=find_context_claude_md,
         package_version=version,
+        issue_conversation=partial(get_repo_flag, key="issue_conversation"),
     )

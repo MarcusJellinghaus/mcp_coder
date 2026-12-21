@@ -102,9 +102,9 @@ def _run_verify(
     """
     logger.info("Executing verify command")
     _print_environment_section(out, package_version=probes.package_version)
-    print_config_section(probes, out)
-
     project_dir = Path(args.project_dir).resolve() if args.project_dir else Path.cwd()
+    print_config_section(probes, out, project_dir)
+
     active_provider, source = probes.resolve_llm_method(args.llm_method)
     print_prompts_section(project_dir, active_provider, probes, out)
 

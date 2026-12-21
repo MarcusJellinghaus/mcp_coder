@@ -238,6 +238,59 @@ class TestCreateDefaultConfig:
         uncommented_mcp = [line for line in lines if line.strip() == "[mcp]"]
         assert len(uncommented_mcp) == 0
 
+    def test_optional_repo_flags_commented_in_first_repo_section(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Optional repo flags sit commented out inside the first repo section.
+
+        Uncommenting them must apply them to [coordinator.repos.mcp_coder],
+        so they come before the next repo header.
+        """
+        config_file = tmp_path / ".mcp_coder" / "config.toml"
+        monkeypatch.setattr(
+            "mcp_coder.utils.user_config_template.get_config_file_path",
+            lambda: config_file,
+        )
+
+        create_default_config()
+
+        lines = config_file.read_text(encoding="utf-8").splitlines()
+        first_header = lines.index("[coordinator.repos.mcp_coder]")
+        second_header = lines.index("[coordinator.repos.mcp_workspace]")
+        for key in (
+            "auto_review_plan",
+            "auto_review_implementation",
+            "auto_merge",
+            "issue_conversation",
+        ):
+            matches = [
+                i for i, line in enumerate(lines) if line.startswith(f"# {key} = true")
+            ]
+            assert len(matches) == 1, key
+            assert first_header < matches[0] < second_header, key
+
+    def test_optional_repo_flags_inactive(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The optional repo flags are not active in the parsed template."""
+        config_file = tmp_path / ".mcp_coder" / "config.toml"
+        monkeypatch.setattr(
+            "mcp_coder.utils.user_config_template.get_config_file_path",
+            lambda: config_file,
+        )
+
+        create_default_config()
+
+        config = tomllib.loads(config_file.read_text(encoding="utf-8"))
+        repo = config["coordinator"]["repos"]["mcp_coder"]
+        for key in (
+            "auto_review_plan",
+            "auto_review_implementation",
+            "auto_merge",
+            "issue_conversation",
+        ):
+            assert key not in repo
+
     def test_create_default_config_handles_permission_error(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
