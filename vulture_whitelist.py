@@ -889,6 +889,14 @@ _.fixture_remote
 _.fixture_jenkins
 _.fixture_run
 
+# tests/cli/commands/test_watch.py - Autouse fixture method running
+# TestRunFolder in tmp_path, never requested by name
+_._cwd
+
+# hub/core/watch/run_state.py - RunConfig.handoffs_done: run.toml field parsed
+# and validated by the watch; read by the /epic_run skill on resume
+_.handoffs_done
+
 # tests/hub/core/watch/ - fixtures registered via @pytest.fixture(name="scripted")
 # and @pytest.fixture(name="make_harness"), injected by pytest.
 _.fixture_scripted

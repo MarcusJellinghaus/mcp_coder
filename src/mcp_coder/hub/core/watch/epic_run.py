@@ -6,6 +6,7 @@ Contract: ``docs/hub/watch-contract.md``.
 from __future__ import annotations
 
 import re
+from collections import deque
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
@@ -156,10 +157,11 @@ def run_set(  # pylint: disable=too-many-arguments,too-many-positional-arguments
     ]
     members = tuple(dict.fromkeys(key for key in found if key != epic))
     member_set = frozenset(members)
-    queue = list(members)
+    queue = deque(members)
     seen = {*members, epic}
     outside: list[Outside] = []
-    for key in queue:
+    while queue:
+        key = queue.popleft()
         for blocker in links.open_blockers.get(key, ()):
             if blocker in seen:
                 continue
