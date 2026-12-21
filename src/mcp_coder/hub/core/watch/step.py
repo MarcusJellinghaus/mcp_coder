@@ -2,7 +2,8 @@
 
 ``Watch.step`` holds all snapshot → line logic; its timers run on the given
 ``now``, so tests drive them with a fake clock. Output order within a step:
-build lines and the start check's ``newest`` lines (or the ``--since``
+build lines and the start check's ``newest`` lines with their ``log:``
+blocks (or the ``--since``
 look-back's info lines; its ``unresolved`` lines print at the start result,
 each followed by its ``log:`` block), the ``  label:`` lines and
 ``log:`` blocks of newly finished builds, source-level GitHub check lines,
@@ -167,7 +168,8 @@ class Watch(WatchChecks):
         """Print each entry's newest finished build (rows with a running build: none).
 
         Mode ``all`` checks the newest of all watched builds, once, and only
-        while none of them runs.
+        while none of them runs. A build with a bad end gets its ``log:``
+        block right after its ``newest`` line.
 
         Returns:
             The entries whose newest build ended failure, unstable or aborted.
@@ -187,6 +189,7 @@ class Watch(WatchChecks):
                 continue
             out.say(f"newest {describe(top)}")
             if top.status in PROBLEM_STATUSES:
+                self._log_block(out, top)
                 problems.append(entry)
         return problems
 

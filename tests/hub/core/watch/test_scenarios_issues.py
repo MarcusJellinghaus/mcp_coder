@@ -528,14 +528,16 @@ def test_wc68_start_check_result_waits_for_the_issue_read(
     harness.start()
 
     assert harness.exit_code == 0
+    log_dir = harness.options.log_dir
     assert harness.lines() == [
         ts(f"newest {line43('failure')}"),
+        empty_block(log_dir, 1, 43),
         ts(f"newest {line12('success')}"),
         ts(f"43 label: {IMPL}"),
         ts(f"owner/repo#12 label: {IMPL}"),
         ts(f"RESULT: problem 43{LISTED}"),
     ]
-    assert not harness.options.log_dir.exists()
+    assert len(list(log_dir.iterdir())) == 1
 
 
 def test_wc69_entries_keep_their_spelling(make_harness: MakeHarness) -> None:

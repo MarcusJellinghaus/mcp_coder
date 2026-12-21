@@ -81,6 +81,23 @@ def test_wc71_log_label_then_read_gives_an_event(make_harness: MakeHarness) -> N
     ]
 
 
+def test_start_check_problem_prints_the_log_block(make_harness: MakeHarness) -> None:
+    harness = make_harness()
+    set_epic(harness)
+    harness.cache.set_issue(43, [IMPL])
+    harness.cache.set_issue(44, [PLAN_REVIEW])
+    harness.jenkins.builds = [make_build(1, status="failure", minutes_ago=40)]
+    harness.start()
+    harness.wait_for("EVENT: problem 43", LONG)
+
+    lines = harness.lines()
+    log_dir = harness.options.log_dir
+    at = lines.index(ts(f"newest {line43('failure')}"))
+    assert lines[at + 1] == empty_block(log_dir, 1, 43)
+    assert lines.index(event("problem 43")) > at + 1
+    assert len(list(log_dir.iterdir())) == 1
+
+
 def test_wc72_failing_builds_give_one_event_each(make_harness: MakeHarness) -> None:
     harness = make_harness()
     set_epic(harness)

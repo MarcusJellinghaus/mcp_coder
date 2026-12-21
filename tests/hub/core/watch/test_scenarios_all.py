@@ -120,6 +120,7 @@ def test_wc01_failed_newest_build_before_start_is_a_problem(
     assert harness.run(LONG) == 0
     assert harness.lines() == [
         ts(f"newest {line('failure')}"),
+        empty_block(harness.options.log_dir),
         ts(f"RESULT: problem{LISTED}"),
     ]
 

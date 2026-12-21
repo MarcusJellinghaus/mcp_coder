@@ -12,6 +12,7 @@ import pytest
 
 from mcp_coder.hub.core.watch.options import WatchOptions
 from tests.hub.core.watch.harness import (
+    JOB,
     START,
     WatchHarness,
     issue_entry,
@@ -24,6 +25,19 @@ MakeHarness = Callable[..., WatchHarness]
 NEWEST = "[HH:MM:SS] newest {status:<8} #7  mcp_coder - #43 - implement - #7"
 REVIEW = "status-07:code-review"
 NEXT_REVIEW = "[HH:MM:SS] next: /implementation_review_supervisor"
+
+
+def saved_name(log_dir: Path, number: int = 7) -> str:
+    """Return a saved log's normalised path."""
+    return f"{log_dir / f'jenkins_log_43_implement_{number}'}_<YYYY-MM-DD_HH-MM-SS>.txt"
+
+
+def empty_block(log_dir: Path, number: int = 7) -> str:
+    """Return the ``log:`` header of a saved empty log (an unscripted download)."""
+    return (
+        f"  log: {saved_name(log_dir, number)} (0 lines; no command section, "
+        "whole log scanned; error 0, decision 0, warning 0)"
+    )
 
 
 @pytest.fixture(name="make_harness")
@@ -57,12 +71,37 @@ def test_wc01_failed_newest_build_before_start_is_a_problem(
     harness.start()
 
     assert harness.run(timedelta(minutes=5)) == 0
+    log_dir = harness.options.log_dir
     assert harness.lines() == [
         NEWEST.format(status=status),
+        empty_block(log_dir),
         "[HH:MM:SS] label: status-06:implementing",
         "[HH:MM:SS] RESULT: problem",
     ]
-    assert not harness.options.log_dir.exists()
+    assert len(list(log_dir.iterdir())) == 1
+
+
+def test_start_check_block_prints_the_log_label_change(
+    make_harness: MakeHarness,
+) -> None:
+    harness = make_harness()
+    harness.cache.set_issue(labels=[REVIEW])
+    harness.jenkins.builds = [make_build(7, status="unstable")]
+    change = f"status-06:implementing → {REVIEW}"
+    harness.jenkins.logs[(JOB, 7)] = f"Successfully updated issue #43 label: {change}\n"
+
+    harness.start()
+
+    assert harness.run(timedelta(minutes=5)) == 0
+    assert harness.lines() == [
+        NEWEST.format(status="unstable"),
+        f"  log: {saved_name(harness.options.log_dir)} (1 lines; no command "
+        "section, whole log scanned; error 0, decision 1, warning 0)",
+        f"  label: {change}",
+        f"       1: Successfully updated issue #43 label: {change}",
+        f"[HH:MM:SS] label: {REVIEW}",
+        "[HH:MM:SS] RESULT: problem",
+    ]
 
 
 @pytest.mark.parametrize("with_build", [True, False])
