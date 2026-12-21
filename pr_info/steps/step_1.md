@@ -100,7 +100,9 @@ elsewhere in this package.
 ### `epic_watch.py`
 
 `EpicWatch.__init__` gains `fetch_log: LogFetch | None = None` and passes it to
-`super().__init__`.
+`super().__init__`. With `fetch_log` it has six arguments counting `self`
+(pylint's default limit is 5): add `# pylint: disable=too-many-arguments` on
+the `def`, as for `WatchBase.__init__`.
 
 ### `run.py`
 

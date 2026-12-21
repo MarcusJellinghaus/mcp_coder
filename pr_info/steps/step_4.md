@@ -68,7 +68,15 @@ steps 2–3. Documentation only. See `pr_info/steps/summary.md`.
 
 ## WHAT — `.claude/skills/jenkins_watch/SKILL.md`
 
-The base branch still has the `--inspect` text (#1878 not merged); edit that.
+Before editing, check the base branch: has #1878 (removes the old watcher)
+merged? Edit the text that is there. The download command for a finding
+without a block is then:
+- #1878 merged: `tools/jenkins_download_log.sh <job_path> <n> <run folder>/<file>`
+  plus a search;
+- #1878 not merged: `tools/jenkins_watch.sh --inspect <build> --job <job_path> --log-dir <run folder>`
+  (mcp-coder repository only).
+
+Below, `<download command>` means that command.
 
 - `problem` row: also covers the start check (the newest build had already
   ended badly at start): its `log:` block and the log's `  label:` line follow
@@ -79,8 +87,11 @@ The base branch still has the `--inspect` text (#1878 not merged); edit that.
   `  label:` line); analyse from them (step 3). The `unstable` rule applies to
   each block's `label:` line. Only the findings printed without a block (past
   the first 5; the `look-back: <n> older finding(s) without a log block` line
-  counts them) need the `--inspect` download (mcp-coder repository only). Drop the "each `unstable`
-  finding needs that `--inspect`" sentence.
+  counts them) need the `<download command>` (see above:
+  `tools/jenkins_download_log.sh` if #1878 has merged,
+  `tools/jenkins_watch.sh --inspect` if not). Drop the "each `unstable`
+  finding needs that download" sentence (`--inspect` or
+  `jenkins_download_log.sh`, whichever the base branch has).
 
 ## Done when
 
