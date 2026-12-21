@@ -19,6 +19,7 @@ from mcp_coder.hub.core.model import Fact, IssueKey
 from mcp_coder.hub.core.results import SourceResult
 from mcp_coder.hub.core.watch.options import Entry, WatchOptions
 from mcp_coder.jenkins_operations.models import ExecutorSummary
+from mcp_coder.utils import watch_follow
 from mcp_coder.workflows.pr_health.assess import PrHealth
 from tests.hub.builders import make_ref
 from tests.hub.core.watch.harness import (
@@ -49,6 +50,7 @@ MERGED = "status-99:merged"
 LISTED = "; listed HH:MM:SS"
 LONG = timedelta(minutes=30)
 STUCK = "(no build running, label is stuck)"
+QUIET = "[HH:MM:SS] still watching"
 
 OPEN_PR = PrHealth(43, branch="43-x", branch_status="linked", pr_number=7)
 NO_PR = PrHealth(43, branch="43-x", branch_status="linked")
@@ -177,6 +179,7 @@ def test_wc71_log_label_then_read_gives_an_event(make_harness: MakeHarness) -> N
         f"  label: {PLANNING} → {PLAN_REVIEW}",
         ts("43 next: /plan_review_supervisor"),
         event(f"your-turn 43 {PLAN_REVIEW}"),
+        QUIET,
     ]
 
 
@@ -313,6 +316,7 @@ def test_wc73_quiet_logs_give_one_stalled_event_each(
         ts(f"43 label: {IMPL}"),
         ts(f"44 label: {IMPL}"),
         ts("watching 43,44; 2 builds known"),
+        *[QUIET] * 2,
         ts(f"no new log output for 60 min: {line43('running')}"),
         f"  log: {saved_name(log_dir, 43, 1)} (last 20 lines, not scanned)",
         event("stalled 43"),
@@ -344,8 +348,10 @@ def test_wc74_heartbeat_once_per_interval(make_harness: MakeHarness) -> None:
         ts(line43("running")),
         ts(f"43 label: {IMPL}"),
         ts("watching 43; 1 builds known"),
+        *[QUIET] * 4,
         ts(f"still {line43('running')}"),
         event("heartbeat 43"),
+        *[QUIET] * 4,
         ts(f"still {line43('running')}"),
         event("heartbeat 43"),
     ]
@@ -688,7 +694,11 @@ def test_wc84_no_idle_result_in_epic_mode(make_harness: MakeHarness) -> None:
     harness = _start_pr_created(make_harness, idle=timedelta(minutes=1))
     run_for(harness, timedelta(hours=3), 10 * MINUTE)
 
-    assert harness.lines() == PR_CREATED_START
+    # with 10-min steps a quiet line falls 30 min after the last line
+    assert harness.lines() == PR_CREATED_START + [QUIET] * 6
+    raw = harness.out[-1]
+    assert watch_follow.EVENT.match(raw)
+    assert "EVENT:" not in raw
 
 
 @pytest.mark.parametrize(
@@ -785,6 +795,7 @@ def test_wc87_merged_pr_is_your_turn_once(make_harness: MakeHarness) -> None:
 
     assert harness.lines() == PR_CREATED_START + [
         event(f"your-turn 43 {PR_CREATED} (no open PR)"),
+        QUIET,
     ]
 
 

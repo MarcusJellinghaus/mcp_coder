@@ -67,9 +67,9 @@ See [step_5.md](./steps/step_5.md)
 
 See [step_6.md](./steps/step_6.md)
 
-- [ ] Implementation (tests + production code): `QUIET_LINE_AFTER`, `EpicWatch.step` override with `_said_at`; WC-74/WC-84 and other long-silence epic test updates
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code): `QUIET_LINE_AFTER`, `EpicWatch.step` override with `_said_at`; WC-74/WC-84 and other long-silence epic test updates
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ## Pull Request
 

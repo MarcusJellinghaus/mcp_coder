@@ -14,7 +14,9 @@ state) and the keys of its other events, each printed once.
 
 from __future__ import annotations
 
+import dataclasses
 from collections.abc import Mapping, Sequence
+from datetime import datetime
 
 from mcp_coder.jenkins_operations.builds import describe
 from mcp_coder.jenkins_operations.log_cache import LogCache
@@ -36,12 +38,15 @@ from .epic import (
     is_member,
     no_candidates_note,
 )
-from .lines import entry_prefix, event_text, result_text
-from .options import Entry, WatchOptions
+from .lines import entry_prefix, event_text, result_text, stamped
+from .options import QUIET_LINE_AFTER, Entry, WatchOptions
 from .state import Out, StepOutput, any_running, wait_start
 from .step import Watch
 
 Builds = Mapping[IssueKey, Sequence[BuildInfo]]
+
+QUIET_LINE = "still watching"
+"""Epic mode's quiet-period line: no ``EVENT:``, so ``/epic_run`` does not act."""
 
 
 class EpicWatch(Watch):  # pylint: disable=too-many-instance-attributes
@@ -71,6 +76,28 @@ class EpicWatch(Watch):  # pylint: disable=too-many-instance-attributes
         self._reported: set[tuple[IssueKey, EntryState]] = set()
         self._events: set[tuple[object, ...]] = set()
         self._noted = False
+        self._said_at: datetime | None = None
+
+    # ------------------------------------------------------------------ step
+
+    def step(self, snapshot: HubSnapshot | None, now: datetime) -> StepOutput:
+        """Add ``still watching`` after ``QUIET_LINE_AFTER`` without a printed line.
+
+        Returns:
+            ``Watch.step``'s output, or the quiet line when it has none.
+        """
+        output = super().step(snapshot, now)
+        if output.lines or not self._state.started:
+            self._said_at = now
+            return output
+        if (
+            output.exit_code is None
+            and self._said_at is not None
+            and now - self._said_at >= QUIET_LINE_AFTER
+        ):
+            self._said_at = now
+            return dataclasses.replace(output, lines=(stamped(now, QUIET_LINE),))
+        return output
 
     # ------------------------------------------------------------------ lookups
 
