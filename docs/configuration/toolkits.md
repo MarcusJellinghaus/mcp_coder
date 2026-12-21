@@ -77,13 +77,16 @@ makes.
 | `implement_task` | `check@quick` | `check`, `test` | implement, after each task |
 | `implement_final` | `check@standard`, `test@quick` | `check`, `test` | implement, after the last task (gate) |
 | `commit` | `format@apply` | `format` (not `format@check`) | formatting before commits: create-plan, implement (tasks, task tracker preparation, finalisation), rebase, review, CI fix, and the rescue commit after a check-stage abort |
-| `rebase` | `check@standard`, `test@unattended` | `check`, `test` | `mcp-coder rebase`: baseline and after the rebase |
-| `rebase_automated` | `check@standard`, `test@unattended` | `check`, `test` | automated rebases: the review and fix_conflict rebase fallback |
+| `rebase` | `check@standard`, `test@unattended` | `check`, `test` | `mcp-coder rebase`: after the rebase, plus a baseline for a request with findings |
+| `rebase_automated` | `check@standard`, `test@unattended` | `check`, `test` | automated rebases: the review and fix_conflict rebase fallback; checks as for `rebase` |
 
 Rules:
 
 - An entry's list replaces its default entirely; `[]` disables the entry.
   Unknown entries are an error. Requests are lowercase `action@depth`.
+- Rebase requests run in binding order, the next only when the previous is
+  clean. A request's baseline runs (at the pre-rebase commit) only when it has
+  findings.
 - `commit` runs only when `format_code` is on (the default). `format_code` is
   read from `pyproject.toml` or `mcp-coder.toml`
   ([Project config](project-config.md)).

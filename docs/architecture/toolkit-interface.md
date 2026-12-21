@@ -66,18 +66,26 @@ mcp-coder uses the contract.
 - On `cap`, `implement_task` commits and continues (`task_processing.py`);
   `implement_final` fails with `checks_exhausted` (`core.py`).
 
-**Rebase** (`workflow_steps/rebase/checks.py`, `workflow_steps/rebase/engine.py`):
+**Rebase** (`workflow_steps/rebase/checks.py`,
+`workflow_steps/rebase/check_loop.py`, `workflow_steps/rebase/engine.py`):
 
 - An `error` result, or a toolkit that fails to load, raises `CheckRunError`.
 - Each finding becomes the key `"<action>: <Finding.key>"`. `skipped` adds no
   keys.
-- `fix_text` (fallback `summary`) is inlined in the regression-fix prompt.
-- A regression is a key present after the rebase but not in the baseline.
-- Up to `_MAX_FIX_ATTEMPTS = 2` fix attempts, with a stall guard (stops when
-  the regressions are unchanged). Each attempt is followed by the formatters
-  and a commit.
-- Baseline checks fail to run → exit 2. Post-rebase checks fail to run → reset
-  to the pre-rebase commit, exit 1.
+- After the rebase, the requests run one at a time, in binding order; the next
+  runs only when the previous is clean.
+- A request with findings gets its baseline: reset to the pre-rebase commit,
+  run that request, reset forward. Each baseline runs at most once and is kept
+  per request.
+- A regression is a key of the request minus that request's baseline.
+- `fix_text` (fallback `summary`) of the failing request is inlined in the
+  regression-fix prompt.
+- Up to `_MAX_FIX_ATTEMPTS = 2` fix attempts per request, with a per-request
+  stall guard (stops when the regressions are unchanged). Each attempt is
+  followed by the formatters and a commit; then the loop starts again at the
+  first request.
+- Baseline or post-rebase checks fail to run → reset to the pre-rebase commit,
+  exit 1.
 
 **Formatting** (`workflow_steps/commit.py::run_formatters`):
 
@@ -106,12 +114,14 @@ warning on `False` or an exception and never raises.
 - Slots are filled in workflow prompt templates and in the injected system and
   project prompts (`_fill_injected_prompts`).
 - `check_instructions.unattended` fills the regression-fix prompt's test-filter
-  line when the active rebase binding (`rebase` for `mcp-coder rebase`,
-  `rebase_automated` for the review and fix_conflict rebase fallback) requests
-  `test@unattended` — both do by default. It is empty otherwise, when the
-  provider dropped the Bash grants, and when the toolkit's fragment is empty
-  (e.g. an invalid `external-markers` in mcp-tools-py; `external-markers = []`
-  still gives a non-empty fragment).
+  line when the failing request is `test@unattended` (both rebase bindings,
+  `rebase` and `rebase_automated`, request it by default). It is empty
+  otherwise, when the provider dropped the Bash grants, and when the toolkit's
+  fragment is empty (e.g. an invalid `external-markers` in mcp-tools-py;
+  `external-markers = []` still gives a non-empty fragment).
+- The regression-fix prompt's check tools and shell ban come from the failing
+  request's permissions; the session's Bash grants come from the whole
+  binding.
 - `fix.check` / `fix.test`: implement fix loop only, see
   [Result handling](#result-handling).
 - An exception in `prompt_fragments()` yields the defaults; in the fix loop it
