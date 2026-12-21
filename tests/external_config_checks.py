@@ -9,11 +9,23 @@ group, so a scheduled run of a group cannot pass by skipping everything.
 import importlib.util
 import os
 import sys
+import tempfile
 from pathlib import Path
 
+from mcp_coder.llm.providers.claude.claude_code_cli import ask_claude_code_cli
+from mcp_coder.llm.providers.claude.claude_executable_finder import (
+    find_claude_executable,
+)
 from mcp_coder.llm.providers.langchain._config_source import _load_langchain_config
+from mcp_coder.llm.types import LLMAuthError
+from mcp_coder.utils.subprocess_runner import CalledProcessError, TimeoutExpired
 
 REPO_DIR: Path = Path(__file__).resolve().parents[1]
+
+# Minimal real prompt that proves a CLI is installed and logged in.
+LOGIN_PROMPT = "Reply with OK"
+
+_LOGIN_TIMEOUT_SECONDS = 60
 
 # backend -> (display name, API key env var)
 _LANGCHAIN_KEY_VARS: dict[str, tuple[str, str]] = {
@@ -87,3 +99,25 @@ def missing_langchain_config() -> list[str]:
     ):
         missing.append("No .mcp.json found")
     return missing
+
+
+def missing_claude_cli_config() -> list[str]:
+    """List what is missing for the ``claude_cli_integration`` group.
+
+    Sends ``LOGIN_PROMPT`` from a temporary directory, so no project
+    ``.mcp.json`` takes part in the login check.
+    """
+    try:
+        find_claude_executable()
+    except FileNotFoundError as exc:
+        return [f"Claude CLI not installed: {exc}"]
+    with tempfile.TemporaryDirectory() as cwd:
+        try:
+            ask_claude_code_cli(LOGIN_PROMPT, timeout=_LOGIN_TIMEOUT_SECONDS, cwd=cwd)
+        except LLMAuthError as exc:
+            return [f"Claude CLI not logged in: {exc}"]
+        except CalledProcessError as exc:
+            return [f"Claude CLI call failed: {exc.stderr or exc}"]
+        except TimeoutExpired:
+            return [f"Claude CLI call timed out after {_LOGIN_TIMEOUT_SECONDS} s"]
+    return []

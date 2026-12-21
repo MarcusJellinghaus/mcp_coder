@@ -10,6 +10,14 @@ import pytest
 
 from mcp_coder import prompt_llm
 from mcp_coder.llm.env import prepare_llm_environment
+from tests.external_config_checks import missing_claude_cli_config
+
+
+@pytest.mark.claude_cli_integration
+def test_claude_cli_configured() -> None:
+    """Fails, naming what is missing, when Claude CLI is not installed or logged in."""
+    missing = missing_claude_cli_config()
+    assert not missing, "claude_cli not configured: " + "; ".join(missing)
 
 
 class TestCriticalPathIntegration:

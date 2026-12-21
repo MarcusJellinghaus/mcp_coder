@@ -1,16 +1,20 @@
 """Unit tests for tests/external_config_checks.py.
 
-All external effects (env, config, package lookup, venv and repo paths) are
-patched, so the fail path of every offline branch runs in the unit suite.
+All external effects (env, config, package lookup, venv and repo paths,
+executable finders, CLI calls) are patched, so the fail path of every branch
+runs in the unit suite.
 """
 
 import importlib.util
 import sys
 from pathlib import Path
+from unittest.mock import MagicMock
 
 import pytest
 
 import tests.external_config_checks as checks
+from mcp_coder.llm.types import LLMAuthError
+from mcp_coder.utils.subprocess_runner import CalledProcessError, TimeoutExpired
 
 _KEY_VARS = ("OPENAI_API_KEY", "GEMINI_API_KEY", "ANTHROPIC_API_KEY")
 
@@ -183,3 +187,54 @@ class TestMissingLangchainConfig:
         (checks.REPO_DIR / ".mcp.json").unlink()
         (Path.cwd() / ".mcp.json").write_text("{}", encoding="utf-8")
         assert checks.missing_langchain_config() == []
+
+
+class TestMissingClaudeCliConfig:
+    """missing_claude_cli_config names a missing install or login."""
+
+    @pytest.fixture
+    def ask(self, monkeypatch: pytest.MonkeyPatch) -> MagicMock:
+        """Find a fake Claude executable; return the patched ``ask_claude_code_cli``."""
+        monkeypatch.setattr(
+            checks, "find_claude_executable", lambda **_: "/fake/claude"
+        )
+        mock = MagicMock(return_value={"text": "OK"})
+        monkeypatch.setattr(checks, "ask_claude_code_cli", mock)
+        return mock
+
+    def test_not_installed(
+        self, ask: MagicMock, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        def _raise(**_: object) -> str:
+            raise FileNotFoundError("Claude Code CLI not found")
+
+        monkeypatch.setattr(checks, "find_claude_executable", _raise)
+        missing = checks.missing_claude_cli_config()
+        assert len(missing) == 1
+        assert "not installed" in missing[0]
+        ask.assert_not_called()
+
+    def test_logged_in(self, ask: MagicMock) -> None:
+        assert checks.missing_claude_cli_config() == []
+        ask.assert_called_once()
+        cwd = ask.call_args.kwargs["cwd"]
+        assert cwd is not None
+        assert Path(cwd).resolve() != Path.cwd().resolve()
+
+    def test_not_logged_in(self, ask: MagicMock) -> None:
+        ask.side_effect = LLMAuthError("Run `claude`, then `/login`. Not logged in")
+        missing = checks.missing_claude_cli_config()
+        assert len(missing) == 1
+        assert "/login" in missing[0]
+
+    def test_call_failed(self, ask: MagicMock) -> None:
+        ask.side_effect = CalledProcessError(1, "claude", stderr="boom")
+        missing = checks.missing_claude_cli_config()
+        assert len(missing) == 1
+        assert "boom" in missing[0]
+
+    def test_timed_out(self, ask: MagicMock) -> None:
+        ask.side_effect = TimeoutExpired("claude", 60)
+        missing = checks.missing_claude_cli_config()
+        assert len(missing) == 1
+        assert "timed out" in missing[0]
