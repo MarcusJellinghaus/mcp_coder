@@ -6,7 +6,6 @@ import pytest
 
 from mcp_coder.jenkins_operations import client as client_module
 from mcp_coder.jenkins_operations import credentials as credentials_module
-from mcp_coder.jenkins_tools import watch_cli
 from tests.jenkins_operations.integration_fixtures import (
     jenkins_client as jenkins_client,
 )
@@ -19,12 +18,6 @@ _FULL_CONFIG: dict[str, str | None] = {
     "username": "user",
     "api_token": "token",
 }
-
-
-@pytest.fixture(autouse=True)
-def _no_log_cache(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Keep watch_cli.main off the real ~/.mcp_coder/jenkins_logs."""
-    monkeypatch.setattr(watch_cli, "open_log_cache", lambda: None)
 
 
 @pytest.fixture(name="client")

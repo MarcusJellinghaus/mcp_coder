@@ -393,7 +393,7 @@ def test_review_labels_config_validates() -> None:
 
 
 def test_only_pr_created_has_bots_follow_up() -> None:
-    """jenkins_watch keeps watching on these labels; only status-10 qualifies."""
+    """mcp-coder watch keeps watching on these labels; only status-10 qualifies."""
     config = load_labels_config(get_labels_config_path())
     names = [
         label["name"]

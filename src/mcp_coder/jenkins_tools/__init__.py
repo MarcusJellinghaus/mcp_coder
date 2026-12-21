@@ -1,8 +1,8 @@
 """Command-line front-ends for Jenkins: build listing, log download and analysis.
 
 Responsibility:
-    The command-line front-ends for Jenkins: build listing, log download,
-    log classifier, watcher.
+    The command-line front-ends for Jenkins: build listing, log download
+    and log classifier.
 
 Not here:
     - Jenkins API logic → `jenkins_operations`

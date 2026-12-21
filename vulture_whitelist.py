@@ -189,9 +189,6 @@ _._clear_retired_env_vars
 # pulled in via usefixtures("toolkit_with_ruff")
 _.toolkit_with_ruff
 
-# jenkins_tools/conftest.py - Autouse fixture keeping watch_cli off the real log cache
-_._no_log_cache
-
 # cli/commands/conftest.py - Autouse fixture to mock resolve_claude_settings_path
 _._mock_resolve_claude_settings_path
 
@@ -621,13 +618,9 @@ _.fixture_client
 # @pytest.fixture(name="patterns") and injected by pytest.
 _.fixture_patterns
 
-# tests/jenkins_tools/test_watch_issues.py - fixture registered via
-# @pytest.fixture(name="fakes") and injected by pytest.
+# tests/hub/core/cycles/test_interactive_reconcile.py and tests/services/issue_timeline/conftest.py -
+# fixture registered via @pytest.fixture(name="fakes") and injected by pytest.
 _.fixture_fakes
-
-# tests/jenkins_tools/test_watch_epic.py - fixture registered via
-# @pytest.fixture(name="epic_fakes") and injected by pytest.
-_.fixture_epic_fakes
 
 # tests/services/issue_timeline/test_build_phases.py - autouse fixture registered
 # via @pytest.fixture(name="llm"), keeping tests off the real MLflow config;
@@ -689,11 +682,6 @@ _.fixture_repo_skills
 # @pytest.fixture(name="repo_agents") and name="allow_list", injected by pytest.
 _.fixture_repo_agents
 _.fixture_allow_list
-
-# tests/jenkins_tools/test_watch_labels_github.py - fixtures registered via
-# @pytest.fixture(name="fake_cache") and name="fake_setup", injected by pytest.
-_.fixture_fake_cache
-_.fixture_fake_setup
 
 # tests/cli/commands/verify/test_project_setup.py - fixtures pulled in via usefixtures
 # (no_venv, with_venv).

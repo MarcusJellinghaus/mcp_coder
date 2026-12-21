@@ -1,4 +1,4 @@
-"""The label-from-log parser and the status merge of Jenkins watch.
+"""The label-from-log parser and the status merge used by the hub and `mcp-coder watch`.
 
 Scans a build's console log, mainly its command section (between the
 Executor's "command execution ===" and "archive after execution ===" lines),
@@ -15,8 +15,8 @@ from pathlib import Path
 from .executor import BUILD_NAME, SECTION_END_MARKER, SECTION_START_MARKER
 
 # Matches the line update_workflow_label logs on success and the line
-# cli/commands/set_status.py logs. jenkins_watch parses saved logs with it:
-# change both emitters and this pattern together.
+# cli/commands/set_status.py logs. The hub and mcp-coder watch parse console
+# logs with it: change both emitters and this pattern together.
 LABEL_CHANGE = re.compile(
     r"Successfully updated issue #\d+ label: (?P<change>.+)$"
     r"|Updated issue #\d+ to (?P<status>\S+)"
@@ -352,18 +352,6 @@ def read_log(
     matches = scan_log(text, *section) if section else scan_log(text)
     change = label_change(matches)
     return (new_label(change) if change else None), log_excerpt(matches, clean)
-
-
-def log_label(text: str) -> str | None:
-    """Return the label a console log's last label change ends on.
-
-    Args:
-        text: Console log text
-
-    Returns:
-        The new label; None when the log changed no label
-    """
-    return read_log(text)[0]
 
 
 @dataclass(frozen=True)

@@ -25,9 +25,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 1: Delete the old watcher code, its tests and the orphaned helpers — [step_1.md](./steps/step_1.md)
 
-- [ ] Implementation (delete watcher modules, launchers and their tests; remove `GROUP_NAME`, `issue_pattern`, `log_label`; update tests, docstrings, `tach.toml`, `vulture_whitelist.py`)
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (delete watcher modules, launchers and their tests; remove `GROUP_NAME`, `issue_pattern`, `log_label`; update tests, docstrings, `tach.toml`, `vulture_whitelist.py`)
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 2: Skills — drop the old watcher, use the build tools — [step_2.md](./steps/step_2.md)
 
