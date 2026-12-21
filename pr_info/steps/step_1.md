@@ -22,7 +22,7 @@ Four text edits in `toolkits.md`, one bullet rewritten in
 - `toolkits.md`'s `## mcp-tools-py` section still contains the substring
   "`PythonToolkit` ignores it".
 - `toolkit-interface.md`'s `check_instructions.unattended` bullet still
-  contains the substring "when the provider dropped the".
+  contains the substring "provider dropped the Bash grants".
 
 If either does not hold, write one line to `pr_info/.blocked.txt` and stop.
 
