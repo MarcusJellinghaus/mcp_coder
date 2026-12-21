@@ -19,6 +19,7 @@ from pathlib import Path
 
 from mcp_coder.jenkins_operations.builds import describe
 from mcp_coder.jenkins_operations.client import JenkinsClient, create_jenkins_client
+from mcp_coder.jenkins_operations.client_base import JenkinsError
 from mcp_coder.jenkins_operations.console_log import (
     LogBlock,
     log_block,
@@ -43,7 +44,7 @@ LogFetch = Callable[[str, int], str]
 NOT_IN_CACHE = "  log download failed: not in the log cache"
 
 
-def _download_failed(exc: OSError) -> str:
+def _download_failed(exc: Exception) -> str:
     """Return ``  log download failed: <error>``, as the old watcher prints it."""
     return f"  log download failed: {exc}"
 
@@ -188,6 +189,38 @@ def failed_log_lines(
         block = save_and_scan(build, text, log_dir, saved_at)
     except OSError as exc:
         return [_download_failed(exc), *label]
+    return [block.header, *label, *block.lines]
+
+
+def fetched_log_lines(
+    build: BuildInfo,
+    cache: LogCache,
+    fetch: LogFetch,
+    log_dir: Path,
+    saved_at: datetime,
+) -> list[str]:
+    """Save and scan a finished build's log; return its ``log:`` block.
+
+    The log is read through the cache and downloaded on a miss.
+
+    Args:
+        build: The finished build.
+        cache: The log cache; a downloaded log is stored there.
+        fetch: Downloads the log on a cache miss.
+        log_dir: ``--log-dir``; created when missing.
+        saved_at: The save time, for the file name (local time).
+
+    Returns:
+        The header, ``  label: <change>`` when the log changes a label (the log's
+        own record, scrubbed), and the match lines; on a failed download, save
+        or missing Jenkins config the ``log download failed`` line alone.
+    """
+    try:
+        text = cache.get(build.job_path, build.number, True, fetch)
+        block = save_and_scan(build, text, log_dir, saved_at)
+    except (JenkinsError, OSError, ValueError) as exc:
+        return [_download_failed(exc)]
+    label = [f"  label: {scrub_text(block.change)}"] if block.change else []
     return [block.header, *label, *block.lines]
 
 

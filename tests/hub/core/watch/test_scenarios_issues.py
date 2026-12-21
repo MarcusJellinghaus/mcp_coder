@@ -80,6 +80,14 @@ def saved_name(log_dir: Path, issue: int, number: int) -> str:
     return f"{log_dir / name}_<YYYY-MM-DD_HH-MM-SS>.txt"
 
 
+def empty_block(log_dir: Path, number: int, issue: int) -> str:
+    """Return the ``log:`` header of a saved empty log (an unscripted download)."""
+    return (
+        f"  log: {saved_name(log_dir, issue, number)} (0 lines; no command section, "
+        "whole log scanned; error 0, decision 0, warning 0)"
+    )
+
+
 @pytest.fixture(name="make_harness")
 def fixture_make_harness(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -393,11 +401,14 @@ def test_wc62_since_names_the_unresolved_entries(make_harness: MakeHarness) -> N
     harness.start()
 
     assert harness.exit_code == 0
+    log_dir = harness.options.log_dir
     assert harness.lines() == [
         ts(f"43 label: {IMPL}"),
         ts(f"owner/repo#12 label: {IMPL}"),
         ts(f"unresolved 43: {JOB} #1 failure"),
+        empty_block(log_dir, 1, 43),
         ts(f"unresolved owner/repo#12: {JOB} #2 failure"),
+        empty_block(log_dir, 2, 12),
         ts(f"RESULT: unresolved 43,owner/repo#12{LISTED}"),
     ]
 

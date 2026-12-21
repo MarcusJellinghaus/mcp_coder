@@ -1,4 +1,7 @@
-"""``--since`` look-back: unresolved failures of the window, without any log read.
+"""``--since`` look-back: unresolved failures of the window.
+
+The look-back decides from build statuses only; the watch then downloads the
+logs of the newest ``FINDING_LOGS`` findings as it prints them.
 
 Per watched issue the newest build that ran in the window decides: running →
 skipped (the watch reports it when it ends); a status in ``PROBLEM_STATUSES``
@@ -23,6 +26,8 @@ from ..sources.jenkins import RECENT_LIMIT
 
 TRUNCATION_MARGIN = timedelta(hours=3)
 """A build that started this long before the window may still end inside it."""
+FINDING_LOGS = 5
+"""The newest findings whose log the watch downloads and prints; the rest print bare."""
 NEVER_RAN = frozenset({"not_built", "unknown"})
 """Statuses of builds that say nothing about their issue."""
 _NOT_FINISHED = frozenset({"running", "unknown"})

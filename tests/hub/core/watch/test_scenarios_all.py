@@ -12,6 +12,7 @@ import pytest
 
 from mcp_coder.hub.core.repos import RepoName
 from mcp_coder.hub.core.watch.options import WatchOptions
+from mcp_coder.jenkins_operations.client_base import JenkinsError
 from mcp_coder.jenkins_operations.models import BuildInfo
 from mcp_coder.utils import watch_follow
 from tests.hub.core.watch.harness import (
@@ -57,6 +58,14 @@ def saved_name(log_dir: Path, number: int = 7, issue: int = 43) -> str:
     """Return a saved log's normalised path."""
     name = f"jenkins_log_{issue}_implement_{number}"
     return f"{log_dir / name}_<YYYY-MM-DD_HH-MM-SS>.txt"
+
+
+def empty_block(log_dir: Path, number: int = 7, issue: int = 43) -> str:
+    """Return the ``log:`` header of a saved empty log (an unscripted download)."""
+    return (
+        f"  log: {saved_name(log_dir, number, issue)} (0 lines; no command section, "
+        "whole log scanned; error 0, decision 0, warning 0)"
+    )
 
 
 def unnamed(number: int, display_name: str, **build: Any) -> BuildInfo:
@@ -248,13 +257,16 @@ def test_wc44_since_reports_unresolved_failures(
     harness.start()
 
     assert harness.exit_code == 0
+    log_dir = harness.options.log_dir
     assert harness.lines() == [
         ts(
             "note: 1 unnamed running build(s), e.g. waiting for an agent; "
             "an old failure they retry may be reported"
         ),
         ts(f"unresolved mcp_coder #44: {JOB} #11 failure"),
+        empty_block(log_dir, 11, 44),
         ts(f"unresolved mcp_coder #43: {JOB} #10 aborted"),
+        empty_block(log_dir, 10),
         ts(f"RESULT: unresolved 2{LISTED}"),
     ]
 
@@ -355,6 +367,7 @@ def test_wc92_not_built_newest_build_is_skipped(make_harness: MakeHarness) -> No
     assert harness.exit_code == 0
     assert harness.lines() == [
         ts(f"unresolved mcp_coder #43: {JOB} #11 failure"),
+        empty_block(harness.options.log_dir, 11),
         ts(f"RESULT: unresolved 1{LISTED}"),
     ]
 
@@ -371,6 +384,7 @@ def test_wc93_build_end_decides_the_window(make_harness: MakeHarness) -> None:
     assert harness.exit_code == 0
     assert harness.lines() == [
         ts(f"unresolved mcp_coder #43: {JOB} #10 failure"),
+        empty_block(harness.options.log_dir, 10),
         ts(f"RESULT: unresolved 1{LISTED}"),
     ]
 
@@ -391,8 +405,94 @@ def test_wc94_builds_of_no_issue_are_ignored(make_harness: MakeHarness) -> None:
     assert harness.exit_code == 0
     assert harness.lines() == [
         ts(f"unresolved mcp_coder #43: {JOB} #10 failure"),
+        empty_block(harness.options.log_dir, 10),
         ts(f"RESULT: unresolved 1{LISTED}"),
     ]
+
+
+def test_since_finding_block_prints_the_log_label_change(
+    make_harness: MakeHarness,
+) -> None:
+    harness = make_harness(since=120.0)
+    harness.jenkins.builds = [
+        make_build(10, status="failure", minutes_ago=40, minutes=10)
+    ]
+    harness.jenkins.logs[(JOB, 10)] = label_log(IMPL, REVIEW)
+
+    harness.start()
+
+    assert harness.exit_code == 0
+    log_dir = harness.options.log_dir
+    assert harness.lines() == [
+        ts(f"unresolved mcp_coder #43: {JOB} #10 failure"),
+        f"  log: {saved_name(log_dir, 10)} (1 lines; no command section, "
+        "whole log scanned; error 0, decision 1, warning 0)",
+        f"  label: {IMPL} → {REVIEW}",
+        f"       1: Successfully updated issue #43 label: {IMPL} → {REVIEW}",
+        ts(f"RESULT: unresolved 1{LISTED}"),
+    ]
+    (saved,) = log_dir.iterdir()
+    assert saved.read_text(encoding="utf-8") == label_log(IMPL, REVIEW)
+    raw = harness.out
+    assert [bool(watch_follow.EVENT.match(text)) for text in raw] == [
+        True,
+        False,
+        True,
+        False,
+        True,
+    ]
+
+
+def test_since_limits_the_log_blocks(make_harness: MakeHarness) -> None:
+    harness = make_harness(since=120.0)
+    harness.jenkins.builds = [
+        make_build(n, status="failure", issue=100 + n, minutes_ago=60 - n, minutes=1)
+        for n in range(1, 8)
+    ]
+
+    harness.start()
+
+    assert harness.exit_code == 0
+    log_dir = harness.options.log_dir
+    expected: list[str] = []
+    for n in range(7, 0, -1):
+        expected.append(ts(f"unresolved mcp_coder #{100 + n}: {JOB} #{n} failure"))
+        if n > 2:
+            expected.append(empty_block(log_dir, n, 100 + n))
+    expected += [
+        ts("look-back: 2 older finding(s) without a log block"),
+        ts(f"RESULT: unresolved 7{LISTED}"),
+    ]
+    assert harness.lines() == expected
+    assert len(list(log_dir.iterdir())) == 5
+
+
+@pytest.mark.parametrize(
+    "exc", [JenkinsError("boom"), ValueError("Jenkins not configured")]
+)
+def test_since_failed_download_still_prints_the_finding(
+    make_harness: MakeHarness, exc: Exception
+) -> None:
+    harness = make_harness(since=120.0)
+    harness.jenkins.builds = [
+        make_build(10, status="failure", minutes_ago=40, minutes=10)
+    ]
+
+    def fail(job_path: str, number: int) -> str:
+        del job_path, number
+        raise exc
+
+    harness.watch.fetch_log = fail
+
+    harness.start()
+
+    assert harness.exit_code == 0
+    assert harness.lines() == [
+        ts(f"unresolved mcp_coder #43: {JOB} #10 failure"),
+        f"  log download failed: {exc}",
+        ts(f"RESULT: unresolved 1{LISTED}"),
+    ]
+    assert not harness.options.log_dir.exists()
 
 
 def test_wc95_github_failure_label_is_your_turn(make_harness: MakeHarness) -> None:
