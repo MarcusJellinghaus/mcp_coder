@@ -1,0 +1,30 @@
+# review-plan review log 1
+
+## Round 1 — 2026-12-21
+
+**Findings**:
+
+`pr_info/steps/step_6.md:87` — high — The `outside-blocker` event can fire before the plan knows whether the blocker is an epic or a sub-issue of another epic. A blocker in a configured repo that isn't shown yet only gets cached a cache cycle (~70 s) after it joins the scope. Until then, `run_set` (`step_5.md:78`) has no labels or parent for it and sets `reason=""`, so it gets offered once and the dedupe never takes that back. This is the mcp-tools-py#323 case from #1945. Fix: hold the decision while a configured-repo blocker is not cached, and add a test for it in steps 5/6.
+`pr_info/steps/step_8.md:24` — high — The "old installed tool" check gives a false positive when Jenkins is down at start. `status.md` and decision events are only produced after the start gate opens (`step_7.md:52-56`), and the gate needs Jenkins to be good (`step.py:79`). So with Jenkins down at start, `status.md` never appears and the skill tells the user to update mcp-coder and stops. The issue requires the run to survive a Jenkins outage at start. Fix: compute the plan and write `status.md` from GitHub data alone, also before the gate (decisions need no Jenkins), or have the skill check a different signal.
+`pr_info/steps/step_7.md:1` — medium — Step 7 is too big for one commit. It wires the run set and scope, the `run.toml` reader, decision events with dedupe, `status.md` writing and the new done rule. It also removes the `--issues`/`--since`/`--watch-only` paths, rewrites many exact-output epic scenarios (WC-71/79/82/84/86/99, deletes WC-78/80), adds a new scenario file and edits contract rows. Split it, e.g. 7a: run set, scope, `run.toml`, extras removal, done rule, existing test updates; 7b: decision events, dedupe, `status.md`. That gives 9 steps, inside the issue's 8–10.
+`pr_info/steps/step_7.md:52` — low — `_open` already returns `self._results(...)`, which calls `_decision_events`. Calling `_decision_events` in `_open` as well makes it run twice on the opening step. Call it in `_results` only.
+`pr_info/steps/step_2.md:29` — low — `_listing_fresh` re-reads the `BUILD_LIST` fact and `jenkins_state`. `Watch.step` already keeps `self._state.listed_at` (the last good listing, `step.py:73-76`), so the check can simply be `listed_at` plus `LISTING_FRESH`, with no second fact lookup.
+`pr_info/steps/step_3.md:39` — low — `--log-dir` is only rejected with `--epic` when it differs from the default. An explicit `--log-dir .scratch` is accepted silently, which goes against the contract row "`--log-dir` with `--epic` → exit 2" (`step_1.md:25`). Either say "rejected when not the default" in the contract or detect that the flag was given at all.
+
+**Decisions**:
+
+tasks
+
+- pr_info/steps/step_5.md and step_6.md: when an outside blocker is in a configured repo and is not cached yet (no labels or parent known), hold the `outside-blocker` decision instead of emitting it with reason="". Emit it only once the cache entry exists and shows the blocker is not an epic or a sub-issue of another epic. Add a test where an uncached configured-repo blocker emits no event, then emits the right one after it is cached (the mcp-tools-py#323 case from #1945).
+- pr_info/steps/step_7.md and step_8.md: compute the run set and plan, and write `status.md` with the decision events, from GitHub data alone, also before the Jenkins start gate opens. That way a Jenkins outage at start doesn't hide `status.md`, and the skill's 'old installed tool' check doesn't fire wrongly. Add a test with Jenkins down at start that asserts `status.md` is written and decisions are emitted.
+- Split pr_info/steps/step_7.md into two steps. 7a: run set, scope, `run.toml` reader, removal of `--issues`/`--since`/`--watch-only`, the new done rule, and updates to existing tests and scenarios. 7b: decision events, dedupe, `status.md` writing, the new scenario file and contract rows. Renumber the later steps so the plan has 9 steps.
+- pr_info/steps/step_7.md:52: call `_decision_events` only inside `_results`, not again in `_open`, so it runs once on the opening step.
+- pr_info/steps/step_3.md:39 / step_1.md:25: make the `--log-dir` + `--epic` rule consistent. Either detect that `--log-dir` was given at all and exit 2, or change the contract row to 'rejected when not the default'. Make sure a test covers whichever behaviour you choose.
+
+**Changes**:
+
+applied
+applied
+applied
+applied
+applied
