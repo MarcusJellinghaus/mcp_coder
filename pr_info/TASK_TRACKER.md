@@ -31,9 +31,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 2: Epic mode survives Jenkins outages — [step_2.md](./steps/step_2.md)
 
-- [ ] Implementation (tests + production code: `LISTING_FRESH`, `jenkins-down` / `jenkins-back`, quiet line before start, freshness rule)
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code: `LISTING_FRESH`, `jenkins-down` / `jenkins-back`, quiet line before start, freshness rule)
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 3: Run folder and CLI flags — [step_3.md](./steps/step_3.md)
 

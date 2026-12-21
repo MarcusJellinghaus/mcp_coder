@@ -5,7 +5,12 @@ Each step computes the epic's candidates (``epic.candidates``) and asks for
 changed. Before the start, open candidates at a bot or follow-up label join;
 after it, the events of the current entries come first, then the joins of the
 same read. A result is an ``EVENT:`` line and the watch goes on; only
-``RESULT: done <epic>`` and ``RESULT: jenkins-error`` end it.
+``RESULT: done <epic>`` ends it.
+
+A Jenkins outage never ends it: ``jenkins-down`` once after the error window,
+``jenkins-back`` once on recovery. ``stuck`` / ``waiting`` are decided only on
+a fresh build listing (``LISTING_FRESH``); after a stale spell (outage, sleep)
+every wait restarts at the first fresh listing.
 
 What the epic remembers: the ``(entry, state)`` pairs of its ``your-turn`` /
 ``done`` events (an entry leaves after one and joins again only at another
@@ -27,7 +32,7 @@ from ..assess.jenkins_mismatch import MISMATCH
 from ..labels import LabelCatalogue
 from ..model import HubSnapshot, IssueKey
 from ..repos import RepoRegistry
-from ..sources.jenkins import FINISHED_BUILDS
+from ..sources.jenkins import BUILD_LIST, FINISHED_BUILDS
 from .builds import build_key, named, stalled_lines
 from .epic import (
     EntryState,
@@ -39,8 +44,21 @@ from .epic import (
     no_candidates_note,
 )
 from .lines import entry_prefix, event_text, result_text, stamped
-from .options import QUIET_LINE_AFTER, Entry, WatchOptions
-from .state import Out, StepOutput, any_running, wait_start
+from .options import (
+    JENKINS_ERROR_WINDOW,
+    LISTING_FRESH,
+    QUIET_LINE_AFTER,
+    Entry,
+    WatchOptions,
+)
+from .state import (
+    JenkinsState,
+    Out,
+    StepOutput,
+    any_running,
+    jenkins_state,
+    wait_start,
+)
 from .step import Watch
 
 Builds = Mapping[IssueKey, Sequence[BuildInfo]]
@@ -77,17 +95,24 @@ class EpicWatch(Watch):  # pylint: disable=too-many-instance-attributes
         self._events: set[tuple[object, ...]] = set()
         self._noted = False
         self._said_at: datetime | None = None
+        self._jenkins_down = False
+        self._stale = False
+        self._fresh_since: datetime | None = None
 
     # ------------------------------------------------------------------ step
 
     def step(self, snapshot: HubSnapshot | None, now: datetime) -> StepOutput:
         """Add ``still watching`` after ``QUIET_LINE_AFTER`` without a printed line.
 
+        The quiet line also prints before the start gate opens, so a watch
+        whose Jenkins is down at start keeps the follower alive.
+
         Returns:
             ``Watch.step``'s output, or the quiet line when it has none.
         """
+        self._track_freshness(snapshot, now)
         output = super().step(snapshot, now)
-        if output.lines or not self._state.started:
+        if output.lines or self._said_at is None:
             self._said_at = now
             return output
         if (
@@ -98,6 +123,65 @@ class EpicWatch(Watch):  # pylint: disable=too-many-instance-attributes
             self._said_at = now
             return dataclasses.replace(output, lines=(stamped(now, QUIET_LINE),))
         return output
+
+    def _jenkins_lines(
+        self, out: Out, jenkins: JenkinsState | None, error: str | None
+    ) -> StepOutput | None:
+        """Epic mode: ``jenkins-down`` once after the window, ``jenkins-back`` once after it.
+
+        ``Jenkins error:`` still prints at the outage start.
+
+        Returns:
+            Always ``None``: a Jenkins outage never ends an epic watch.
+        """
+        state = self._state
+        if jenkins == "good":
+            state.jenkins_error_since = None
+            if self._jenkins_down:
+                self._jenkins_down = False
+                out.say("jenkins-back")
+            return None
+        if jenkins != "failed":
+            return None
+        if state.jenkins_error_since is None:
+            state.jenkins_error_since = out.now
+            out.say(f"Jenkins error: {error}")
+            return None
+        if (
+            not self._jenkins_down
+            and out.now - state.jenkins_error_since >= JENKINS_ERROR_WINDOW
+        ):
+            self._jenkins_down = True
+            out.say(f"jenkins-down: {error}")
+        return None
+
+    @staticmethod
+    def _listing_fresh(snapshot: HubSnapshot, now: datetime) -> bool:
+        """Return whether Jenkins is good and ``BUILD_LIST`` was fetched within ``LISTING_FRESH``."""
+        jenkins, _ = jenkins_state(snapshot)
+        fact = snapshot.global_facts.get(BUILD_LIST)
+        return (
+            jenkins == "good"
+            and fact is not None
+            and fact.error is None
+            and fact.fetched_at is not None
+            and now - fact.fetched_at <= LISTING_FRESH
+        )
+
+    def _track_freshness(self, snapshot: HubSnapshot | None, now: datetime) -> None:
+        """Record the first fresh listing after a stale spell in ``_fresh_since``.
+
+        Time without a fresh listing (outage, sleep) does not count towards a
+        wait: ``_row_event`` restarts each wait at ``_fresh_since``.
+        """
+        if snapshot is None:
+            return
+        if not self._listing_fresh(snapshot, now):
+            self._stale = True
+            return
+        if self._stale:
+            self._stale = False
+            self._fresh_since = snapshot.global_facts[BUILD_LIST].fetched_at
 
     # ------------------------------------------------------------------ lookups
 
@@ -414,10 +498,12 @@ class EpicWatch(Watch):  # pylint: disable=too-many-instance-attributes
         """Apply the ``MISMATCH`` cell: ``stuck`` once per state, ``waiting:`` lines.
 
         A pickup label held for ``--idle`` from the wait start (``wait_start``
-        over the entry's builds ``own``) gives one ``EVENT: waiting`` per wait.
+        over the entry's builds ``own``, raised to the first fresh listing
+        after a stale spell) gives one ``EVENT: waiting`` per wait. Nothing
+        is decided on a stale build listing.
         """
         row = self._row(snapshot, entry.key)
-        if row is None:
+        if row is None or not self._listing_fresh(snapshot, out.now):
             return
         es = self._state.entries[entry.key]
         mismatch = row.cells.get(MISMATCH)
@@ -426,7 +512,10 @@ class EpicWatch(Watch):  # pylint: disable=too-many-instance-attributes
             if self._fresh(("stuck", *state_key)):
                 self._event(out, "stuck", entry, f"{label} ({mismatch.reason})")
             return
-        since = es.wait_from = wait_start(es.wait_from, es.first_seen, own)
+        since = wait_start(es.wait_from, es.first_seen, own)
+        if since is not None and self._fresh_since is not None:
+            since = max(since, self._fresh_since)
+        es.wait_from = since
         text = self._waiting(out, snapshot, entry, row, mismatch, since)
         if text is None or since is None or out.now - since < self.options.idle:
             return

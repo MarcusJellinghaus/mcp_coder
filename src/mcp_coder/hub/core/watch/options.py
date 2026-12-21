@@ -19,7 +19,12 @@ Mode = Literal["issue", "issues", "epic", "all"]
 IDLE_MINUTES = timedelta(minutes=10)
 """Mode ``issue`` at a ``bots_follow_up`` label: ``your-turn`` after this unchanged."""
 JENKINS_ERROR_WINDOW = timedelta(minutes=5)
-"""Jenkins failing on every snapshot this long ends the watch (``jenkins-error``)."""
+"""Jenkins failing on every snapshot this long ends the watch (``jenkins-error``).
+
+Epic mode prints ``jenkins-down`` instead and goes on.
+"""
+LISTING_FRESH = timedelta(minutes=2)
+"""Epic mode: ``stuck`` / ``waiting`` only while the build listing is younger than this."""
 QUIET_LINE_AFTER = timedelta(minutes=25)
 """Epic mode: a ``still watching`` line after this long without a printed line.
 

@@ -13,7 +13,7 @@ from typing import Any
 
 import pytest
 
-from mcp_coder.hub.core.watch.options import Entry
+from mcp_coder.hub.core.watch.options import QUIET_LINE_AFTER, Entry
 from mcp_coder.utils import watch_follow
 from tests.hub.core.watch.epic_helpers import (
     IMPL,
@@ -27,6 +27,7 @@ from tests.hub.core.watch.epic_helpers import (
     PLAN_REVIEW,
     PR_CREATED,
     QUIET,
+    READY_PR,
     MakeHarness,
     event,
     line43,
@@ -39,7 +40,13 @@ from tests.hub.core.watch.epic_helpers import (
 from tests.hub.core.watch.epic_helpers import (
     fixture_make_harness as fixture_make_harness,
 )
-from tests.hub.core.watch.harness import MINUTE, WatchHarness, make_build
+from tests.hub.core.watch.harness import (
+    MINUTE,
+    START,
+    WatchHarness,
+    make_build,
+    waiting_since,
+)
 
 
 def _start_running_43(make_harness: MakeHarness) -> WatchHarness:
@@ -105,16 +112,114 @@ def test_wc82_children_gone_from_the_cache_is_done(make_harness: MakeHarness) ->
     assert harness.lines()[-1] == ts(f"RESULT: done 40{LISTED}")
 
 
-def test_wc83_jenkins_error_ends_the_epic_watch(make_harness: MakeHarness) -> None:
+def test_wc83_jenkins_outage_does_not_end_the_epic_watch(
+    make_harness: MakeHarness,
+) -> None:
     harness = _start_running_43(make_harness)
     harness.jenkins.error = "down"
+    run_for(harness, 10 * MINUTE)
+    harness.jenkins.error = None
+    harness.wait_for("jenkins-back", LONG)
 
-    assert harness.run(LONG) == 3
     assert harness.lines() == RUNNING_43_START + [
         ts("Jenkins error: down"),
-        ts("Jenkins error: down"),
-        ts(f"RESULT: jenkins-error{LISTED}"),
+        ts("jenkins-down: down"),
+        ts("jenkins-back"),
     ]
+    assert harness.exit_code is None
+    assert not any("RESULT:" in line for line in harness.out)
+
+
+def test_jenkins_down_at_start_keeps_the_follower_alive(
+    make_harness: MakeHarness,
+) -> None:
+    harness = make_harness()
+    set_epic(harness, (K43,))
+    harness.cache.set_issue(43, [IMPL])
+    harness.jenkins.error = "down"
+    harness.start()
+    said = [harness.clock()] if harness.out else []
+    end = harness.clock() + timedelta(minutes=60)
+    while harness.clock() < end:
+        before = len(harness.out)
+        harness.advance(5 * MINUTE)
+        assert harness.exit_code is None, harness.lines()
+        if len(harness.out) > before:
+            said.append(harness.clock())
+
+    lines = harness.lines()
+    assert lines.count(ts("jenkins-down: down")) == 1
+    assert QUIET in lines
+    times = [START, *said, harness.clock()]
+    gaps = [b - a for a, b in zip(times, times[1:], strict=False)]
+    assert max(gaps) <= QUIET_LINE_AFTER, lines
+
+
+WAITING_IDLE = "waiting: nothing running or queued"
+
+
+def _start_ready_pr(make_harness: MakeHarness, idle: timedelta) -> WatchHarness:
+    """Start watching 43 at ``status-08`` with nothing running or queued."""
+    harness = make_harness(idle=idle)
+    set_epic(harness, (K43,))
+    harness.cache.set_issue(43, [READY_PR])
+    harness.start()
+    harness.wait_for("43 waiting:", LONG)
+    return harness
+
+
+def test_no_waiting_event_from_a_stale_listing(make_harness: MakeHarness) -> None:
+    idle = timedelta(minutes=20)
+    harness = _start_ready_pr(make_harness, idle)
+    assert ts(f"43 {WAITING_IDLE}{waiting_since(START)}") in harness.lines()
+    assert not any("EVENT:" in line for line in harness.out)
+
+    # the machine sleeps: no engine tick, the step sees the last, old snapshot
+    harness.clock.advance(timedelta(hours=1))
+    woke = harness.watch.step(harness.recorder.last, harness.clock())
+    harness.out.extend(woke.lines)
+    assert not any("EVENT: waiting" in line for line in woke.lines), woke.lines
+
+    harness.advance()
+    fresh = harness.clock()
+    assert not any("EVENT: waiting" in line for line in harness.out)
+
+    # the wait restarts at the first fresh listing after the sleep
+    harness.wait_for("EVENT: waiting", LONG)
+    assert harness.clock() - fresh == idle
+    assert sum("EVENT: waiting" in line for line in harness.out) == 1
+    assert harness.lines()[-1] == event(f"waiting 43 {READY_PR} ({WAITING_IDLE})")
+
+
+def test_no_stuck_during_an_outage(make_harness: MakeHarness) -> None:
+    harness = make_harness()
+    set_epic(harness, (K43,))
+    harness.cache.set_issue(43, [IMPL])
+    harness.start()
+    harness.wait_for("watching", LONG)
+    harness.advance()
+    harness.jenkins.error = "down"
+    run_for(harness, 10 * MINUTE)
+
+    lines = harness.lines()
+    assert ts("jenkins-down: down") in lines
+    assert not any("EVENT: stuck" in line for line in lines), lines
+
+
+def test_no_waiting_event_at_jenkins_back(make_harness: MakeHarness) -> None:
+    idle = timedelta(minutes=5)
+    harness = _start_ready_pr(make_harness, idle)
+    harness.advance()
+    harness.jenkins.error = "down"
+    run_for(harness, 10 * MINUTE)
+    harness.jenkins.error = None
+    harness.wait_for("jenkins-back", LONG)
+    back = harness.clock()
+
+    assert not any("EVENT: waiting" in line for line in harness.out), harness.lines()
+    harness.wait_for("EVENT: waiting", LONG)
+    assert harness.clock() - back == idle
+    assert sum("EVENT: waiting" in line for line in harness.out) == 1
 
 
 PR_CREATED_START = [
