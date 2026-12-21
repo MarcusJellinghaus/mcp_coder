@@ -154,6 +154,7 @@ post_issue_comments = true
 # VSCodeClaude session configuration
 # workspace_base = "C:/path/to/vscodeclaude/workspaces"
 # max_sessions = 3
+# extra_mcp_config = "~/.claude.json"  # interactive sessions only; extra MCP servers
 ```
 
 ## Configuration Sections
@@ -310,6 +311,16 @@ Exit codes:
 | 2 | `<arg>: not readable via config get` — the key or section has no readable keys |
 
 Exit 2 is also argparse's usage error, and what an older `mcp-coder` without the `config` command returns (`invalid choice: 'config'`). Callers that need to tell these apart must match the message text `not readable via config get`, not the exit code alone.
+
+### [vscodeclaude]
+
+Settings for vscodeclaude sessions started by the hub or `mcp-coder vscodeclaude`. Details: [Coordinator VSCodeClaude](../coordinator-vscodeclaude.md).
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `workspace_base` | string | Folder in which session folders are created. Required. |
+| `max_sessions` | integer | Maximum number of concurrent sessions. Default 3. |
+| `extra_mcp_config` | string | Optional. A second MCP config file passed to interactive `claude` launches of vscodeclaude sessions, after the repo's MCP file and before `--strict-mcp-config`. `~` and env vars are expanded; the result must be absolute. Recommended: `~/.claude.json` (reuses your user-scope servers). Not passed to headless steps or to sessions on an untrusted issue body. Read at session start; a missing or malformed file, or a server name also defined in the repo MCP file, stops the session with an error. |
 
 ### [mcp]
 

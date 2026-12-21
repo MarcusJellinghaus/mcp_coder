@@ -208,6 +208,8 @@ Never use the AskUserQuestion tool. Ask questions as plain text in the chat.
 
 Shared knowledge base across my repos (`obsidian-dev-wiki`), via the `obsidian-wiki` MCP server.
 
+Automated runs (headless `mcp-coder` steps, bots) have no wiki: skip it there. Its absence is not an MCP outage.
+
 **Read at the start of non-trivial work:** `Home.md` (index), the `Repos/<current repo>.md` note, and any `Processes/` or `Technologies/` note matching the task. If a process note covers the task, follow it rather than improvising.
 
 **Write only what passes all three tests:**

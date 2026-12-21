@@ -280,6 +280,57 @@ class TestOrchestrateCommandShapes:
         assert "/check_branch_status 123" not in first
 
 
+def _assert_extra_after_repo_config(argv: list[str], extra: str) -> None:
+    index = argv.index(".mcp.json")
+    assert argv[index + 1] == extra
+
+
+class TestOrchestrateExtraMcpConfig:
+    """Interactive ``claude`` launches get the extra path; automated steps don't."""
+
+    @pytest.mark.parametrize(
+        ("commands", "is_intervention"),
+        [
+            (["mcp-coder implement"], True),
+            (["mcp-coder implement"], False),
+            (["mcp-coder implement", "mcp-coder verify", "mcp-coder commit"], False),
+        ],
+        ids=["intervention", "single", "multi"],
+    )
+    def test_extra_only_on_claude_argv(
+        self,
+        fake_run: _FakeRun,
+        tmp_path: Path,
+        commands: list[str],
+        is_intervention: bool,
+    ) -> None:
+        extra = str(tmp_path / "extra.json")
+        spec = _make_spec(commands=commands, is_intervention=is_intervention)
+        session_setup.orchestrate(spec, Path("/proj"), {}, extra_mcp_config=extra)
+
+        argvs = fake_run.argvs()
+        claude_argvs = [argv for argv in argvs if _is_claude(argv)]
+        assert len(claude_argvs) == 1
+        for argv in claude_argvs:
+            _assert_extra_after_repo_config(argv, extra)
+        for argv in argvs:
+            if _is_prompt(argv):
+                assert extra not in argv
+
+    def test_repo_session_bare_claude_has_extra(
+        self, fake_run: _FakeRun, tmp_path: Path
+    ) -> None:
+        extra = str(tmp_path / "extra.json")
+        session_setup.orchestrate(
+            _make_repo_spec(), Path("/proj"), {}, extra_mcp_config=extra
+        )
+
+        argvs = fake_run.argvs()
+        assert len(argvs) == 1
+        assert _is_claude(argvs[0])
+        _assert_extra_after_repo_config(argvs[0], extra)
+
+
 class TestSessionIdCapture:
     """``run_first_step`` parses stdout as the session id."""
 

@@ -21,6 +21,14 @@ def _seed_mcp_config(tmp_path: Path, system: str) -> None:
     (tmp_path / filenames[system]).write_text("{}", encoding="utf-8")
 
 
+def _assert_extra_follows_platform_file(
+    argv: list[str], platform_file: str, extra: str
+) -> None:
+    """The platform file comes first, then ``extra``, then strict mode."""
+    index = argv.index("--mcp-config")
+    assert argv[index + 1 : index + 4] == [platform_file, extra, "--strict-mcp-config"]
+
+
 class TestCreateStartupScriptPOSIX:
     """POSIX-specific tests for launcher + spec generation (Darwin / Linux)."""
 
@@ -244,6 +252,13 @@ class TestMcpConfigFlagsFullMatrix:
         assert "--mcp-config" in argv
         assert expected_mcp_config in argv
         assert "--strict-mcp-config" in argv
+        _assert_extra_follows_platform_file(
+            build_claude_argv(
+                spec, prompt="/x 123", extra_mcp_config=str(tmp_path / "extra.json")
+            ),
+            expected_mcp_config,
+            str(tmp_path / "extra.json"),
+        )
 
     @pytest.mark.parametrize(
         "system,expected_mcp_config",
@@ -283,3 +298,8 @@ class TestMcpConfigFlagsFullMatrix:
         assert "--mcp-config" in argv
         assert expected_mcp_config in argv
         assert "--strict-mcp-config" in argv
+        _assert_extra_follows_platform_file(
+            build_claude_argv(spec, extra_mcp_config=str(tmp_path / "extra.json")),
+            expected_mcp_config,
+            str(tmp_path / "extra.json"),
+        )

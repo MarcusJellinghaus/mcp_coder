@@ -24,6 +24,7 @@ def _make_spec(
     is_intervention: bool = False,
     mcp_config: str = ".mcp.json",
     timeout: int = 300,
+    untrusted_body: bool = False,
 ) -> SessionSpec:
     return SessionSpec(
         issue_number=123,
@@ -38,6 +39,7 @@ def _make_spec(
         mcp_coder_install_path="/coord",
         skip_github_install=skip_github_install,
         is_intervention=is_intervention,
+        untrusted_body=untrusted_body,
     )
 
 
@@ -250,6 +252,73 @@ class TestBuildClaudeArgv:
         assert "--strict-mcp-config" in build_claude_argv(
             _make_spec(), prompt="x", session_id="id"
         )
+
+    def test_bare_with_extra_config(self, tmp_path: Path) -> None:
+        """The extra path follows the repo file under the one ``--mcp-config``."""
+        extra = str(tmp_path / "extra.json")
+        argv = build_claude_argv(_make_spec(), extra_mcp_config=extra)
+        assert argv == [
+            "claude",
+            "--mcp-config",
+            ".mcp.json",
+            extra,
+            "--strict-mcp-config",
+        ]
+
+    def test_prompt_with_extra_config(self, tmp_path: Path) -> None:
+        """A prompted launch keeps the extra path before the prompt."""
+        extra = str(tmp_path / "extra.json")
+        argv = build_claude_argv(
+            _make_spec(), prompt="mcp-coder implement 123", extra_mcp_config=extra
+        )
+        assert argv[:5] == [
+            "claude",
+            "--mcp-config",
+            ".mcp.json",
+            extra,
+            "--strict-mcp-config",
+        ]
+        assert "--resume" not in argv
+        assert argv[-1] == "mcp-coder implement 123"
+
+    def test_resume_with_extra_config(self, tmp_path: Path) -> None:
+        """A resumed launch puts ``--resume`` after ``--strict-mcp-config``."""
+        extra = str(tmp_path / "extra.json")
+        argv = build_claude_argv(
+            _make_spec(),
+            prompt="mcp-coder commit",
+            session_id="abc-123",
+            extra_mcp_config=extra,
+        )
+        assert argv == [
+            "claude",
+            "--mcp-config",
+            ".mcp.json",
+            extra,
+            "--strict-mcp-config",
+            "--resume",
+            "abc-123",
+            "mcp-coder commit",
+        ]
+
+    def test_untrusted_drops_extra_config(self, tmp_path: Path) -> None:
+        """An untrusted issue body never gets the extra MCP servers."""
+        extra = str(tmp_path / "extra.json")
+        spec = _make_spec(untrusted_body=True)
+        assert build_claude_argv(spec, extra_mcp_config=extra) == build_claude_argv(
+            spec
+        )
+        assert build_claude_argv(
+            spec, prompt="x", extra_mcp_config=extra
+        ) == build_claude_argv(spec, prompt="x")
+
+    def test_step_argv_has_repo_config_only(self) -> None:
+        """Automated steps pass the repo MCP file alone."""
+        spec = _make_spec()
+        argv = build_step_argv(spec, "cmd", session_id=None, issue_number=1)
+        index = argv.index("--mcp-config")
+        assert argv[index + 1] == spec.mcp_config
+        assert argv[index + 2] == "--timeout"
 
 
 class TestRenderBanner:

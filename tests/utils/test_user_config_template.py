@@ -215,6 +215,34 @@ class TestCreateDefaultConfig:
         assert "traffic_log" not in config["github"]
         assert "traffic_log_dir" not in config["github"]
 
+    def test_create_default_config_has_extra_mcp_config(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Template has a commented-out extra_mcp_config in [vscodeclaude]."""
+        # Setup
+        config_file = tmp_path / ".mcp_coder" / "config.toml"
+        monkeypatch.setattr(
+            "mcp_coder.utils.user_config_template.get_config_file_path",
+            lambda: config_file,
+        )
+
+        # Execute
+        create_default_config()
+
+        # Verify
+        lines = config_file.read_text(encoding="utf-8").splitlines()
+        header = lines.index("[vscodeclaude]")
+        key_lines = [
+            i
+            for i, line in enumerate(lines)
+            if line.startswith('# extra_mcp_config = "~/.claude.json"')
+        ]
+        assert len(key_lines) == 1
+        assert key_lines[0] > header
+        with open(config_file, "rb") as f:
+            config = tomllib.load(f)
+        assert "extra_mcp_config" not in config["vscodeclaude"]
+
     def test_create_default_config_has_mcp_section(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
