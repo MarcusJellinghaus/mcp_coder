@@ -42,10 +42,19 @@ In `tests/prompts/test_workflow_prompt_text.py`:
    # and the sub-task is still ticked.
    _STEP_TESTS_SKIP = "that is not a block, write no `.blocked.txt`"
    ```
-4. Append two entries to `_TESTS_ITEM_PINS`:
+4. Add a constant for the read-step bullet, next to `_STEP_TESTS_SKIP`:
+   ```python
+   # The implement LLM finds TESTS only by reading the current step's file.
+   _STEP_TESTS_READ = (
+       "(`pr_info/steps/step_N.md`), if it exists, "
+       "and run the tests its TESTS item names"
+   )
+   ```
+5. Append three entries to `_TESTS_ITEM_PINS`:
    ```python
    ("Implementation Prompt Template using task tracker", _STEP_TESTS_PRECEDENCE),
    ("Implementation Prompt Template using task tracker", _STEP_TESTS_SKIP),
+   ("Implementation Prompt Template using task tracker", _STEP_TESTS_READ),
    ```
 
 ### Prompt text (`prompts.md` › Implementation Prompt Template using task tracker)
@@ -85,7 +94,7 @@ None. This is text only.
 
 ## DATA
 
-`_TESTS_ITEM_PINS` gains a third and a fourth `(prompt_name, text)` entry.
+`_TESTS_ITEM_PINS` gains a third, fourth and fifth `(prompt_name, text)` entry.
 
 ## TESTS
 
