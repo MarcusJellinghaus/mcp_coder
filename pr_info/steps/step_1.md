@@ -19,8 +19,8 @@
   skip, not fake.**": append one sentence (or one sub-bullet directly under it), e.g.
 
   ```markdown
-    Exception: each external test group has one credential check test
-    (`test_<group>_configured`) that fails instead of skipping, naming what is missing, so a
+    Exception: a credential check test for an external test group
+    (`test_<group>_configured`) may fail instead of skipping, naming what is missing, so a
     scheduled run of the group cannot pass by skipping everything.
   ```
 

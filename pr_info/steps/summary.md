@@ -33,8 +33,8 @@ missing. The group's other tests keep skipping as today.
   `missing = missing_<group>_config(); assert not missing, "<group> not configured: " + "; ".join(missing)`.
 - **Skip sites:** only the two skip helpers the issue names are rewired:
   `_require_langchain_config` (uses the private `_missing_langchain_credentials()`, so its scope
-  stays as today) and the `jenkins_test_setup` fixture (uses `jenkins_settings()` /
-  `missing_jenkins_config()`). Other skip sites (`require_claude_cli`, `require_copilot_cli`,
+  stays as today) and the `jenkins_test_setup` fixture (calls only `jenkins_settings()`).
+  Other skip sites (`require_claude_cli`, `require_copilot_cli`,
   `_find_mcp_workspace`, `_find_mcp_config`, the `importorskip` calls, the
   "no builds" skip in `test_download_logs.py`) stay unchanged; their failing counterpart lives
   in the helper.
@@ -67,7 +67,7 @@ Modified:
 - `tests/llm/providers/langchain/test_langchain_integration.py` — `_require_langchain_config` uses helper; `test_langchain_configured`
 - `tests/llm/providers/claude/test_claude_integration.py` — `test_claude_cli_configured`
 - `tests/llm/providers/copilot/test_copilot_integration.py` — `test_copilot_cli_configured`
-- `tests/jenkins_operations/integration_fixtures.py` — fixture uses `jenkins_settings()` / `missing_jenkins_config()`
+- `tests/jenkins_operations/integration_fixtures.py` — fixture calls only `jenkins_settings()`
 - `tests/jenkins_operations/test_integration.py` — `test_jenkins_configured`
 - `tests/integration/test_verify_llm_integration.py` — `test_llm_configured`
 - `.claude/knowledge_base/python.md` — one line naming the exception

@@ -66,7 +66,8 @@ Check test:
 
 ```
 missing = missing_jenkins_config(); assert not missing, "jenkins not configured: " + "; ".join(missing)
-s = jenkins_settings(); client = JenkinsClient(s["server_url"], s["username"], s["api_token"])
+s = {k: v for k, v in jenkins_settings().items() if v}   # narrows values to str (mypy strict)
+client = JenkinsClient(s["server_url"], s["username"], s["api_token"])
 parent = s["test_job"].rpartition("/")[0] or None
 assert client.get_recent_builds(limit=1, path=parent), f"jenkins not configured: no builds in test_job's folder {parent!r}"
 ```
