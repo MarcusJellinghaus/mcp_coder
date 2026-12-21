@@ -17,6 +17,7 @@ from pathlib import Path
 
 from mcp_coder.jenkins_operations.builds import describe
 from mcp_coder.jenkins_operations.console_log import log_block, watch_log_filename
+from mcp_coder.jenkins_operations.executor import is_unnamed
 from mcp_coder.jenkins_operations.log_cache import LogCache
 from mcp_coder.jenkins_operations.log_files import save_log
 from mcp_coder.jenkins_operations.models import BuildInfo
@@ -45,6 +46,16 @@ def build_key(build: BuildInfo) -> BuildKey:
 def build_ref(build: BuildInfo) -> str:
     """Return ``#<n> <display name>``: how mode ``all`` names a build in its lines."""
     return f"#{build.number} {build.display_name}"
+
+
+def named(build: BuildInfo) -> bool:
+    """Return whether the build has a display name of its own (not ``""`` or ``#<n>``).
+
+    An executor build waiting for an agent keeps ``#<n>`` until the pipeline
+    sets its name from ``LABEL``. Same test as ``since.py`` and the hub's
+    waiting-build cells (``is_unnamed``).
+    """
+    return not is_unnamed(build.display_name, build.number)
 
 
 def new_finished(

@@ -350,6 +350,31 @@ def test_wc31_build_waiting_for_an_agent_counts_as_queued(
     assert lines[-1] == ts("RESULT: problem")
 
 
+def test_wc96_running_line_waits_for_the_build_name(
+    make_harness: MakeHarness,
+) -> None:
+    harness = make_harness()
+    harness.cache.set_issue(labels=[IMPL])
+    harness.start()
+    unnamed = replace(
+        make_build(9, status="running"), display_name="#9", timestamp=harness.clock()
+    )
+    harness.jenkins.put(unnamed)
+    for _ in range(3):
+        harness.advance()
+    head = [ts(f"label: {IMPL}"), ts("watching 43; 0 builds known")]
+    assert harness.lines() == head
+
+    harness.jenkins.put(
+        replace(unnamed, display_name="mcp_coder - #43 - implement - #9")
+    )
+    for _ in range(3):
+        harness.advance()
+
+    assert harness.exit_code is None
+    assert harness.lines() == [*head, build_line("running", 9)]
+
+
 SCANNED_LOG = (
     "Started\n"
     "command execution ===\n"

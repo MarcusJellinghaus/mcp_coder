@@ -262,6 +262,32 @@ def test_wc72_build_that_ended_before_its_issue_became_a_candidate(
     assert not any("problem 45" in line for line in lines)
 
 
+def test_wc96_running_line_of_a_new_candidate_waits_for_the_build_name(
+    make_harness: MakeHarness,
+) -> None:
+    harness = make_harness()
+    set_epic(harness, (K43,))
+    harness.cache.set_issue(43, [IMPL])
+    harness.cache.set_issue(45, [IMPL])
+    unnamed = replace(
+        make_build(4, status="running", issue=45, minutes_ago=0), display_name="#4"
+    )
+    harness.jenkins.builds = [make_build(1, status="running", minutes_ago=0), unnamed]
+    harness.start()
+    harness.wait_for("watching", LONG)
+    set_epic(harness, (K43, (MCP_CODER, 45)))
+    harness.wait_for("45 label:", LONG)
+    run_for(harness, 3 * MINUTE)
+    named = "mcp_coder - #45 - implement - #4"
+    assert not any(named in line for line in harness.lines())
+
+    harness.jenkins.put(replace(unnamed, display_name=named))
+    run_for(harness, 3 * MINUTE)
+
+    lines = harness.lines()
+    assert [line for line in lines if named in line] == [ts(f"running  #4  {named}")]
+
+
 def test_wc73_quiet_logs_give_one_stalled_event_each(
     make_harness: MakeHarness,
 ) -> None:

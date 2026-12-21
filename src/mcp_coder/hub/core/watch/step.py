@@ -28,6 +28,7 @@ from .builds import (
     build_lines,
     build_ref,
     failed_log_lines,
+    named,
     new_finished,
 )
 from .checks import WatchChecks
@@ -208,9 +209,15 @@ class Watch(WatchChecks):
         """Print each watched build that is new or changed its status.
 
         The first listing prints the running builds only; the finished ones
-        are the start check's.
+        are the start check's. A running build without a name of its own is
+        neither printed nor recorded, so its line prints once it is named.
         """
-        own = [build for listed_builds in builds.values() for build in listed_builds]
+        own = [
+            build
+            for listed_builds in builds.values()
+            for build in listed_builds
+            if build.status != "running" or named(build)
+        ]
         first = self._state.statuses is None
         shown = [b for b in own if b.status == "running"] if first else own
         for line in build_lines(self._state.statuses or {}, shown):

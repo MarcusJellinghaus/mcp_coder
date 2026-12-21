@@ -43,9 +43,9 @@ See [step_2.md](./steps/step_2.md)
 
 See [step_3.md](./steps/step_3.md)
 
-- [ ] Implementation (tests + production code): `named()` in `builds.py`, `_build_lines`, `EpicWatch._baseline`; WC-96 tests
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code): `named()` in `builds.py`, `_build_lines`, `EpicWatch._baseline`; WC-96 tests
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 4: `EVENT: done` once per entry
 

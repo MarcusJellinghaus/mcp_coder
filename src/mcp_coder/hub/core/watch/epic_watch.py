@@ -26,7 +26,7 @@ from ..labels import LabelCatalogue
 from ..model import HubSnapshot, IssueKey
 from ..repos import RepoRegistry
 from ..sources.jenkins import FINISHED_BUILDS
-from .builds import build_key, stalled_lines
+from .builds import build_key, named, stalled_lines
 from .epic import (
     EntryState,
     candidates,
@@ -159,6 +159,8 @@ class EpicWatch(Watch):  # pylint: disable=too-many-instance-attributes
         """Count the builds of newly watched keys as seen: no build line, no result.
 
         Before the start only finished builds: the start prints running ones.
+        A running build without a name of its own is not recorded: its line
+        prints once it is named.
         """
         if not new:
             return
@@ -172,7 +174,10 @@ class EpicWatch(Watch):  # pylint: disable=too-many-instance-attributes
         if statuses is None:
             return
         for build in self._listed_builds(snapshot):
-            if self._build_key(build) in new and (started or build.status != "running"):
+            running = build.status == "running"
+            if running and not (started and named(build)):
+                continue
+            if self._build_key(build) in new:
                 statuses[build_key(build)] = build.status
 
     def _gate_ready(self, snapshot: HubSnapshot) -> bool:
