@@ -111,6 +111,7 @@ post_issue_comments = true
 # VSCodeClaude session configuration
 # workspace_base = "C:/path/to/vscodeclaude/workspaces"
 # max_sessions = 3
+# extra_mcp_config = "~/.claude.json"  # interactive sessions only; extra MCP servers
 """
 
     # Write template to file

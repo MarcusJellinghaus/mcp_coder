@@ -45,6 +45,39 @@ class TestConfigTypeValidation:
         with pytest.raises(ValueError, match="expected int.*got str"):
             get_config_values([("vscodeclaude", "max_sessions", None)])
 
+    def test_int_in_extra_mcp_config_raises_valueerror(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """TOML int in the str field vscodeclaude.extra_mcp_config raises ValueError."""
+        config_file = tmp_path / "config.toml"
+        config_file.write_text(
+            '[vscodeclaude]\nworkspace_base = "/tmp"\nextra_mcp_config = 3\n',
+            encoding="utf-8",
+        )
+        monkeypatch.setattr(
+            "mcp_coder.utils.user_config.get_config_file_path", lambda: config_file
+        )
+
+        with pytest.raises(ValueError, match="expected str.*got int"):
+            get_config_values([("vscodeclaude", "extra_mcp_config", None)])
+
+    def test_extra_mcp_config_string_returned_unchanged(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A string vscodeclaude.extra_mcp_config is returned as written."""
+        config_file = tmp_path / "config.toml"
+        config_file.write_text(
+            '[vscodeclaude]\nworkspace_base = "/tmp"\n'
+            'extra_mcp_config = "~/.claude.json"\n',
+            encoding="utf-8",
+        )
+        monkeypatch.setattr(
+            "mcp_coder.utils.user_config.get_config_file_path", lambda: config_file
+        )
+
+        result = get_config_values([("vscodeclaude", "extra_mcp_config", None)])
+        assert result[("vscodeclaude", "extra_mcp_config")] == "~/.claude.json"
+
     def test_bool_in_int_field_raises_valueerror(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -274,6 +307,13 @@ class TestConfigSchema:
         assert capacity is not None and capacity.field_type is int
         assert lanes is not None and lanes.field_type is int
         assert merge is not None and merge.field_type is str
+
+    def test_schema_vscodeclaude_extra_mcp_config(self) -> None:
+        """vscodeclaude.extra_mcp_config is an optional str."""
+        field = _get_field_def("vscodeclaude", "extra_mcp_config")
+        assert isinstance(field, FieldDef)
+        assert field.field_type is str
+        assert field.required is False
 
     def test_no_sensitive_field_is_readable(self) -> None:
         """No field whose name looks like a secret may be printed by config get."""

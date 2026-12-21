@@ -77,6 +77,7 @@ _CONFIG_SCHEMA: dict[str, dict[str, FieldDef]] = {
     "vscodeclaude": {
         "workspace_base": FieldDef(str, required=True),
         "max_sessions": FieldDef(int),
+        "extra_mcp_config": FieldDef(str),
     },
     "mlflow": {
         "enabled": FieldDef(bool),
