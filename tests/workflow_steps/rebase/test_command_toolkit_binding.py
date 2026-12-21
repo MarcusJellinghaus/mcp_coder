@@ -13,7 +13,7 @@ import pytest
 from mcp_coder.toolkits.command import CommandToolkit
 from mcp_coder.utils.toolkit_runner import load_toolkit, run_binding
 from mcp_coder.workflow_steps.commit import run_formatters
-from mcp_coder.workflow_steps.rebase.checks import _run_all_checks
+from mcp_coder.workflow_steps.rebase.checks import _run_check
 
 _CONFIG = """\
 [tool.mcp-coder.toolkit]
@@ -77,10 +77,9 @@ def test_implement_final_runs_check_standard_and_test_quick(project: Path) -> No
     ]
 
 
-def test_run_all_checks_reports_keys_and_fix_texts(project: Path) -> None:
-    """The failing ``types`` step becomes a key and a ``check`` fix text."""
-    keys, fix_texts = _run_all_checks(project)
+def test_run_check_reports_key_and_fix_text(project: Path) -> None:
+    """The failing ``types`` step becomes a key and is named in the fix text."""
+    keys, fix_text = _run_check(project, "check@standard")
 
     assert keys == {"check: types"}
-    assert set(fix_texts) == {"check"}
-    assert "src/app.ts:2 type error TS2322" in fix_texts["check"]
+    assert "src/app.ts:2 type error TS2322" in fix_text
