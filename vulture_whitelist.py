@@ -238,6 +238,11 @@ _._stub_branch_head
 # tests/workflow_utils/test_runtime.py - Autouse fixture fixing the runtime clock
 _._stub_time
 
+# tests/test_external_config_checks.py - Autouse fixture clearing LLM API key env vars
+_._no_key_env
+# tests/test_external_config_checks.py - Autouse fixture method clearing Jenkins env vars
+_._no_jenkins_env
+
 # tests/workflows/create_plan/conftest.py - Autouse fixture keeping failure
 # comments away from real git (_branch_head / get_diff_stat stubs)
 _._no_git_in_failure_comments
