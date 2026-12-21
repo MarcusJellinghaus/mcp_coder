@@ -51,9 +51,9 @@ See [step_3.md](./steps/step_3.md)
 
 See [step_4.md](./steps/step_4.md)
 
-- [ ] Implementation (tests + production code): `_fresh(("done", entry.key))` in `EpicWatch._label_event`; WC-99 test
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code): `_fresh(("done", entry.key))` in `EpicWatch._label_event`; WC-99 test
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 5: `waiting:` line — cause, wait start, `waiting since`
 

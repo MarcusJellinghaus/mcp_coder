@@ -336,7 +336,9 @@ class EpicWatch(Watch):  # pylint: disable=too-many-instance-attributes
     ) -> None:
         """Decide an armed read once the entry's build ended; once per state.
 
-        An open issue without its row yet keeps the read armed.
+        An open issue without its row yet keeps the read armed. ``done``
+        prints once per entry: a later label change of a closed issue is
+        no new result.
         """
         es = self._state.entries[entry.key]
         issue = snapshot.issues.get(entry.key)
@@ -359,6 +361,8 @@ class EpicWatch(Watch):  # pylint: disable=too-many-instance-attributes
             return
         self._reported.add(state_key)
         name, detail, commands = decided
+        if name == "done" and not self._fresh(("done", entry.key)):
+            return
         if commands is not None:
             out.say(f"{entry_prefix(entry)}next: {commands}")
         self._event(out, name, entry, detail)

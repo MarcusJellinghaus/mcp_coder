@@ -699,6 +699,24 @@ def test_wc86_issues_add_entries_that_are_no_sub_issue(
     assert ts("watching 43,owner/repo#12; 0 builds known") in lines
 
 
+def test_wc99_done_once_per_entry(make_harness: MakeHarness) -> None:
+    harness = make_harness(entries=(Entry("owner/repo#12", K12),))
+    set_epic(harness, (K43,))
+    harness.cache.set_issue(43, [IMPL])
+    harness.cache.set_issue(12, [IMPL], section="other")
+    harness.start()
+    harness.wait_for("watching", LONG)
+    harness.cache.set_issue(12, [IMPL], section="other", state="closed")
+    harness.wait_for("EVENT: done owner/repo#12", LONG)
+    harness.cache.set_issue(12, [MERGED], section="other", state="closed")
+    run_for(harness, LONG)
+
+    lines = harness.lines()
+    assert event("done owner/repo#12 closed") in lines
+    assert ts(f"owner/repo#12 label: {MERGED}") in lines
+    assert sum("EVENT: done owner/repo#12" in line for line in lines) == 1
+
+
 def test_wc87_merged_pr_is_your_turn_once(make_harness: MakeHarness) -> None:
     harness = _start_pr_created(make_harness)
     set_pr(harness, NO_PR)
