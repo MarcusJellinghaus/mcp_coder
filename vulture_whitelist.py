@@ -651,6 +651,10 @@ _.fixture_manager
 # bodies trusted and keeping IssueManager off GitHub.
 _._trusted_body
 
+# tests/workflows/vscodeclaude/conftest.py - autouse fixture keeping the user's
+# [vscodeclaude] extra_mcp_config out of tests; injected by pytest.
+_._no_user_extra_mcp_config
+
 # tests/workflows/vscodeclaude/test_repo_session.py - fixture registered via
 # @pytest.fixture(name="repo_folder") and injected by pytest.
 _.fixture_repo_folder
