@@ -14,6 +14,7 @@ from mcp_coder.hub.core.watch.run_state import (
     parse_entry,
     parse_run_config,
     run_dir,
+    write_status,
 )
 
 REPO = "me/mcp_coder"
@@ -189,3 +190,22 @@ def _rewrite(path: Path, text: str) -> None:
     path.write_text(text, encoding="utf-8")
     new = old + 1_000_000_000
     os.utime(path, ns=(new, new))
+
+
+class TestWriteStatus:
+    """``write_status``: replace the file through ``<name>.tmp``; ``False`` on failure."""
+
+    def test_writes_the_text(self, tmp_path: Path) -> None:
+        folder = tmp_path / "run"
+        folder.mkdir()
+        path = folder / "status.md"
+        assert write_status(path, "# one\n")
+        assert write_status(path, "# two\n")
+        assert path.read_bytes() == b"# two\n"
+        assert [p.name for p in folder.iterdir()] == ["status.md"]
+
+    def test_target_is_a_directory(self, tmp_path: Path) -> None:
+        path = tmp_path / "status.md"
+        path.mkdir()
+        assert not write_status(path, "# text\n")
+        assert path.is_dir()

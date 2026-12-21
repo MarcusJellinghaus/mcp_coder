@@ -88,7 +88,7 @@ class Watch(WatchChecks):
         if opening:
             return self._open(out, snapshot, builds, problems, turns)
         if not state.started:
-            return out.done()
+            return self._before_start(out, snapshot)
         if (missing := self._not_in_cache(out, snapshot)) is not None:
             return missing
         return self._results(out, snapshot, builds, (problems, turns), new_reads)
@@ -97,6 +97,15 @@ class Watch(WatchChecks):
 
     def _prepare(self, out: Out, snapshot: HubSnapshot) -> None:
         """Update the entries and watched keys before a step; fixed in these modes."""
+
+    def _before_start(self, out: Out, snapshot: HubSnapshot) -> StepOutput:
+        """Return the output of a step before the start gate opened; nothing more here.
+
+        Returns:
+            The step's output, without an exit code.
+        """
+        del snapshot
+        return out.done()
 
     def _report_builds(
         self,

@@ -67,9 +67,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 8: `EpicWatch` wiring: decision events, dedupe, `status.md` — [step_8.md](./steps/step_8.md)
 
-- [ ] Implementation (tests + production code: `write_status`, `_before_start` hook, `_decision_events` with dedupe, `status.md` writing, existing epic scenarios and contract WC rows updated)
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code: `write_status`, `_before_start` hook, `_decision_events` with dedupe, `status.md` writing, existing epic scenarios and contract WC rows updated)
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 9: `/epic_run` skill — [step_9.md](./steps/step_9.md)
 

@@ -10,6 +10,14 @@ of the same read. A result is an ``EVENT:`` line and the watch goes on; only
 ``RESULT: done <epic>`` ends it: the epic closed, or every unheld member
 finished. ``--issues``, ``--since`` and ``--watch-only`` do not apply.
 
+Decision events (``epic_run.plan``: ``analyse``, ``final-round``,
+``close-blocker``, ``merge``, ``outside-blocker``, ``nothing-left``) and the
+run folder's ``status.md`` need GitHub data only: before the start they come
+from every step whose watched repos were read (``_before_start``, also while
+Jenkins is down), after it once per step after the entry events. Each prints
+when its key's state differs from the last one sent; a key without a pending
+decision is cleared, so its return fires again.
+
 A Jenkins outage never ends it: ``jenkins-down`` once after the error window,
 ``jenkins-back`` once on recovery. ``stuck`` / ``waiting`` are decided only on
 a fresh build listing (``LISTING_FRESH``); after a stale spell (outage, sleep)
@@ -17,7 +25,8 @@ every wait restarts at the first fresh listing.
 
 What the epic remembers: the ``(entry, state)`` pairs of its ``your-turn`` /
 ``done`` events (an entry leaves after one and joins again only at another
-state) and the keys of its other events, each printed once.
+state), the keys of its other entry events, each printed once, the last
+decision state per key and the last ``status.md`` text.
 """
 
 from __future__ import annotations
@@ -32,6 +41,7 @@ from mcp_coder.jenkins_operations.models import BuildInfo
 
 from ..assess.jenkins_cell import JENKINS_CELL
 from ..assess.jenkins_mismatch import MISMATCH
+from ..assess.pr_cell import PR_CELL, PrCell
 from ..labels import LabelCatalogue
 from ..model import HubSnapshot, IssueKey
 from ..repos import RepoRegistry
@@ -45,7 +55,15 @@ from .epic import (
     is_member,
     no_candidates_note,
 )
-from .epic_run import UNWATCHED_REPO, RunSet, run_set
+from .epic_run import (
+    UNWATCHED_REPO,
+    Decision,
+    Plan,
+    RunSet,
+    plan,
+    run_set,
+    status_markdown,
+)
 from .lines import entry_prefix, event_text, result_text, stamped
 from .options import (
     JENKINS_ERROR_WINDOW,
@@ -54,7 +72,7 @@ from .options import (
     Entry,
     WatchOptions,
 )
-from .run_state import RunConfigReader
+from .run_state import RunConfigReader, write_status
 from .state import (
     JenkinsState,
     Out,
@@ -69,6 +87,9 @@ Builds = Mapping[IssueKey, Sequence[BuildInfo]]
 
 QUIET_LINE = "still watching"
 """Epic mode's quiet-period line: no ``EVENT:``, so ``/epic_run`` does not act."""
+
+NOTHING_LEFT = "nothing-left"
+STATUS_FILE = "status.md"
 
 
 class EpicWatch(Watch):  # pylint: disable=too-many-instance-attributes
@@ -107,6 +128,10 @@ class EpicWatch(Watch):  # pylint: disable=too-many-instance-attributes
         self._jenkins_down = False
         self._stale = False
         self._fresh_since: datetime | None = None
+        self._sent: dict[IssueKey, tuple[object, ...] | None] = {}
+        """The last decision state printed per key; ``None``: none pending."""
+        self._status_text: str | None = None
+        """The text of the last written ``status.md``."""
 
     # ------------------------------------------------------------------ step
 
@@ -408,6 +433,7 @@ class EpicWatch(Watch):  # pylint: disable=too-many-instance-attributes
             self._event(out, "problem", entry, "")
         self._entry_events(out, snapshot, builds, self._entries)
         self._entry_events(out, snapshot, builds, self._join(out, snapshot, builds))
+        self._decision_events(out, snapshot)
         if epic_done(
             snapshot,
             self._epic,
@@ -425,6 +451,75 @@ class EpicWatch(Watch):  # pylint: disable=too-many-instance-attributes
             ]
         )
         return out.done()
+
+    def _before_start(self, out: Out, snapshot: HubSnapshot) -> StepOutput:
+        """Before the start: the decision events and ``status.md`` once GitHub was read.
+
+        They need the watched repos read and an unchanged scope only (the
+        GitHub half of the start gate), so a Jenkins outage at start does not
+        hold them back.
+
+        Returns:
+            The step's output, without an exit code.
+        """
+        if self._gate_ready(snapshot):
+            self._decision_events(out, snapshot)
+        return out.done()
+
+    def _decision_events(self, out: Out, snapshot: HubSnapshot) -> None:
+        """Print each decision whose state differs from the last one sent; write ``status.md``.
+
+        A key without a pending decision (held, moved on) is cleared, so its
+        return fires again; ``nothing-left`` is kept under the epic's key.
+        """
+        prs: dict[IssueKey, PrCell] = {}
+        for row in snapshot.rows:
+            cell = row.cells.get(PR_CELL)
+            if cell is not None:
+                prs[row.key] = cell
+        result = plan(
+            self._epic,
+            snapshot.issues,
+            snapshot.links,
+            prs,
+            self._run,
+            self._reader.config,
+            self._labels,
+        )
+        pending = [(d, self._entry(d.key)) for d in result.decisions]
+        if result.waiting is not None:
+            members, outside = result.waiting
+            detail = f"(outside: {','.join(outside)})" if outside else ""
+            state = (NOTHING_LEFT, *result.waiting)
+            pending.append(
+                (
+                    Decision(NOTHING_LEFT, self._epic, detail, state),
+                    Entry(",".join(members), self._epic),
+                )
+            )
+        current = {decision.key for decision, _ in pending}
+        for decision, entry in pending:
+            if self._sent.get(decision.key) == decision.state:
+                continue
+            self._sent[decision.key] = decision.state
+            self._event(out, decision.name, entry, decision.detail)
+        for key in self._sent:
+            if key not in current:
+                self._sent[key] = None
+        self._write_status(result)
+
+    def _write_status(self, result: Plan) -> None:
+        """Rewrite the run folder's ``status.md`` when its text changed.
+
+        A failed replace keeps the old text unrecorded, so the next step retries.
+        """
+        text = status_markdown(
+            entry_name(self._epic, self._epic), self._reader.config.merge, result.rows
+        )
+        if text == self._status_text:
+            return
+        if write_status(self.options.log_dir / STATUS_FILE, text):
+            self._status_text = text
 
     def _unheld(self) -> list[IssueKey]:
         """Return the run set's members not in ``run.toml``'s ``held``."""

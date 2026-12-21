@@ -137,16 +137,20 @@ def fixture_make_harness(
 ) -> Iterator[MakeHarness]:
     """Return a factory of mode-``epic`` harnesses (Launch bot on); stop them after.
 
-    After the test, every key set the watch asked for must hold the epic.
+    The run folder (``log_dir``) exists, as the CLI creates it before the
+    watch starts. After the test, every key set the watch asked for must
+    hold the epic.
     """
     made: list[WatchHarness] = []
 
     def make(**overrides: Any) -> WatchHarness:
         options = WatchOptions(mode="epic", epic=EPIC, log_dir=tmp_path / "logs")
+        options = replace(options, **overrides)
+        options.log_dir.mkdir(parents=True, exist_ok=True)
         harness = WatchHarness(
             tmp_path,
             monkeypatch,
-            replace(options, **overrides),
+            options,
             hub_json={"launch": {"bot": True}},
         )
         made.append(harness)

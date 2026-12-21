@@ -76,6 +76,7 @@ def test_wc71_log_label_then_read_gives_an_event(make_harness: MakeHarness) -> N
         f"  label: {PLANNING} → {PLAN_REVIEW}",
         ts("43 next: /plan_review_supervisor"),
         event(f"your-turn 43 {PLAN_REVIEW}"),
+        event("nothing-left 43,44"),
         QUIET,
     ]
 
@@ -433,8 +434,10 @@ def test_wc79_one_event_per_state(make_harness: MakeHarness) -> None:
         ts(f"43 label: {PLAN_REVIEW}"),
         ts("43 next: /plan_review_supervisor"),
         event(f"your-turn 43 {PLAN_REVIEW}"),
+        event("nothing-left 43"),
         ts(f"43 label: {IMPL}"),
         ts(f"43 label: {PLAN_REVIEW}"),
+        event("nothing-left 43"),
     ]
 
 

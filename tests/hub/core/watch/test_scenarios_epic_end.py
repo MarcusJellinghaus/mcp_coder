@@ -229,6 +229,7 @@ PR_CREATED_START = [
     ts("43 PR created"),
     ts("watching 43; 0 builds known"),
 ]
+MERGE_7 = event("merge 43 PR #7 unknown")
 
 
 def _start_pr_created(make_harness: MakeHarness, **overrides: Any) -> WatchHarness:
@@ -247,7 +248,7 @@ def test_wc84_no_idle_result_in_epic_mode(make_harness: MakeHarness) -> None:
     run_for(harness, timedelta(hours=3), 10 * MINUTE)
 
     # with 10-min steps a quiet line falls 30 min after the last line
-    assert harness.lines() == PR_CREATED_START + [QUIET] * 6
+    assert harness.lines() == PR_CREATED_START + [MERGE_7] + [QUIET] * 6
     raw = harness.out[-1]
     assert watch_follow.EVENT.match(raw)
     assert "EVENT:" not in raw
@@ -396,6 +397,7 @@ def test_wc87_merged_pr_is_your_turn_once(make_harness: MakeHarness) -> None:
     run_for(harness, LONG)
 
     assert harness.lines() == PR_CREATED_START + [
+        MERGE_7,
         event(f"your-turn 43 {PR_CREATED} (no open PR)"),
         QUIET,
     ]

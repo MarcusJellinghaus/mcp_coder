@@ -5,6 +5,7 @@ Format and rules: ``docs/hub/watch-contract.md``, section Run folder.
 
 from __future__ import annotations
 
+import os
 import re
 import tomllib
 from dataclasses import dataclass
@@ -43,6 +44,29 @@ def run_dir(epic: IssueKey, checkout: str | None) -> Path:
         return SCRATCH / f"epic_run_{number}"
     owner, name = repo.split("/", 1)
     return SCRATCH / f"epic_run_{owner}_{name}_{number}"
+
+
+def write_status(path: Path, text: str) -> bool:
+    """Replace ``path`` with ``text`` (UTF-8, as given) via ``<name>.tmp`` + ``os.replace``.
+
+    A reader sees the old or the new file, never a half-written one. A
+    failed write or replace (e.g. a Windows lock) leaves the old file; the
+    caller retries on its next step.
+
+    Args:
+        path: The target file.
+        text: The whole new content.
+
+    Returns:
+        ``True`` once replaced, ``False`` on an ``OSError``.
+    """
+    tmp = path.with_name(path.name + ".tmp")
+    try:
+        tmp.write_bytes(text.encode("utf-8"))
+        os.replace(tmp, path)
+    except OSError:
+        return False
+    return True
 
 
 @dataclass(frozen=True)
