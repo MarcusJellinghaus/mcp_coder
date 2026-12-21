@@ -9,6 +9,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from mcp_coder.llm.providers.langchain.verification import verify_mcp_servers
+from tests.external_config_checks import MCP_CONFIG_MISSING, find_mcp_config
 
 
 def _make_tools_response(count: int) -> MagicMock:
@@ -428,16 +429,11 @@ class TestMcpServerIntegration:
 
     @staticmethod
     def _find_mcp_config() -> Path:
-        """Locate .mcp.json in the project root, or skip."""
-        # Walk up from this test file to find the project root
-        candidate = Path(__file__).resolve().parents[4] / ".mcp.json"
-        if candidate.is_file():
-            return candidate
-        # Fallback: check cwd
-        cwd_candidate = Path.cwd() / ".mcp.json"
-        if cwd_candidate.is_file():
-            return cwd_candidate
-        pytest.skip("No .mcp.json found")
+        """Locate .mcp.json in the project root or cwd, or skip."""
+        config_path = find_mcp_config()
+        if config_path is None:
+            pytest.skip(MCP_CONFIG_MISSING)
+        return config_path
 
     def test_verify_mcp_servers_with_real_config(self) -> None:
         """verify_mcp_servers() with a real .mcp.json reports per-server results."""

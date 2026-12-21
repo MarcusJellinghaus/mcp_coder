@@ -32,9 +32,31 @@ from mcp_coder.jenkins_operations.builds import VALID_STATUSES
 from mcp_coder.jenkins_operations.client import JenkinsClient
 from mcp_coder.jenkins_operations.client_base import JenkinsError
 from mcp_coder.jenkins_operations.models import BuildInfo, JobStatus
+from tests.external_config_checks import jenkins_settings, missing_jenkins_config
 
 POLL_INTERVAL_S = 2
 POLL_TIMEOUT_S = 120
+
+
+@pytest.mark.jenkins_integration
+def test_jenkins_configured() -> None:
+    """Fail, not skip, when the Jenkins test configuration is missing.
+
+    Builds its own client instead of using the fixtures, which would skip
+    before this check runs. A ``JenkinsError`` from the call (bad token,
+    unreachable server) fails the test with its own message.
+    """
+    missing = missing_jenkins_config()
+    assert not missing, "jenkins not configured: " + "; ".join(missing)
+
+    settings = {key: value for key, value in jenkins_settings().items() if value}
+    client = JenkinsClient(
+        settings["server_url"], settings["username"], settings["api_token"]
+    )
+    parent = settings["test_job"].rpartition("/")[0] or None
+    assert client.get_recent_builds(limit=1, path=parent), (
+        f"jenkins not configured: no builds in test_job's folder {parent!r}"
+    )
 
 
 @pytest.mark.jenkins_integration

@@ -10,6 +10,14 @@ import pytest
 from mcp_coder.config.mlflow_config import MLflowConfig
 from mcp_coder.llm.mlflow_db_utils import query_sqlite_tracking
 from tests.cli.commands.verify.conftest import run_verify
+from tests.external_config_checks import missing_llm_config
+
+
+@pytest.mark.llm_integration
+def test_llm_configured() -> None:
+    """Fails, naming what is missing, when the llm group is not configured."""
+    missing = missing_llm_config()
+    assert not missing, "llm not configured: " + "; ".join(missing)
 
 
 @pytest.mark.llm_integration
