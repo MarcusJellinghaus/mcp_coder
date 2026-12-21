@@ -37,7 +37,17 @@ Ensure your `~/.mcp_coder/config.toml` has the vscodeclaude section:
 workspace_base = "C:\\Users\\YourName\\Documents\\your_prefered_folder"  # Windows
 # workspace_base = "/home/yourname/your_prefered_folder"        # Linux
 max_sessions = 3
+# extra_mcp_config = "~/.claude.json"
 ```
+
+### Extra MCP servers (optional)
+
+Sessions run Claude with `--strict-mcp-config`, so user-scope MCP servers (e.g. a wiki server in `~/.claude.json`) are hidden. `extra_mcp_config` names one more MCP config file that the interactive `claude` launches receive, after the repo's `.mcp.json`.
+
+- Recommended value: `~/.claude.json` — it reuses your user-scope servers.
+- Not used for headless steps or sessions whose issue body is untrusted: the wiki's write tools are pre-approved, so untrusted input must not reach them.
+- The automated first step of a multi-step session has no extra servers; only the interactive `claude` that follows gets them.
+- Checked at session start. A relative path, an unreadable or malformed file, or a server name also defined in the repo's MCP file → error, Claude is not started. A file with no servers → warning, the session continues.
 
 ### 3. Repository Setup
 

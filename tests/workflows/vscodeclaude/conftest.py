@@ -76,6 +76,15 @@ def _trusted_body(monkeypatch: pytest.MonkeyPatch) -> None:
     )
 
 
+@pytest.fixture(autouse=True)
+def _no_user_extra_mcp_config(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep the developer's real [vscodeclaude] extra_mcp_config out of tests."""
+    monkeypatch.setattr(
+        "mcp_coder.workflows.vscodeclaude.session_setup.get_config_values",
+        lambda keys: {(s, k): None for s, k, _ in keys},
+    )
+
+
 def patch_branch_cache(
     monkeypatch: pytest.MonkeyPatch,
     module: str,

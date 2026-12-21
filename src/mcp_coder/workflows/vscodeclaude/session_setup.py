@@ -16,7 +16,9 @@ import traceback
 from pathlib import Path
 
 from ...llm.claude_settings import MCP_TIMEOUT_MS, scan_claude_settings_env
+from ...llm.providers.claude.claude_mcp_guard import load_mcp_server_names
 from ...utils.executable import venv_python
+from ...utils.user_config import get_config_values
 from .templates import (
     BANNER_TEMPLATE,
     INTERVENTION_WARNING,
@@ -409,6 +411,65 @@ def orchestrate(
     )
 
 
+def _starts_claude(spec: SessionSpec) -> bool:
+    """True unless an issue session has neither commands nor intervention.
+
+    Args:
+        spec: The session spec.
+
+    Returns:
+        Whether the session launches ``claude``.
+    """
+    return spec.issue_number is None or spec.is_intervention or bool(spec.commands)
+
+
+def _extra_mcp_config(spec: SessionSpec, cwd: Path) -> str | None:
+    """Return the checked extra MCP config path, or None (unset / skipped).
+
+    Read at session start, so a reused spec always sees the current config.
+    Untrusted sessions and sessions that start no Claude skip the check
+    before any config read. ``~`` and environment variables are expanded;
+    unknown variables stay literal. A file without servers only warns. The
+    shared-name check is skipped when the repo MCP file cannot be read.
+
+    Args:
+        spec: The session spec carrying ``mcp_config`` and ``untrusted_body``.
+        cwd: The session/project directory, base of the repo MCP file.
+
+    Returns:
+        The absolute, expanded path of the extra file, or ``None``.
+
+    Raises:
+        ValueError: relative path, unreadable/malformed file, broken config.toml,
+            or a server name defined in both files.
+    """
+    if spec.untrusted_body or not _starts_claude(spec):
+        return None
+    key = ("vscodeclaude", "extra_mcp_config")
+    raw = get_config_values([(*key, None)])[key]
+    if not isinstance(raw, str):
+        return None
+    path = os.path.expanduser(os.path.expandvars(raw))
+    if not os.path.isabs(path):
+        raise ValueError(
+            f"[vscodeclaude] extra_mcp_config must be an absolute path: {path}"
+        )
+    extra = load_mcp_server_names(path)
+    if not extra:
+        print(f"WARNING: {path} defines no MCP servers")
+    try:
+        repo = load_mcp_server_names(spec.mcp_config, str(cwd))
+    except ValueError:
+        return path
+    shared = extra & repo
+    if shared:
+        raise ValueError(
+            f"MCP server name(s) {sorted(shared)} defined in both "
+            f"{spec.mcp_config} and {path}"
+        )
+    return path
+
+
 def _claude_settings_ok(spec: SessionSpec, cwd: Path) -> bool:
     """Scan the Claude settings before a session that starts Claude.
 
@@ -425,7 +486,7 @@ def _claude_settings_ok(spec: SessionSpec, cwd: Path) -> bool:
     Returns:
         False after printing the findings and pausing; True otherwise.
     """
-    if spec.issue_number is not None and not (spec.is_intervention or spec.commands):
+    if not _starts_claude(spec):
         return True
     errors, warnings = scan_claude_settings_env(
         cwd, settings_file=None, env=build_subprocess_env(spec, cwd)
@@ -444,8 +505,12 @@ def run_session(cwd: Path) -> None:
     """Read the spec, print the banner, check settings, set up, then orchestrate.
 
     Order: banner → Claude settings check (stops the session on a guarded
-    ``env`` override) → ``mcp-coder setup --refresh`` → orchestrate. The
-    session env is built after setup, so a venv created by setup is picked up.
+    ``env`` override) → extra MCP config check (stops the session on a broken
+    ``[vscodeclaude] extra_mcp_config`` or ``config.toml``) →
+    ``mcp-coder setup --refresh`` → orchestrate. The session env is built
+    after setup, so a venv created by setup is picked up. The own ``input()``
+    pause on a config error is needed because ``main`` pauses only on
+    exceptions and the launcher only on a non-zero exit.
 
     Args:
         cwd: The session/project directory (the launcher's ``%CD%`` / ``$PWD``).
@@ -454,12 +519,18 @@ def run_session(cwd: Path) -> None:
     print(render_banner(spec))
     if not _claude_settings_ok(spec, cwd):
         return
+    try:
+        extra_mcp_config = _extra_mcp_config(spec, cwd)
+    except ValueError as e:
+        print(f"ERROR: {e}")
+        input("Claude not started (Enter to close)...")
+        return
     setup_env = build_subprocess_env(spec, cwd, with_project_venv=False)
     subprocess.run(
         build_install_argv(spec, cwd), env=setup_env, cwd=str(cwd), check=True
     )
     env = build_subprocess_env(spec, cwd)
-    orchestrate(spec, cwd, env)
+    orchestrate(spec, cwd, env, extra_mcp_config=extra_mcp_config)
 
 
 def main(argv: list[str] | None = None) -> None:
