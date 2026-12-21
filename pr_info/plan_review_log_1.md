@@ -48,3 +48,17 @@ tasks
 applied
 applied
 applied
+
+## Round 3 — 2026-12-21
+
+**Findings**:
+
+`pr_info/steps/step_6.md:62` — medium — `work_graph`/`_node_order` (`links_work_order.py:18-52`) drops a member that is itself in `links.is_parent` (it has its own sub-issues, or `sub_issues_total > 0`). The node list only gets that member's children, and those are not run-set members. The plan only covers "members not in the cache go last". So a nested sub-epic member gets no `status.md` row and no decision events, which breaks "one row per member" and "`status.md` matches the GitHub state". Fix: put every cached member missing from `graph.nodes` after the ranked ones (as is done for uncached members), and add one fixture with a member that has its own sub-issue.
+
+**Decisions**:
+
+dismiss
+
+**Changes**:
+
+dismiss
