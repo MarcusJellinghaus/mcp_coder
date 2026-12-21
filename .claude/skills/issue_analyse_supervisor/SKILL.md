@@ -44,7 +44,7 @@ You are a technical lead supervising a software engineer (the `issue-analyst` ag
 
 **Workflow:**
 
-1. Launch a new **`issue-analyst` agent** with the issue number (for a cross-repo issue, also `--repo owner/repo`); tell it to apply its preloaded `issue_analyse`. In round 1 of a run, tell the engineer to **verify every factual claim in the issue against the code** (symbol names, file paths, counts, ordering assumptions), not only to answer open questions. Pass the issue and linked issues — not your own conclusions from earlier rounds; an engineer handed a hypothesis tends to confirm it. Every later round of the run is a **scoped follow-up round**: pass the changed sections listed in `issue-updater`'s last report (headings only) and tell the engineer to check only those sections plus every place in the issue that mentions a changed term. If that report lists no changed sections, say explicitly that no sections changed and limit the round to measuring the runtime questions below — no re-verification of the issue. Also pass the open runtime questions from step 3, worded as questions to measure (which variants, which behaviour), not as expected answers. Section names and open questions are not conclusions.
+1. Launch a new **`issue-analyst` agent** with the issue number (for a cross-repo issue, also `--repo owner/repo`); tell it to apply its preloaded `issue_analyse`. In round 1 of a run, tell the engineer to **verify every factual claim in the issue against the code** (symbol names, file paths, counts, ordering assumptions), not only to answer open questions. Pass the issue and linked issues — not your own conclusions from earlier rounds; an engineer handed a hypothesis tends to confirm it. Every later round of the run is a **scoped follow-up round**: pass the changed sections listed in `issue-updater`'s last report (headings only) and tell the engineer to check only those sections plus every place in the issue that mentions a changed term. If that report lists no changed sections, say explicitly that no sections changed and limit the round to measuring the runtime questions below — no re-verification of the issue. Also pass each claim the issue still marks "unverified", and the open runtime questions from step 3, worded as questions to measure (which variants, which behaviour), not as expected answers. Section names and open questions are not conclusions.
 2. Collect findings from the engineer in its report shape: "Blocks planning" first (design,
    scope and blocker items), then claim check, questions a planner can settle, feasibility
    concerns, implementation ideas, constraints. Each finding is tagged factual fix, design
@@ -68,7 +68,7 @@ You are a technical lead supervising a software engineer (the `issue-analyst` ag
    - Link shared rules (e.g. `.claude/knowledge_base/refactoring_principles.md`) instead of copying them.
    - Every prohibition needs an allowed fallback or an explicit "stop and report".
    - Every step or check must be doable with MCP tools — the implement workflow has no Bash. Escalate shell-only facts (action SHA pins, build/packaging behaviour, external URLs) to the user and write the literal value into the issue. A check that needs Bash goes into an `## After merge` section of the issue.
-   - **Supervisor-added facts** — a claim about code, tools or runtime behaviour that you add and the engineer's report does not contain (not user answers or decisions) goes in marked "unverified". The next analyst checks it (it sits in a changed section) and reports it as confirmed or wrong. Pass each confirmed claim to the next updater with the instruction to remove the marker, and each wrong one with the instruction to fix the fact. If the loop ends first, the marker stays for the planner.
+   - **Supervisor-added facts** — a claim about code, tools or runtime behaviour that you add and the engineer's report does not contain (not user answers or decisions) goes in marked "unverified". The next analyst checks it (it sits in a changed section) and reports it as confirmed or wrong. Pass each confirmed claim to the next updater with the instruction to remove the marker, and each wrong one with the instruction to fix the fact. A marker never stays for the planner: step 6 runs one more round to measure it, and step 8 checks that none is left.
    - **Defaults and deviations** — the defaults taken in step 3 go into this round's one
      `issue-updater` launch. Read its "Differs from your brief" and log it on
      `**Updater deviations**:`; a deviation that changes a decision is a finding of this round.
@@ -85,7 +85,9 @@ You are a technical lead supervising a software engineer (the `issue-analyst` ag
      scope change);
    - the updater reports a deviation that changes a decision;
    - an unmeasured runtime question from step 3 is open, unless the analyst already reported it
-     as not measurable.
+     as not measurable;
+   - the issue still marks a claim "unverified". That round measures it; if the analyst reports
+     it as not measurable, ask the user (step 3's rule) instead of another round.
 
    An answer to an adjacent-finding question (drop, the default; note under "Out of scope";
    separate issue) never starts another round. Every later round is step 1's scoped follow-up
@@ -100,12 +102,15 @@ You are a technical lead supervising a software engineer (the `issue-analyst` ag
      `## Decisions` and `## Dependencies / references` survive if the issue had them when this
      run started (Setup step 2) or a brief of this run added them (a section the issue never
      had is not missing), and every native blocker the user agreed to add shows on the
-     `Blocked by:` line. A missing blocker link → ask the user to add it; no `issue-approver`
-     launch before it is there. Other missing items → one more `issue-updater` launch (no new
+     `Blocked by:` line, and no claim is still marked "unverified". A missing blocker link → ask
+     the user to add it; no `issue-approver` launch before it is there. A claim still marked
+     "unverified" → settle it as step 6 says, or ask the user; no `issue-approver` launch
+     before it is confirmed, fixed, or the user agrees to leave it open, with the reason
+     written in the issue. Other missing items → one more `issue-updater` launch (no new
      analyst round), then view again; still missing → stop and report. Step 5's
      updater-failure rule applies to that launch.
    - Launch the **issue-approver agent** with the issue number. For cross-repo issues include `--repo owner/repo`. The agent sets the status via `mcp__mcp-workspace__github_issue_set_status` (cross-repo: `reference_name`), synchronously. An issue already further along than the approval target is not regressed — the agent reports it as not approved.
-   - **After approval to `status-02` the issue leaves analysis — do not touch the body again.** `status-02` queues it for automated planning, which picks it up and moves it to `status-03`; that transition is expected, not drift. There is no safe window: if something must change later, post a comment, and if it invalidates the analysis, tell the user. If the issue had an open native blocker, approval sets `status-01b:analysed-awaiting-blocker` instead: it waits for the blocker and is not planned. Leave its body untouched only until its re-analysis session — `/issue_analyse_supervisor`, opened once the last open blocker has closed — which may rewrite the body and then approves it to `status-02`. Never edit an approved issue for bookkeeping alone.
+   - **After approval to `status-02` the issue leaves analysis — do not touch the body again.** `status-02` queues it for automated planning, which picks it up and moves it to `status-03`; that transition is expected, not drift. There is no safe window: if something must change later, post a comment, and if it invalidates the analysis, tell the user. A comment does not reach the plan: `create_plan` sends only the title and body. So everything planning needs must be in the body before approval. If the issue had an open native blocker, approval sets `status-01b:analysed-awaiting-blocker` instead: it waits for the blocker and is not planned. Leave its body untouched only until its re-analysis session — `/issue_analyse_supervisor`, opened once the last open blocker has closed — which may rewrite the body and then approves it to `status-02`. Never edit an approved issue for bookkeeping alone.
      - **Re-analysis at `status-01b`** — an issue that starts this run at
        `status-01b:analysed-awaiting-blocker` is a re-analysis (started by vscodeclaude for
        issues assigned to the user, or by `/epic_run`'s final round). Before round 1, read the
