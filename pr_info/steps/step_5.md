@@ -44,9 +44,11 @@ def _waiting(self, out: Out, snapshot: HubSnapshot, entry: Entry, row: RowView,
 `wait_start`:
 
 ```
-ends = [b.timestamp + timedelta(milliseconds=b.duration_ms) for b in builds if b.duration_ms is not None]
+ends = [build_end(b) for b in builds]          # jenkins_operations.builds.build_end; None without a duration
 return max((t for t in (first_seen, *ends) if t is not None), default=None)
 ```
+
+`build_end` returns `None` for a running build or one without a duration; the `is not None` filter drops those.
 
 `_waiting`:
 

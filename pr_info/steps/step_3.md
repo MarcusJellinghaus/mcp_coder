@@ -15,15 +15,16 @@
 
 ```python
 # builds.py
-from mcp_coder.jenkins_operations.executor import parse_build_name
+from mcp_coder.jenkins_operations.executor import is_unnamed
 
 def named(build: BuildInfo) -> bool:
-    """Return whether the display name names the build's issue (not Jenkins' ``#<n>``).
+    """Return whether the build has a display name of its own (not ``""`` or ``#<n>``).
 
     An executor build waiting for an agent keeps ``#<n>`` until the pipeline
-    sets its name from ``LABEL``.
+    sets its name from ``LABEL``. Same test as ``since.py`` and the hub's
+    waiting-build cells (``is_unnamed``).
     """
-    return parse_build_name(build.display_name) is not None
+    return not is_unnamed(build.display_name, build.number)
 ```
 
 ## HOW / ALGORITHM

@@ -47,7 +47,7 @@ return output
 
 ## Tests (write first)
 
-- `test_wc84_no_idle_result_in_epic_mode`: after `PR_CREATED_START`, the remaining lines are all `ts("still watching")`, at least one, and no two consecutive output lines more than 25 min apart (or assert the count for the harness's step size). Assert `watch_follow.EVENT.match` on a raw quiet line and that it contains no `EVENT:`.
+- `test_wc84_no_idle_result_in_epic_mode`: after `PR_CREATED_START`, the remaining lines are all `ts("still watching")`, exactly 6 of them: the test keeps its `run_for(harness, timedelta(hours=3), 10 * MINUTE)`, so a quiet line falls on every third 10-min step (30 min after the last line) — check the count against the harness's actual step times and adjust if the start offset shifts it. No "≤ 25 min apart" check with a 10-min step. Assert `watch_follow.EVENT.match` on a raw quiet line and that it contains no `EVENT:`.
 - `test_wc74_heartbeat_once_per_interval`: expected list gains `ts("still watching")` lines in the silent spells between `watching` and the heartbeats; `test_wc74_build_older_than_report…` unchanged (no 25-min silence).
 - Any other epic test that runs longer than 25 min without a line (e.g. the WC-73 stall test, WC-98 from step 5) gains its quiet lines; run the epic tests to find them.
 

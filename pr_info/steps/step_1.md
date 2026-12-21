@@ -53,6 +53,7 @@ Items 6 (unnamed running build) and 7 (`done` once) change no line format: they 
 
 - Notices table, "Monitor event" row: replace "A `  label: a → b` line and a timestamped `label:` line are one step, also across two notifications" with: a label change prints once — the log-scan `  label: a → b` line, or the timestamped `label:` line when the log did not announce it.
 - Step 1 paragraph on `waiting:` lines ("prints a `waiting:` line once per change of the text …"): once per change of its cause (a queue depth or busy count alone prints nothing), ending `; waiting since HH:MM`.
+- Step 1 "Defaults" paragraph: "The polls are cheap and print nothing unless something changed" → add: except in epic mode, which prints a `still watching` line after 25 min without a line (no `EVENT:`, nothing to act on).
 
 ## DATA
 
