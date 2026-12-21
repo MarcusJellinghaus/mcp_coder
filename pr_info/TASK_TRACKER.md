@@ -43,9 +43,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 4: `run.toml` reader — [step_4.md](./steps/step_4.md)
 
-- [ ] Implementation (tests + production code: `RunConfig`, `Handoff`, `parse_entry`, `parse_run_config`, `RunConfigReader`)
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code: `RunConfig`, `Handoff`, `parse_entry`, `parse_run_config`, `RunConfigReader`)
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 5: Run set and outside blockers (`epic_run.py`) — [step_5.md](./steps/step_5.md)
 
