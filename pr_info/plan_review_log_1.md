@@ -28,3 +28,23 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-21
+
+**Findings**:
+
+`pr_info/steps/step_2.md:43` — medium — The freshness guard only suppresses `stuck`/`waiting` while the listing is stale. `wait_from` keeps the time from before the outage, so a member at a pickup label through a Jenkins outage of at least `--idle` gets `EVENT: waiting` at the first fresh listing after recovery, before the coordinator has had a chance to dispatch. The issue asks for no false `waiting` right after an outage, and no test covers recovery. Fix: in epic mode, don't count time without a fresh listing towards the wait (e.g. raise `es.wait_from` to the first fresh listing after a stale spell). Add a test: pickup label held through a 10-min outage → no `EVENT: waiting` at `jenkins-back`. Then adjust test 3's "event prints once after wake" to match.
+`pr_info/steps/step_9.md:22` — medium — The "old installed tool" check says only "no `status.md` in the run folder after the start", with no wait time or trigger. If the skill checks right after it launches the background watcher, the first GitHub read (CLI start, engine start, issue-cache fetch) is usually not done yet. The skill would then wrongly tell the user to update mcp-coder and stop at every start. Fix: give a concrete trigger, e.g. check once the follower reports the watcher's first line, or after a fixed bound such as 3 min.
+
+**Decisions**:
+
+tasks
+
+- pr_info/steps/step_2.md:43: in epic mode, time without a fresh listing must not count towards the wait. After a stale spell, set `es.wait_from` to the time of the first fresh listing. Add a test: a member holds a pickup label through a 10-min Jenkins outage, and no `EVENT: waiting` is emitted at `jenkins-back`. Update test 3's 'event prints once after wake' to match.
+- pr_info/steps/step_9.md:22: give the skill's 'old installed tool' check a concrete trigger. Check for `status.md` only after the follower reports the watcher's first output line, or after a fixed bound such as 3 min from launch. This stops the skill from telling the user to update mcp-coder at every start while the first GitHub read is still running.
+
+**Changes**:
+
+applied
+applied
+applied
