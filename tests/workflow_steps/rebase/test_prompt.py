@@ -25,6 +25,12 @@ from mcp_coder.workflow_steps.rebase.prompt import (
 REPO_ROOT = Path(__file__).resolve().parents[3]
 _CONFLICT_HEADER = "Rebase Conflict Resolution"
 _REGRESSION_HEADER = "Rebase Regression Fix"
+# Static template text: applies to every toolkit and every grant state.
+_TEST_SCOPE = (
+    "When you re-run tests and the checks let you select them, run only the "
+    "failing tests and the tests of the code you changed, not the full test "
+    "suite, even if the project's rules ask for it."
+)
 
 
 def _normalize(line: str) -> str:
@@ -116,6 +122,7 @@ def test_regression_fix_prompt_loads() -> None:
     ):
         assert placeholder in prompt
     assert "mcp__mcp-workspace__git" in prompt
+    assert _TEST_SCOPE in prompt
 
 
 _COMMAND_CONFIG = """\
@@ -204,6 +211,7 @@ def test_rendered_prompt_inlines_fix_text_without_markers() -> None:
     prompt = _render([])
     assert "FIX OUTPUT: 1 failed" in prompt
     assert "[fix_text]" not in prompt
+    assert _TEST_SCOPE in prompt
     assert "REBASE_OUTCOME" not in prompt
     assert "git rebase" not in prompt
 
