@@ -143,7 +143,8 @@ Modified:
 2. `checks._run_check`
 3. Move `_is_clean` to `git_only.py`
 4. `check_loop.py` (standalone, unit-tested)
-5. Wire the loop into the engine, request-scoped fix prompt, fixture and test
-   rewrites
-6. Real-git round-trip test (`git_integration`, in `test_engine_branch_moved.py`)
-7. Docs
+5. Wire the loop into the engine, request-scoped fix prompt, fixture and
+   engine test rewrites
+6. Remove `_run_all_checks` / `FixTexts`; port their tests to `_run_check`
+7. Real-git round-trip test (`git_integration`, in `test_engine_branch_moved.py`)
+8. Docs

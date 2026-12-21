@@ -6,16 +6,17 @@ See [summary.md](./summary.md): all of "Architectural / design changes".
 
 - `src/mcp_coder/workflow_steps/rebase/engine.py`
 - `src/mcp_coder/workflow_steps/rebase/prompt.py`
-- `src/mcp_coder/workflow_steps/rebase/checks.py` — remove `_run_all_checks`
-  and `FixTexts`; update the module docstring.
 - `src/mcp_coder/workflow_steps/rebase/git_only.py` — `LlmRebaseStats`
   docstring.
 - Tests: `tests/rebase_fixtures.py`, `tests/workflow_steps/rebase/`
   (`test_engine.py`, `test_engine_regression.py`, `test_engine_safety_net.py`,
-  `test_engine_branch_moved.py`, `test_fallback.py`, `test_prompt.py`,
-  `test_checks.py`, `test_command_toolkit_binding.py`),
+  `test_engine_branch_moved.py`, `test_fallback.py`, `test_prompt.py`),
   `tests/workflows/fix_conflict/test_output_lines.py`, plus any other test
-  that patches `_run_all_checks` or uses `patched.all_checks`.
+  that patches `rebase_module._run_all_checks` or uses `patched.all_checks`.
+
+`checks.py` is not touched here: the engine stops importing
+`_run_all_checks` and `FixTexts`, but both stay (with their tests in
+`test_checks.py` and `test_command_toolkit_binding.py`) until step 6.
 
 ## WHAT
 
@@ -87,8 +88,6 @@ uses it.
   rebase → per-request check loop with an on-demand baseline → corroborate
   → push). Requests run in binding order. The test filter is given when the
   failing request is `test@unattended`.
-- `checks.py` module docstring: one request per call; the toolkit is loaded
-  at the current checkout.
 - `LlmRebaseStats`: `regressions_fixed` = distinct regression keys seen
   during the run; `checks_seconds` includes baselines.
 - `prompt.py` module docstring and `_marker_filter_text`: permissions of the
@@ -143,13 +142,11 @@ New or changed engine-level tests:
   `"check@standard"` → `""` without loading the toolkit; `"test@unattended"`
   → fragment; dropped grants compared with `llm_permissions(...,
   requests=["test@unattended"])`.
-- `test_checks.py` / `test_command_toolkit_binding.py`: drop or port the
-  `_run_all_checks` tests to `_run_check`.
 - `test_engine_branch_moved.py` / `test_fallback.py` real-git fixtures: patch
   `check_loop._run_check` and `rebase_module.get_binding` instead of
   `_run_all_checks`; update call counts (a clean run is one call per request).
   The `all_checks` fixture in `test_engine_branch_moved.py` keeps its name and
-  patches `rebase_module.get_binding` → `("test@quick",)`; step 6 reuses it.
+  patches `rebase_module.get_binding` → `("test@quick",)`; step 7 reuses it.
 - `test_engine_branch_moved.py::test_foreign_commit_fetched_just_before_the_push`:
   do the foreign push and fetch on the **first** check call (the post-rebase
   verification), not on `all_checks.call_count == 2`. A clean run now makes
@@ -163,8 +160,8 @@ New or changed engine-level tests:
 > in the step to the new per-request flow, and add the new engine-level
 > tests. Then wire `check_loop.verify_and_fix` into
 > `src/mcp_coder/workflow_steps/rebase/engine.py` via `_verify` and the new
-> `_fix_turn`. Change `_marker_filter_text` in `prompt.py`, remove
-> `_run_all_checks` and `FixTexts` from `checks.py`, and update the docstrings
-> listed in the step. `engine.py` must stay below 750 lines. Keep the first
+> `_fix_turn`. Change `_marker_filter_text` in `prompt.py` and update the
+> docstrings listed in the step. Do not remove `_run_all_checks` or
+> `FixTexts` from `checks.py` (step 6 does). `engine.py` must stay below 750 lines. Keep the first
 > line of the "Rebase Regression Fix" prompt unchanged. Run the project's
 > checks; all must pass. Make exactly one commit.

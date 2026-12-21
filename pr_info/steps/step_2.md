@@ -16,7 +16,7 @@ def _run_check(project_dir: Path, request: str) -> tuple[set[FailureKey], str]:
 Loads the toolkit at the current checkout and runs one `action@depth` request.
 
 `_run_all_checks` and `FixTexts` stay in this step: the engine still uses
-them. Step 5 removes them.
+them. Step 6 removes them.
 
 ## HOW
 

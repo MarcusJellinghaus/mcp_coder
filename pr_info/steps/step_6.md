@@ -1,54 +1,54 @@
-# Step 6 — Real-git round-trip test (`git_integration`)
+# Step 6 — Remove `_run_all_checks` and `FixTexts`
 
-See [summary.md](./summary.md), section "New module" (`_baseline`).
-Acceptance: "After a successful baseline HEAD is back at the rebased state;
-after a failed one the branch is at `pre_sha`; tested against a real git repo".
+See [summary.md](./summary.md), section "Per-request checks and permissions".
+After step 5 nothing in `src/` uses `_run_all_checks` or `FixTexts`; only
+their tests do.
 
 ## WHERE
 
-- `tests/workflow_steps/rebase/test_engine_branch_moved.py` — two new cases in
-  the existing `TestRealGit` class (already marked `git_integration`). The
-  tests call `run_llm_rebase`, so they stay with the engine's real-git tests.
-  No new test file.
+- `src/mcp_coder/workflow_steps/rebase/checks.py`
+- `tests/workflow_steps/rebase/test_checks.py`
+- `tests/workflow_steps/rebase/test_command_toolkit_binding.py`
 
 ## WHAT
 
-Reuse the existing `all_checks` fixture (after step 5 it stubs everything
-except git: `_preflight`, `_resolve_base_branch`, `prepare_llm_environment`,
-`rebase_module.get_binding` → `("test@quick",)`, and `check_loop._run_check`).
-Each case sets `all_checks.side_effect` to a stub that records
-`bare_remote.local.head.commit.hexsha` on every call.
+- Delete `_run_all_checks` and the `FixTexts` alias from `checks.py`.
+- `checks.py` module docstring: one request per call (`_run_check`); the
+  toolkit is loaded at the current checkout, so a baseline at `pre_sha` uses
+  the old commit's toolkit. The loop that compares baseline and verification
+  lives in `check_loop.py`.
 
-Patch `rebase_module._prompt_in_session` in each case to fail the test if
-called (no fix turn is expected).
+## HOW
+
+Search `src/` and `tests/` for `_run_all_checks` and `FixTexts` first; every
+remaining hit must be one of the test files listed above.
 
 ## ALGORITHM
 
-```
-base: bare_remote.move_base("base2"); bare_remote.commit_local("local1"); pre_sha = local HEAD
-case 1 (pre-existing failure): stub returns ({"test: t::x"}, "") on every call
-    → run_llm_rebase(...) == "ok"; heads seen = [rebased, pre_sha]; local HEAD == remote_sha() == rebased
-case 2 (baseline cannot run): call 1 returns ({"test: t::x"}, ""), call 2 raises CheckRunError
-    → reason "rebase_failed", needs_human; local HEAD == pre_sha; remote_sha() unchanged
-```
-
-`rebased` is the HEAD seen on the first check call; assert that it differs
-from `pre_sha`.
+None: deletion plus test porting.
 
 ## DATA
 
-Assertions compare tuples, so a failure shows the reason and the SHAs
-together, as the existing `TestRealGit` cases do.
+Unchanged `_run_check` contract: `(set[FailureKey], fix_text)`.
 
-## Tests
+## Tests (adjust first)
 
-The tests are the deliverable.
+- `test_checks.py`: delete the `_run_all_checks` tests. Port any case not
+  already covered by `TestRunCheck` (step 2), e.g. the action prefix of the
+  keys or a `skipped` result, to `_run_check`.
+- `test_command_toolkit_binding.py`:
+  `test_run_all_checks_reports_keys_and_fix_texts` becomes a `_run_check`
+  test: `_run_check(project, "check@standard")` returns
+  `({"check: types"}, text)` with `"src/app.ts:2 type error TS2322"` in
+  `text`.
 
 ## LLM prompt
 
 > Read `pr_info/steps/summary.md` and `pr_info/steps/step_6.md`. Implement
-> step 6 only. Add the two cases described to the `TestRealGit` class in
-> `tests/workflow_steps/rebase/test_engine_branch_moved.py`, reusing its
-> `all_checks` fixture and the `bare_remote` fixture. Run this file with the
-> `git_integration` marker, plus the project's checks; all must pass. Make
-> exactly one commit.
+> step 6 only. Port the `_run_all_checks` tests in
+> `tests/workflow_steps/rebase/test_checks.py` and
+> `tests/workflow_steps/rebase/test_command_toolkit_binding.py` to
+> `_run_check` first, then delete `_run_all_checks` and `FixTexts` from
+> `src/mcp_coder/workflow_steps/rebase/checks.py` and update its module
+> docstring. Run the project's checks; all must pass. Make exactly one
+> commit.
