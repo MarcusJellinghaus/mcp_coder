@@ -161,18 +161,21 @@ Rules:
   it, `toolkit = "mcp-tools-py"` is a config error with the hint
   `pip install --upgrade "mcp-coder[python]"` (if the entry point is still
   missing, reinstall the tool env).
-- Its own settings stay in `[tool.mcp-tools-py]`: `formatter`, `<tool>-timeout`
+- Settings in `[tool.mcp-tools-py]`: `formatter`, `<tool>-timeout`
   (e.g. `pytest-timeout`), `check-timeout`, `script-directories`.
   `script-directories` lists folders of scripts that get the formatter, ruff,
   pylint and mypy, but not vulture, bandit, deptry, coverage or pytest; it needs
-  mcp-tools-py with #308 (earlier versions ignore it). A
-  `[tool.mcp-coder.toolkit.mcp-tools-py]` section is accepted but
-  `PythonToolkit` ignores it.
+  mcp-tools-py with #308 (earlier versions ignore it). The toolkit section
+  `[tool.mcp-coder.toolkit.mcp-tools-py]` takes
+  [`external-markers`](https://github.com/MarcusJellinghaus/mcp-tools-py/blob/main/docs/pyproject-configuration.md#toolmcp-codertoolkitmcp-tools-py-external-markers--testunattended-exclusions),
+  which replaces the markers `test@unattended` excludes — unset = the default
+  list, `[]` = exclude nothing, entries are bare marker names; it needs
+  mcp-tools-py with #344 (earlier versions ignore it).
 - pytest, pylint, mypy and deptry run in `VIRTUAL_ENV`'s interpreter, else
   mcp-coder's own (`sys.executable`); a `VIRTUAL_ENV` without an interpreter is
   `error`. The other tools run from mcp-tools-py's own environment.
 
-As of mcp-tools-py's `toolkit.py`, `toolkit_checks.py` and
+As of mcp-tools-py's `toolkit.py`, `toolkit_checks.py`, `toolkit_pytest.py` and
 `utils/project_config.py`, which are authoritative:
 
 | Action | Depth | Runs | Default timeout |
@@ -181,8 +184,8 @@ As of mcp-tools-py's `toolkit.py`, `toolkit_checks.py` and
 | `check` | `quick` | mypy, ruff | mypy, pylint 600 s; others 120 s |
 | | `standard` | same as `quick` | |
 | | `full` | + pylint, vulture, lint-imports, tach, bandit, deptry | |
-| `test` | `quick` | pytest without the registered markers ending in `integration` (`error` if the marker list can't be read; unfiltered if none is registered) | 300 s |
-| | `unattended` | pytest without `claude_cli_integration`, `copilot_cli_integration`, `langchain_integration`, `llm_integration`, `jenkins_integration`, `install_integration`; `strict_markers=false` | 1800 s |
+| `test` | `quick` | pytest without the registered markers ending in `integration` (`error` if the marker list can't be read; unfiltered if none is registered); not affected by `external-markers`: a listed marker not ending in `integration` still runs here | 300 s |
+| | `unattended` | one pytest run per marker group, each without the excluded markers (default: `claude_cli_integration`, `copilot_cli_integration`, `langchain_integration`, `llm_integration`, `jenkins_integration`, `install_integration`; overridden by `external-markers`); `strict_markers=false`; an invalid `external-markers` → `error`, no tests run | 1800 s per run |
 | | `standard` | pytest, unfiltered | 1800 s |
 | | `full` | pytest with coverage | 1800 s |
 

@@ -108,8 +108,10 @@ warning on `False` or an exception and never raises.
 - `check_instructions.unattended` fills the regression-fix prompt's test-filter
   line when the active rebase binding (`rebase` for `mcp-coder rebase`,
   `rebase_automated` for the review and fix_conflict rebase fallback) requests
-  `test@unattended` — both do by default. It is empty otherwise, and when the
-  provider dropped the Bash grants.
+  `test@unattended` — both do by default. It is empty otherwise, when the
+  provider dropped the Bash grants, and when the toolkit's fragment is empty
+  (e.g. an invalid `external-markers` in mcp-tools-py; `external-markers = []`
+  still gives a non-empty fragment).
 - `fix.check` / `fix.test`: implement fix loop only, see
   [Result handling](#result-handling).
 - An exception in `prompt_fragments()` yields the defaults; in the fix loop it
