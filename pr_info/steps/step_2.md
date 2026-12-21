@@ -67,6 +67,14 @@ Import: `from tests.conftest import _integration_markers, _marker_terms, _unrun_
   - token that is not a registered marker (e.g. `integration`, `foo`) → ignored;
   - result sorted.
 
+Hook tests: also `import tests.conftest as group_check` and call `group_check.pytest_runtest_logreport` / `group_check.pytest_sessionfinish` directly with stub objects (`SimpleNamespace`): a report with `when`, `passed`, `failed`, `skipped`, `keywords`; a session with `exitstatus` and `config` (`option.markexpr`, `getini` returning `["a_integration: text"]`, `pluginmanager.get_plugin` returning `None`). Use `monkeypatch.setenv` / `monkeypatch.delenv` for `MCP_CODER_GROUP_SKIP_CHECK` and `monkeypatch.setattr(group_check, "_ran_markers", set())` so no test leaks into the real set. Pass the stubs through `typing.cast(pytest.TestReport, ...)` / `cast(pytest.Session, ...)` so mypy strict accepts them. With `-m 'a_integration'` and `a_integration` not run:
+
+- env var not `1` (unset, or `"0"`) → `exitstatus` stays `pytest.ExitCode.OK`;
+- env var `1`, `config` has a `workerinput` attribute (xdist worker) → `exitstatus` stays `OK`;
+- env var `1`, controller → `exitstatus` becomes `pytest.ExitCode.TESTS_FAILED`;
+- env var `1`, controller, `exitstatus` already non-`OK` (e.g. `INTERRUPTED`) → unchanged;
+- `pytest_runtest_logreport` (parametrized): `call` passed → keywords added; failed at `setup` and at `call` → added; skipped at `setup` and at `call` → not added; passed at `setup` / `teardown` → not added.
+
 ## DATA
 
 - `_marker_terms` → `tuple[set[str], set[str]]` (positive, negated).
