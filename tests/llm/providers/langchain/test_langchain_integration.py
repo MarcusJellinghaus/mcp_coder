@@ -11,57 +11,32 @@ They run in the weekly Jenkins job (MarcusJellinghaus/AutoRunner#99), not on pus
 Config can be provided via config.toml or MCP_CODER_LLM_LANGCHAIN_* env vars.
 """
 
-import importlib.util
 import json
-import os
 import sys
 import uuid
 from pathlib import Path
 
 import pytest
 
-from mcp_coder.llm.providers.langchain._config_source import _load_langchain_config
+from tests.external_config_checks import (
+    _missing_langchain_credentials,
+    missing_langchain_config,
+)
 
 pytestmark = pytest.mark.langchain_integration
 
 
 def _require_langchain_config() -> None:
     """Skip the test if LangChain is not configured with valid credentials."""
-    try:
-        spec = importlib.util.find_spec("langchain_core")
-    except (ValueError, ModuleNotFoundError):
-        spec = None
-    if spec is None:
-        pytest.skip("langchain-core not installed")
-    try:
-        cfg = _load_langchain_config()
-    except Exception as exc:  # pylint: disable=broad-except
-        pytest.skip(f"Could not load langchain config: {exc}")
+    missing = _missing_langchain_credentials()
+    if missing:
+        pytest.skip("; ".join(missing))
 
-    if not cfg.get("backend"):
-        pytest.skip("llm.langchain.backend not set in config.toml")
-    if not cfg.get("model"):
-        pytest.skip("llm.langchain.model not set in config.toml")
 
-    backend = cfg["backend"]
-    if backend == "openai":
-        if not os.getenv("OPENAI_API_KEY") and not cfg.get("api_key"):
-            pytest.skip(
-                "No OpenAI credentials: set OPENAI_API_KEY or [llm.langchain] api_key"
-            )
-    elif backend == "gemini":
-        if not os.getenv("GEMINI_API_KEY") and not cfg.get("api_key"):
-            pytest.skip(
-                "No Gemini credentials: set GEMINI_API_KEY or [llm.langchain] api_key"
-            )
-    # noqa: SIM102 -- collapsing overflows line length and breaks symmetry
-    # with the openai/gemini branches above
-    elif backend == "anthropic":  # noqa: SIM102
-        if not os.getenv("ANTHROPIC_API_KEY") and not cfg.get("api_key"):
-            pytest.skip(
-                "No Anthropic credentials: set ANTHROPIC_API_KEY "
-                "or [llm.langchain] api_key"
-            )
+def test_langchain_configured() -> None:
+    """Fails, naming what is missing, when the langchain group is not configured."""
+    missing = missing_langchain_config()
+    assert not missing, "langchain not configured: " + "; ".join(missing)
 
 
 class TestLangchainIntegration:
