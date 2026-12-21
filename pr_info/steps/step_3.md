@@ -42,9 +42,11 @@ requires removing its one link (watch-contract line 3).
 Replace "used by the hub; Jenkins watch uses the same function for its stuck check (F15, adapter `jenkins_tools/watch_stuck.py`)."
 with "used by the hub and, through it, by `mcp-coder watch` for its stuck check (F15)."
 
-### `docs/hub/data-model.md` (line 260)
+### `docs/hub/data-model.md`
 
-Remove ", moved there from `watch_labels` by G5" from the `status_labels` row.
+- Line 260: remove ", moved there from `watch_labels` by G5" from the `status_labels` row.
+- Line 62 (`Issue → builds` row): "(verified `GROUP_NAME`)" → "(`parse_build_name`)".
+- Line 327 (`repo_name`, `issue`, `step` row): "(`GROUP_NAME`, G5)" → "(`parse_build_name`, G5)".
 
 ### `docs/hub/data-inventory/README.md`
 
@@ -65,15 +67,19 @@ Remove ", `jenkins_watch.sh`, `jenkins_watch_follow.sh` (both fallback until #18
 - Line 132: "6 entries in `settings.local.json`" → "4 entries in `settings.local.json`";
   in the skill-grant list, "(`mcp-coder watch`, `jenkins_watch`, `config get`)" →
   "(`mcp-coder watch`, `jenkins_builds`, `jenkins_download_log`, `config get`)".
+- Line 138 (row `tools/jenkins_builds.sh`, `jenkins_download_log.sh`, `jenkins_download_logs.sh`),
+  "Pre-approved by" cell: `settings.local.json` → `settings.local.json`, `jenkins_watch` skill
+  (`jenkins_builds.sh`, `jenkins_download_log.sh`).
 - Delete the rows `tools/jenkins_watch.sh` and `tools/jenkins_watch_follow.sh`.
 
 ## ALGORITHM (final leftover check)
 
 ```
-search the repo, excluding .scratch/ and docs/hub/data-inventory/*.md other than README.md, for
-    watch_(cli|labels|issues|epic|prs|since|stuck|output)\b|jenkins_watch(_follow)?\.(py|sh|bat)|watch-test-mapping
+search the repo, excluding .scratch/, pr_info/ and docs/hub/data-inventory/*.md other than README.md, for
+    (?<!jenkins_)watch_(cli|labels|issues|epic|prs|since|stuck|output)\b|jenkins_watch(_follow)?\.(py|sh|bat)|watch-test-mapping
+    (the lookbehind skips run-folder names such as .scratch/jenkins_watch_epic<epic>_… in the skills)
 allowed hits: .claude/settings.local.json (user edits after merge),
-    docs/hub/watch-contract.md (snapshot: lines 3, 66, 140), docs/hub/data-inventory/README.md (the new sentence)
+    docs/hub/watch-contract.md (snapshot: lines 3, 66, 140)
 search for "#1879" next to "noqa" → no hits (RUF100 is off, so this is checked by hand)
 any other hit → fix it if it is one of the issue's listed places; else write one line to pr_info/.blocked.txt and stop
 run the project's checks; the issue requires tach, lint-imports, vulture, mypy, ruff and the unit tests to pass

@@ -95,8 +95,9 @@ check precondition (importers) → else blocked
 delete files listed above
 edit tests, source, config as listed
 search src/ tests/ tools/ tach.toml vulture_whitelist.py for
-    watch_(cli|labels|issues|epic|prs|since|stuck|output)\b|jenkins_watch(_follow)?\.(py|sh|bat)|GROUP_NAME|issue_pattern|\blog_label\(
-    → no hits except the kept `log_label` parameter / attributes in current_status and the hub
+    watch_(cli|labels|issues|epic|prs|since|stuck|output)\b|jenkins_watch(_follow)?\.(py|sh|bat)|\bGROUP_NAME\b|\bissue_pattern\(|\blog_label\(
+    → no hits (`GROUP_NAMES` and `jenkins_issue_patterns.toml` don't match; the kept
+      `log_label` parameter / attributes are never called, so `\blog_label\(` skips them)
 run the project's checks; the issue requires tach, lint-imports, vulture, mypy, ruff and the unit tests to pass
 ```
 
