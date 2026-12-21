@@ -31,9 +31,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 2: Skills — drop the old watcher, use the build tools — [step_2.md](./steps/step_2.md)
 
-- [ ] Implementation (edit `.claude/skills/jenkins_watch/SKILL.md` and `.claude/skills/epic_run/SKILL.md`)
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (edit `.claude/skills/jenkins_watch/SKILL.md` and `.claude/skills/epic_run/SKILL.md`)
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 3: Live docs — drop the old watcher — [step_3.md](./steps/step_3.md)
 
