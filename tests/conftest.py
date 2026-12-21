@@ -3,10 +3,11 @@
 import contextlib
 import logging
 import os
+import re
 import shutil
 import sys
 import tempfile
-from collections.abc import Callable, Generator
+from collections.abc import Callable, Generator, Iterable
 from importlib.resources.abc import Traversable
 from pathlib import Path
 from types import SimpleNamespace
@@ -15,6 +16,85 @@ from unittest.mock import MagicMock, patch
 
 import git
 import pytest
+
+# Marker group check: with MCP_CODER_GROUP_SKIP_CHECK=1, every registered
+# ``*integration`` marker named positively in ``-m`` must have at least one
+# test that passed or failed; otherwise the run fails. Off by default, because
+# local runs where a whole group skips (missing tool or credentials) must stay
+# green.
+GROUP_SKIP_CHECK_ENV = "MCP_CODER_GROUP_SKIP_CHECK"
+_ran_markers: set[str] = set()  # keyword names of tests that passed or failed
+
+
+def _marker_terms(expr: str) -> tuple[set[str], set[str]]:
+    """Split a ``-m`` expression into (positive, negated) names.
+
+    ``and``, ``or`` and ``not`` are dropped; a name right after ``not`` is
+    negated, every other name is positive.
+    """
+    positive: set[str] = set()
+    negated: set[str] = set()
+    previous = ""
+    for token in re.findall(r"\w+", expr):
+        if token not in {"and", "or", "not"}:
+            (negated if previous == "not" else positive).add(token)
+        previous = token
+    return positive, negated
+
+
+def _integration_markers(ini_markers: Iterable[str]) -> set[str]:
+    """Return the names of registered markers ending in ``integration``.
+
+    Args:
+        ini_markers: ``"name: description"`` lines, as ``getini("markers")``.
+    """
+    names = (line.split(":", 1)[0].strip() for line in ini_markers)
+    return {name for name in names if name.endswith("integration")}
+
+
+def _unrun_groups(markexpr: str, registered: set[str], ran: set[str]) -> list[str]:
+    """Return registered markers named positively in ``markexpr`` that ran no test.
+
+    Skips never count as run, so "only skips" and "nothing collected" are both
+    reported. Names that are not registered markers (e.g. the
+    ``tests/integration/`` package) are ignored.
+    """
+    positive, _negated = _marker_terms(markexpr)
+    return sorted((positive & registered) - ran)
+
+
+def pytest_runtest_logreport(report: pytest.TestReport) -> None:
+    """Record the keyword names of a test that passed (call) or failed (any phase).
+
+    Under xdist the controller receives every worker's reports, with keywords.
+    """
+    if (report.when == "call" and report.passed) or report.failed:
+        _ran_markers.update(report.keywords)
+
+
+def pytest_sessionfinish(session: pytest.Session) -> None:
+    """Fail an OK run when a selected marker group ran no test.
+
+    Active only with MCP_CODER_GROUP_SKIP_CHECK=1, and only on the controller
+    (no ``workerinput``): it alone sees the reports of every xdist worker.
+    """
+    config = session.config
+    if os.environ.get(GROUP_SKIP_CHECK_ENV) != "1" or hasattr(config, "workerinput"):
+        return
+    unrun = _unrun_groups(
+        config.option.markexpr or "",
+        _integration_markers(config.getini("markers")),
+        _ran_markers,
+    )
+    reporter = config.pluginmanager.get_plugin("terminalreporter")
+    if reporter is not None:
+        for group in unrun:
+            reporter.write_line(
+                f"{GROUP_SKIP_CHECK_ENV}: marker group {group} is selected by -m, "
+                "but no test in it passed or failed"
+            )
+    if unrun and session.exitstatus == pytest.ExitCode.OK:
+        session.exitstatus = pytest.ExitCode.TESTS_FAILED
 
 
 @pytest.fixture

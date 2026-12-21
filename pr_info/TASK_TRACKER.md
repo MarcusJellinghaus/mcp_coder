@@ -35,9 +35,9 @@ See [step_1.md](./steps/step_1.md)
 ### Step 2: Group check plugin (`MCP_CODER_GROUP_SKIP_CHECK=1`)
 See [step_2.md](./steps/step_2.md)
 
-- [ ] Implementation (tests + production code): helper and hook tests in `tests/test_ci_markers.py`, helpers and hooks in `tests/conftest.py`, `vulture_whitelist.py` entries
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code): helper and hook tests in `tests/test_ci_markers.py`, helpers and hooks in `tests/conftest.py`, `vulture_whitelist.py` entries
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 3: Rewire `ci.yml` and add the guard test
 See [step_3.md](./steps/step_3.md)
