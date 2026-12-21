@@ -73,9 +73,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 9: `/epic_run` skill — [step_9.md](./steps/step_9.md)
 
-- [ ] Implementation (rewrite epic mode in `SKILL.md`; move list-mode rules to `watch_list_mode.md`; skill text only)
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (rewrite epic mode in `SKILL.md`; move list-mode rules to `watch_list_mode.md`; skill text only)
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ## Pull Request
 
