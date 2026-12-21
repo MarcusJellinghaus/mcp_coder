@@ -20,3 +20,20 @@ tasks
 applied
 applied
 applied
+
+## Round 2 — 2026-12-21
+
+**Findings**:
+
+`pr_info/steps/step_1.md:24` — high — The second precondition looks for the literal substring "when the provider dropped the". In `docs/architecture/toolkit-interface.md:114-115` that text is split across a line break ("and when the" / "  provider dropped the Bash grants."), so a literal search fails. The implementer would then write `pr_info/.blocked.txt` and stop the only step. This is the same failure that round 1 fixed for the first precondition. Match a substring that sits on one line, e.g. "provider dropped the Bash grants".
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_1.md:24, change the second precondition so it does not search for the literal substring 'when the provider dropped the'. That text is split across lines 114-115 of docs/architecture/toolkit-interface.md, so the search fails. Match a substring that sits on one line instead, e.g. 'provider dropped the Bash grants'. Check that every other literal-match precondition in step_1.md also uses text found on a single line of its target file.
+
+**Changes**:
+
+applied
+applied
