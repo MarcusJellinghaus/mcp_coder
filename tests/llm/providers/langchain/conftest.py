@@ -25,8 +25,8 @@ def _is_installed(name: str) -> bool:
     that simply has not been imported yet is absent from ``sys.modules``, and
     mocking over it makes the real package unreachable for the rest of the
     session (this fixture is session-scoped, so its ``patch.dict`` outlives the
-    tests in this directory). That is what wedged the ``langchain-integration``
-    CI job, whose graph-level tests need the real adapter and ``langchain_core``.
+    tests in this directory). That breaks the graph-level tests, which need the
+    real adapter and ``langchain_core``.
     """
     if name in sys.modules:
         return True

@@ -67,15 +67,12 @@ def _stub_head_sha() -> Iterator[None]:
 
 
 @pytest.fixture(autouse=True)
-def _stub_task_checks(request: pytest.FixtureRequest) -> Iterator[None]:
+def _stub_task_checks() -> Iterator[None]:
     """Keep process_single_task away from the real check loop and toolkit.
 
     A test that needs another result patches the same target itself (the
-    innermost patch wins); ``@pytest.mark.real_check_loop`` opts out entirely.
+    innermost patch wins).
     """
-    if request.node.get_closest_marker("real_check_loop"):
-        yield
-        return
     with patch(
         "mcp_coder.workflows.implement.task_processing.check_and_fix",
         return_value=CheckOutcome("clean"),

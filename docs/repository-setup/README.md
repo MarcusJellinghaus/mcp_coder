@@ -143,7 +143,6 @@ The following files in this repository serve as references/templates for other p
 | `tools/safe_delete_folder.py` | I | — | — | mcp-coder repo only |
 | `tools/hooks/epic_run_operator_allow.py` | I | — | — | mcp-coder repo only; allow hook of the epic-run-operator agent |
 | `.run/` | I | — | — | IDE configs, mcp-coder repo only |
-| `.github/workflows/langchain-integration.yml` | I | — | — | mcp-coder repo only |
 | `.github/workflows/publish.yml` | I | — | — | mcp-coder repo only |
 
 **Notes:**

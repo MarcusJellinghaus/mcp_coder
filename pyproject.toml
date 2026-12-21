@@ -192,7 +192,6 @@ markers = [
     "toolkit_integration: tests that load and run the real toolkit through the mcp_coder.toolkits entry points (needs current entry-point metadata of mcp_coder and mcp-tools-py)",
     "crash_logging_integration: tests that start a real Python subprocess to check crash-log writing and cleanup",
     "real_tracker_count: opt out of the autouse _count_incomplete_tasks patch in implement tests",
-    "real_check_loop: opt out of the autouse task_processing.check_and_fix patch in implement tests",
     "real_toolkit_config: opt out of the autouse toolkit-name and toolkit-registry patches (_resolvable_formatter)",
     "real_formatters: opt out of the autouse formatter_mocks patch of run_formatters / format_best_effort",
 ]

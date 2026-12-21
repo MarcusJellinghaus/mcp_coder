@@ -158,6 +158,14 @@ _.mock_vscodeclaude_config
 # test_git_tool.py - Fixture used for side effect (patching get_git_diff_for_commit)
 _.mock_get_git_diff_for_commit
 
+# tests/conftest.py - pytest hooks of the marker group check, called by pytest
+_.pytest_runtest_logreport
+_.pytest_sessionfinish
+
+# tests/test_ci_markers.py - fixture registered via @pytest.fixture(name="ran"),
+# injected by pytest
+_.fixture_ran
+
 # conftest.py - Autouse fixture to isolate MLflow artifacts from project root
 _.isolate_mlflow_artifacts
 

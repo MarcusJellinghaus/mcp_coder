@@ -7,7 +7,7 @@ Run with:
     pytest tests/llm/providers/langchain/test_langchain_integration.py \
            -m langchain_integration -v -s
 
-For CI secrets configuration see .github/workflows/langchain-integration.yml.
+They run in the weekly Jenkins job (MarcusJellinghaus/AutoRunner#99), not on push.
 Config can be provided via config.toml or MCP_CODER_LLM_LANGCHAIN_* env vars.
 """
 
