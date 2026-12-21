@@ -25,3 +25,17 @@ applied
 applied
 applied
 applied — the shared helpers are find_mcp_workspace() and find_mcp_config(), returning Path | None rather than being named missing_. The skip paths need the actual path, and a list[str] can't carry it. missing_langchain_config, _find_mcp_workspace and TestMcpServerIntegration._find_mcp_config all call them now, and the messages are the shared constants MCP_WORKSPACE_MISSING and MCP_CONFIG_MISSING.
+
+## Round 2 — 2026-12-21
+
+**Findings**:
+
+NO FINDINGS
+
+**Decisions**:
+
+dismiss
+
+**Changes**:
+
+dismiss
