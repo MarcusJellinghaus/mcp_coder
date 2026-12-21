@@ -31,14 +31,13 @@ What the docs now describe (behaviour lives in mcp-tools-py's
 | File | Step | Change |
 |------|------|--------|
 | `docs/configuration/toolkits.md` | 1 | `## mcp-tools-py`: settings bullet, authoritative-files line, `test` `quick` / `unattended` rows |
-| `docs/architecture/toolkit-interface.md` | 2 | `### Prompt slots and fragments`: `check_instructions.unattended` bullet |
+| `docs/architecture/toolkit-interface.md` | 1 | `### Prompt slots and fragments`: `check_instructions.unattended` bullet |
 
 No files created (besides these plan files). No folders or modules added.
 
 ## Steps
 
-1. [step_1.md](./step_1.md) — `toolkits.md`, mcp-tools-py section (places 1–4, `test@quick` note, authoritative files)
-2. [step_2.md](./step_2.md) — `toolkit-interface.md`, `check_instructions.unattended` (place 5)
+1. [step_1.md](./step_1.md) — `toolkits.md`, mcp-tools-py section (places 1–4, `test@quick` note, authoritative files) and `toolkit-interface.md`, `check_instructions.unattended` (place 5); one commit
 
 ## Constraints (from the issue)
 
