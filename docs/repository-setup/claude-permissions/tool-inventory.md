@@ -129,7 +129,7 @@ Write = publishes off-machine.
 | `mcp-coder gh-tool set-status *` | `github_issue_set_status` | approve skills, pr_comment_triage, implement_direct, epic_run, issue-approver, epic-run-operator, CLAUDE.md |
 | `/approve` comment for cross-repo issues | `github_issue_set_status` with `reference_name` (the Action only swaps the label + posts a confirmation) | issue_approve, issue-approver |
 
-**Bash only as last resort.** Bash pre-approved by this repo: the L rows above (4 entries in `settings.local.json`, plus `Bash(mcp-coder watch:*)` once the user adds it after merge) and the turn-scoped `rebase` / `implement_direct` / `jenkins_watch` / `epic_run` (`mcp-coder watch`, `jenkins_builds`, `jenkins_download_log`, `config get`) skill grants below. Any other Bash call prompts unless a user (U) pattern matches. Per-item decision (MCP tool or narrow Bash): [#1434](https://github.com/MarcusJellinghaus/mcp_coder/issues/1434).
+**Bash only as last resort.** Bash pre-approved by this repo: the L rows above (5 entries in `settings.local.json`: `mcp-coder gh-tool checkout-issue-branch:*`, the three `tools/jenkins_*.sh` and `Bash(mcp-coder watch --follow:*)`) and the turn-scoped `rebase` / `implement_direct` / `jenkins_watch` / `epic_run` (`mcp-coder watch`, `jenkins_builds`, `jenkins_download_log`, `config get`) skill grants below. Any other Bash call prompts unless a user (U) pattern matches. Per-item decision (MCP tool or narrow Bash): [#1434](https://github.com/MarcusJellinghaus/mcp_coder/issues/1434).
 
 | Bash left | Why | Pre-approved by |
 |---|---|---|
