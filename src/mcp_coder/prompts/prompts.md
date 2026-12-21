@@ -683,6 +683,7 @@ The list contains failure keys only. The check output after the rebase follows
 below; it may also show pre-existing failures — fix only the listed regressions.
 [check_tools]
 [test_filter]
+When you re-run tests and the checks let you select them, run only the failing tests and the tests of the code you changed, not the full test suite, even if the project's rules ask for it.
 
 Regressions (new failures versus the pre-rebase baseline):
 [regression_output]
