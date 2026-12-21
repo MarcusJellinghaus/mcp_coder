@@ -242,6 +242,9 @@ class RunConfigReader:
             mtime: int | None = self._path.stat().st_mtime_ns
         except FileNotFoundError:
             mtime = None
+        except OSError:
+            # e.g. PermissionError on Windows while save_file's unlink is pending
+            return None
         if mtime == self._mtime:
             return None
         if mtime is None:

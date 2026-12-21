@@ -214,6 +214,33 @@ class TestRunConfigReader:
         assert note.endswith("; keeping the last good values")
         assert reader.config == good
 
+    @pytest.mark.parametrize("method", ["stat", "read_bytes"])
+    def test_unreadable_file_keeps_the_last_good_values_and_retries(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, method: str
+    ) -> None:
+        path = tmp_path / "run.toml"
+        path.write_text(V + 'held = ["44"]\n', encoding="utf-8")
+        reader = RunConfigReader(path, REPO)
+        reader.read()
+        good = reader.config
+
+        _rewrite(path, V + 'held = ["43"]\n')
+        original = getattr(Path, method)
+        failing = True
+
+        def flaky(self: Path, *args: object, **kwargs: object) -> object:
+            if failing and self == path:
+                raise PermissionError("delete pending")
+            return original(self, *args, **kwargs)
+
+        monkeypatch.setattr(Path, method, flaky)
+        assert reader.read() is None
+        assert reader.config == good
+
+        failing = False
+        assert reader.read() is None
+        assert reader.config == RunConfig(held=frozenset({(REPO, 43)}))
+
     def test_wrong_type_note(self, tmp_path: Path) -> None:
         path = tmp_path / "run.toml"
         path.write_text(V + "held = 12\n", encoding="utf-8")
