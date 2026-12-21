@@ -28,9 +28,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 ### Step 1: Remove the unused `real_check_loop` marker
 See [step_1.md](./steps/step_1.md)
 
-- [ ] Implementation: remove the marker from `pyproject.toml` and the opt-out branch from `_stub_task_checks`
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: remove the marker from `pyproject.toml` and the opt-out branch from `_stub_task_checks`
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 2: Group check plugin (`MCP_CODER_GROUP_SKIP_CHECK=1`)
 See [step_2.md](./steps/step_2.md)
