@@ -10,8 +10,10 @@ import importlib.util
 import os
 import sys
 import tempfile
+from collections.abc import Callable
 from pathlib import Path
 
+from mcp_coder.cli.utils import resolve_llm_method
 from mcp_coder.llm.providers.claude.claude_code_cli import ask_claude_code_cli
 from mcp_coder.llm.providers.claude.claude_executable_finder import (
     find_claude_executable,
@@ -185,4 +187,26 @@ def missing_jenkins_config() -> list[str]:
         f"{JENKINS_ENV[key]} or [jenkins] {key} not set"
         for key, value in jenkins_settings().items()
         if not value
+    ]
+
+
+def missing_llm_config() -> list[str]:
+    """List what is missing for the ``llm_integration`` group.
+
+    Checks that mlflow is installed and that the provider resolved by
+    ``resolve_llm_method(None)`` is configured. The dispatch table is built
+    per call, so patched group helpers take effect.
+    """
+    missing: list[str] = [] if _installed("mlflow") else ["mlflow not installed"]
+    try:
+        provider, source = resolve_llm_method(None)
+    except ValueError as exc:
+        return missing + [str(exc)]
+    group_checks: dict[str, Callable[[], list[str]]] = {
+        "claude": missing_claude_cli_config,
+        "copilot": missing_copilot_cli_config,
+        "langchain": missing_langchain_config,
+    }
+    return missing + [
+        f"{provider} (from {source}): {item}" for item in group_checks[provider]()
     ]

@@ -357,3 +357,81 @@ class TestMissingJenkinsConfig:
             "api_token": None,
             "test_job": None,
         }
+
+
+class TestMissingLlmConfig:
+    """missing_llm_config checks mlflow and the resolved provider's group."""
+
+    _HELPERS = {
+        "claude": "missing_claude_cli_config",
+        "copilot": "missing_copilot_cli_config",
+        "langchain": "missing_langchain_config",
+    }
+
+    @pytest.fixture
+    def helpers(self, monkeypatch: pytest.MonkeyPatch) -> dict[str, MagicMock]:
+        """Patch the three group helpers; return them keyed by provider."""
+        mocks: dict[str, MagicMock] = {}
+        for provider, name in self._HELPERS.items():
+            mocks[provider] = MagicMock(return_value=[])
+            monkeypatch.setattr(checks, name, mocks[provider])
+        return mocks
+
+    @staticmethod
+    def _resolve(monkeypatch: pytest.MonkeyPatch, provider: str) -> MagicMock:
+        mock = MagicMock(return_value=(provider, "default"))
+        monkeypatch.setattr(checks, "resolve_llm_method", mock)
+        return mock
+
+    def test_mlflow_missing(
+        self, helpers: dict[str, MagicMock], monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        _all_installed(monkeypatch, except_="mlflow")
+        self._resolve(monkeypatch, "claude")
+        helpers["claude"].return_value = ["Claude CLI not installed: x"]
+        assert checks.missing_llm_config() == [
+            "mlflow not installed",
+            "claude (from default): Claude CLI not installed: x",
+        ]
+
+    def test_invalid_provider(
+        self, helpers: dict[str, MagicMock], monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        _all_installed(monkeypatch)
+        monkeypatch.setattr(
+            checks,
+            "resolve_llm_method",
+            MagicMock(
+                side_effect=ValueError(
+                    "Invalid LLM provider 'x' from env MCP_CODER_LLM_PROVIDER."
+                )
+            ),
+        )
+        missing = checks.missing_llm_config()
+        assert len(missing) == 1
+        assert "Invalid LLM provider" in missing[0]
+        for helper in helpers.values():
+            helper.assert_not_called()
+
+    @pytest.mark.parametrize("provider", ["claude", "copilot", "langchain"])
+    def test_provider_dispatch(
+        self,
+        helpers: dict[str, MagicMock],
+        monkeypatch: pytest.MonkeyPatch,
+        provider: str,
+    ) -> None:
+        _all_installed(monkeypatch)
+        resolve = self._resolve(monkeypatch, provider)
+        assert checks.missing_llm_config() == []
+        resolve.assert_called_once_with(None)
+        for name, helper in helpers.items():
+            if name == provider:
+                helper.assert_called_once_with()
+            else:
+                helper.assert_not_called()
+
+        helpers[provider].return_value = ["item a", "item b"]
+        assert checks.missing_llm_config() == [
+            f"{provider} (from default): item a",
+            f"{provider} (from default): item b",
+        ]
