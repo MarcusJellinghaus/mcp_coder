@@ -76,9 +76,8 @@ No `src/` changes.
 
 ## Steps
 
-1. langchain helper + unit tests + rewire `_require_langchain_config` + `test_langchain_configured`
+1. langchain helper + unit tests + rewire `_require_langchain_config` + `test_langchain_configured` + `python.md` exception line
 2. Claude helper + unit tests + `test_claude_cli_configured`
 3. Copilot helper + unit tests + `test_copilot_cli_configured`
 4. Jenkins helpers + unit tests + rewire `jenkins_test_setup` + `test_jenkins_configured`
 5. llm helper + unit tests + `test_llm_configured`
-6. `python.md` exception line

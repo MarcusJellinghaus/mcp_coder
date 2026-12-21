@@ -39,11 +39,12 @@ def test_jenkins_configured() -> None: ...
 
 - `external_config_checks.py` imports `get_config_values` from `mcp_coder.utils.user_config`
   at module level.
-- `jenkins_test_setup` (in `integration_fixtures.py`) becomes:
-  `if missing_jenkins_config(): pytest.skip(<existing message>)`, then
-  `settings = jenkins_settings()` and yield the dict (values are `str` after the check; use
-  `cast` or a comprehension for mypy). Keep the existing skip message text. Remove the
-  inline env/config code and now-unused imports.
+- `jenkins_test_setup` (in `integration_fixtures.py`) calls `jenkins_settings()` once:
+  `settings = jenkins_settings()`; `setup = {k: v for k, v in settings.items() if v}`;
+  `if len(setup) < len(settings): pytest.skip(<existing message>)`; `yield setup`.
+  The comprehension narrows the values to `str`, so no `cast` is needed. Keep the existing
+  skip message text. Remove the inline env/config code and now-unused imports (`os`,
+  `cast`, `Any`).
 - `test_jenkins_configured` must **not** request the `jenkins_client` / `jenkins_test_setup`
   fixtures (they would skip before the test body runs). It builds the client itself.
 - `test_download_logs.py` stays unchanged.

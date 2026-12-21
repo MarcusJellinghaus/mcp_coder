@@ -34,8 +34,9 @@ def test_claude_cli_configured() -> None: ...
   `find_claude_executable` (`mcp_coder.llm.providers.claude.claude_executable_finder`),
   `ask_claude_code_cli` (`mcp_coder.llm.providers.claude.claude_code_cli`),
   `LLMAuthError` (`mcp_coder.llm.types`), `CalledProcessError`, `TimeoutExpired`
-  (from `subprocess`, or the names `claude_code_cli` re-raises — check which classes it raises
-  and import those), `tempfile`.
+  (from `mcp_coder.utils.subprocess_runner`, as `claude_code_cli.py` and `copilot_cli.py` do —
+  never `import subprocess`: it breaks the `subprocess_isolation` import-linter contract,
+  which covers `tests`), `tempfile`.
 - The check test must carry `claude_cli_integration`: the autouse `_isolate_claude_settings`
   (root conftest) then leaves the real `CLAUDE_CONFIG_DIR` in place.
 - `require_claude_cli` (root conftest) stays unchanged.
@@ -67,7 +68,8 @@ def test_claude_cli_configured() -> None:
 ## Tests
 
 Patch `external_config_checks.find_claude_executable` and
-`external_config_checks.ask_claude_code_cli`:
+`external_config_checks.ask_claude_code_cli`. The tests import `CalledProcessError` /
+`TimeoutExpired` from `mcp_coder.utils.subprocess_runner` (not `subprocess`):
 
 - finder raises `FileNotFoundError` → one entry containing "not installed"; `ask_*` not called.
 - `ask_*` returns a response → `[]`; it was called with a `cwd` other than the current directory.
