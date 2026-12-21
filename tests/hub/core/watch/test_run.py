@@ -14,6 +14,7 @@ from mcp_coder.hub.core.engine import RegistryProvider
 from mcp_coder.hub.core.labels import load_label_catalogue
 from mcp_coder.hub.core.model import HubSnapshot, IssueKey
 from mcp_coder.hub.core.rate_budget import utc_now
+from mcp_coder.hub.core.watch import builds as builds_module
 from mcp_coder.hub.core.watch import run as run_module
 from mcp_coder.hub.core.watch.epic_watch import EpicWatch
 from mcp_coder.hub.core.watch.options import Entry, WatchOptions
@@ -246,3 +247,54 @@ def test_create_watch_picks_the_epic_watch_for_mode_epic(tmp_path: Path) -> None
     assert type(issue) is Watch
     with pytest.raises(ValueError, match="epic"):
         run_module.create_watch(WatchOptions(mode="epic"), **kwargs)
+
+
+class _LogClient:
+    """Stands in for ``JenkinsClient``: the log text names the build."""
+
+    def get_console_output(self, job_path: str, build_number: int) -> str:
+        return f"{job_path} #{build_number}"
+
+
+def test_default_log_fetch_creates_the_client_on_first_use(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    created: list[_LogClient] = []
+
+    def factory() -> _LogClient:
+        created.append(_LogClient())
+        return created[-1]
+
+    monkeypatch.setattr(builds_module, "create_jenkins_client", factory)
+    kwargs: dict[str, Any] = {
+        "log_cache": LogCache(tmp_path / "cache"),
+        "labels": load_label_catalogue(),
+        "registry": make_registry("repo"),
+    }
+
+    watch = run_module.create_watch(ISSUE, **kwargs)
+
+    assert not created
+    assert watch.fetch_log("J", 7) == "J #7"
+    assert watch.fetch_log("J", 8) == "J #8"
+    assert len(created) == 1
+
+
+def test_create_watch_passes_the_log_fetch(tmp_path: Path) -> None:
+    def fetch(job_path: str, number: int) -> str:
+        return f"{job_path} {number}"
+
+    kwargs: dict[str, Any] = {
+        "log_cache": LogCache(tmp_path / "cache"),
+        "labels": load_label_catalogue(),
+        "registry": make_registry("repo"),
+        "fetch_log": fetch,
+    }
+
+    issue = run_module.create_watch(ISSUE, **kwargs)
+    epic = run_module.create_watch(WatchOptions(mode="epic", epic=EPIC), **kwargs)
+
+    assert type(issue) is Watch
+    assert isinstance(epic, EpicWatch)
+    assert issue.fetch_log is fetch
+    assert epic.fetch_log is fetch

@@ -3,20 +3,27 @@
 Build lines come from the ``BUILD_LIST`` fact, results of finished builds from
 ``FINISHED_BUILDS``, deduplicated by ``(job path, number)`` so a dropped
 snapshot never loses a failure. A failed build's log is the ``LogCache`` file
-the ``JenkinsSource`` already stored: copied byte for byte to ``--log-dir``
-and scanned; no new request. A stalled build's saved file is the 20-line tail
-of ``LogGrowth``, scrubbed and not scanned.
+the ``JenkinsSource`` already stored: read, saved byte for byte to
+``--log-dir`` and scanned (``save_and_scan``); no new request. The logs of
+``--since`` findings and start-check problems are downloaded through the
+watch's ``fetch_log`` (``jenkins_console_output`` by default), then saved and
+scanned the same way. A stalled build's saved file is the 20-line tail of
+``LogGrowth``, scrubbed and not scanned.
 """
 
 from __future__ import annotations
 
-import shutil
 from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime
 from pathlib import Path
 
 from mcp_coder.jenkins_operations.builds import describe
-from mcp_coder.jenkins_operations.console_log import log_block, watch_log_filename
+from mcp_coder.jenkins_operations.client import JenkinsClient, create_jenkins_client
+from mcp_coder.jenkins_operations.console_log import (
+    LogBlock,
+    log_block,
+    watch_log_filename,
+)
 from mcp_coder.jenkins_operations.executor import is_unnamed
 from mcp_coder.jenkins_operations.log_cache import LogCache
 from mcp_coder.jenkins_operations.log_files import save_log
@@ -30,12 +37,55 @@ from ..sources.log_growth import LogTail
 BuildKey = tuple[str, int]
 """``(job path, number)``."""
 
+LogFetch = Callable[[str, int], str]
+"""``fetch(job_path, number)`` → console log text."""
+
 NOT_IN_CACHE = "  log download failed: not in the log cache"
 
 
 def _download_failed(exc: OSError) -> str:
     """Return ``  log download failed: <error>``, as the old watcher prints it."""
     return f"  log download failed: {exc}"
+
+
+def jenkins_console_output() -> LogFetch:
+    """Return a log fetch whose Jenkins client is created on its first call.
+
+    A watch that never downloads a log never reads the Jenkins config. A
+    failed creation (``ValueError``) is raised to the caller and not cached,
+    so the next call tries again.
+    """
+    clients: list[JenkinsClient] = []
+
+    def fetch(job_path: str, number: int) -> str:
+        if not clients:
+            clients.append(create_jenkins_client())
+        return clients[0].get_console_output(job_path, number)
+
+    return fetch
+
+
+def save_and_scan(
+    build: BuildInfo, text: str, log_dir: Path, saved_at: datetime
+) -> LogBlock:
+    """Save ``text`` to ``log_dir`` (created when missing); return its scrubbed block.
+
+    The file holds the unscrubbed text byte for byte; only the block's lines
+    are scrubbed. An ``OSError`` of the folder or the file reaches the caller.
+
+    Args:
+        build: The build the log belongs to, for the file name.
+        text: The console log.
+        log_dir: ``--log-dir``.
+        saved_at: The save time, for the file name (local time).
+
+    Returns:
+        The block of the saved file.
+    """
+    target = log_dir / watch_log_filename(build.number, build.display_name, saved_at)
+    log_dir.mkdir(parents=True, exist_ok=True)
+    save_log(target, text)
+    return log_block(text, target, clean=scrub_text)
 
 
 def build_key(build: BuildInfo) -> BuildKey:
@@ -112,7 +162,7 @@ def failed_log_lines(
     label_line: str | None,
     saved_at: datetime,
 ) -> list[str]:
-    """Copy the cached log byte for byte to ``log_dir``; return its ``log:`` block.
+    """Save the cached log byte for byte to ``log_dir``; return its ``log:`` block.
 
     Args:
         finished: The failed build.
@@ -132,15 +182,12 @@ def failed_log_lines(
     label = [label_line] if label_line is not None else []
     if not source.is_file():
         return [NOT_IN_CACHE, *label]
-    target = log_dir / watch_log_filename(build.number, build.display_name, saved_at)
     try:
-        log_dir.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(source, target)
-        with target.open(encoding="utf-8", errors="replace", newline="") as file:
+        with source.open(encoding="utf-8", errors="replace", newline="") as file:
             text = file.read()
+        block = save_and_scan(build, text, log_dir, saved_at)
     except OSError as exc:
         return [_download_failed(exc), *label]
-    block = log_block(text, target, clean=scrub_text)
     return [block.header, *label, *block.lines]
 
 

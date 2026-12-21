@@ -21,6 +21,7 @@ from ..labels import LabelCatalogue, load_label_catalogue
 from ..model import HubSnapshot, IssueKey
 from ..rate_budget import utc_now
 from ..repos import RegistryLoader, RepoRegistry
+from .builds import LogFetch
 from .epic_watch import EpicWatch
 from .options import WatchOptions
 from .step import Watch
@@ -87,16 +88,27 @@ def _write(stream: TextIO, lines: tuple[str, ...]) -> None:
         stream.flush()
 
 
-def create_watch(
+def create_watch(  # pylint: disable=too-many-arguments
     options: WatchOptions,
     *,
     log_cache: LogCache,
     labels: LabelCatalogue,
     registry: RepoRegistry,
+    fetch_log: LogFetch | None = None,
 ) -> Watch:
-    """Return the watch of the options' mode: ``EpicWatch`` for mode ``epic``."""
+    """Return the watch of the options' mode: ``EpicWatch`` for mode ``epic``.
+
+    ``fetch_log`` downloads logs missing from the cache; ``None`` uses the
+    watch's default (a Jenkins client created on first use).
+    """
     cls = EpicWatch if options.mode == "epic" else Watch
-    return cls(options, log_cache=log_cache, labels=labels, registry=registry)
+    return cls(
+        options,
+        log_cache=log_cache,
+        labels=labels,
+        registry=registry,
+        fetch_log=fetch_log,
+    )
 
 
 def _start_keys(options: WatchOptions) -> list[IssueKey]:
