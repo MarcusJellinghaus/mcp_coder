@@ -42,3 +42,17 @@ tasks
 
 applied
 applied
+
+## Round 3 — 2026-12-21
+
+**Findings**:
+
+`pr_info/steps/step_3.md:42` — medium — The plan holds back only the `running` build line. Epic `_heartbeat` and list-mode `_running_checks` still print `still {describe(build)}` for a running build that has no name yet, giving `still running  #9  #9`. An executor build that has waited longer than `--report` for an agent therefore still shows a running line that doesn't name the issue (acceptance: "`running` lines name the issue"). Skip unnamed builds in those `still` lines too, or state in the contract (WC-96) that the exception is deliberate.
+
+**Decisions**:
+
+dismiss
+
+**Changes**:
+
+dismiss
