@@ -7,6 +7,7 @@ named by their number. Import ``fixture_make_harness`` into a test module (as
 
 from __future__ import annotations
 
+import os
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import replace
 from datetime import timedelta
@@ -77,15 +78,32 @@ def set_epic(
     *,
     state: str = "open",
     fields: bool = True,
+    body: str = "",
 ) -> None:
     """Put epic #40 into the cache with ``children`` as its ``sub_issues`` refs.
 
-    ``fields=False`` leaves the ``sub_issues`` field out (an old cache).
+    ``fields=False`` leaves the ``sub_issues`` field out (an old cache);
+    ``body`` is the epic's body text.
     """
     harness.cache.set_issue(40, [], state=state)
+    epic = cast(dict[str, Any], harness.cache.issues["mcp_coder"][40])
+    epic["body"] = body
     if fields:
-        epic = cast(dict[str, Any], harness.cache.issues["mcp_coder"][40])
         epic["sub_issues"] = [make_ref(repo, number) for repo, number in children]
+
+
+def write_run_toml(harness: WatchHarness, text: str) -> None:
+    """Write ``run.toml`` into the run folder (``options.log_dir``); bump its mtime.
+
+    The mtime moves at least 1 s past the previous file's, so the reader
+    sees every write as a change.
+    """
+    path = harness.options.log_dir / "run.toml"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    old = path.stat().st_mtime_ns if path.exists() else 0
+    path.write_text(text, encoding="utf-8")
+    mtime = max(path.stat().st_mtime_ns, old + 1_000_000_000)
+    os.utime(path, ns=(mtime, mtime))
 
 
 def set_pr(harness: WatchHarness, health: PrHealth) -> None:

@@ -1,11 +1,13 @@
-"""Epic mode's rules, computed from each snapshot: candidates, members, done.
+"""Epic mode's rules, computed from each snapshot: sub-issues, entries, done.
 
-The candidates of an epic are its sub-issues in configured repos: the
+``candidates`` returns an epic's sub-issues in configured repos: the
 ``LinkIndex.epics`` children of an open epic, else the sub-issue refs of the
-cached epic (a closed epic is no ``LinkIndex`` parent). A candidate is a
-member while it is open at one bot (pickup / busy) or ``bots_follow_up``
-label. The epic is done when it is closed, or when every candidate is closed,
-at a merged label, or gone from a successfully read cache.
+cached epic (a closed epic is no ``LinkIndex`` parent). They are one part of
+the run set (``epic_run.run_set``), where the watch's entries come from. A
+run-set member joins as an entry while ``is_member`` holds: open at one bot
+(pickup / busy) or ``bots_follow_up`` label. The epic is done when it is
+closed, or when every given key (the unheld members) is closed, at a merged
+label, or gone from a successfully read cache.
 """
 
 from __future__ import annotations
@@ -85,18 +87,18 @@ def epic_done(
     labels: LabelCatalogue,
     read: Callable[[IssueKey], bool],
 ) -> bool:
-    """Return whether the epic is closed, or every candidate is finished.
+    """Return whether the epic is closed, or every key is finished.
 
     Args:
         snapshot: The hub snapshot.
         epic: The epic's key.
-        keys: The candidates (and the ``--issues`` extras).
+        keys: The run set's members not held in ``run.toml``.
         labels: The workflow labels.
         read: Whether the key's repo was read successfully; a key missing
             from the cache counts as gone only then.
 
     Returns:
-        ``True`` for a closed epic, or for candidates that are all closed,
+        ``True`` for a closed epic, or for keys that are all closed,
         at a merged label, or gone from the cache; ``False`` without any.
     """
     issue = snapshot.issues.get(epic)

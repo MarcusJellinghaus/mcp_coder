@@ -38,7 +38,7 @@ from mcp_coder.jenkins_operations.client_base import JenkinsError
 from mcp_coder.jenkins_operations.log_cache import LogCache
 from mcp_coder.jenkins_operations.models import BuildInfo, ExecutorSummary
 from mcp_coder.mcp_workspace_github import IssueData, RepoIdentifier
-from tests.hub.builders import NOW, make_issue
+from tests.hub.builders import NOW, make_issue, make_ref
 from tests.hub.core.sources.test_issue_cache import G2
 from tests.hub.fakes import FakeClock, FakeSource, SnapshotRecorder
 
@@ -213,14 +213,25 @@ class IssueCache(G2):
         section: str = "mcp_coder",
         state: str = "open",
         assignees: Sequence[str] = (),
-        blocked_by_open: int = 0,
+        blocked_by: Sequence[tuple[str, int, str]] = (),
+        blocked_by_open: int | None = None,
     ) -> None:
-        """Put issue ``number`` with ``labels`` into the section's cache."""
+        """Put issue ``number`` with ``labels`` into the section's cache.
+
+        ``blocked_by``: native blocker refs ``(owner/repo, number, state)``;
+        ``blocked_by_open`` defaults to the number of open ones.
+        """
         ref = REGISTRY.by_name(section)
         assert ref is not None
         issue = make_issue(
             number, repo=ref.full_name, labels=labels, state=state, assignees=assignees
         )
+        if blocked_by:
+            cast(dict[str, Any], issue)["blocked_by"] = [
+                make_ref(repo, n, ref_state) for repo, n, ref_state in blocked_by
+            ]
+        if blocked_by_open is None:
+            blocked_by_open = sum(s == "open" for _, _, s in blocked_by)
         issue["blocked_by_open"] = blocked_by_open
         self.issues.setdefault(section, {})[number] = issue
 

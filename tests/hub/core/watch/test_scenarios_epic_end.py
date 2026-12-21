@@ -13,7 +13,7 @@ from typing import Any
 
 import pytest
 
-from mcp_coder.hub.core.watch.options import QUIET_LINE_AFTER, Entry
+from mcp_coder.hub.core.watch.options import QUIET_LINE_AFTER
 from mcp_coder.utils import watch_follow
 from tests.hub.core.watch.epic_helpers import (
     IMPL,
@@ -36,11 +36,13 @@ from tests.hub.core.watch.epic_helpers import (
     set_epic,
     set_pr,
     ts,
+    write_run_toml,
 )
 from tests.hub.core.watch.epic_helpers import (
     fixture_make_harness as fixture_make_harness,
 )
 from tests.hub.core.watch.harness import (
+    MCP_CODER,
     MINUTE,
     START,
     WatchHarness,
@@ -303,38 +305,88 @@ def test_wc86_sub_issue_of_another_repo(make_harness: MakeHarness) -> None:
     assert harness.exit_code is None
 
 
-def test_wc86_issues_add_entries_that_are_no_sub_issue(
+def test_wc86_added_issue_that_is_no_sub_issue_is_a_member(
     make_harness: MakeHarness,
 ) -> None:
-    harness = make_harness(entries=(Entry("owner/repo#12", K12),))
-    set_epic(harness, (K43,))
-    harness.cache.set_issue(43, [IMPL])
-    harness.cache.set_issue(12, [PLAN_REVIEW], section="other")
-    harness.start()
-    harness.wait_for("watching", LONG)
-
-    lines = harness.lines()
-    assert ts(f"43 label: {IMPL}") in lines
-    assert ts(f"owner/repo#12 label: {PLAN_REVIEW}") in lines
-    assert ts("watching 43,owner/repo#12; 0 builds known") in lines
-
-
-def test_wc99_done_once_per_entry(make_harness: MakeHarness) -> None:
-    harness = make_harness(entries=(Entry("owner/repo#12", K12),))
+    harness = make_harness()
     set_epic(harness, (K43,))
     harness.cache.set_issue(43, [IMPL])
     harness.cache.set_issue(12, [IMPL], section="other")
+    write_run_toml(harness, 'added = ["owner/repo#12"]\n')
     harness.start()
     harness.wait_for("watching", LONG)
-    harness.cache.set_issue(12, [IMPL], section="other", state="closed")
-    harness.wait_for("EVENT: done owner/repo#12", LONG)
-    harness.cache.set_issue(12, [MERGED], section="other", state="closed")
+
+    assert harness.lines() == [
+        ts(f"43 label: {IMPL}"),
+        ts(f"owner/repo#12 label: {IMPL}"),
+        ts("watching 43,owner/repo#12; 0 builds known"),
+    ]
+    assert K12 in harness.key_sets[-1]
+
+
+def test_wc99_done_once_per_entry(make_harness: MakeHarness) -> None:
+    k77 = (MCP_CODER, 77)
+    harness = make_harness()
+    set_epic(harness)
+    harness.cache.set_issue(43, [IMPL])
+    harness.cache.set_issue(44, [IMPL], state="closed")
+    harness.cache.set_issue(77, [IMPL])
+    harness.jenkins.builds = [make_build(1, status="running")]
+    write_run_toml(harness, 'added = ["77"]\n')
+    harness.start()
+    harness.wait_for("watching", LONG)
+    harness.cache.set_issue(77, [IMPL], state="closed")
+    harness.wait_for("EVENT: done 77", LONG)
+    harness.cache.set_issue(77, [MERGED], state="closed")
     run_for(harness, LONG)
 
     lines = harness.lines()
-    assert event("done owner/repo#12 closed") in lines
-    assert ts(f"owner/repo#12 label: {MERGED}") in lines
-    assert sum("EVENT: done owner/repo#12" in line for line in lines) == 1
+    assert lines[:4] == [
+        ts(line43("running")),
+        ts(f"43 label: {IMPL}"),
+        ts(f"77 label: {IMPL}"),
+        ts("watching 43,77; 1 builds known"),
+    ]
+    assert event("done 77 closed") in lines
+    assert sum("EVENT: done 77" in line for line in lines) == 1
+    assert not any("RESULT:" in line for line in lines)
+    assert k77 in harness.key_sets[-1]
+
+
+def test_held_member_does_not_keep_the_run_open(make_harness: MakeHarness) -> None:
+    harness = make_harness()
+    set_epic(harness)
+    harness.cache.set_issue(43, [IMPL])
+    harness.cache.set_issue(44, [PLAN_REVIEW])
+    write_run_toml(harness, 'held = ["44"]\n')
+    harness.start()
+    harness.wait_for("watching", LONG)
+    harness.cache.set_issue(43, [MERGED])
+
+    assert harness.run(LONG, 2 * MINUTE) == 0
+    assert harness.lines()[-1] == ts(f"RESULT: done 40{LISTED}")
+
+
+def test_wc104_bad_run_toml_keeps_the_last_good_values(
+    make_harness: MakeHarness,
+) -> None:
+    step = 2 * MINUTE
+    harness = make_harness()
+    set_epic(harness)
+    harness.cache.set_issue(43, [IMPL])
+    harness.cache.set_issue(44, [PLAN_REVIEW])
+    write_run_toml(harness, 'held = ["44"]\n')
+    harness.start()
+    harness.wait_for("watching", LONG)
+    write_run_toml(harness, 'held = ["4')
+    run_for(harness, 3 * step, step)
+    harness.cache.set_issue(43, [MERGED])
+
+    assert harness.run(LONG, step) == 0
+    notes = [line for line in harness.lines() if "run.toml" in line]
+    assert len(notes) == 1, notes
+    assert notes[0].startswith(ts("note: run.toml: "))
+    assert notes[0].endswith("; keeping the last good values")
 
 
 def test_wc87_merged_pr_is_your_turn_once(make_harness: MakeHarness) -> None:
