@@ -16,8 +16,10 @@ from mcp_coder.llm.providers.claude.claude_code_cli import ask_claude_code_cli
 from mcp_coder.llm.providers.claude.claude_executable_finder import (
     find_claude_executable,
 )
+from mcp_coder.llm.providers.copilot.copilot_cli import ask_copilot_cli
 from mcp_coder.llm.providers.langchain._config_source import _load_langchain_config
 from mcp_coder.llm.types import LLMAuthError
+from mcp_coder.utils.executable_finder import find_executable
 from mcp_coder.utils.subprocess_runner import CalledProcessError, TimeoutExpired
 
 REPO_DIR: Path = Path(__file__).resolve().parents[1]
@@ -26,6 +28,7 @@ REPO_DIR: Path = Path(__file__).resolve().parents[1]
 LOGIN_PROMPT = "Reply with OK"
 
 _LOGIN_TIMEOUT_SECONDS = 60
+_COPILOT_LOGIN_TIMEOUT_SECONDS = 120
 
 # backend -> (display name, API key env var)
 _LANGCHAIN_KEY_VARS: dict[str, tuple[str, str]] = {
@@ -120,4 +123,29 @@ def missing_claude_cli_config() -> list[str]:
             return [f"Claude CLI call failed: {exc.stderr or exc}"]
         except TimeoutExpired:
             return [f"Claude CLI call timed out after {_LOGIN_TIMEOUT_SECONDS} s"]
+    return []
+
+
+def missing_copilot_cli_config() -> list[str]:
+    """List what is missing for the ``copilot_cli_integration`` group.
+
+    Sends ``LOGIN_PROMPT`` from a temporary directory, so no project
+    ``.mcp.json`` takes part in the login check. Copilot has no auth-error
+    mapping, so a failed call is reported with the raw CLI stderr.
+    """
+    try:
+        find_executable("copilot", install_hint="")
+    except FileNotFoundError:
+        return ["Copilot CLI not installed"]
+    with tempfile.TemporaryDirectory() as cwd:
+        try:
+            ask_copilot_cli(
+                LOGIN_PROMPT, timeout=_COPILOT_LOGIN_TIMEOUT_SECONDS, cwd=cwd
+            )
+        except CalledProcessError as exc:
+            return [f"Copilot CLI call failed: {exc.stderr or exc}"]
+        except TimeoutExpired:
+            return [
+                f"Copilot CLI call timed out after {_COPILOT_LOGIN_TIMEOUT_SECONDS} s"
+            ]
     return []

@@ -10,6 +10,14 @@ import pytest
 
 from mcp_coder.llm.env import prepare_llm_environment
 from mcp_coder.llm.providers.copilot.copilot_cli import ask_copilot_cli
+from tests.external_config_checks import missing_copilot_cli_config
+
+
+@pytest.mark.copilot_cli_integration
+def test_copilot_cli_configured() -> None:
+    """Fails, naming what is missing, when the Copilot CLI is not installed or logged in."""
+    missing = missing_copilot_cli_config()
+    assert not missing, "copilot_cli not configured: " + "; ".join(missing)
 
 
 @pytest.mark.copilot_cli_integration

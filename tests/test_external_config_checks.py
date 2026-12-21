@@ -238,3 +238,44 @@ class TestMissingClaudeCliConfig:
         missing = checks.missing_claude_cli_config()
         assert len(missing) == 1
         assert "timed out" in missing[0]
+
+
+class TestMissingCopilotCliConfig:
+    """missing_copilot_cli_config names a missing install or a failed call."""
+
+    @pytest.fixture
+    def ask(self, monkeypatch: pytest.MonkeyPatch) -> MagicMock:
+        """Find a fake Copilot executable; return the patched ``ask_copilot_cli``."""
+        monkeypatch.setattr(checks, "find_executable", lambda *_, **__: "/fake/copilot")
+        mock = MagicMock(return_value={"text": "OK"})
+        monkeypatch.setattr(checks, "ask_copilot_cli", mock)
+        return mock
+
+    def test_not_installed(
+        self, ask: MagicMock, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        def _raise(*_: object, **__: object) -> str:
+            raise FileNotFoundError("Executable 'copilot' not found in PATH.")
+
+        monkeypatch.setattr(checks, "find_executable", _raise)
+        assert checks.missing_copilot_cli_config() == ["Copilot CLI not installed"]
+        ask.assert_not_called()
+
+    def test_logged_in(self, ask: MagicMock) -> None:
+        assert checks.missing_copilot_cli_config() == []
+        ask.assert_called_once()
+        cwd = ask.call_args.kwargs["cwd"]
+        assert cwd is not None
+        assert Path(cwd).resolve() != Path.cwd().resolve()
+
+    def test_call_failed(self, ask: MagicMock) -> None:
+        ask.side_effect = CalledProcessError(1, "copilot", stderr="not authenticated")
+        missing = checks.missing_copilot_cli_config()
+        assert len(missing) == 1
+        assert "not authenticated" in missing[0]
+
+    def test_timed_out(self, ask: MagicMock) -> None:
+        ask.side_effect = TimeoutExpired("copilot", 120)
+        missing = checks.missing_copilot_cli_config()
+        assert len(missing) == 1
+        assert "timed out" in missing[0]
