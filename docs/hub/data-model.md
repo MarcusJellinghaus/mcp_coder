@@ -59,7 +59,7 @@ classDiagram
 | Issue → parent / sub-issues / blocked-by | 0..1 / 0..n / 0..n, cross-repo | GitHub, MW1 refs | refs into unconfigured repos stay refs (tooltip only) |
 | Issue → blocking | 0..n | **derived** by inverting the `blocked_by` refs of **open** cached issues (D-17, `LinkIndex`) | blocked issues in unshown repos are not counted |
 | Issue → PR | 0..1 open | branch lookup → open PR with head `<owner>:<branch>` (verified) | ambiguous branch → no PR; closed / merged PRs are not listed (verified `get_pulls(state="open")`), but the last open PR number is remembered in `RowMemory.last_pr_number` and shown for merged rows |
-| Issue → builds | 0..n | build parameter `LABEL` `<repo> - #<n> - <step>` (planned: G5), display name as fallback (verified `GROUP_NAME`) | test builds (`<repo> - <branch> - test`) map to no issue |
+| Issue → builds | 0..n | build parameter `LABEL` `<repo> - #<n> - <step>` (planned: G5), display name as fallback (`parse_build_name`) | test builds (`<repo> - <branch> - test`) map to no issue |
 | Issue → sessions | 0..n, normally 0..1 | vscodeclaude launch | 2+ sessions not in `to_be_deleted` → one row, dark red reason, next action `close the extra sessions` (set by the `next_action` contributor, which owns the rule; verified: `get_session_for_issue` logs an error and returns `None`) |
 | Repo → no-issue session | 0..1, in the repo folder (D-19) | F12 (R-104) | repo-level, never a row |
 | Group → rows | 1 – 1..n | connected component of the `LinkIndex` (F5) | — |
@@ -257,7 +257,7 @@ Polled per shown repo: incremental (default 70 s, D-08), full (`cache_refresh_mi
 
 | Field | Type | Derivation | Shown as | Req |
 |---|---|---|---|---|
-| `status_labels` | `tuple[str, ...]` | `pending_label` if set, else `[n for n in labels if n.startswith("status-")]` (rule of `jenkins_operations/console_log.py::status_labels`, moved there from `watch_labels` by G5) | Status tooltip when 2+ | R-47 |
+| `status_labels` | `tuple[str, ...]` | `pending_label` if set, else `[n for n in labels if n.startswith("status-")]` (rule of `jenkins_operations/console_log.py::status_labels`) | Status tooltip when 2+ | R-47 |
 | `status` | `StatusInfo \| None` | the single entry of `status_labels` found in `labels.json`; `None` when none, several or unknown — the latter two add a dark red reason | Status column; double-click → `refresh_issue` (F7) | R-11, R-51 |
 | `short` | `str` (`"01"`, `"17f-tasks"`) | `name.split(":")[0].removeprefix("status-")` | Status prefix | R-11 |
 | `category` | label `category` or `None` | — | Show bot / human | R-02 |
@@ -324,7 +324,7 @@ Source: one tree query per poll (5–10 s) for every running build plus the newe
 | Field | Type | Derivation | Shown as | Req |
 |---|---|---|---|---|
 | `BuildInfo` | `job_path`, `number`, `status` (`VALID_STATUSES`), `timestamp`, `duration_ms` (`None` while running), `url`, `display_name` (verified) + `label: str \| None` (planned: G5) | Jenkins | tooltip | R-30 |
-| `repo_name`, `issue`, `step` | `str`, `int`, `str` | parsed from `label`, else from `display_name` (`GROUP_NAME`, G5); `repo_name` → `RepoRef` via the registry | build → row | R-30 |
+| `repo_name`, `issue`, `step` | `str`, `int`, `str` | parsed from `label`, else from `display_name` (`parse_build_name`, G5); `repo_name` → `RepoRef` via the registry | build → row | R-30 |
 | `waiting` | `bool` | running and `is_unnamed(display_name, number)` (verified) | Jenkins cell `#412 · waiting`; footer | R-30, R-32 |
 | `queued` | `frozenset[str]` | steps of the queue items whose `LABEL` names the issue (G5 `ExecutorSummary.queued_labels`); truthy = queued | mismatch (a queued build of the label's step counts as running) | R-31 |
 | `newest` | `BuildInfo \| None` | newest build of the issue in this poll; `None` while it only waits in the queue (no memory fallback — the `jenkins_cell` contributor falls back to `RowMemory.last_build`, finished builds only) | Jenkins cell; double-click → `open_console` | R-30 |

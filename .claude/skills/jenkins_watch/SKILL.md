@@ -3,7 +3,8 @@ description: Follow an issue's (or all) mcp-coder Jenkins builds until something
 argument-hint: "[issue number] [repo: section name or owner/repo, default from the git remote] [--since <minutes|HH:MM[:SS]>]"
 allowed-tools:
   - "Bash(mcp-coder watch *)"
-  - "Bash(tools/jenkins_watch.sh *)"
+  - "Bash(tools/jenkins_builds.sh *)"
+  - "Bash(tools/jenkins_download_log.sh *)"
   - TaskStop
   - mcp__mcp-workspace__read_file
   - mcp__mcp-workspace__search_files
@@ -21,7 +22,7 @@ Follows mcp-coder's automated workflow on Jenkins (create-plan, review-plan, imp
 
 - **Approval before any GitHub write:** status labels, `blocked` / `wait`, comments, new issues. Propose first, then wait.
 - Don't read whole console logs yourself. They are long; the watcher saves them and the analysis subagent reads the relevant lines.
-- **Run folder:** the watcher's logs go to one folder per watch, `.scratch/jenkins_watch_<issue or all>_<date>/` (e.g. `.scratch/jenkins_watch_1490_2026-11-27/`). Pass it as `--log-dir` to every watcher command that saves logs (the watch, `--watch-only`, `--inspect`); restarts within one watch reuse it. The watcher creates it. It also holds `watch_<n>.out` (one per watcher run, the copy of its stdout) and its `watch_<n>.out.cursor` (the follower's read position). Other sessions may share `.scratch/`: never write the logs anywhere else, and never delete anything there but this folder.
+- **Run folder:** the watcher's logs go to one folder per watch, `.scratch/jenkins_watch_<issue or all>_<date>/` (e.g. `.scratch/jenkins_watch_1490_2026-11-27/`). Pass it as `--log-dir` to every watcher command that saves logs (the watch and `--watch-only`); restarts within one watch reuse it. The watcher creates it. It also holds `watch_<n>.out` (one per watcher run, the copy of its stdout) and its `watch_<n>.out.cursor` (the follower's read position). Other sessions may share `.scratch/`: never write the logs anywhere else, and never delete anything there but this folder.
 - Background: `docs/processes-prompts/development-process.md` (labels, steps) and `docs/processes-prompts/processes/failure-handling.md` (failure labels, retry labels) in the mcp-coder repository, via `read_file`.
 
 ## Loop
@@ -35,8 +36,6 @@ Follows mcp-coder's automated workflow on Jenkins (create-plan, review-plan, imp
       mcp-coder watch --issue <N> [--repo <repo>] --log-dir <run folder> --output <run folder>/watch_<n>.out
       mcp-coder watch --since <value> --log-dir <run folder> --output <run folder>/watch_<n>.out   # all builds
       ```
-
-      **Fallback** (only in the mcp-coder repository, until #1878): the same options with `tools/jenkins_watch.sh` (the old watcher), and `tools/jenkins_watch_follow.sh <file>` as the Monitor command in step 1.4. A stale project `.venv` matters only for this fallback; `mcp-coder watch` runs from the installed tool env. `tools/jenkins_watch.sh` (the fallback and its `--list` / `--inspect`) takes only a coordinator section name for `--repo`, and without `--repo` it does no GitHub check. So the fallback watch and `--list` always pass `--repo <section name>`: the repo argument when it is a section name; when the user gave `owner/repo` or no repo, ask the user for the section name before running them. `--inspect` runs without `--issue` and never gets `--repo`: `tools/jenkins_watch.sh` rejects `--repo` without `--issue`, `--issues` or `--epic` (exit 2).
 
       **All builds, `--since`:** the first start uses `--since` from the arguments (none given → leave it out). **Every** restart passes `--since <listed>`, the `listed` time from the `RESULT:` line of the run that just ended (`; listed HH:MM:SS`): after `heartbeat`, `idle`, a dropped `unstable`, a fix or an analysis alike. No `--watch-only` is needed: builds still running at the listing are reported when they finish, and a reported build usually ended before `listed`, so it isn't reported again. `listed` has whole-second precision, so a build that ended in the same second as the listing, or during the listing call, can come back as `unresolved` after the restart: at worst a duplicate analysis, never a missed failure. A run that ends without a `RESULT:` line (a crash, or a start-check error) has no `listed` → no automatic restart; report it as before. Issue-mode restarts are unchanged.
 
@@ -83,12 +82,17 @@ Follows mcp-coder's automated workflow on Jenkins (create-plan, review-plan, imp
    | `stalled` | A running build wrote no log output for `--stall` minutes. Its last 20 lines are saved (`log:` line) → analyse (step 3), then report |
    | `jenkins-error` | Report. Suggest `mcp-coder verify` (JENKINS sections) |
    | `heartbeat` | Still running, log still growing. Tell the user in one or two lines (step, how long), then restart with `--watch-only` |
-   | `unresolved <n>` | All builds with `--since`: list the issues from the `unresolved …` lines, then analyse each (step 3) or ask the user which. `tools/jenkins_watch.sh --inspect <build> --job <job_path> --log-dir <run folder>` (only in the mcp-coder repository), with the job path from the `unresolved` line, saves and scans the log. The `unstable` rule above (a warning only if the label moved on) applies, so each `unstable` finding needs that `--inspect` before the rule can drop it |
+   | `unresolved <n>` | All builds with `--since`: list the issues from the `unresolved …` lines, then analyse each (step 3) or ask the user which. Get each build's log with `tools/jenkins_download_log.sh` (step 3, "More logs"; only in the mcp-coder repository), with the job path from the `unresolved` line, until #1969 prints the log blocks itself. The `unstable` rule above (a warning only if the label moved on) applies, so each `unstable` finding needs that log before the rule can drop it |
 
 3. **Analyse a problem.**
    - Read the failure comment on the issue first (`github_issue_view` with comments: Category / Stage / Error). It often settles the cause.
    - Otherwise start a subagent (`general-purpose`) to read the log. Give it the log path (the watcher's `log:` line), the command-section line range and the matches the watcher printed, and ask for: the cause in two or three sentences, with the deciding log lines quoted by line number; whether it is transient or needs a fix; the fix. Tell it to read only the command section with `read_file(start_line, end_line)`, and more only if the section does not explain the failure.
-   - More logs (only in the mcp-coder repository; not part of `mcp-coder watch`, #1878 moves them): `tools/jenkins_watch.sh --list --issue <N> --repo <section name>` lists the issue's builds (start, duration, status, number, step), oldest first; the section name as in the Fallback line of step 1.3 (ask the user when the repo argument was `owner/repo` or missing). `tools/jenkins_watch.sh --inspect <build> [<build> ...] --log-dir <run folder>` saves and scans those builds, also a running one (its log so far).
+   - More logs (only in the mcp-coder repository; the `tools/` commands exist only there):
+     `tools/jenkins_builds.sh --name-pattern " - #<N> - "` lists the issue's builds, newest
+     first; the job path is the FOLDER and JOB columns joined by `/`.
+     `tools/jenkins_download_log.sh <job path> <build> <run folder>/jenkins_log_<build>.txt`
+     saves one build's log; then search the file with `search_files` (errors, `Traceback`,
+     `Successfully updated issue`) or hand its path to the analysis subagent.
 
 4. **Report** to the user: issue, build, step, result, cause, and a proposal: the fix, then the retry label from `failure-handling.md` (set with `github_issue_set_status` only after approval). After the fix and retry, offer to restart the watcher (step 1) with `--watch-only`.
 

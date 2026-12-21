@@ -129,16 +129,14 @@ Write = publishes off-machine.
 | `mcp-coder gh-tool set-status *` | `github_issue_set_status` | approve skills, pr_comment_triage, implement_direct, epic_run, issue-approver, epic-run-operator, CLAUDE.md |
 | `/approve` comment for cross-repo issues | `github_issue_set_status` with `reference_name` (the Action only swaps the label + posts a confirmation) | issue_approve, issue-approver |
 
-**Bash only as last resort.** Bash pre-approved by this repo: the L rows above (6 entries in `settings.local.json`, plus `Bash(mcp-coder watch:*)` once the user adds it after merge) and the turn-scoped `rebase` / `implement_direct` / `jenkins_watch` / `epic_run` (`mcp-coder watch`, `jenkins_watch`, `config get`) skill grants below. Any other Bash call prompts unless a user (U) pattern matches. Per-item decision (MCP tool or narrow Bash): [#1434](https://github.com/MarcusJellinghaus/mcp_coder/issues/1434).
+**Bash only as last resort.** Bash pre-approved by this repo: the L rows above (5 entries in `settings.local.json`: `mcp-coder gh-tool checkout-issue-branch:*`, the three `tools/jenkins_*.sh` and `Bash(mcp-coder watch --follow:*)`) and the turn-scoped `rebase` / `implement_direct` / `jenkins_watch` / `epic_run` (`mcp-coder watch`, `jenkins_builds`, `jenkins_download_log`, `config get`) skill grants below. Any other Bash call prompts unless a user (U) pattern matches. Per-item decision (MCP tool or narrow Bash): [#1434](https://github.com/MarcusJellinghaus/mcp_coder/issues/1434).
 
 | Bash left | Why | Pre-approved by |
 |---|---|---|
 | `git rebase/add/rm/restore/stash/checkout --ours/--theirs` | rebase conflict handling, no MCP tool (upstream: mcp-workspace #263) | `rebase` skill |
 | `git push --force-with-lease` | fallback when `git_push_force` refuses (no reflog, fresh clone) | `rebase` skill |
-| `tools/jenkins_builds.sh`, `jenkins_download_log.sh`, `jenkins_download_logs.sh` | Jenkins read, no MCP tool | `settings.local.json` |
+| `tools/jenkins_builds.sh`, `jenkins_download_log.sh`, `jenkins_download_logs.sh` | Jenkins read, no MCP tool | `settings.local.json`, `jenkins_watch` skill (`jenkins_builds.sh`, `jenkins_download_log.sh`) |
 | `mcp-coder watch` (`--follow` included) | Watch builds and labels / follow its `--output` file for the Monitor, no MCP tool | `settings.local.json` (added by the user after merge), `jenkins_watch` and `epic_run` skills (`Bash(mcp-coder watch *)`) |
-| `tools/jenkins_watch.sh` | Fallback until #1878. Jenkins read, GitHub issue reads via the shared issue cache, no MCP tool; writes only its `.scratch/` run folder and the shared issue cache | `settings.local.json`, `jenkins_watch` and `epic_run` skills |
-| `tools/jenkins_watch_follow.sh` | Fallback until #1878. Follows the watcher's `--output` file for the Monitor tool; stdlib only; writes only `<file>.cursor` (via `<file>.cursor.tmp`) next to the file it follows | `settings.local.json` |
 | `mcp-coder gh-tool checkout-issue-branch` | `implement_direct` branch checkout, no MCP tool | `settings.local.json`, `implement_direct` skill — the only `gh-tool` subcommand pre-approved in `settings.local.json`; define-labels / issue-stats prompt (human CLI actions) |
 | `mcp-coder gh-tool merge-pr *` | `/epic_run` guarded squash-merge, no MCP tool | `epic-run-operator` agent only (hook script allows exactly `merge-pr <N>`, optionally with `--repo`, redirected to its log file; [patterns](../agent-permissions.md)) — deliberately not in `settings.local.json`, which the bots' sessions load |
 | `mcp-coder config get *` | Reads allowlisted config values (the skill uses `epic_run.*`) for skills that can't read `config.toml`; read-only, no MCP tool | `epic_run` skill (turn-scoped; run once per invocation) — not in `settings.local.json` |

@@ -1,6 +1,6 @@
 # Watch contract
 
-Specification of `mcp-coder watch`, a read-only front-end of `hub/core`: it builds the headless engine for the watched issues, prints event lines and ends with one `RESULT:` line. The command is `mcp-coder watch` (`cli/commands/watch.py`). #1876 turns every scenario `WC-nn` into one test against the headless engine (#1899) with fake sources; #1877's shadow run checks real differences against the `WX-nn` list. The old watcher is `jenkins_tools/watch*.py` (`tools/jenkins_watch.py`); its tests are mapped in [watch-test-mapping.md](watch-test-mapping.md).
+Specification of `mcp-coder watch`, a read-only front-end of `hub/core`: it builds the headless engine for the watched issues, prints event lines and ends with one `RESULT:` line. The command is `mcp-coder watch` (`cli/commands/watch.py`). #1876 turns every scenario `WC-nn` into one test against the headless engine (#1899) with fake sources; #1877's shadow run checks real differences against the `WX-nn` list. The old watcher is `jenkins_tools/watch*.py` (`tools/jenkins_watch.py`), removed in #1878.
 
 - Epic [#1879](https://github.com/MarcusJellinghaus/mcp_coder/issues/1879); contract [#1875](https://github.com/MarcusJellinghaus/mcp_coder/issues/1875); front-end [#1876](https://github.com/MarcusJellinghaus/mcp_coder/issues/1876); headless engine [#1899](https://github.com/MarcusJellinghaus/mcp_coder/issues/1899); failure excerpt [#1872](https://github.com/MarcusJellinghaus/mcp_coder/issues/1872); stalled builds [#1873](https://github.com/MarcusJellinghaus/mcp_coder/issues/1873).
 - `stalled` and the failure excerpt (`log:` block) follow #1873 and #1872; if their decisions change, the scenarios follow.
@@ -36,7 +36,7 @@ Coverage: executor jobs (`executor_job_path`) and repos with a `[coordinator.rep
 | `--limit N` | dropped | The hub lists the newest 50 finished builds per job path (`RECENT_LIMIT`) (WX-25) |
 | `--interval SECONDS` | dropped | Sources keep their own intervals (issue decision 13; WX-25) |
 | `--follow FILE` | new | Prints the event lines of a watch's `--output FILE` (the regexes below) as it grows, resuming from `FILE.cursor`; ends after `RESULT:` (0), `FILE` gone or stdout failed (1), parent gone or 35 min without a line (3). No engine, no other watch option (exit 2). `utils/watch_follow.py` (#1905) |
-| `--list`, `--inspect` | outside the watch | Stay in `jenkins_tools` (`tools/jenkins_watch.py`), untouched (#1876 decision 6) |
+| `--list`, `--inspect` | outside the watch | Removed with the old watcher (#1878): `tools/jenkins_builds.sh --name-pattern` lists an issue's builds, `tools/jenkins_download_log.sh` saves one build's log (mcp-coder repository only) |
 
 Fixed timers:
 

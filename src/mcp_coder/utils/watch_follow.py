@@ -20,8 +20,7 @@ Exit codes of ``follow``:
        without a new line
 
 Uses only the standard library and imports nothing from ``mcp_coder``, so it
-can be loaded by file path. ``tools/jenkins_watch_follow.py`` stays as the
-fallback follower.
+can be loaded by file path.
 
 Usage:
     mcp-coder watch --follow FILE

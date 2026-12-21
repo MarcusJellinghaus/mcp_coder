@@ -6,7 +6,7 @@ Status: agreed; work tracked in epic [#1561](https://github.com/MarcusJellinghau
 
 - **One engine, several front-ends.** The CLI commands, the PySide6 window and maybe a later Textual UI run the same logic (N-03). No headless hub: the one-shot bot cycle for Jenkins is `mcp-coder coordinator --all` (D-27); the only headless engine is the read-only one of `mcp-coder watch` (D-31).
 - **Thin CLI** (D-24, implement pattern: `execute_implement` → `run_implement_workflow`). Each `execute_*` resolves args to plain values or an options dataclass, makes one call below `cli` and maps the result to an exit code. Wiring and logic live in `workflows` or `hub.core`, never in `cli` (counter-example: `cli/commands/icoder.py`).
-- **Reuse before rewrite.** Coordinator dispatch, vscodeclaude assessment, PR-health, Jenkins watch and auto-merge already encode the rules; the hub calls them.
+- **Reuse before rewrite.** Coordinator dispatch, vscodeclaude assessment, PR-health and auto-merge already encode the rules; the hub calls them.
 - **Enforced boundaries.** The layering in [architecture.md](../architecture/architecture.md) and `.importlinter` / `tach.toml` applies; new contracts keep Qt out of the core.
 
 ## 2. Where things go
@@ -24,7 +24,7 @@ flowchart TD
         CO["workflows/coordinator: eligible issues, dispatch, escalations (moved from cli)"]
         VS["workflows/vscodeclaude: detect, assess, decide, launch, cleanup"]
         PH["workflows/pr_health: assess (read-only) + escalate"]
-        JT["jenkins_tools: Jenkins watch CLI logic"]
+        JT["jenkins_tools: Jenkins build list and log tools"]
         MG["workflow_steps/merge: auto-merge"]
     end
     subgraph I["Infrastructure"]
@@ -46,8 +46,8 @@ flowchart TD
 | `workflows/coordinator` (new) | orchestration | Today's `cli/commands/coordinator/` logic (`core.py`, `commands.py`, `command_templates.py`, the logic half of `issue_stats.py`) without argparse: eligibility, dispatch order, Jenkins capacity, escalations. `WORKFLOW_MAPPING` and its lookups (`STEP_OF_LABEL`, `DISPATCH_OF_STEP`, `BUSY_OF_STEP`) live in `config/workflow_mapping.py` (F15), shared with the hub and Jenkins watch. |
 | `workflows/vscodeclaude` | orchestration | Already holds the detect → assess → decide pipeline; also takes the launch / cache orchestration now in `cli/commands/coordinator/commands_vscodeclaude.py`. |
 | `workflows/pr_health` | orchestration | Split: a read-only `assess_pr(...) -> PrHealth` (no label writes) and today's `check_pr_health` built on it. `assess_open_pr(pr, ...)` assesses an open PR without an issue (`PrHealth.issue_number` `None`); both share one assessment tail. |
-| `jenkins_tools` | orchestration (tach `application`) | Jenkins watch CLI logic; uses the parser and log cache from `jenkins_operations` (G5), and the label / Jenkins rule function `check_label_mismatch` through the pure adapter `jenkins_tools/watch_stuck.py` (F15). |
-| `jenkins_operations` | infrastructure | Adds an executor/queue summary, a multi-job "running and recent builds" query, a console-log cache (new; nothing caches logs today), the label-from-log parser with the `LABEL_CHANGE` pattern relocated from `workflow_utils/label_transitions.py`, Jenkins watch's pure `current_status` / `build_end`, and the build-name helpers the hub needs (`GROUP_NAME`, `issue_pattern`, `changed_builds`, `list_line`, one build-name parser), so the hub never imports an `argparse`-reaching `jenkins_tools` module (G5). F2 adds the pure label / Jenkins rule function `check_label_mismatch` (D-05, M1–M3) for the hub's mismatch contributor; Jenkins watch uses it too (F15). |
+| `jenkins_tools` | orchestration (tach `application`) | Jenkins command lines: build listing, log download, log classifier (`tools/jenkins_*`); uses only `jenkins_operations` and `utils`. |
+| `jenkins_operations` | infrastructure | Adds an executor/queue summary, a multi-job "running and recent builds" query, a console-log cache (new; nothing caches logs today), the label-from-log parser with the `LABEL_CHANGE` pattern relocated from `workflow_utils/label_transitions.py`, Jenkins watch's pure `current_status` / `build_end`, and `changed_builds` and one build-name parser (`parse_build_name`), so the hub never imports an `argparse`-reaching `jenkins_tools` module (G5). F2 adds the pure label / Jenkins rule function `check_label_mismatch` (D-05, M1–M3) for the hub's mismatch contributor; Jenkins watch uses it too (F15). |
 | `services/issue_timeline` | application | Issue timeline: model and `build_timeline` (`timeline.py`), fetch `load_timeline` (`load.py`), table, text and JSON (`timeline_json`) renderers (`render.py`), one build's phase timeline: model, load `load_build_phases` and renderer (`build_phases.py`), its LLM part (`build_llm.py`, read via `llm/mlflow_reader.py`). Qt-free and hub-free; used by the History and Build timeline dialogs (R-52) and `mcp-coder issue-timeline`. |
 | mcp-workspace | external, via shim | Issue cache, PR cache, dependency and sub-issue data; gaps in [mcp-workspace-improvements.md](mcp-workspace-improvements.md). |
 
@@ -59,7 +59,7 @@ Added by G0, before any hub code (with empty `hub`, `hub.core`, `hub.ui` package
 - `tach.toml`: `mcp_coder.services` (application) may depend on `mcp_coder.workflow_utils` (`as_rate_limit`); `mcp_coder.hub` lists `mcp_coder.services` (issue timeline).
 - Forbidden: `mcp_coder.hub.core` → `PySide6`, `textual`, `mcp_coder.hub.ui`, `mcp_coder.cli`.
 - Forbidden: everything except `mcp_coder.hub.ui` → `PySide6` (same pattern as the other library-isolation contracts).
-- Forbidden: `mcp_coder.workflows`, `mcp_coder.hub` → `argparse` (D-25); holds today, keeps moved logic off `argparse.Namespace`. Indirect imports count: the hub must not import `jenkins_tools` modules that reach `argparse` (`watch_issues` → `watch_since` → `watch_output`); G5 moves the helpers the hub needs into `jenkins_operations`.
+- Forbidden: `mcp_coder.workflows`, `mcp_coder.hub` → `argparse` (D-25); holds today, keeps moved logic off `argparse.Namespace`. Indirect imports count: the hub must not import `jenkins_tools` (its command lines use `argparse`); G5 moved the helpers the hub needs into `jenkins_operations`.
 - `cli.commands.hub` → `hub.ui` as a function-local import, following the `# noqa: PLC0415` startup imports in `cli/main.py`. H1b adds its `ignore_imports` line and `hub.ui.** -> PySide6` together with the imports: an ignore line that matches nothing fails the contract.
 - The hub never imports `cli`. Run verify (R-66) starts `python -m mcp_coder verify` as a subprocess.
 
