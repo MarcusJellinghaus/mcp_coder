@@ -232,6 +232,9 @@ class Watch(WatchChecks):
     ) -> list[Entry]:
         """Print the ``  label:`` line and the failed builds' ``log:`` blocks.
 
+        A log label equal to the row's previous status prints no ``  label:``
+        line; a printed one is remembered in ``EntryState.logged``.
+
         Mode ``all``: a log label without ``failure: true`` prints the
         all-builds label line; one with it is added to ``turns``.
 
@@ -245,9 +248,15 @@ class Watch(WatchChecks):
             if all_mode:
                 self._state.label_keys.add(finished.key)
             label_line = None
-            if finished.log_label is not None:
+            log_label = finished.log_label
+            if log_label is not None:
                 before = self._label_before(snapshot, finished.key)
-                label_line = f"  label: {','.join(before or ()) or 'none'} → {finished.log_label}"
+                if before != (log_label,):
+                    label_line = (
+                        f"  label: {','.join(before or ()) or 'none'} → {log_label}"
+                    )
+                    if (es := self._state.entries.get(finished.key)) is not None:
+                        es.logged = log_label
             if finished.build.status in PROBLEM_STATUSES:
                 out.lines.extend(
                     failed_log_lines(
@@ -262,12 +271,11 @@ class Watch(WatchChecks):
                 continue
             if label_line is not None:
                 out.lines.append(label_line)
-            label = finished.log_label
-            if all_mode and label is not None:
-                if is_failure(label, self._labels):
-                    turns.append((label, finished.build))
+            if all_mode and log_label is not None:
+                if is_failure(log_label, self._labels):
+                    turns.append((log_label, finished.build))
                 else:
-                    out.say(f"label {label}: {build_ref(finished.build)}")
+                    out.say(f"label {log_label}: {build_ref(finished.build)}")
         return problems
 
     def _label_lines(
@@ -284,7 +292,11 @@ class Watch(WatchChecks):
                 self._label_line(out, snapshot, entry)
 
     def _label_line(self, out: Out, snapshot: HubSnapshot, entry: Entry) -> None:
-        """Take one read of the entry: arm its label result, print a changed label."""
+        """Take one read of the entry: arm its label result, print a changed label.
+
+        A change to the label a log-scan ``  label:`` line already announced
+        is recorded but not printed again; ``PR created`` still prints.
+        """
         state = self._state
         before_start = not state.started
         issue = snapshot.issues.get(entry.key)
@@ -306,8 +318,10 @@ class Watch(WatchChecks):
         es.printed = status
         es.first_seen = out.now
         state.idle_anchor = out.now
+        logged, es.logged = es.logged, None
         prefix = entry_prefix(entry)
-        out.say(f"{prefix}{label_text(status)}")
+        if status != (logged,):  # a log-scan line already announced it
+            out.say(f"{prefix}{label_text(status)}")
         if follow_up(status, self._labels):
             out.say(f"{prefix}PR created")
 

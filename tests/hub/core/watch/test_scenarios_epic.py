@@ -174,7 +174,6 @@ def test_wc71_log_label_then_read_gives_an_event(make_harness: MakeHarness) -> N
         ts("watching 43; 1 builds known"),
         ts(line43("success", step="create-plan")),
         f"  label: {PLANNING} → {PLAN_REVIEW}",
-        ts(f"43 label: {PLAN_REVIEW}"),
         ts("43 next: /plan_review_supervisor"),
         event(f"your-turn 43 {PLAN_REVIEW}"),
     ]

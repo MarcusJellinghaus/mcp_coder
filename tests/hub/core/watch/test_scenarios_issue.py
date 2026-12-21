@@ -125,11 +125,22 @@ def test_wc18_log_label_then_read_gives_your_turn(make_harness: MakeHarness) -> 
     assert harness.lines() == started(IMPL) + [
         build_line("success"),
         f"  label: {IMPL} → {REVIEW}",
-        ts(f"label: {REVIEW}"),
         NEXT_REVIEW,
         ts(f"RESULT: your-turn {REVIEW}"),
     ]
     assert not harness.options.log_dir.exists()
+
+
+def test_wc97_no_label_line_when_the_log_repeats_the_label(
+    make_harness: MakeHarness,
+) -> None:
+    harness = start_running(make_harness, REVIEW)
+    harness.jenkins.finish(7, "success", harness.clock(), label_log(IMPL, REVIEW))
+
+    assert harness.run(LONG) == 0
+    lines = harness.lines()
+    assert build_line("success") in lines
+    assert not [text for text in lines if text.startswith("  label: ")], lines
 
 
 def test_wc19_two_reads_without_status_label(make_harness: MakeHarness) -> None:
@@ -396,7 +407,6 @@ def run_to_pr_created(make_harness: MakeHarness) -> WatchHarness:
     assert harness.lines() == started(PR_CREATING, step="create-pr") + [
         build_line("success", step="create-pr"),
         f"  label: {PR_CREATING} → {PR_CREATED}",
-        ts(f"label: {PR_CREATED}"),
         ts("PR created"),
     ]
     return harness

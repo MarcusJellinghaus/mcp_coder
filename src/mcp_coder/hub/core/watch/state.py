@@ -51,6 +51,8 @@ class EntryState:
     """The not-in-cache check ran on a successful read of the entry's repo."""
     waiting: str | None = None
     """Text of the last ``waiting:`` line while the rule still fires."""
+    logged: str | None = None
+    """Label the last log-scan ``  label:`` line announced; cleared by the next label change read."""
 
 
 @dataclass

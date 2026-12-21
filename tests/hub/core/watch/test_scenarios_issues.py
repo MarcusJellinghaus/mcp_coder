@@ -151,7 +151,6 @@ def test_wc49_log_label_then_read_names_the_entry(make_harness: MakeHarness) -> 
         ts("watching 43,owner/repo#12; 2 builds known"),
         ts(line12("success", step="create-plan")),
         f"  label: {PLANNING} → {PLAN_REVIEW}",
-        ts(f"owner/repo#12 label: {PLAN_REVIEW}"),
         ts("owner/repo#12 next: /plan_review_supervisor"),
         ts(f"RESULT: your-turn owner/repo#12 {PLAN_REVIEW}{LISTED}"),
     ]
