@@ -4,6 +4,8 @@ Field-by-field check of the data the hub needs against today's code: where each 
 
 Status: snapshot of 2026-12-05, not maintained. The exists / missing columns go stale as the steps of epic [#1561](https://github.com/MarcusJellinghaus/mcp_coder/issues/1561) land; the data model and the issues are current.
 
+The old Jenkins watcher the tables name (`jenkins_tools/watch*.py`, `tools/jenkins_watch*`) was removed in #1878; `mcp-coder watch` replaced it.
+
 ## Columns
 
 | Column | Meaning |

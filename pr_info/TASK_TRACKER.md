@@ -37,9 +37,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 3: Live docs — drop the old watcher — [step_3.md](./steps/step_3.md)
 
-- [ ] Implementation (delete `docs/hub/watch-test-mapping.md`; edit hub and repository-setup docs; final leftover search)
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (delete `docs/hub/watch-test-mapping.md`; edit hub and repository-setup docs; final leftover search)
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ## Pull Request
 
