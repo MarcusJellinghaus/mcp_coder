@@ -10,7 +10,7 @@ from typing import Any
 
 import pytest
 
-from mcp_coder.config.label_config import LabelCatalogue
+from mcp_coder.config.label_config import LabelCatalogue, catalogue_from_config
 from mcp_coder.hub.core.cycles import launch_bot, launch_bot_records
 from mcp_coder.hub.core.cycles.base import CycleContext
 from mcp_coder.hub.core.cycles.bot_summary import BotSummary
@@ -45,6 +45,7 @@ from tests.hub.core.cycles.conftest import (
 from tests.hub.core.cycles.conftest import (
     bot_messages as _messages,
 )
+from tests.label_data import minimal_labels_config
 
 EARLIER = datetime(2026, 1, 1, 11, 0, tzinfo=UTC)
 LATER = EARLIER + timedelta(minutes=5)
@@ -52,41 +53,41 @@ S01B = "status-01b:analysed-awaiting-blocker"
 S02 = "status-02:awaiting-planning"
 S03 = "status-03:planning"
 S04 = "status-04:plan-review"
-LABELS_PATH = object()
-LABELS_CONFIG: dict[str, Any] = {
-    "workflow_labels": [
+S05 = "status-05:plan-ready"
+
+
+def _labels_data() -> dict[str, Any]:
+    """Return a valid config with promotions 01 -> 02 (blocked 01b) and 04 -> 05."""
+    data = minimal_labels_config()
+    data["workflow_labels"][0]["promotes_to"] = S02
+    data["workflow_labels"][0]["promotes_to_when_blocked"] = S01B
+    data["workflow_labels"].extend(
         {
-            "name": "status-01:created",
-            "promotes_to": S02,
-            "promotes_to_when_blocked": S01B,
-        },
-        {"name": S04, "promotes_to": "status-05:plan-ready"},
-    ],
-}
-
-
-class LabelsConfig:
-    """Counts the labels config loads."""
-
-    def __init__(self) -> None:
-        self.loads = 0
-
-    def load(self, path: Any) -> dict[str, Any]:
-        """Return ``LABELS_CONFIG`` for ``LABELS_PATH``."""
-        assert path is LABELS_PATH
-        self.loads += 1
-        return LABELS_CONFIG
+            "internal_id": internal_id,
+            "name": name,
+            "color": "ffffff",
+            "description": internal_id,
+            "category": "human_action",
+            **extra,
+        }
+        for internal_id, name, extra in (
+            ("awaiting_blocker", S01B, {}),
+            ("plan_review", S04, {"promotes_to": S05}),
+            ("plan_ready", S05, {}),
+        )
+    )
+    return data
 
 
 @pytest.fixture(name="labels_config")
-def fixture_labels_config(monkeypatch: pytest.MonkeyPatch) -> LabelsConfig:
-    """Labels config: ``status-01`` promotes to ``status-02``, blocked ``status-01b``."""
-    labels = LabelsConfig()
+def fixture_labels_config(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Labels: ``status-01`` promotes to ``status-02``, blocked ``status-01b``."""
+    data = _labels_data()
     monkeypatch.setattr(
-        launch_bot_records, "get_labels_config_path", lambda: LABELS_PATH
+        launch_bot_records,
+        "load_label_catalogue",
+        lambda: catalogue_from_config(data),
     )
-    monkeypatch.setattr(launch_bot_records, "load_labels_config", labels.load)
-    return labels
 
 
 def _key(n: int) -> IssueKey:
@@ -141,9 +142,7 @@ def _labels(result: CycleResult, n: int) -> list[str]:
 
 
 @pytest.mark.usefixtures("config_errors")
-def test_started_replaces_the_label_without_touching_the_snapshot(
-    labels_config: LabelsConfig,
-) -> None:
+def test_started_replaces_the_label_without_touching_the_snapshot() -> None:
     issue = _issue(1, "bug", S02)
     labels_before = issue["labels"]
     issues = {_key(1): issue}
@@ -155,7 +154,6 @@ def test_started_replaces_the_label_without_touching_the_snapshot(
     assert issues == {_key(1): issue}
     assert issue["labels"] is labels_before
     assert labels_before == ["bug", S02]
-    assert labels_config.loads == 0
 
 
 @pytest.mark.usefixtures("config_errors")
@@ -176,14 +174,24 @@ def test_other_dispatch_results(
         assert _labels(result, 1) == labels
 
 
-@pytest.mark.usefixtures("config_errors")
-def test_park_record_swaps_the_promotion_target_for_its_blocked_label(
-    labels_config: LabelsConfig,
-) -> None:
+@pytest.mark.usefixtures("config_errors", "labels_config")
+def test_park_record_swaps_the_promotion_target_for_its_blocked_label() -> None:
     result = _run([_parked(4)], {_key(4): _issue(4, "bug", S02)})
     assert _labels(result, 4) == ["bug", S01B]
     assert result.issues[_key(4)].fetched_at == EARLIER
-    assert labels_config.loads == 1
+
+
+@pytest.mark.usefixtures("config_errors")
+def test_broken_labels_file_with_a_park_record_ends_in_a_failed_summary(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def broken() -> LabelCatalogue:
+        raise ValueError("'workflow_labels' must be a list")
+
+    monkeypatch.setattr(launch_bot_records, "load_label_catalogue", broken)
+    result = _run([_parked(4)], {_key(4): _issue(4, S02)})
+    assert _summary(result) == _failed("'workflow_labels' must be a list")
+    assert result.issues == {}
 
 
 @pytest.mark.usefixtures("config_errors", "labels_config")

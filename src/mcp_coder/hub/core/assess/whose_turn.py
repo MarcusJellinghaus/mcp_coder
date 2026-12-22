@@ -19,7 +19,11 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Literal
 
-from mcp_coder.config.label_config import LabelCatalogue, status_labels
+from mcp_coder.config.label_config import (
+    BOT_CATEGORIES,
+    LabelCatalogue,
+    status_labels,
+)
 from mcp_coder.workflow_utils.issue_helpers import has_open_blocker, ignore_reasons
 from mcp_coder.workflows.pr_health.assess import PrHealth
 
@@ -48,8 +52,6 @@ class WhoseTurn:
 
 
 WHOSE_TURN: CellKey[WhoseTurn] = CellKey("whose_turn")
-
-_KEEP_WATCHING = frozenset({"bot_pickup", "bot_busy"})
 
 
 def whose_turn(
@@ -87,7 +89,7 @@ def whose_turn(
             return WhoseTurn("your_turn", status, pr_reason="lookup_ambiguous")
         if pr.pr_number is None:
             return WhoseTurn("your_turn", status, pr_reason="no_open_pr")
-    if info.category in _KEEP_WATCHING or info.bots_follow_up:
+    if info.category in BOT_CATEGORIES or info.bots_follow_up:
         return WhoseTurn("keep_watching", status)
     return WhoseTurn("your_turn", status)
 

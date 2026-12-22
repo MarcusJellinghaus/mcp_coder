@@ -7,8 +7,10 @@ from typing import Any
 import pytest
 
 from mcp_coder.config.label_config import (
+    BOT_CATEGORIES,
     catalogue_from_config,
     get_labels_config_path,
+    get_promotions,
     load_label_catalogue,
     load_labels_config,
 )
@@ -430,3 +432,32 @@ def test_bundled_catalogue_promotions_of_created() -> None:
     created = load_label_catalogue().statuses["status-01:created"]
     assert created.promotes_to == "status-02:awaiting-planning"
     assert created.promotes_to_when_blocked == "status-01b:analysed-awaiting-blocker"
+
+
+def test_bundled_catalogue_by_id_pr_created() -> None:
+    assert load_label_catalogue().by_id("pr_created").name == "status-10:pr-created"
+
+
+def test_bot_categories() -> None:
+    assert {"bot_pickup", "bot_busy"} == BOT_CATEGORIES
+
+
+def test_promotions_in_file_order_with_none_blocked_target() -> None:
+    config = minimal_labels_config()
+    created, awaiting_planning, _ = config["workflow_labels"]
+    created["promotes_to"] = "status-03:planning"
+    created["promotes_to_when_blocked"] = "status-02:awaiting-planning"
+    awaiting_planning["promotes_to"] = "status-01:created"
+    assert catalogue_from_config(config).promotions() == (
+        ("status-01:created", "status-03:planning", "status-02:awaiting-planning"),
+        ("status-02:awaiting-planning", "status-01:created", None),
+    )
+
+
+def test_promotions_empty_without_promotes_to() -> None:
+    assert catalogue_from_config(minimal_labels_config()).promotions() == ()
+
+
+def test_bundled_promotions_match_get_promotions() -> None:
+    expected = get_promotions(load_labels_config(get_labels_config_path()))
+    assert load_label_catalogue().promotions() == tuple(expected)

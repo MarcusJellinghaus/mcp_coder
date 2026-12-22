@@ -11,12 +11,7 @@ from typing import Any
 
 import pytest
 
-from mcp_coder.config.label_config import (
-    StatusInfo,
-    catalogue_from_config,
-    get_labels_config_path,
-    load_labels_config,
-)
+from mcp_coder.config.label_config import StatusInfo, load_label_catalogue
 from mcp_coder.hub.core.actions import ACTIONS, hand_to_bot
 from mcp_coder.hub.core.actions.base import Action, ActionContext, applicable_actions
 from mcp_coder.hub.core.actions.hand_to_bot import (
@@ -39,7 +34,7 @@ from mcp_coder.workflows.coordinator.dispatch_lock import (
 )
 from tests.hub.builders import make_issue, make_registry, make_row, make_snapshot
 
-REAL = catalogue_from_config(load_labels_config(get_labels_config_path()))
+REAL = load_label_catalogue()
 KEY = ("owner/repo", 1)
 PR_CREATED = "status-10:pr-created"
 CONFLICT = "status-71:merge-conflict"

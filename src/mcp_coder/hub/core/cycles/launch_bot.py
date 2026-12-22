@@ -442,7 +442,10 @@ class LaunchBotCycle:
                     raise
             finally:
                 # The coordinator has patched its cache for every collected record.
-                issues = _apply_records(records, ctx)
+                try:
+                    issues = _apply_records(records, ctx)
+                except ValueError as exc:  # a broken labels file
+                    summary = BotSummary("failed", detail=str(exc))
         summary = replace(summary, skipped=skipped)
         self._log_outcome(summary)
         return _result(summary, rate_limit, issues)

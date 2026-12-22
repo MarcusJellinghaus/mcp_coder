@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
 
-from mcp_coder.config.label_config import LabelCatalogue
+from mcp_coder.config.label_config import BOT_CATEGORIES, LabelCatalogue
 from mcp_coder.jenkins_operations.models import BuildInfo
 from mcp_coder.mcp_workspace_github import IssueData
 
@@ -27,7 +27,6 @@ from .state import newest
 EntryState = tuple[tuple[str, ...], tuple[int, str] | None]
 """``(status labels, (newest build number, status) or None)`` of an entry."""
 
-_MEMBER_CATEGORIES = frozenset({"bot_pickup", "bot_busy"})
 _NO_FIELDS = (
     "; the issue cache has no sub_issues / parent fields "
     "(mcp-workspace older than #453?)"
@@ -67,9 +66,7 @@ def is_member(snapshot: HubSnapshot, key: IssueKey, labels: LabelCatalogue) -> b
     if len(status) != 1:
         return False
     info = labels.status(status[0])
-    return info is not None and (
-        info.category in _MEMBER_CATEGORIES or info.bots_follow_up
-    )
+    return info is not None and (info.category in BOT_CATEGORIES or info.bots_follow_up)
 
 
 def is_merged(issue: IssueData, labels: LabelCatalogue) -> bool:

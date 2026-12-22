@@ -23,6 +23,12 @@ from mcp_coder.config.workflow_mapping import STEP_OF_LABEL
 Category = Literal["human_action", "bot_pickup", "bot_busy"]
 CATEGORIES: tuple[Category, ...] = ("human_action", "bot_pickup", "bot_busy")
 
+BOT_CATEGORIES: frozenset[Category] = frozenset({"bot_pickup", "bot_busy"})
+"""Categories where the bots own the issue."""
+
+# (current, promotes_to, promotes_to_when_blocked)
+Promotion = tuple[str, str, str | None]
+
 AttentionLevel = Literal["yellow", "red", "dark_red"]
 
 ATTENTION_LEVELS: tuple[str, ...] = ("yellow", "red", "dark_red")
@@ -552,6 +558,18 @@ class LabelCatalogue:
             if info.internal_id == internal_id:
                 return info
         raise KeyError(internal_id)
+
+    def promotions(self) -> tuple[Promotion, ...]:
+        """Every workflow label with promotes_to, in file order.
+
+        Returns:
+            ``(current, promotes_to, promotes_to_when_blocked or None)`` each.
+        """
+        return tuple(
+            (info.name, info.promotes_to, info.promotes_to_when_blocked)
+            for info in self.statuses.values()
+            if info.promotes_to is not None
+        )
 
     def ignore_label(self, name: str) -> IgnoreLabel | None:
         """Return the ignore label matching ``name``, ignoring case (``lower()``).

@@ -9,13 +9,10 @@ from __future__ import annotations
 
 import copy
 import logging
+from collections.abc import Sequence
 from datetime import datetime
 
-from mcp_coder.config.label_config import (
-    get_labels_config_path,
-    get_promotions,
-    load_labels_config,
-)
+from mcp_coder.config.label_config import Promotion, load_label_catalogue
 from mcp_coder.config.workflow_mapping import WORKFLOW_MAPPING
 from mcp_coder.mcp_workspace_github import IssueData
 from mcp_coder.workflows.coordinator.core import DispatchResult
@@ -28,11 +25,10 @@ from .bot_summary import LOGGER_NAME
 logger = logging.getLogger(LOGGER_NAME)
 
 LabelPair = tuple[str, str]  # (old label, new label)
-Promotion = tuple[str, str, str | None]  # (current, promotes_to, when blocked)
 
 
 def _label_pair(
-    record: DispatchRecord, issue: IssueData, promotions: list[Promotion]
+    record: DispatchRecord, issue: IssueData, promotions: Sequence[Promotion]
 ) -> LabelPair | None:
     """Return the label swap the coordinator applied for ``record``.
 
@@ -104,14 +100,17 @@ def _apply_records(
 
     Records apply in order, each on the issue as left by the previous ones.
     ``STARTED_LABEL_RATE_LIMITED`` gets no replacement (no label was written).
-    The labels config is loaded only when a park record exists.
+    The promotions are read only when a park record exists.
 
     Returns:
         Replacement issue facts keyed by the registry's issue key.
-    """
-    promotions: list[Promotion] = []
+
+    Raises:
+        ValueError: The bundled labels file breaks a rule (park records only).
+    """  # noqa: DOC502 - raised by load_label_catalogue
+    promotions: tuple[Promotion, ...] = ()
     if any(record.kind == "park" for record in records):
-        promotions = get_promotions(load_labels_config(get_labels_config_path()))
+        promotions = load_label_catalogue().promotions()
     current: dict[IssueKey, IssueData] = {}
     out: dict[IssueKey, Fact[IssueData]] = {}
     for record in records:

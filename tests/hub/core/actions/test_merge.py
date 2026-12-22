@@ -11,12 +11,7 @@ from typing import Any, cast
 
 import pytest
 
-from mcp_coder.config.label_config import (
-    StatusInfo,
-    catalogue_from_config,
-    get_labels_config_path,
-    load_labels_config,
-)
+from mcp_coder.config.label_config import StatusInfo, load_label_catalogue
 from mcp_coder.hub.core.actions import ACTIONS
 from mcp_coder.hub.core.actions import merge as merge_action
 from mcp_coder.hub.core.actions.base import Action, ActionContext
@@ -49,7 +44,7 @@ from tests.hub.builders import (
 )
 from tests.hub.fakes import EngineFactory, FakeSource, SnapshotRecorder, wait_for
 
-REAL = catalogue_from_config(load_labels_config(get_labels_config_path()))
+REAL = load_label_catalogue()
 SHA = "0123456789abcdef0123456789abcdef01234567"
 KEY = ("owner/repo", 1)
 K2 = ("owner/repo", 2)

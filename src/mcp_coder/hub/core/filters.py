@@ -18,6 +18,8 @@ from collections.abc import Set as AbstractSet
 from dataclasses import asdict, dataclass
 from typing import TYPE_CHECKING
 
+from mcp_coder.config.label_config import BOT_CATEGORIES
+
 from .model import Attention, RowView
 from .rows.favourites import is_favourite
 from .settings import Settings
@@ -172,7 +174,7 @@ def _passes(row: RowView, filters: Filters) -> bool:
         return True
     if row.category is None:
         return True
-    if row.category in ("bot_pickup", "bot_busy") and not filters.show_bot:
+    if row.category in BOT_CATEGORIES and not filters.show_bot:
         return False
     if row.category == "human_action" and not filters.show_human:
         return False

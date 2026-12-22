@@ -10,7 +10,7 @@ from collections import deque
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
-from mcp_coder.config.label_config import LabelCatalogue
+from mcp_coder.config.label_config import BOT_CATEGORIES, LabelCatalogue
 from mcp_coder.mcp_workspace_github import IssueData
 from mcp_coder.workflow_utils.work_order import rank_work, unit_weight
 
@@ -28,7 +28,6 @@ UNWATCHED_REPO = "repo without a [coordinator.repos.*] section"
 EPIC_REASON = "an epic"
 
 OUTSIDE_BLOCKER = "outside-blocker"
-_BOT_CATEGORIES = frozenset({"bot_pickup", "bot_busy"})
 _COLUMNS = ("#", "entry", "status", "blockers", "PR", "rank", "next", "notes")
 
 _HEADING = re.compile(r"^#{1,6}\s")
@@ -291,7 +290,7 @@ def _busy(issue: IssueData, labels: LabelCatalogue) -> bool:
     label = _single_status(issue)
     info = labels.status(label) if label is not None else None
     return info is not None and (
-        info.category in _BOT_CATEGORIES or info.internal_id == "pr_created"
+        info.category in BOT_CATEGORIES or info.internal_id == "pr_created"
     )
 
 
