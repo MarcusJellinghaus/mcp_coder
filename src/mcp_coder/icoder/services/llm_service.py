@@ -98,7 +98,7 @@ class RealLLMService:
         manager's shared cache.
 
         The ``approval_bridge`` handed to the constructor is forwarded on every
-        turn. Its attach/detach lifecycle is owned by ``_ask_agent_stream``
+        turn. Its attach/detach lifecycle is owned by ``stream_in_thread``
         alone — the emit sink is that function's local queue, which is not
         reachable from here, so a second lifecycle site is deliberately absent.
 

@@ -110,7 +110,7 @@ Before / after startup numbers: [cli_startup.md](cli_startup.md)
 
 ### LangChain model layer
 
-- **Modules:** 15 modules in `src/mcp_coder/llm/providers/langchain/` form the model layer: the four `*_backend` modules, `_models`, `_setup`, `_http`, `_exceptions`, `_errors_404`, `_usage`, `_preflight`, `_config_diagnostics`, `_messages`, `_provider_checks`, `_product`. The rest of the package (`__init__`, `agent`, `_mcp_tools`, `mcp_manager`, `approval_bridge`, `permission_bridge`, `verification`, `_config_source`, `_text`, `_agent_mode`, `_entry`, `_agent_events`, `_turn_clock`) is mcp_coder glue: config loading, session storage, MCP.
+- **Modules:** 15 modules in `src/mcp_coder/llm/providers/langchain/` form the model layer: the four `*_backend` modules, `_models`, `_setup`, `_http`, `_exceptions`, `_errors_404`, `_usage`, `_preflight`, `_config_diagnostics`, `_messages`, `_provider_checks`, `_product`. The rest of the package (`__init__`, `agent`, `_mcp_tools`, `mcp_manager`, `approval_bridge`, `permission_bridge`, `verification`, `_config_source`, `_text`, `_agent_mode`, `_entry`, `_agent_events`, `_turn_clock`, `_thread_stream`) is mcp_coder glue: config loading, session storage, MCP.
 - **Boundary:** from mcp_coder the layer imports only `llm.types`, `utils.config_hints` and `utils.log_utils`. It receives its config as an argument (`_create_chat_model(config)`, `check_provider(config)`). Enforced by the two `langchain_model_layer*` contracts in [`.importlinter`](../../.importlinter).
 - **Product texts:** every product-specific user-facing text lives in `_product.py`.
 - **Downstream copy:** agent-workbench copies the layer unchanged, replaces `_product.py`, and rewrites the `token_fingerprint` import to `mcp_coder_utils.redaction`.

@@ -1,6 +1,6 @@
 """Elapsed-time bookkeeping of one streamed agent turn.
 
-``_ask_agent_stream`` asks :class:`TurnClock` two questions: whether an empty
+``stream_in_thread`` asks :class:`TurnClock` two questions: whether an empty
 queue wait may raise the inactivity timeout, and whether the turn has run past
 its overall cap. Time a human spends on a pending approval counts for neither.
 """
