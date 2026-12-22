@@ -289,9 +289,8 @@ class TestAssessmentRateLimit:
         assert _fetch_issue_individually("owner/repo", 7) is None
 
     @patch(f"{ASSESSMENT}.capture_detection_snapshot")
-    @patch(f"{ASSESSMENT}.get_ignore_labels", return_value=set())
     def test_build_assessments_username_limit_propagates(
-        self, mock_ignore: object, mock_snap: object
+        self, mock_snap: object
     ) -> None:
         cached: dict[str, dict[int, IssueData]] = {
             "owner/repo": {42: make_issue_data(number=42)}

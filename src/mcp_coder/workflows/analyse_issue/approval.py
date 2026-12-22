@@ -12,9 +12,9 @@ from dataclasses import dataclass
 
 from mcp_coder.config.label_config import (
     build_label_lookups,
-    get_epic_label_names,
     get_labels_config_path,
     get_promotions,
+    load_label_catalogue,
     load_labels_config,
 )
 from mcp_coder.mcp_workspace_github import (
@@ -258,7 +258,6 @@ def check_approval(  # pylint: disable=too-many-arguments,too-many-locals
     lookups = build_label_lookups(config)
     busy_name = lookups["id_to_name"][run.definition.busy_label_id]
     status_labels = [n for n in written["labels"] if n in lookups["all_names"]]
-    epic_names = {name.lower() for name in get_epic_label_names(config)}
 
     facts = ApprovalFacts(
         status_unchanged=written["state"] == "open" and status_labels == [busy_name],
@@ -268,7 +267,7 @@ def check_approval(  # pylint: disable=too-many-arguments,too-many-locals
             run, written["number"], answers, last_read_id, trusted
         ),
         title_unchanged=written["title"] == start["title"],
-        is_epic=any(label.lower() in epic_names for label in written["labels"]),
+        is_epic=load_label_catalogue().has_epic_label(written["labels"]),
         blocked_by_open=written.get("blocked_by_open"),
         author_trusted=is_trusted_author(
             written["user"], written["author_association"], trusted

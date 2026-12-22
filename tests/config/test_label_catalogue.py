@@ -53,7 +53,7 @@ def test_catalogue_from_config() -> None:
         "status-06:implementing",
     }
     assert catalogue.default_status == "status-01:created"
-    assert catalogue.ignore_labels == ("Overview",)
+    assert [spec.name for spec in catalogue.ignore_labels] == ["Overview"]
 
     created = catalogue.status("status-01:created")
     assert created is not None
@@ -102,11 +102,9 @@ def test_statuses_in_file_order() -> None:
 def test_mappings_are_read_only() -> None:
     catalogue = catalogue_from_config(minimal_labels_config())
     created = catalogue.statuses["status-01:created"]
-    blocked = catalogue.ignore_specs["blocked"]
     with pytest.raises(TypeError):
         catalogue.statuses["status-99:new"] = created  # type: ignore[index]
-    with pytest.raises(TypeError):
-        catalogue.ignore_specs["new"] = blocked  # type: ignore[index]
+    assert isinstance(catalogue.ignore_labels, tuple)
 
 
 def test_load_label_catalogue_is_cached() -> None:
@@ -248,22 +246,52 @@ def test_step_is_the_first_command() -> None:
     assert info.step == "/first"
 
 
-def test_ignore_specs_keyed_lower_case() -> None:
-    config: dict[str, Any] = {
-        **minimal_labels_config(),
-        "ignore_labels": [
-            {"name": "Epic", "color": "5319e7", "description": "Epic", "epic": True},
-            {"name": "wait", "color": "cccccc", "description": "Waiting"},
-        ],
-    }
-    catalogue = catalogue_from_config(config)
-    assert set(catalogue.ignore_specs) == {"epic", "wait"}
-    epic = catalogue.ignore_specs["epic"]
+_EPIC_WAIT_CONFIG: dict[str, Any] = {
+    **minimal_labels_config(),
+    "ignore_labels": [
+        {"name": "Epic", "color": "5319e7", "description": "Epic", "epic": True},
+        {"name": "wait", "color": "cccccc", "description": "Waiting"},
+    ],
+}
+
+
+def test_ignore_labels_in_file_order() -> None:
+    catalogue = catalogue_from_config(_EPIC_WAIT_CONFIG)
+    assert [spec.name for spec in catalogue.ignore_labels] == ["Epic", "wait"]
+
+
+@pytest.mark.parametrize("name", ["epic", "EPIC", "Epic"])
+def test_ignore_label_ignores_case_and_keeps_configured_spelling(name: str) -> None:
+    epic = catalogue_from_config(_EPIC_WAIT_CONFIG).ignore_label(name)
+    assert epic is not None
     assert epic.name == "Epic"
     assert epic.color == "5319e7"
     assert epic.description == "Epic"
     assert epic.epic is True
-    assert catalogue.ignore_specs["wait"].epic is False
+
+
+def test_ignore_label_unknown_is_none() -> None:
+    catalogue = catalogue_from_config(_EPIC_WAIT_CONFIG)
+    assert catalogue.ignore_label("bug") is None
+    wait = catalogue.ignore_label("WAIT")
+    assert wait is not None
+    assert wait.epic is False
+
+
+def test_ignore_labels_on_keeps_issue_order_and_spelling() -> None:
+    catalogue = catalogue_from_config(_EPIC_WAIT_CONFIG)
+    assert catalogue.ignore_labels_on(["Wait", "bug", "EPIC"]) == ("Wait", "EPIC")
+    assert catalogue.ignore_labels_on(["bug"]) == ()
+    assert catalogue.ignore_labels_on([]) == ()
+
+
+@pytest.mark.parametrize(
+    ("issue_labels", "expected"),
+    [(["bug", "epic"], True), (["EPIC"], True), (["wait"], False), ([], False)],
+)
+def test_has_epic_label(issue_labels: list[str], expected: bool) -> None:
+    catalogue = catalogue_from_config(_EPIC_WAIT_CONFIG)
+    assert catalogue.has_epic_label(issue_labels) is expected
 
 
 _IGNORE_STATUS_CONFIG: dict[str, Any] = {
@@ -314,15 +342,20 @@ def test_ignore_status_label_none_without_a_flagged_label(
     assert catalogue.ignore_status_label(issue_labels) is None
 
 
-def test_ignore_specs_empty_without_ignore_labels() -> None:
+def test_ignore_lookups_empty_without_ignore_labels() -> None:
     config = minimal_labels_config()
     del config["ignore_labels"]
-    assert not catalogue_from_config(config).ignore_specs
+    catalogue = catalogue_from_config(config)
+    assert catalogue.ignore_label("blocked") is None
+    assert catalogue.ignore_labels_on(["blocked"]) == ()
+    assert catalogue.has_epic_label(["Epic"]) is False
 
 
 def test_bundled_catalogue_flags() -> None:
     catalogue = load_label_catalogue()
-    assert catalogue.ignore_specs["epic"].epic is True
+    epic = catalogue.ignore_label("epic")
+    assert epic is not None
+    assert epic.epic is True
     merged = catalogue.status("status-99:merged")
     assert merged is not None
     assert merged.session_eligible is False

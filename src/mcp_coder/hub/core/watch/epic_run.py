@@ -94,15 +94,6 @@ class RunSet:
         return frozenset((*self.members, *configured))
 
 
-def _is_epic(issue: IssueData, labels: LabelCatalogue) -> bool:
-    """Return whether the issue carries an ignore label flagged ``epic``."""
-    for name in issue["labels"]:
-        spec = labels.ignore_specs.get(name.lower())
-        if spec is not None and spec.epic:
-            return True
-    return False
-
-
 def _reason(
     key: IssueKey,
     epic: IssueKey,
@@ -116,7 +107,7 @@ def _reason(
     issue = issues.get(key)
     if issue is None:
         return "", False
-    if _is_epic(issue, labels):
+    if labels.has_epic_label(issue["labels"]):
         return EPIC_REASON, True
     parent = issue.get("parent")
     if parent:

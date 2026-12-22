@@ -9,8 +9,9 @@ from pathlib import Path
 from typing import Any
 
 from ...config.label_config import (
-    get_ignore_label_names,
+    LabelCatalogue,
     get_labels_config_path,
+    load_label_catalogue,
     load_labels_config,
 )
 from ...mcp_workspace_git import get_repository_identifier
@@ -46,19 +47,19 @@ def validate_issue_labels(
 
 
 def filter_ignored_issues(
-    issues: list[IssueData], ignore_labels: list[str]
+    issues: list[IssueData], labels: LabelCatalogue
 ) -> list[IssueData]:
     """Filter out issues with an ignored label or an open native blocker.
 
     Args:
         issues: List of IssueData dictionaries
-        ignore_labels: List of label names to ignore, compared ignoring case
+        labels: Label catalogue; its ignore labels match ignoring case
 
     Returns:
         Filtered list of issues without any ignored label and without an
         open native blocker
     """
-    return [issue for issue in issues if ignore_reason(issue, ignore_labels) is None]
+    return [issue for issue in issues if ignore_reason(issue, labels) is None]
 
 
 def group_issues_by_category(
@@ -290,8 +291,8 @@ def run_issue_stats(
     labels_config = load_labels_config(config_path)
     logger.debug(f"Loaded labels config from: {config_path}")
 
-    # Get ignore-label names from config (if present)
-    ignore_labels = get_ignore_label_names(labels_config)
+    labels = load_label_catalogue()
+    ignore_labels = [spec.name for spec in labels.ignore_labels]
 
     # Create IssueManager and fetch open issues
     issue_manager = IssueManager(project_dir)
@@ -299,9 +300,9 @@ def run_issue_stats(
     logger.info(f"Fetched {len(issues)} open issues")
 
     # Filter ignored issues
-    filtered_issues = filter_ignored_issues(issues, ignore_labels)
+    filtered_issues = filter_ignored_issues(issues, labels)
     native = sum(
-        ignore_reason(issue, ignore_labels) == BLOCKED_BY_DEPENDENCY for issue in issues
+        ignore_reason(issue, labels) == BLOCKED_BY_DEPENDENCY for issue in issues
     )
     if ignore_labels or native:
         labelled = len(issues) - len(filtered_issues) - native

@@ -13,8 +13,8 @@ from typing import Any, NamedTuple
 
 from ...config.label_config import (
     build_label_lookups,
-    get_ignore_label_names,
     get_promotions,
+    load_label_catalogue,
 )
 from ...mcp_workspace_github import (
     GithubException,
@@ -63,7 +63,7 @@ def issues_to_park(
         for label in labels_config["workflow_labels"]
         if label["category"] == "bot_pickup"
     }
-    ignore = get_ignore_label_names(labels_config)
+    labels = load_label_catalogue()
 
     candidates: list[ParkCandidate] = []
     for issue in issues:
@@ -75,7 +75,7 @@ def issues_to_park(
         (label,) = pickup
         if label not in targets:
             continue
-        if ignore_reason(issue, ignore) == BLOCKED_BY_DEPENDENCY:
+        if ignore_reason(issue, labels) == BLOCKED_BY_DEPENDENCY:
             candidates.append(ParkCandidate(issue, label, targets[label]))
     return candidates
 

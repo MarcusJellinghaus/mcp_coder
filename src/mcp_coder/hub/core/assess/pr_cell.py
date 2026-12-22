@@ -108,7 +108,7 @@ def is_held(facts: RowFacts, ctx: AssessContext) -> bool:
     issue = facts.issue.value
     if issue is None:
         return False
-    return ignore_reason(issue, ctx.labels.ignore_labels) is not None
+    return ignore_reason(issue, ctx.labels) is not None
 
 
 def in_pr_range(draft: RowDraft) -> bool:

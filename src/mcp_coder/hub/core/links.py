@@ -201,7 +201,7 @@ def _not_started(issue: IssueData, catalogue: LabelCatalogue) -> bool:
 
 def _label_held(issue: IssueData, catalogue: LabelCatalogue) -> bool:
     """Return whether the issue carries an ignore label."""
-    return bool(ignore_reasons(issue["labels"], False, catalogue.ignore_labels))
+    return bool(ignore_reasons(issue["labels"], False, catalogue))
 
 
 def build_work_groups(

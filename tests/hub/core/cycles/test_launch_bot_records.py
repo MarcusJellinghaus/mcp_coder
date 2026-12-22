@@ -10,6 +10,7 @@ from typing import Any
 
 import pytest
 
+from mcp_coder.config.label_config import LabelCatalogue
 from mcp_coder.hub.core.cycles import launch_bot, launch_bot_records
 from mcp_coder.hub.core.cycles.base import CycleContext
 from mcp_coder.hub.core.cycles.bot_summary import BotSummary
@@ -81,8 +82,6 @@ class LabelsConfig:
 def fixture_labels_config(monkeypatch: pytest.MonkeyPatch) -> LabelsConfig:
     """Labels config: ``status-01`` promotes to ``status-02``, blocked ``status-01b``."""
     labels = LabelsConfig()
-    monkeypatch.setattr(launch_bot, "get_labels_config_path", lambda: LABELS_PATH)
-    monkeypatch.setattr(launch_bot, "load_labels_config", labels.load)
     monkeypatch.setattr(
         launch_bot_records, "get_labels_config_path", lambda: LABELS_PATH
     )
@@ -279,10 +278,10 @@ def test_jenkins_error_after_records_keeps_the_replacements(
 def test_broken_labels_config_keeps_the_failed_summary_and_replacements(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    def broken(_path: Any) -> dict[str, Any]:
-        raise ValueError("Configuration missing required key: 'workflow_labels'")
+    def broken() -> LabelCatalogue:
+        raise ValueError("'workflow_labels' must be a list")
 
-    monkeypatch.setattr(launch_bot, "load_labels_config", broken)
+    monkeypatch.setattr(launch_bot, "load_label_catalogue", broken)
     # Issue 2 still waits at a pickup label: the waiting rule needs the config.
     issues = {_key(n): _issue(n, S02) for n in (1, 2)}
     result = _run([_dispatched(1)], issues, JenkinsError("down"))

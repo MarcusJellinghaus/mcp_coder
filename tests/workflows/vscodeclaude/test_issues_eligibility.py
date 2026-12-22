@@ -3,6 +3,7 @@ from unittest.mock import Mock
 
 import pytest
 
+from mcp_coder.config.label_config import catalogue_from_config, load_label_catalogue
 from mcp_coder.mcp_workspace_github import RepoIdentifier
 from mcp_coder.workflows.vscodeclaude.config import get_vscodeclaude_config
 from mcp_coder.workflows.vscodeclaude.issues import (
@@ -14,6 +15,18 @@ from mcp_coder.workflows.vscodeclaude.issues import (
     is_status_eligible_for_session,
 )
 from tests.github_factories import BLOCKER_CASES, make_issue_data
+from tests.label_data import minimal_labels_config
+
+_CATALOGUE = "mcp_coder.workflows.vscodeclaude.issues.load_label_catalogue"
+
+
+def _patch_ignore_labels(monkeypatch: pytest.MonkeyPatch, *names: str) -> None:
+    """Make ``issues.load_label_catalogue`` return a catalogue ignoring ``names``."""
+    config = minimal_labels_config()
+    config["ignore_labels"] = [
+        {"name": name, "color": "cccccc", "description": name} for name in names
+    ]
+    monkeypatch.setattr(_CATALOGUE, lambda: catalogue_from_config(config))
 
 
 def test_issue_your_turn_opens_no_session() -> None:
@@ -32,7 +45,9 @@ def test_is_issue_eligible_false_for_ignore_label_or_open_native_blocker(
         **fields,
     )
 
-    eligible = _is_issue_eligible(issue, {"status-01:created"}, {"blocked"}, "testuser")
+    eligible = _is_issue_eligible(
+        issue, {"status-01:created"}, load_label_catalogue(), "testuser"
+    )
 
     assert eligible is (reason is None)
 
@@ -225,6 +240,7 @@ class TestIssueSelection:
             "mcp_coder.workflows.vscodeclaude.issues._load_labels_config",
             lambda: mock_labels_config,
         )
+        _patch_ignore_labels(monkeypatch, "Overview")
 
         eligible = get_eligible_vscodeclaude_issues(mock_issue_manager, "user")
 
@@ -280,6 +296,7 @@ class TestFilterEligibleVscodeclaudeIssues:
             "mcp_coder.workflows.vscodeclaude.issues._load_labels_config",
             lambda: mock_labels_config,
         )
+        _patch_ignore_labels(monkeypatch, "Overview")
 
         eligible = _filter_eligible_vscodeclaude_issues(all_issues, "testuser")
 
@@ -312,6 +329,7 @@ class TestFilterEligibleVscodeclaudeIssues:
             "mcp_coder.workflows.vscodeclaude.issues._load_labels_config",
             lambda: mock_labels_config,
         )
+        _patch_ignore_labels(monkeypatch, "blocked")
 
         eligible = _filter_eligible_vscodeclaude_issues(all_issues, "testuser")
 

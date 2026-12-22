@@ -104,9 +104,7 @@ class WhoseTurnContributor:
         if issue is None:
             return
         names = list(issue["labels"])
-        ignore = ignore_reasons(
-            names, has_open_blocker(issue), ctx.labels.ignore_labels
-        )
+        ignore = ignore_reasons(names, has_open_blocker(issue), ctx.labels)
         fact = facts.get(PR)
         pr = fact.value if fact is not None else None
         draft.set_cell(

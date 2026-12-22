@@ -13,6 +13,7 @@ from typing import Any, cast
 
 import pytest
 
+from mcp_coder.config.label_config import LabelCatalogue, catalogue_from_config
 from mcp_coder.mcp_workspace_github import IssueData
 from mcp_coder.workflows.coordinator.issue_stats import (
     display_statistics,
@@ -23,6 +24,16 @@ from mcp_coder.workflows.coordinator.issue_stats import (
     validate_issue_labels,
 )
 from tests.github_factories import BLOCKER_CASES, make_issue_data
+from tests.label_data import minimal_labels_config
+
+
+def _catalogue(*ignore_names: str) -> LabelCatalogue:
+    """Return a minimal catalogue whose ignore labels are ``ignore_names``."""
+    config = minimal_labels_config()
+    config["ignore_labels"] = [
+        {"name": name, "color": "cccccc", "description": name} for name in ignore_names
+    ]
+    return catalogue_from_config(config)
 
 
 # Test fixtures
@@ -167,7 +178,7 @@ def test_validate_issue_labels_multiple_status() -> None:
 # Filtering Tests
 def test_filter_ignored_issues_no_ignore_list(sample_issues: list[IssueData]) -> None:
     """Test filtering with empty ignore list returns all issues."""
-    filtered = filter_ignored_issues(sample_issues, [])
+    filtered = filter_ignored_issues(sample_issues, _catalogue())
     assert len(filtered) == len(sample_issues)
     assert filtered == sample_issues
 
@@ -177,7 +188,7 @@ def test_filter_ignored_issues_with_ignored_labels(
 ) -> None:
     """Test filtering with ignored labels."""
     # Filter out issues with 'bug' label
-    filtered = filter_ignored_issues(sample_issues, ["bug"])
+    filtered = filter_ignored_issues(sample_issues, _catalogue("bug"))
     # Issues 1 and 5 have 'bug' label, so should be filtered out
     assert len(filtered) == 4
     assert all(issue["number"] not in [1, 5] for issue in filtered)
@@ -202,7 +213,7 @@ def test_filter_ignored_issues_labels_with_spaces() -> None:
             updated_at="2024-01-02T00:00:00",
         ),
     ]
-    filtered = filter_ignored_issues(issues, ["on hold"])
+    filtered = filter_ignored_issues(issues, _catalogue("on hold"))
     assert len(filtered) == 1
     assert filtered[0]["number"] == 2
 
@@ -514,7 +525,7 @@ def test_ignore_labels_integration_with_filtering() -> None:
     ignore_labels_from_cli = ["wontfix", "on hold"]
 
     # Apply filtering (simulating what main() does)
-    filtered_issues = filter_ignored_issues(issues, ignore_labels_from_cli)
+    filtered_issues = filter_ignored_issues(issues, _catalogue(*ignore_labels_from_cli))
 
     # Verify only the active issue remains
     assert len(filtered_issues) == 1
@@ -546,11 +557,11 @@ def test_ignore_labels_with_labels_containing_special_characters() -> None:
     ]
 
     # Test filtering with labels containing special characters
-    filtered = filter_ignored_issues(issues, ["type:bug-fix"])
+    filtered = filter_ignored_issues(issues, _catalogue("type:bug-fix"))
     assert len(filtered) == 1
     assert filtered[0]["number"] == 2
 
-    filtered = filter_ignored_issues(issues, ["priority: low"])
+    filtered = filter_ignored_issues(issues, _catalogue("priority: low"))
     assert len(filtered) == 1
     assert filtered[0]["number"] == 1
 
@@ -562,7 +573,7 @@ def test_filter_ignored_issues_matches_ignoring_case() -> None:
         make_issue_data(number=2, labels=["status-01:created"]),
     ]
 
-    filtered = filter_ignored_issues(issues, ["blocked"])
+    filtered = filter_ignored_issues(issues, _catalogue("blocked"))
 
     assert [issue["number"] for issue in filtered] == [2]
 
@@ -574,7 +585,7 @@ def test_filter_ignored_issues_drops_ignore_label_or_open_native_blocker(
     """An issue with an ignore label or an open native blocker is dropped."""
     issue = make_issue_data(labels=["status-01:created", *extra_labels], **fields)
 
-    filtered = filter_ignored_issues([issue], ["blocked"])
+    filtered = filter_ignored_issues([issue], _catalogue("blocked"))
 
     assert filtered == ([] if reason is not None else [issue])
 
@@ -584,4 +595,4 @@ def test_filter_ignored_issues_drops_native_blocker_with_empty_label_list() -> N
     native_blocked = make_issue_data(labels=["status-01:created"], blocked_by_open=1)
     free = make_issue_data(number=2, labels=["status-01:created"])
 
-    assert filter_ignored_issues([native_blocked, free], []) == [free]
+    assert filter_ignored_issues([native_blocked, free], _catalogue()) == [free]

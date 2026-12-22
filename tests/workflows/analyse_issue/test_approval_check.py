@@ -8,8 +8,8 @@ import pytest
 
 from mcp_coder.config.label_config import (
     build_label_lookups,
-    get_epic_label_names,
     get_labels_config_path,
+    load_label_catalogue,
     load_labels_config,
 )
 from mcp_coder.mcp_workspace_github import CommentData, IssueData
@@ -29,7 +29,9 @@ TRUSTED = frozenset({"alice"})
 _CONFIG = load_labels_config(get_labels_config_path())
 ID_TO_NAME = build_label_lookups(_CONFIG)["id_to_name"]
 BUSY_NAME = ID_TO_NAME[BUSY_AUTO_LABEL_ID]
-EPIC_NAME = get_epic_label_names(_CONFIG)[0]
+EPIC_NAME = next(
+    spec.name for spec in load_label_catalogue().ignore_labels if spec.epic
+)
 
 DRAFT_NONE = "## Summary\n\nA thing.\n\n## Open questions\n\nNone.\n"
 DRAFT_QUESTIONS = "## Summary\n\nA thing.\n\n## Open questions\n\n1. Which one?\n"

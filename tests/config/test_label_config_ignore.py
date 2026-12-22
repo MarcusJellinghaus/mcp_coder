@@ -8,33 +8,37 @@ import pytest
 
 from mcp_coder.config.label_config import (
     IgnoreLabel,
-    get_epic_label_names,
-    get_ignore_label_names,
+    catalogue_from_config,
     get_ignore_label_specs,
     get_ignore_status_label_names,
     get_labels_config_path,
-    ignore_labels_by_name,
+    load_label_catalogue,
     load_labels_config,
     validate_labels_config,
 )
+from tests.label_data import minimal_labels_config
 
 
-class TestGetIgnoreLabelNames:
-    """Tests for get_ignore_label_names()."""
+class TestCatalogueIgnoreLabelNames:
+    """Ignore-label names of the catalogue."""
 
     def test_returns_names_in_configured_case(self) -> None:
-        """Names are returned as configured, in order."""
+        """Names are kept as configured, in order."""
         config = {
+            **minimal_labels_config(),
             "ignore_labels": [
                 {"name": "Overview", "color": "d4c5f9", "description": "d"},
                 {"name": "blocked", "color": "d93f0b", "description": "d"},
-            ]
+            ],
         }
-        assert get_ignore_label_names(config) == ["Overview", "blocked"]
+        catalogue = catalogue_from_config(config)
+        assert [s.name for s in catalogue.ignore_labels] == ["Overview", "blocked"]
 
-    def test_missing_key_returns_empty_list(self) -> None:
+    def test_missing_key_returns_empty(self) -> None:
         """A config without ignore_labels yields no names."""
-        assert not get_ignore_label_names({"workflow_labels": []})
+        config = minimal_labels_config()
+        del config["ignore_labels"]
+        assert not catalogue_from_config(config).ignore_labels
 
 
 class TestBundledIgnoreLabels:
@@ -42,21 +46,25 @@ class TestBundledIgnoreLabels:
 
     def test_names(self) -> None:
         """Bundled ignore-label names are Epic, blocked and wait."""
-        config = load_labels_config(get_labels_config_path())
-        assert get_ignore_label_names(config) == ["Epic", "blocked", "wait"]
+        catalogue = load_label_catalogue()
+        assert [s.name for s in catalogue.ignore_labels] == ["Epic", "blocked", "wait"]
 
     def test_epic_label_names(self) -> None:
         """Epic is the only bundled epic label."""
-        config = load_labels_config(get_labels_config_path())
-        assert get_epic_label_names(config) == ["Epic"]
+        catalogue = load_label_catalogue()
+        assert catalogue.has_epic_label(["Epic"]) is True
+        assert catalogue.has_epic_label(["blocked", "wait"]) is False
 
     def test_ignore_status_label_names(self) -> None:
         """Epic replaces the status; blocked and wait do not."""
         config = load_labels_config(get_labels_config_path())
         assert get_ignore_status_label_names(config) == ["Epic"]
-        by_name = ignore_labels_by_name(config)
-        assert by_name["blocked"].ignore_status is False
-        assert by_name["wait"].ignore_status is False
+        catalogue = load_label_catalogue()
+        blocked = catalogue.ignore_label("blocked")
+        wait = catalogue.ignore_label("wait")
+        assert blocked is not None and wait is not None
+        assert blocked.ignore_status is False
+        assert wait.ignore_status is False
 
     def test_each_has_name_color_description(self) -> None:
         """Each ignore label has name, color and a 6-hex-char color without '#'."""
@@ -117,22 +125,18 @@ class TestIgnoreLabelSpecs:
             setattr(spec, "name", "x")  # noqa: B010  # mypy rejects spec.name = ...
         hash(spec)
 
-    def test_by_name_keys_are_lowercase(self) -> None:
-        """ignore_labels_by_name() keys on the lower-cased name."""
-        by_name = ignore_labels_by_name(_SPEC_CONFIG)
+    def test_lookup_ignores_case(self) -> None:
+        """catalogue.ignore_label() matches the lower-cased name."""
+        catalogue = catalogue_from_config({**minimal_labels_config(), **_SPEC_CONFIG})
         specs = get_ignore_label_specs(_SPEC_CONFIG)
-        assert set(by_name) == {"overview", "blocked"}
-        assert by_name["overview"] == specs[0]
-        assert by_name["blocked"] == specs[1]
+        assert catalogue.ignore_label("OVERVIEW") == specs[0]
+        assert catalogue.ignore_label("Blocked") == specs[1]
+        assert catalogue.has_epic_label(["overview"]) is True
+        assert catalogue.has_epic_label(["blocked"]) is False
 
     @pytest.mark.parametrize(
         "accessor",
-        [
-            get_ignore_label_specs,
-            ignore_labels_by_name,
-            get_epic_label_names,
-            get_ignore_status_label_names,
-        ],
+        [get_ignore_label_specs, get_ignore_status_label_names],
     )
     def test_missing_key_returns_empty(
         self, accessor: Callable[[dict[str, Any]], Any]

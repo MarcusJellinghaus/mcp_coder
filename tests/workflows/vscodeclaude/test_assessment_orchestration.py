@@ -11,6 +11,7 @@ from unittest.mock import Mock, patch
 
 import pytest
 
+from mcp_coder.config.label_config import catalogue_from_config
 from mcp_coder.workflows.vscodeclaude.assessment import (
     apply_assessments,
     build_assessments,
@@ -20,6 +21,7 @@ from mcp_coder.workflows.vscodeclaude.assessment_layers import (
     assess_session,
 )
 from mcp_coder.workflows.vscodeclaude.types import SessionAction, VSCodeClaudeSession
+from tests.label_data import minimal_labels_config
 from tests.workflows.vscodeclaude.conftest import (
     make_issue_facts,
     make_session_at,
@@ -29,7 +31,8 @@ from tests.workflows.vscodeclaude.conftest import (
 _SNAP = "mcp_coder.workflows.vscodeclaude.assessment.capture_detection_snapshot"
 _GATHER = "mcp_coder.workflows.vscodeclaude.assessment.gather_signals"
 _GIT_STATUS = "mcp_coder.workflows.vscodeclaude.assessment.get_folder_git_state"
-_IGNORE = "mcp_coder.workflows.vscodeclaude.assessment.get_ignore_labels"
+_IGNORE = "mcp_coder.workflows.vscodeclaude.assessment.load_label_catalogue"
+_NO_IGNORE = catalogue_from_config({**minimal_labels_config(), "ignore_labels": []})
 _USERNAME = "mcp_coder.workflows.vscodeclaude.assessment.get_github_username"
 _LOAD = "mcp_coder.workflows.vscodeclaude.assessment.load_sessions"
 _SAVE = "mcp_coder.workflows.vscodeclaude.assessment.save_sessions"
@@ -44,7 +47,7 @@ class TestBuildAssessments:
     @patch(_GATHER)
     @patch(_SNAP)
     @patch(_USERNAME, return_value="testuser")
-    @patch(_IGNORE, return_value=set())
+    @patch(_IGNORE, return_value=_NO_IGNORE)
     def test_build_assessments_performs_no_disk_writes(
         self,
         mock_ignore: object,
@@ -69,7 +72,7 @@ class TestBuildAssessments:
     @patch(_GATHER)
     @patch(_SNAP)
     @patch(_USERNAME, return_value="testuser")
-    @patch(_IGNORE, return_value=set())
+    @patch(_IGNORE, return_value=_NO_IGNORE)
     def test_snapshot_captured_exactly_once_per_call(
         self,
         mock_ignore: object,
@@ -97,7 +100,7 @@ class TestBuildAssessments:
     @patch(_GATHER)
     @patch(_SNAP)
     @patch(_USERNAME, return_value="testuser")
-    @patch(_IGNORE, return_value=set())
+    @patch(_IGNORE, return_value=_NO_IGNORE)
     def test_no_cache_makes_no_username_call(
         self,
         mock_ignore: object,
@@ -117,7 +120,7 @@ class TestBuildAssessments:
     @patch(_GATHER)
     @patch(_SNAP)
     @patch(_USERNAME, return_value="testuser")
-    @patch(_IGNORE, return_value=set())
+    @patch(_IGNORE, return_value=_NO_IGNORE)
     def test_with_cache_username_fetched_once(
         self,
         mock_ignore: object,
@@ -142,7 +145,7 @@ class TestBuildAssessments:
     @patch(_GATHER)
     @patch(_SNAP)
     @patch(_USERNAME, return_value="testuser")
-    @patch(_IGNORE, return_value=set())
+    @patch(_IGNORE, return_value=_NO_IGNORE)
     def test_dirty_reason_is_copied_into_the_assessment(
         self,
         mock_ignore: object,
@@ -167,7 +170,7 @@ class TestBuildAssessments:
     @patch(_GATHER)
     @patch(_SNAP)
     @patch(_USERNAME, return_value="testuser")
-    @patch(_IGNORE, return_value=set())
+    @patch(_IGNORE, return_value=_NO_IGNORE)
     def test_user_requested_skips_the_time_guard(
         self,
         mock_ignore: object,
@@ -491,7 +494,7 @@ class TestBuildAssessmentsLogging:
     @patch(_GATHER)
     @patch(_SNAP)
     @patch(_USERNAME, return_value="testuser")
-    @patch(_IGNORE, return_value=set())
+    @patch(_IGNORE, return_value=_NO_IGNORE)
     def test_transition_log_on_true_flip(
         self,
         mock_ignore: object,
@@ -521,7 +524,7 @@ class TestBuildAssessmentsLogging:
     @patch(_GATHER)
     @patch(_SNAP)
     @patch(_USERNAME, return_value="testuser")
-    @patch(_IGNORE, return_value=set())
+    @patch(_IGNORE, return_value=_NO_IGNORE)
     def test_no_transition_log_on_none_prior(
         self,
         mock_ignore: object,
@@ -549,7 +552,7 @@ class TestBuildAssessmentsLogging:
     @patch(_GATHER)
     @patch(_SNAP)
     @patch(_USERNAME, return_value="testuser")
-    @patch(_IGNORE, return_value=set())
+    @patch(_IGNORE, return_value=_NO_IGNORE)
     def test_decision_line_logged(
         self,
         mock_ignore: object,

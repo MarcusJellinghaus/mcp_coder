@@ -33,12 +33,7 @@ from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 
-from mcp_coder.config.label_config import (
-    get_ignore_label_names,
-    get_labels_config_path,
-    load_labels_config,
-    status_labels,
-)
+from mcp_coder.config.label_config import load_label_catalogue, status_labels
 from mcp_coder.config.workflow_mapping import (
     ISSUE_ANALYSIS_DISPATCH_LABELS,
     WORKFLOW_MAPPING,
@@ -322,19 +317,19 @@ class LaunchBotCycle:
                 )
             )
         ]
-        ignore: list[str] = []
         if pickup:
             try:
-                ignore = get_ignore_label_names(
-                    load_labels_config(get_labels_config_path())
-                )
+                labels = load_label_catalogue()
             except ValueError as exc:
                 logger.debug("waiting rule skipped: labels config: %s", exc)
                 return False
+            pickup = [
+                (key, issue)
+                for key, issue in pickup
+                if ignore_reason(issue, labels) is None
+            ]
         self._pickup_since = {
-            key: self._pickup_since.get(key, now)
-            for key, issue in pickup
-            if ignore_reason(issue, ignore) is None
+            key: self._pickup_since.get(key, now) for key, _issue in pickup
         }
         return True
 

@@ -11,7 +11,11 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from ...config.label_config import status_labels
+from ...config.label_config import (
+    LabelCatalogue,
+    load_label_catalogue,
+    status_labels,
+)
 from ...mcp_workspace_github import (
     IssueData,
     IssueManager,
@@ -25,8 +29,6 @@ from .audit import append_run, assessment_to_record
 from .config import get_github_username
 from .detection import capture_detection_snapshot, gather_signals
 from .issues import (
-    get_ignore_labels,
-    get_matching_ignore_label,
     is_status_eligible_for_session,
 )
 from .sessions import load_sessions, save_sessions
@@ -98,7 +100,7 @@ def build_assessments(
     """
     snapshot = capture_detection_snapshot()
 
-    ignore_labels = get_ignore_labels()
+    labels = load_label_catalogue()
     # Without a cache, issue facts are not derived, so skip the GET /user call.
     github_username = _github_username() if cached_issues_by_repo else None
 
@@ -121,7 +123,7 @@ def build_assessments(
                 session,
                 cached_issue,
                 github_username=github_username,
-                ignore_labels=ignore_labels,
+                labels=labels,
                 cached_for_stale_check=cached_for_stale_check,
             )
         else:
@@ -423,7 +425,7 @@ def _issue_facts(
     cached_issue: IssueData | None,
     *,
     github_username: str | None,
-    ignore_labels: set[str],
+    labels: LabelCatalogue,
     cached_for_stale_check: dict[int, IssueData] | None,
 ) -> IssueFacts:
     """Derive frozen :class:`IssueFacts` from cached issue data.
@@ -468,7 +470,7 @@ def _issue_facts(
         # Issue is closed?
         is_closed = issue["state"] == "closed"
         # Has a blocked/ignore label?
-        blocked_label = get_matching_ignore_label(issue["labels"], ignore_labels)
+        blocked_label = next(iter(labels.ignore_labels_on(issue["labels"])), None)
         is_blocked = blocked_label is not None
         # Kept out of the is_unassigned / is_stale guards below on purpose, so a
         # natively blocked session that is stale or unassigned is still deleted.

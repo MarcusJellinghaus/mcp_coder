@@ -169,7 +169,7 @@ def _statuses_html(dark: bool) -> str:
             + "</tr>"
         )
     rows.append('<tr><td colspan="5"><b>Ignore labels</b></td></tr>')
-    for spec in catalogue.ignore_specs.values():
+    for spec in catalogue.ignore_labels:
         rows.append(
             "<tr>"
             + _chip_cell(spec.color)

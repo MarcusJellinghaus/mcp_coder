@@ -12,8 +12,8 @@ from enum import Enum
 from mcp_coder.config.workflow_mapping import WORKFLOW_MAPPING
 
 from ...config.label_config import (
-    get_ignore_label_names,
     get_labels_config_path,
+    load_label_catalogue,
     load_labels_config,
 )
 from ...jenkins_operations.client import JenkinsClient
@@ -64,7 +64,7 @@ def _filter_eligible_issues(issues: list[IssueData]) -> list[IssueData]:
         if label["category"] == "bot_pickup":
             bot_pickup_labels.add(label["name"])
 
-    ignore = {name.lower() for name in get_ignore_label_names(labels_config)}
+    labels = load_label_catalogue()
 
     # Filter issues (only open state)
     eligible_issues = []
@@ -84,7 +84,7 @@ def _filter_eligible_issues(issues: list[IssueData]) -> list[IssueData]:
 
         # Skip if it has an ignore label (compared ignoring case)
         # or an open native blocker
-        if ignore_reason(issue, ignore) is not None:
+        if ignore_reason(issue, labels) is not None:
             continue
 
         # Issue is eligible
@@ -121,8 +121,7 @@ def get_eligible_issues(
         if label["category"] == "bot_pickup":
             bot_pickup_labels.add(label["name"])
 
-    # Lowercase ignore-label names; issue labels are compared ignoring case
-    ignore = {name.lower() for name in get_ignore_label_names(labels_config)}
+    labels = load_label_catalogue()
 
     # Query all open issues (exclude pull requests)
     all_issues = issue_manager.list_issues(state="open", include_pull_requests=False)
@@ -144,7 +143,7 @@ def get_eligible_issues(
 
         # Skip if it has an ignore label (compared ignoring case)
         # or an open native blocker
-        if ignore_reason(issue, ignore) is not None:
+        if ignore_reason(issue, labels) is not None:
             continue
 
         # Issue is eligible

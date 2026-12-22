@@ -13,8 +13,10 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from mcp_coder.config.label_config import catalogue_from_config
 from mcp_coder.mcp_workspace_github import IssueData
 from tests.github_factories import make_issue_data
+from tests.label_data import minimal_labels_config
 
 ISSUE_STATS_LOGIC = "mcp_coder.workflows.coordinator.issue_stats"
 
@@ -313,11 +315,20 @@ class TestExecuteCoordinatorIssueStats:
         args = argparse.Namespace(
             project_dir=str(tmp_path), filter="all", details=False
         )
+        catalogue_config = minimal_labels_config()
+        catalogue_config["ignore_labels"] = [
+            {"name": label["name"], "color": "cccccc", "description": label["name"]}
+            for label in labels_config.get("ignore_labels", [])
+        ]
 
         with (
             patch(f"{ISSUE_STATS_LOGIC}.get_repository_identifier") as mock_get_id,
             patch(f"{ISSUE_STATS_LOGIC}.get_labels_config_path") as mock_config_path,
             patch(f"{ISSUE_STATS_LOGIC}.load_labels_config") as mock_load_config,
+            patch(
+                f"{ISSUE_STATS_LOGIC}.load_label_catalogue",
+                lambda: catalogue_from_config(catalogue_config),
+            ),
             patch(f"{ISSUE_STATS_LOGIC}.IssueManager") as mock_issue_manager,
             patch(f"{ISSUE_STATS_LOGIC}.display_statistics"),
         ):

@@ -178,7 +178,7 @@ def test_statuses_section_lists_every_label_in_flow_order(dark: bool) -> None:
         assert html_escape(info.description) in row, info.name
         if actor_text(info):
             assert html_escape(actor_text(info)) in row, info.name
-    for spec in catalogue.ignore_specs.values():
+    for spec in catalogue.ignore_labels:
         assert f"<code>{html_escape(spec.name)}</code>" in section, spec.name
         assert html_escape(spec.description) in section, spec.name
 

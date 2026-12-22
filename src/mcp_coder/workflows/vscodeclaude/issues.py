@@ -5,8 +5,9 @@ import re
 from typing import Any
 
 from ...config.label_config import (
-    get_ignore_label_names,
+    LabelCatalogue,
     get_labels_config_path,
+    load_label_catalogue,
     load_labels_config,
 )
 from ...mcp_workspace_github import (
@@ -58,34 +59,6 @@ def get_human_action_labels() -> set[str]:
         for label in labels_config["workflow_labels"]
         if label["category"] == "human_action"
     }
-
-
-def get_ignore_labels() -> set[str]:
-    """Get set of ignore labels from labels.json (lowercase for case-insensitive matching).
-
-    Returns:
-        Set of lowercase label names to ignore
-    """
-    return {name.lower() for name in get_ignore_label_names(_load_labels_config())}
-
-
-def get_matching_ignore_label(
-    issue_labels: list[str],
-    ignore_labels: set[str],
-) -> str | None:
-    """Find first matching ignore label in issue's labels (case-insensitive).
-
-    Args:
-        issue_labels: List of label names from the issue
-        ignore_labels: Set of lowercase ignore label names
-
-    Returns:
-        The original label name if match found, None otherwise
-    """
-    for label in issue_labels:
-        if label.lower() in ignore_labels:
-            return label
-    return None
 
 
 def _get_status_priority(label: str) -> int:
@@ -148,7 +121,7 @@ def status_requires_linked_branch(status: str) -> bool:
 def _is_issue_eligible(
     issue: IssueData,
     human_action_labels: set[str],
-    ignore_labels_set: set[str],
+    labels: LabelCatalogue,
     github_username: str,
 ) -> bool:
     """Check if an issue is eligible for vscodeclaude session.
@@ -156,7 +129,7 @@ def _is_issue_eligible(
     Args:
         issue: Issue to check
         human_action_labels: Set of human_action label names
-        ignore_labels_set: Set of lowercase ignore label names
+        labels: Label catalogue; its ignore labels match ignoring case
         github_username: Username that must be assigned
 
     Returns:
@@ -171,7 +144,7 @@ def _is_issue_eligible(
         return False
 
     # Must not have an ignore label (compared ignoring case) or open native blocker
-    if ignore_reason(issue, ignore_labels_set) is not None:
+    if ignore_reason(issue, labels) is not None:
         return False
 
     # Must be assigned to github_username
@@ -209,17 +182,14 @@ def _filter_eligible_vscodeclaude_issues(
         if label["category"] == "human_action"
     }
 
-    # Lowercase ignore-label names for case-insensitive matching
-    ignore_labels_set = {name.lower() for name in get_ignore_label_names(labels_config)}
+    labels = load_label_catalogue()
 
     # Filter issues - only open issues are eligible
     eligible_issues = [
         issue
         for issue in all_issues
         if issue["state"] == "open"
-        and _is_issue_eligible(
-            issue, human_action_labels, ignore_labels_set, github_username
-        )
+        and _is_issue_eligible(issue, human_action_labels, labels, github_username)
     ]
 
     # Sort by numeric prefix descending (higher number = higher priority)

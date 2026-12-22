@@ -425,11 +425,6 @@ def _validate_label_list(
         seen.add(name.lower())
 
 
-def get_ignore_label_names(labels_config: dict[str, Any]) -> list[str]:
-    """Return ignore-label names in configured case; [] when the key is absent."""
-    return [label["name"] for label in labels_config.get("ignore_labels", [])]
-
-
 def get_ignore_label_specs(labels_config: dict[str, Any]) -> list[IgnoreLabel]:
     """Return ignore labels as IgnoreLabel objects in file order; [] when absent."""
     return [
@@ -442,16 +437,6 @@ def get_ignore_label_specs(labels_config: dict[str, Any]) -> list[IgnoreLabel]:
         )
         for label in labels_config.get("ignore_labels", [])
     ]
-
-
-def ignore_labels_by_name(labels_config: dict[str, Any]) -> dict[str, IgnoreLabel]:
-    """Return ignore labels keyed by lower-cased name; look up with ``label.lower()``."""
-    return {spec.name.lower(): spec for spec in get_ignore_label_specs(labels_config)}
-
-
-def get_epic_label_names(labels_config: dict[str, Any]) -> list[str]:
-    """Return names of ignore labels with ``"epic": true``, in file order."""
-    return [spec.name for spec in get_ignore_label_specs(labels_config) if spec.epic]
 
 
 def get_ignore_status_label_names(labels_config: dict[str, Any]) -> list[str]:
@@ -544,9 +529,8 @@ class LabelCatalogue:
     statuses: Mapping[str, StatusInfo]
     # Name of the single ``"default": true`` label
     default_status: str
-    ignore_labels: tuple[str, ...]
-    # Keys lower-cased; look up with ``label.lower()``
-    ignore_specs: Mapping[str, IgnoreLabel]
+    # labels.json order; names in configured case
+    ignore_labels: tuple[IgnoreLabel, ...]
     # Casefolded names of the hub labels with ``"pinned": true``.
     favourite_labels: frozenset[str]
 
@@ -554,13 +538,35 @@ class LabelCatalogue:
         """Return the workflow label with this name; ``None`` if unknown."""
         return self.statuses.get(name)
 
+    def ignore_label(self, name: str) -> IgnoreLabel | None:
+        """Return the ignore label matching ``name``, ignoring case (``lower()``).
+
+        The returned spec keeps the configured spelling; ``None`` if no match.
+        """
+        key = name.lower()
+        return next(
+            (spec for spec in self.ignore_labels if spec.name.lower() == key), None
+        )
+
+    def ignore_labels_on(self, labels: Iterable[str]) -> tuple[str, ...]:
+        """Return the ignore labels among ``labels``, in issue order, as written."""
+        return tuple(label for label in labels if self.ignore_label(label) is not None)
+
+    def has_epic_label(self, labels: Iterable[str]) -> bool:
+        """Return whether any of ``labels`` is an ignore label with ``"epic": true``."""
+        return any(
+            (spec := self.ignore_label(label)) is not None and spec.epic
+            for label in labels
+        )
+
     def ignore_status_label(self, labels: Iterable[str]) -> IgnoreLabel | None:
         """Return the issue's first ``ignore_status`` label in ``labels.json`` order.
 
         ``name`` is the label as written on the issue; ``None`` without one.
         """
         on_issue = {label.lower(): label for label in labels}
-        for key, spec in self.ignore_specs.items():
+        for spec in self.ignore_labels:
+            key = spec.name.lower()
             if spec.ignore_status and key in on_issue:
                 return replace(spec, name=on_issue[key])
         return None
@@ -604,7 +610,7 @@ def catalogue_from_config(config: Mapping[str, Any]) -> LabelCatalogue:
 
     Returns:
         The ``workflow_labels`` entries by name, the ``default: true`` label's
-        name, the ignore-label names, the ignore-label specs and the casefolded
+        name, the ignore labels in file order and the casefolded
         favourite-label names. A rule of ``validate_labels_config`` broken
         raises its ``ValueError`` instead.
     """
@@ -617,8 +623,16 @@ def catalogue_from_config(config: Mapping[str, Any]) -> LabelCatalogue:
     return LabelCatalogue(
         statuses=MappingProxyType(statuses),
         default_status=default_status,
-        ignore_labels=tuple(get_ignore_label_names(dict(config))),
-        ignore_specs=MappingProxyType(ignore_labels_by_name(dict(config))),
+        ignore_labels=tuple(
+            IgnoreLabel(
+                name=label["name"],
+                color=label["color"],
+                description=label["description"],
+                epic=label.get("epic", False),
+                ignore_status=label.get("ignore_status", False),
+            )
+            for label in config.get("ignore_labels", [])
+        ),
         favourite_labels=frozenset(
             name.casefold() for name in get_favourite_label_names(dict(config))
         ),

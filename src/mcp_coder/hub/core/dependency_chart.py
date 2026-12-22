@@ -196,7 +196,7 @@ def _row_state(  # pylint: disable=too-many-arguments,too-many-positional-argume
         held = (
             bool(blockers)
             or has_open_blocker(issue)
-            or bool(ignore_reasons(issue["labels"], False, catalogue.ignore_labels))
+            or bool(ignore_reasons(issue["labels"], False, catalogue))
         )
         state = _state(attention, status, held, bool(issue["assignees"]))
     reason = ""

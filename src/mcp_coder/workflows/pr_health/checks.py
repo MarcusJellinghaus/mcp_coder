@@ -9,8 +9,8 @@ import logging
 
 from ...config.label_config import (
     build_label_lookups,
-    get_ignore_label_names,
     get_labels_config_path,
+    load_label_catalogue,
     load_labels_config,
 )
 from ...mcp_workspace_github import (
@@ -127,13 +127,13 @@ def check_pr_health(
     """
     try:
         labels_config = load_labels_config(get_labels_config_path())
-        ignore = {name.lower() for name in get_ignore_label_names(labels_config)}
+        labels = load_label_catalogue()
         pr_issues = [
             issue
             for issue in all_cached_issues
             if issue["state"] == "open"
             and PR_CREATED_LABEL in issue["labels"]
-            and ignore_reason(issue, ignore) is None
+            and ignore_reason(issue, labels) is None
         ]
         if not pr_issues:
             return {}
