@@ -366,46 +366,77 @@ async def run_agent_stream(
         yield {"type": "error", "message": str(exc)}
         raise
 
-    final_messages = translator.final_messages
-    accumulated_usage = translator.usage
-    if final_messages is None:
-        # Cancelled, or no terminal graph event: there is no clean final
-        # message list, so persist nothing and leave prior history untouched.
-        # The streamed answer text still survives on `result`.
-        if not translator.terminal_seen and not (
-            cancel_event and cancel_event.is_set()
-        ):
-            # Not a cancel, and the translator's malformed-output warning did not fire
-            # either: no on_chain_end ever matched the root run_id. Losing the
-            # turn silently would look like an agent that forgets everything,
-            # so make it visible.
-            logger.warning(
-                "No terminal graph event matched the root run_id for session "
-                "%s; history not stored (the turn is not recorded)",
-                session_id,
-            )
-        from mcp_coder.llm.storage.session_storage import langchain_history_exists
-
-        # Tool stats are derived from the final message list, which is exactly
-        # what is missing here. Reporting zeros would claim "no tools ran" for a
-        # turn that may have made several calls, so the three tool-stat keys are
-        # omitted entirely and only `usage` — which the stream accumulated
-        # itself and therefore does know — is reported.
-        done: StreamEvent = {
-            "type": "done",
-            "usage": accumulated_usage,
-            "messages": [],
-            "result": translator.text,
-            "stats": {"usage": accumulated_usage},
-        }
-        # The id is only handed back when it is actually resumable. A brand-new
-        # session stored nothing, so advertising it would make the next turn
-        # raise on the missing history file instead of continuing. A resumed
-        # session keeps its id: the prior history is still on disk.
-        if langchain_history_exists(session_id):
-            done["session_id"] = session_id
-        yield done
+    if translator.final_messages is None:
+        cancelled = cancel_event is not None and cancel_event.is_set()
+        yield _done_without_history(session_id, translator, cancelled)
         return
+    yield _done_with_history(session_id, translator)
+
+
+def _done_without_history(
+    session_id: str, translator: EventTranslator, cancelled: bool
+) -> StreamEvent:
+    """Build ``done`` for a turn with no final message list; store nothing.
+
+    Cancelled, or no terminal graph event: there is no clean final message
+    list, so persist nothing and leave prior history untouched. The streamed
+    answer text still survives on ``result``.
+
+    Args:
+        session_id: Session identifier of the turn.
+        translator: The translator that consumed the turn's graph events.
+        cancelled: Whether the caller cancelled the turn.
+
+    Returns:
+        The ``done`` event, carrying ``session_id`` only when a history file
+        already exists for it.
+    """
+    if not translator.terminal_seen and not cancelled:
+        # Not a cancel, and the translator's malformed-output warning did not fire
+        # either: no on_chain_end ever matched the root run_id. Losing the
+        # turn silently would look like an agent that forgets everything,
+        # so make it visible.
+        logger.warning(
+            "No terminal graph event matched the root run_id for session "
+            "%s; history not stored (the turn is not recorded)",
+            session_id,
+        )
+    from mcp_coder.llm.storage.session_storage import langchain_history_exists
+
+    # Tool stats are derived from the final message list, which is exactly
+    # what is missing here. Reporting zeros would claim "no tools ran" for a
+    # turn that may have made several calls, so the three tool-stat keys are
+    # omitted entirely and only `usage` — which the stream accumulated
+    # itself and therefore does know — is reported.
+    done: StreamEvent = {
+        "type": "done",
+        "usage": translator.usage,
+        "messages": [],
+        "result": translator.text,
+        "stats": {"usage": translator.usage},
+    }
+    # The id is only handed back when it is actually resumable. A brand-new
+    # session stored nothing, so advertising it would make the next turn
+    # raise on the missing history file instead of continuing. A resumed
+    # session keeps its id: the prior history is still on disk.
+    if langchain_history_exists(session_id):
+        done["session_id"] = session_id
+    return done
+
+
+def _done_with_history(session_id: str, translator: EventTranslator) -> StreamEvent:
+    """Store the turn's final message list and build ``done`` from it.
+
+    Args:
+        session_id: Session identifier the history is stored under.
+        translator: The translator that consumed the turn's graph events; its
+            ``final_messages`` must not be ``None``.
+
+    Returns:
+        The ``done`` event with the stored messages, final text and stats.
+    """
+    # The caller has checked that the final message list exists.
+    final_messages = cast(list[Any], translator.final_messages)
 
     # The graph's own final message list is the persisted history; the shared
     # serializer strips the leading SystemMessage(s) that were prepended for
@@ -420,13 +451,13 @@ async def run_agent_stream(
 
     final_text, stats = _summarize_messages(final_messages)
 
-    yield {
+    return {
         "type": "done",
         "session_id": session_id,
-        "usage": accumulated_usage,
+        "usage": translator.usage,
         "messages": stored,
         "result": final_text,
         # Usage is the stream's own on_chat_model_end accumulator;
         # _summarize_messages covers only text and tool stats.
-        "stats": {**stats, "usage": accumulated_usage},
+        "stats": {**stats, "usage": translator.usage},
     }
