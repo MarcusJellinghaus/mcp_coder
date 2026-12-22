@@ -8,12 +8,15 @@ import pytest
 from textual.app import App, ComposeResult
 from textual.widgets import Static
 
+from mcp_coder.config.label_config import LabelCatalogue, catalogue_from_config
+from mcp_coder.icoder.ui.widgets import branch_info_bar
 from mcp_coder.icoder.ui.widgets.branch_info_bar import (
     BranchInfoBar,
     BranchInfoView,
     format_cache_age,
 )
 from mcp_coder.services.branch_info import BranchInfo
+from tests.label_data import minimal_labels_config
 
 pytestmark = pytest.mark.textual_integration
 
@@ -250,6 +253,56 @@ async def test_unknown_status_label_renders_with_default_color() -> None:
         bar.update_state(view)
         await pilot.pause()
         assert "status-99:unknown-label" in _zone_texts(bar)["issue"]
+
+
+async def test_label_colors_come_from_catalogue(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """On mount the bar maps every workflow label name to its catalogue colour."""
+    monkeypatch.setattr(
+        branch_info_bar,
+        "load_label_catalogue",
+        lambda: catalogue_from_config(minimal_labels_config()),
+    )
+    app = _BarApp()
+    async with app.run_test() as pilot:
+        await pilot.pause()
+        bar = app.query_one(BranchInfoBar)
+        assert bar._label_colors == {  # pylint: disable=protected-access
+            "status-01:created": "10b981",
+            "status-02:awaiting-planning": "6ee7b7",
+            "status-03:planning": "a7f3d0",
+        }
+
+
+async def test_broken_label_file_gives_no_colors(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A catalogue that fails to load leaves the bar without colours."""
+
+    def _broken() -> LabelCatalogue:
+        raise ValueError("broken labels.json")
+
+    monkeypatch.setattr(branch_info_bar, "load_label_catalogue", _broken)
+    app = _BarApp()
+    async with app.run_test() as pilot:
+        await pilot.pause()
+        bar = app.query_one(BranchInfoBar)
+        assert bar._label_colors == {}  # pylint: disable=protected-access
+        bar.update_state(
+            BranchInfoView(
+                info=_make_info(
+                    branch="42-x",
+                    issue_number=42,
+                    issue_title="t",
+                    status_label="status-01:created",
+                ),
+                pr_number=None,
+                pr_enabled=True,
+            )
+        )
+        await pilot.pause()
+        assert "status-01:created" in _zone_texts(bar)["issue"]
 
 
 async def test_button_press_posts_messages() -> None:

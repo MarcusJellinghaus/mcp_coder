@@ -96,9 +96,9 @@ See [step_10.md](./steps/step_10.md)
 ### Step 11: iCoder branch info bar on the model
 See [step_11.md](./steps/step_11.md)
 
-- [ ] Implementation (tests + production code)
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code)
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 12: Issue timeline categories from the model
 See [step_12.md](./steps/step_12.md)

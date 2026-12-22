@@ -2,7 +2,7 @@
 
 The widget owns no I/O. It receives a fully-formed ``BranchInfoView`` from an
 external adapter and renders it into four ``Static`` zones plus three control
-buttons. ``labels.json`` is loaded once at mount time so workflow status
+buttons. Label colours come from the label catalogue, so workflow status
 labels render with their configured colors.
 """
 
@@ -20,10 +20,7 @@ from textual.css.query import NoMatches
 from textual.message import Message
 from textual.widgets import Button, Static
 
-from mcp_coder.config.label_config import (
-    get_labels_config_path,
-    load_labels_config,
-)
+from mcp_coder.config.label_config import load_label_catalogue
 from mcp_coder.services.branch_info import BranchInfo
 
 logger = logging.getLogger(__name__)
@@ -105,13 +102,11 @@ class BranchInfoBar(Vertical):
             yield Button("PR:on|off", id="branch-toggle-pr")
 
     def on_mount(self) -> None:
-        """Load workflow label colors from ``labels.json`` once."""
+        """Take workflow label colors from the label catalogue."""
         try:
-            cfg = load_labels_config(get_labels_config_path())
             self._label_colors = {
-                lbl["name"]: lbl["color"]
-                for lbl in cfg.get("workflow_labels", [])
-                if "name" in lbl and "color" in lbl
+                info.name: info.color
+                for info in load_label_catalogue().statuses.values()
             }
         except Exception as exc:  # pylint: disable=broad-exception-caught
             logger.debug("Failed to load label colors: %s", exc)
