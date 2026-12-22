@@ -5,12 +5,13 @@ from collections.abc import Iterator
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock, call, patch
 
 import pytest
 from requests.exceptions import RetryError
 
 from mcp_coder.mcp_workspace_github import GithubException, GitHubRateLimitError
+from mcp_coder.workflow_steps.constants import CI_POLL_INTERVAL_SECONDS
 from mcp_coder.workflow_steps.merge_alerts import AlertGateResult
 from mcp_coder.workflow_steps.merge_check import (
     MergeCheck,
@@ -478,3 +479,135 @@ class TestCheckMerge:
 
         with pytest.raises(type(exc)):
             check_merge(_PROJECT, _BRANCH, 7, _SHA)
+
+
+_ALERTS = "mcp_coder.workflow_steps.merge_alerts"
+_REF = "refs/pull/7/head"
+SUCCESS = _run()
+IN_PROGRESS = _run(status="in_progress", conclusion=None)
+OLD_RUN = _run(_OTHER_SHA)
+NO_RUN: dict[str, Any] = {"run": {}, "jobs": []}
+LOOKUP_FAILED: dict[str, Any] = {"run": {}, "jobs": [], "lookup_failed": True}
+
+
+class _GateMocks:
+    """Patched collaborators of the real alert gate inside check_merge."""
+
+    def __init__(
+        self, pr_manager: MagicMock, ci_manager: MagicMock, sleep: MagicMock
+    ) -> None:
+        self.pr_manager = pr_manager
+        self.ci_manager = ci_manager
+        self.sleep = sleep
+
+
+@pytest.fixture(name="real_gate")
+def _real_gate_fixture() -> Iterator[_GateMocks]:
+    """Run check_merge with the alert gate not patched."""
+    pr_manager = MagicMock()
+    pr_manager.get_pr_feedback.return_value = _feedback()
+    with (
+        patch(f"{_ALERTS}.PullRequestManager", return_value=pr_manager),
+        patch(f"{_ALERTS}.CIResultsManager") as ci_cls,
+        patch(f"{_ALERTS}.time.sleep") as sleep,
+        patch(f"{_MODULE}.pr_head_sha", return_value=_SHA),
+    ):
+        ci_cls.return_value.get_latest_ci_status.return_value = SUCCESS
+        yield _GateMocks(pr_manager, ci_cls.return_value, sleep)
+
+
+class TestCheckMergeRealGate:
+    """check_merge with the real alert gate: CodeQL wait and alerts read."""
+
+    @pytest.mark.parametrize(
+        "polls",
+        [
+            pytest.param([SUCCESS], id="success_at_once"),
+            pytest.param([IN_PROGRESS, SUCCESS], id="in_progress_then_success"),
+            pytest.param([IN_PROGRESS] * 20 + [SUCCESS], id="success_on_last_poll"),
+            pytest.param([OLD_RUN, SUCCESS], id="older_sha_then_success"),
+            pytest.param(
+                [_run(_OTHER_SHA, conclusion="failure"), SUCCESS],
+                id="older_sha_failure_is_ignored",
+            ),
+            pytest.param([NO_RUN, SUCCESS], id="no_run_then_success"),
+            pytest.param([NO_RUN] * 8, id="no_run_on_8_polls"),
+            pytest.param([OLD_RUN] * 8, id="older_sha_on_8_polls"),
+            pytest.param([LOOKUP_FAILED, SUCCESS], id="one_lookup_failed"),
+            pytest.param(
+                [LOOKUP_FAILED, LOOKUP_FAILED, IN_PROGRESS] * 2 + [SUCCESS],
+                id="lookup_failed_count_resets",
+            ),
+        ],
+    )
+    def test_goes_on_to_read_alerts(
+        self, real_gate: _GateMocks, polls: list[dict[str, Any]]
+    ) -> None:
+        real_gate.ci_manager.get_latest_ci_status.side_effect = polls
+
+        assert check_merge(_PROJECT, _BRANCH, 7, _SHA).ready
+
+        assert real_gate.ci_manager.get_latest_ci_status.call_args_list == (
+            [call(_REF)] * len(polls)
+        )
+        assert real_gate.sleep.call_args_list == (
+            [call(CI_POLL_INTERVAL_SECONDS)] * (len(polls) - 1)
+        )
+        real_gate.pr_manager.get_pr_feedback.assert_called_once_with(7)
+
+    def test_no_run_logs_warning(
+        self, real_gate: _GateMocks, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        real_gate.ci_manager.get_latest_ci_status.side_effect = [NO_RUN] * 8
+
+        with caplog.at_level(logging.WARNING, logger=_ALERTS):
+            check_merge(_PROJECT, _BRANCH, 7, _SHA)
+
+        assert any(
+            record.levelno == logging.WARNING and "code-scanning run" in record.message
+            for record in caplog.records
+        )
+
+    @pytest.mark.parametrize("section", ["threads", "comments"])
+    def test_other_unavailable_sections_are_ready(
+        self, real_gate: _GateMocks, section: str
+    ) -> None:
+        real_gate.pr_manager.get_pr_feedback.return_value = _feedback(
+            unavailable={section: RuntimeError("boom")}
+        )
+
+        assert check_merge(_PROJECT, _BRANCH, 7, _SHA).ready
+
+    @pytest.mark.parametrize(
+        ("exc", "status_text"),
+        [
+            pytest.param(
+                GithubException(403, {"message": "nope"}, None), "status 403", id="403"
+            ),
+            pytest.param(
+                GithubException(404, {"message": "nope"}, None), "status 404", id="404"
+            ),
+            pytest.param(RuntimeError("no status"), "status None", id="no_status"),
+        ],
+    )
+    def test_skipped_is_ready_with_warning(
+        self,
+        real_gate: _GateMocks,
+        caplog: pytest.LogCaptureFixture,
+        exc: Exception,
+        status_text: str,
+    ) -> None:
+        real_gate.pr_manager.get_pr_feedback.return_value = {
+            **_feedback(),
+            "skipped": {"alerts": exc},
+        }
+
+        with caplog.at_level(logging.WARNING, logger=_ALERTS):
+            check = check_merge(_PROJECT, _BRANCH, 7, _SHA)
+
+        assert check.ready
+        assert (
+            f"alerts not checked ({status_text}); the token may lack "
+            "`Code scanning alerts: Read`, or code scanning is not enabled"
+            in caplog.messages
+        )

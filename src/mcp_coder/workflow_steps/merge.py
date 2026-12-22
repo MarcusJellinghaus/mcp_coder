@@ -1,10 +1,12 @@
-"""Auto-merge workflow step.
+"""Auto-merge workflow step of the bot, for a project directory.
 
-Squash-merges a branch's PR once CI has really passed on its HEAD commit,
-with one mechanical rebase + retry when GitHub reports the PR ``dirty`` or
-``behind``. An alert gate before each merge call waits for CodeQL and refuses
-a PR with an open code-scanning alert. LLM-free; shared by create-pr, fix-ci
-and fix-conflict.
+Squash-merges a branch's PR once the shared merge check in
+:mod:`mcp_coder.workflow_steps.merge_check` passes (CI really green on the
+HEAD commit, alert gate clear, PR head unchanged), with one mechanical
+rebase + retry when GitHub reports the PR ``dirty`` or ``behind``. Maps the
+neutral check and attempt results to the label the issue ends on and the
+failure comment fields. LLM-free; shared by create-pr, fix-ci and
+fix-conflict.
 """
 
 import logging
@@ -20,14 +22,15 @@ from mcp_coder.mcp_workspace_github import (
     GithubException,
     IssueBranchManager,
     MergeResult,
+    PullRequestData,
 )
 from mcp_coder.utils.log_utils import OUTPUT
-from mcp_coder.workflow_steps.merge_alerts import run_alert_gate
 from mcp_coder.workflow_steps.merge_check import (
+    MergeAttempt,
+    MergeCheck,
     MergeReason,
-    check_ci_on_sha,
+    check_merge,
     find_single_pr,
-    pr_head_sha,
     squash_merge,
 )
 from mcp_coder.workflow_steps.rebase import (
@@ -39,7 +42,6 @@ from mcp_coder.workflow_steps.rebase import (
 )
 from mcp_coder.workflow_utils.branch_linkage import is_branch_linked_to_issue
 from mcp_coder.workflow_utils.failure_handling import CommentField, exception_summary
-from mcp_coder.workflow_utils.github_target import Target
 from mcp_coder.workflow_utils.phase_log import log_phase
 from mcp_coder.workflow_utils.rate_limit import as_rate_limit, log_rate_limit_stop
 
@@ -157,9 +159,6 @@ def _failed(
     result: MergeResult,
     state: str | None = None,
     rebase: RebaseOutcome | None = None,
-    *,
-    reason: MergeReason = "merge_failed",
-    extra: tuple[CommentField, ...] = (),
 ) -> MergeOutcome:
     """Build a ``merge_failed`` outcome from the merge (and rebase) results.
 
@@ -167,8 +166,6 @@ def _failed(
         result: The last merge attempt.
         state: The PR's mergeable_state, when it was polled.
         rebase: The failed rebase, if one was attempted.
-        reason: The outcome's reason.
-        extra: Comment fields appended at the end (repo-URL mode: branch, PR).
 
     Returns:
         MergeOutcome with label ``merge_failed`` and its comment fields.
@@ -182,8 +179,8 @@ def _failed(
     )
     return MergeOutcome(
         "merge_failed",
-        merge_failed_fields(result, state, rebase) + extra,
-        reason=reason,
+        merge_failed_fields(result, state, rebase),
+        reason="merge_failed",
     )
 
 
@@ -204,172 +201,162 @@ def _conflict_fields(rebase: RebaseOutcome) -> tuple[CommentField, ...]:
     )
 
 
-def _alert_check_failed(reason: str, *, url_mode: bool = False) -> MergeOutcome:
-    """Build the outcome for a failed alert check.
+def _check_outcome(check: MergeCheck, sha: str | None) -> MergeOutcome:
+    """Map a merge check that blocks the merge to the bot's outcome.
 
     Args:
-        reason: Why the alert check failed.
-        url_mode: Repo-URL mode: the issue keeps ``pr_created``, no comment.
+        check: The blocking check result.
+        sha: Commit the check ran on.
 
     Returns:
-        MergeOutcome with label ``merge_failed`` and its comment fields, or
-        ``pr_created`` without fields in repo-URL mode.
+        ``failing_ci`` for failed CI; ``merge_failed`` for a failed alert
+        check; ``pr_created`` otherwise, with the check's reason.
     """
-    logger.warning("Auto-merge alert check failed: %s", reason)
-    if url_mode:
-        return MergeOutcome("pr_created", reason="alert_check_failed")
+    if check.reason == "ci_failed":
+        logger.log(OUTPUT, "Auto-merge: CI failed on %s", sha)
+        return MergeOutcome("failing_ci")
+    if check.reason == "ci_not_green":
+        logger.warning("Auto-merge skipped: no passed CI run for %s (soft pass)", sha)
+        return MergeOutcome("pr_created")
+    if check.reason == "alert_check_failed":
+        detail = check.detail or "unknown"
+        logger.warning("Auto-merge alert check failed: %s", detail)
+        return MergeOutcome(
+            "merge_failed",
+            (("Stage", "Auto-merge alert check"), ("Error", detail)),
+            reason="alert_check_failed",
+        )
+    if check.reason == "pr_changed":
+        logger.warning("Auto-merge skipped: PR head no longer matches verified %s", sha)
     return MergeOutcome(
-        "merge_failed",
-        (("Stage", "Auto-merge alert check"), ("Error", reason)),
-        reason="alert_check_failed",
+        "pr_created", reason=check.reason, rate_limit_reset=check.rate_limit_reset
     )
 
 
-def _check_alert_gate(target: Target, pr_number: int, sha: str) -> MergeOutcome | None:
-    """Refuse the merge on an open code-scanning alert or a failed alert check.
-
-    A rate limit or a 401/403 ``GithubException`` raised here propagates to the
-    handler in :func:`run_auto_merge`. A failed alert check is ``merge_failed``
-    for a project directory and ``pr_created`` for a repo URL.
+def _attempt_outcome(attempt: MergeAttempt) -> MergeOutcome:
+    """Map the final merge attempt to the bot's outcome.
 
     Args:
-        target: Project directory or GitHub repo URL.
-        pr_number: Number of the PR.
-        sha: Commit about to be merged.
+        attempt: The last squash-merge call.
 
     Returns:
-        The outcome that blocks the merge, or None to merge.
+        ``merged``; ``pr_created`` for a 409 or a 429; else ``merge_failed``.
     """
-    gate = run_alert_gate(target, pr_number, sha)
-    if gate.verdict == "check_failed":
-        return _alert_check_failed(
-            gate.detail or "unknown", url_mode=isinstance(target, str)
-        )
-    if gate.verdict == "alerts":
-        return MergeOutcome("pr_created", reason="alerts_open")
-    if gate.verdict == "rate_limited":
+    if attempt.kind == "merged":
+        return MergeOutcome("merged")
+    if attempt.kind == "pr_changed":
+        logger.warning("Auto-merge skipped: PR changed (409)")
+        return MergeOutcome("pr_created", reason="pr_changed")
+    if attempt.kind == "rate_limited":
+        logger.warning("Auto-merge stopped: GitHub returned 429")
+        return MergeOutcome("pr_created", reason="rate_limited")
+    return _failed(attempt.result)
+
+
+def _exception_outcome(exc: Exception) -> MergeOutcome:
+    """Map a GitHub rate limit or a 401/403 to an outcome; re-raise the rest.
+
+    Args:
+        exc: The exception raised during the auto-merge.
+
+    Returns:
+        ``pr_created`` / ``rate_limited`` with the reset time, or
+        ``merge_failed`` with the auth comment fields.
+
+    Raises:
+        Exception: ``exc`` itself when it is neither.
+    """  # noqa: DOC502 - raised as a variable, type not visible to ruff
+    rate_limit = as_rate_limit(exc)
+    if rate_limit is not None:
+        log_rate_limit_stop(rate_limit)
         return MergeOutcome(
-            "pr_created", reason="rate_limited", rate_limit_reset=gate.rate_limit_reset
+            "pr_created", reason="rate_limited", rate_limit_reset=rate_limit.reset_at
         )
-    return None
+    status_code = exc.status if isinstance(exc, GithubException) else None
+    if status_code in (401, 403):
+        logger.warning("Auto-merge failed: %s", exception_summary(exc))
+        return MergeOutcome(
+            "merge_failed", auth_failed_fields(exc), reason="merge_failed"
+        )
+    raise exc
+
+
+def _merge_with_rebase(
+    project_dir: Path, branch: str, pr: PullRequestData, verified_sha: str | None
+) -> MergeOutcome:
+    """Check and merge the PR; on a ``dirty`` / ``behind`` refusal rebase once.
+
+    Args:
+        project_dir: Path to the project directory.
+        branch: Head branch of the PR.
+        pr: The branch's single open PR.
+        verified_sha: Commit already seen really green; skips the first CI poll.
+
+    Returns:
+        The bot's outcome.
+    """
+    sha = verified_sha
+    rebased = False
+    while True:
+        wait_ci = sha is None
+        if wait_ci:
+            sha = get_latest_commit_sha(project_dir)
+        check = check_merge(project_dir, branch, pr["number"], sha, wait_ci=wait_ci)
+        if not check.ready or sha is None:
+            return _check_outcome(check, sha)
+        merge = squash_merge(project_dir, pr, sha)
+        if merge.kind != "refused" or rebased:
+            return _attempt_outcome(merge)
+
+        state = poll_mergeable_state(project_dir, branch)
+        if state not in ("dirty", "behind"):
+            return _failed(merge.result, state)
+        logger.log(OUTPUT, "Auto-merge: PR is %s, rebasing once", state)
+        rebase = rebase_and_push_or_reset(
+            project_dir, branch, "Auto-merge: ", warn=False
+        )
+        if rebase.reason == "conflict":
+            return MergeOutcome("pr_merge_conflict", _conflict_fields(rebase))
+        if not rebase.ok:
+            return _failed(merge.result, state, rebase)
+        # Re-poll CI on the new HEAD; the PR object is stale, no head comparison.
+        rebased = True
+        sha = None
 
 
 @log_phase("auto_merge")
-def run_auto_merge(  # pylint: disable=too-many-return-statements  # noqa: C901  # complexity baseline, #1891
-    target: Target, branch: str, *, verified_sha: str | None = None
+def run_auto_merge(
+    project_dir: Path, branch: str, *, verified_sha: str | None = None
 ) -> MergeOutcome:
-    """Squash-merge the branch's PR once CI really passed on its HEAD.
+    """Squash-merge the branch's PR once the shared merge check passes.
 
-    Every merge attempt first passes the alert gate: an open code-scanning
-    alert ends at ``pr_created``, a failed alert check at ``merge_failed``.
-
-    A repo-URL ``target`` never touches a checkout: it requires
-    ``verified_sha``, and a failed alert check, a 409 on the merge call or a
-    ``dirty`` / ``behind`` PR end at ``pr_created`` without a rebase. Its
-    ``merge_failed`` comment fields name the branch and the PR.
+    Each attempt runs :func:`check_merge` (CI wait when no SHA is verified,
+    alert gate, head check) and then the squash merge. A refused merge on a
+    ``dirty`` / ``behind`` PR is rebased once and retried on the new HEAD.
 
     A GitHub rate limit or a 401/403 ``GithubException`` is mapped to an
     outcome; any other exception propagates to the caller.
 
     Args:
-        target: Project directory or GitHub repo URL.
+        project_dir: Path to the project directory.
         branch: Head branch of the PR.
         verified_sha: Commit the caller already saw really green; skips the
-            first CI poll. Required for a repo URL.
+            first CI poll.
 
     Returns:
         MergeOutcome with label ``merged``, ``pr_created``, ``failing_ci``,
         ``pr_merge_conflict`` or ``merge_failed``.
-
-    Raises:
-        ValueError: If ``target`` is a repo URL and ``verified_sha`` is None.
     """
-    url_mode = isinstance(target, str)
-    extra: tuple[CommentField, ...] = ()
-    if url_mode:
-        if verified_sha is None:
-            raise ValueError("repo-URL mode needs verified_sha")
-        extra = (("Branch", f"{branch} @ {verified_sha[:7]}"),)
     try:
-        pr = find_single_pr(target, branch)
+        pr = find_single_pr(project_dir, branch)
         if pr is None:
             return MergeOutcome("pr_created", reason="pr_changed")
-        if url_mode:
-            extra += (("PR", f"#{pr['number']}"),)
-        sha = verified_sha
-        for attempt in (1, 2):
-            # A repo URL always has a sha here: it is required and attempt 2
-            # is never reached.
-            if sha is None and isinstance(target, Path):
-                sha = get_latest_commit_sha(target)
-                verdict = check_ci_on_sha(target, branch, sha)
-                if verdict == "failed":
-                    logger.log(OUTPUT, "Auto-merge: CI failed on %s", sha)
-                    return MergeOutcome("failing_ci")
-                if verdict == "soft":
-                    logger.warning(
-                        "Auto-merge skipped: no passed CI run for %s (soft pass)", sha
-                    )
-                    return MergeOutcome("pr_created")
-            if sha is None or pr_head_sha(target, branch) != sha:
-                logger.warning(
-                    "Auto-merge skipped: PR head no longer matches verified %s", sha
-                )
-                return MergeOutcome("pr_created", reason="pr_changed")
-
-            blocked = _check_alert_gate(target, pr["number"], sha)
-            if blocked is not None:
-                return blocked
-
-            result = squash_merge(target, pr, sha).result
-            if result["outcome"] == "merged":
-                return MergeOutcome("merged")
-            if result["outcome"] == "error" and result["status"] == 429:
-                logger.warning("Auto-merge stopped: GitHub returned 429")
-                return MergeOutcome("pr_created", reason="rate_limited")
-            if url_mode and result["status"] == 409:
-                logger.warning("Auto-merge skipped: PR changed (409)")
-                return MergeOutcome("pr_created", reason="pr_changed")
-            if result["outcome"] == "error" or result["status"] == 409 or attempt == 2:
-                return _failed(
-                    result,
-                    reason="pr_changed" if result["status"] == 409 else "merge_failed",
-                    extra=extra,
-                )
-
-            state = poll_mergeable_state(target, branch)
-            if state not in ("dirty", "behind"):
-                return _failed(result, state, extra=extra)
-            if not isinstance(target, Path):
-                logger.warning("Auto-merge skipped: PR is %s", state)
-                return MergeOutcome(
-                    "pr_created", reason="dirty" if state == "dirty" else "behind"
-                )
-
-            logger.log(OUTPUT, "Auto-merge: PR is %s, rebasing once", state)
-            rebase = rebase_and_push_or_reset(
-                target, branch, "Auto-merge: ", warn=False
+        if verified_sha is not None and pr["head_sha"] != verified_sha:
+            logger.warning(
+                "Auto-merge skipped: PR head no longer matches verified %s",
+                verified_sha,
             )
-            if rebase.reason == "conflict":
-                return MergeOutcome("pr_merge_conflict", _conflict_fields(rebase))
-            if not rebase.ok:
-                return _failed(result, state, rebase)
-            sha = None  # re-poll CI on the new HEAD
-    except Exception as exc:
-        rate_limit = as_rate_limit(exc)
-        if rate_limit is not None:
-            log_rate_limit_stop(rate_limit)
-            return MergeOutcome(
-                "pr_created",
-                reason="rate_limited",
-                rate_limit_reset=rate_limit.reset_at,
-            )
-        status_code = exc.status if isinstance(exc, GithubException) else None
-        if status_code in (401, 403):
-            logger.warning("Auto-merge failed: %s", exception_summary(exc))
-            return MergeOutcome(
-                "merge_failed", auth_failed_fields(exc) + extra, reason="merge_failed"
-            )
-        raise
-    # Unreachable: attempt 2 always returns; kept for type checkers.
-    return MergeOutcome("pr_created")  # pragma: no cover
+            return MergeOutcome("pr_created", reason="pr_changed")
+        return _merge_with_rebase(project_dir, branch, pr, verified_sha)
+    except Exception as exc:  # pylint: disable=broad-exception-caught
+        return _exception_outcome(exc)

@@ -8,8 +8,6 @@ from collections.abc import Callable
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
-import pytest
-
 from mcp_coder.workflow_steps.merge import resolve_merge_issue_number, run_auto_merge
 from mcp_coder.workflow_steps.merge_alerts import _wait_for_code_scanning
 from mcp_coder.workflow_steps.pr_description import refresh_pr_description
@@ -27,7 +25,6 @@ _ALERTS = "mcp_coder.workflow_steps.merge_alerts"
 _PR_DESC = "mcp_coder.workflow_steps.pr_description"
 
 _SHA = "a" * 40
-_URL = "https://github.com/o/r"
 
 
 def _of(lines: list[dict[str, str]], phase: str) -> list[dict[str, str]]:
@@ -116,13 +113,6 @@ class TestMergePhases:
 
         assert outcome.label_id == "pr_created"
         _assert_one_pair(phase_lines(), "auto_merge")
-
-    def test_auto_merge_value_error_logs_error(self, phase_lines: PhaseLines) -> None:
-        """A repo URL without ``verified_sha`` ends ``auto_merge`` with ``error``."""
-        with pytest.raises(ValueError):
-            run_auto_merge(_URL, "feature")
-
-        _assert_one_pair(phase_lines(), "auto_merge", status="error")
 
     def test_issue_resolution_logs_one_pair(
         self, tmp_path: Path, phase_lines: PhaseLines

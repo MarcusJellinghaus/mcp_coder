@@ -15,6 +15,7 @@ from mcp_coder.workflow_steps.merge import (
     resolve_merge_issue_number,
     run_auto_merge,
 )
+from mcp_coder.workflow_steps.merge_alerts import AlertGateResult
 from mcp_coder.workflow_steps.rebase import (
     BRANCH_MOVED_NEXT_STEP,
     BRANCH_MOVED_REASON,
@@ -48,8 +49,22 @@ def _merge(outcome: str, status: int | None, message: str = "msg") -> dict[str, 
     }
 
 
+def _feedback() -> dict[str, Any]:
+    return {
+        "unresolved_threads": [],
+        "resolved_thread_count": 0,
+        "commented_reviews": [],
+        "changes_requested": [],
+        "conversation_comments": [],
+        "alerts": [],
+        "unavailable": {},
+        "skipped": {},
+    }
+
+
 MERGED = _merge("merged", 200)
 REFUSED_405 = _merge("refused", 405, "not mergeable")
+CLEAR = AlertGateResult("clear", feedback=_feedback())  # type: ignore[arg-type]
 
 
 @dataclass
@@ -87,7 +102,7 @@ def _mocks() -> Iterator[Mocks]:
             return_value=RebaseOutcome("ok", "main", "1234567"),
         ) as rebase,
         patch(f"{_REBASE}._reset_hard", return_value=True) as reset_hard,
-        patch(f"{_MODULE}._check_alert_gate", return_value=None) as alert_gate,
+        patch(f"{_CHECK}.run_alert_gate", return_value=CLEAR) as alert_gate,
     ):
         yield Mocks(
             pr_manager=pr_manager,
@@ -212,12 +227,16 @@ class TestRunAutoMergeStep1:
         mocks.alert_gate.assert_called_once_with(_PROJECT, 7, _SHA)
 
     def test_alert_gate_outcome_is_returned_without_merge(self, mocks: Mocks) -> None:
-        blocked = MergeOutcome("merge_failed", (("Stage", "Auto-merge alert check"),))
-        mocks.alert_gate.return_value = blocked
+        mocks.alert_gate.return_value = AlertGateResult("check_failed", "lookup failed")
 
         outcome = run_auto_merge(_PROJECT, _BRANCH, verified_sha=_SHA)
 
-        assert outcome == blocked
+        assert outcome.label_id == "merge_failed"
+        assert outcome.reason == "alert_check_failed"
+        assert _fields(outcome) == {
+            "Stage": "Auto-merge alert check",
+            "Error": "lookup failed",
+        }
         mocks.pr_manager.merge_pull_request.assert_not_called()
 
     def test_head_mismatch_is_pr_created(self, mocks: Mocks) -> None:
@@ -229,6 +248,31 @@ class TestRunAutoMergeStep1:
         outcome = run_auto_merge(_PROJECT, _BRANCH)
 
         assert outcome == MergeOutcome("pr_created")
+        mocks.pr_manager.merge_pull_request.assert_not_called()
+
+    def test_head_moved_during_alert_wait_is_pr_changed(self, mocks: Mocks) -> None:
+        mocks.pr_manager.find_pull_request_by_head.side_effect = [
+            [_pr()],
+            [_pr(_NEW_SHA)],
+        ]
+
+        outcome = run_auto_merge(_PROJECT, _BRANCH, verified_sha=_SHA)
+
+        assert outcome == MergeOutcome("pr_created")
+        assert outcome.reason == "pr_changed"
+        mocks.alert_gate.assert_called_once_with(_PROJECT, 7, _SHA)
+        mocks.pr_manager.merge_pull_request.assert_not_called()
+
+    def test_verified_sha_differs_from_pr_head_is_pr_changed(
+        self, mocks: Mocks
+    ) -> None:
+        mocks.pr_manager.find_pull_request_by_head.return_value = [_pr(_NEW_SHA)]
+
+        outcome = run_auto_merge(_PROJECT, _BRANCH, verified_sha=_SHA)
+
+        assert outcome == MergeOutcome("pr_created")
+        assert outcome.reason == "pr_changed"
+        mocks.alert_gate.assert_not_called()
         mocks.pr_manager.merge_pull_request.assert_not_called()
 
 
@@ -244,21 +288,16 @@ class TestRunAutoMergeStep2:
         )
         mocks.poll_state.assert_not_called()
 
-    def test_409_is_merge_failed_without_poll(self, mocks: Mocks) -> None:
+    def test_409_is_pr_created_without_poll(self, mocks: Mocks) -> None:
         mocks.pr_manager.merge_pull_request.return_value = _merge(
             "refused", 409, "head moved"
         )
 
         outcome = run_auto_merge(_PROJECT, _BRANCH)
 
-        assert outcome.label_id == "merge_failed"
-        assert _fields(outcome) == {
-            "Stage": "Auto-merge",
-            "Error": "head moved",
-            "Merge outcome": "refused",
-            "HTTP status": "409",
-            "Mergeable state": None,
-        }
+        assert outcome.label_id == "pr_created"
+        assert outcome.reason == "pr_changed"
+        assert not outcome.comment_fields
         mocks.poll_state.assert_not_called()
         mocks.rebase.assert_not_called()
 

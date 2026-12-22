@@ -766,11 +766,11 @@ With `auto_merge = true`, `create-pr`, `fix-ci` and `fix-conflict` squash-merge 
 | Outcome | Label | Exit |
 |---|---|---|
 | Merged | `status-99:merged` | 0 |
-| No green on HEAD yet (no PR, soft pass, HEAD moved, rate limit) | `status-10:pr-created` | 0 |
+| No green on HEAD yet (no PR, soft pass, HEAD moved, also during the alert wait or at the merge call (409); rate limit) | `status-10:pr-created` | 0 |
 | Open code-scanning alert | `status-10:pr-created`; the coordinator then escalates to `status-91:pr-review-comments` | 0 |
 | CI red on HEAD | `status-81:failing-ci` | 0 |
 | Rebase hit a conflict | `status-74:pr-merge-conflict` + comment | 1 |
-| Merge refused or errored (409, `blocked`, auth, failed rebase, refusal on retry) | `status-99f:merge-failed` + comment | 1 |
+| Merge refused or errored (`blocked`, auth, failed rebase, refusal on retry) | `status-99f:merge-failed` + comment | 1 |
 | Alert check failed (code-scanning run failed or still running after the wait, lookup or alert read errored) | `status-99f:merge-failed` + comment | 1 |
 
 `--auto-merge` / `--no-auto-merge` override the config for one run.
