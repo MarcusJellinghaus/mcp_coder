@@ -163,7 +163,7 @@ class ResponseAssembler:
         self._result_text: str | None = None
         self._cost_usd: float | None = None
 
-    def add(self, event: StreamEvent) -> None:  # noqa: C901  # complexity baseline, #1892
+    def add(self, event: StreamEvent) -> None:
         """Process a single stream event, accumulating text and metadata."""
         event_type = event.get("type")
         if event_type in ("tool_use_start", "tool_result"):
@@ -183,18 +183,7 @@ class ResponseAssembler:
             if isinstance(text, str):
                 self._text_parts.append(text)
         elif event_type == "done":
-            usage = event.get("usage")
-            if isinstance(usage, dict):
-                self._usage = usage
-            session_id = event.get("session_id")
-            if isinstance(session_id, str):
-                self._session_id = session_id
-            result_text = event.get("result")
-            if isinstance(result_text, str):
-                self._result_text = result_text
-            cost = event.get("cost_usd")
-            if isinstance(cost, (int, float)) and not isinstance(cost, bool):
-                self._cost_usd = float(cost)
+            self._add_done(event)
         elif event_type == "stream_file":
             path = event.get("path")
             if isinstance(path, str):
@@ -210,6 +199,21 @@ class ResponseAssembler:
             message = event.get("message")
             if isinstance(message, str):
                 self._error = message
+
+    def _add_done(self, event: StreamEvent) -> None:
+        """Take usage, session id, result text and cost from a ``done`` event."""
+        usage = event.get("usage")
+        if isinstance(usage, dict):
+            self._usage = usage
+        session_id = event.get("session_id")
+        if isinstance(session_id, str):
+            self._session_id = session_id
+        result_text = event.get("result")
+        if isinstance(result_text, str):
+            self._result_text = result_text
+        cost = event.get("cost_usd")
+        if isinstance(cost, (int, float)) and not isinstance(cost, bool):
+            self._cost_usd = float(cost)
 
     @property
     def has_error(self) -> bool:
