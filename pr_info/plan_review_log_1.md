@@ -70,3 +70,17 @@ applied
 applied
 applied
 applied
+
+## Round 3 — 2026-12-22
+
+**Findings**:
+
+pr_info/steps/step_6.md:44 — medium — The step says a builder `ValueError` from `_apply_records` "is caught where `launch_bot` already catches the cycle's errors". That is wrong. In `hub/core/cycles/launch_bot.py:449-451`, `_apply_records` runs in the `finally` block, outside the `except` around `_dispatch_summary`, so a `ValueError` raised there escapes. The accepted outcome still holds in practice: a broken file already fails the catalogue load inside `_dispatch_summary`, that error is caught, and no park record is produced, so `_apply_records` never loads. Reword the step to say this, so the implementer neither adds a new catch nor writes a test that expects one inside `_apply_records`.
+
+**Decisions**:
+
+dismiss
+
+**Changes**:
+
+dismiss
