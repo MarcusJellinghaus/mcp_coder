@@ -161,7 +161,7 @@ class TestMCPManagerTools:
             {"server1": [_make_mock_tool("tool_a")]}
         )
 
-        with client_patch as client_cls, convert_patch:
+        with convert_patch, client_patch as client_cls:
             client_cls.side_effect = [broken_client, ok_client]
             manager = MCPManager({"server1": {"command": "/no/such/binary"}})
             try:
