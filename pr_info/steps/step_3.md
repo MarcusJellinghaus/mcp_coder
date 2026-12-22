@@ -1,4 +1,4 @@
-# Step 3 — Ignore-label matching through the model
+# Step 3 — Strict validation, cached accessor and read-only model
 
 ## LLM prompt
 
@@ -7,99 +7,114 @@
 
 ## Goal
 
-The ignore-label rules (case-insensitive match, issue order, epic flag) exist once, in
-`LabelCatalogue`. `ignore_reasons` stays in `workflow_utils` (it also covers blockers) but
-its label matching comes from the model. Every caller passes the catalogue instead of a list of names.
+The model moved in step 2 now loads once per process, validates strictly (`ValueError`,
+never `KeyError`), and is read-only. The hub's lenient handling goes. No new fields yet
+(they land with their users in later steps).
 
 ## WHERE
 
-- `config/label_config.py` — `LabelCatalogue` changes (below); `catalogue_from_config` builds the
-  `IgnoreLabel` tuple itself; delete `get_ignore_label_names`, `ignore_labels_by_name`,
-  `get_epic_label_names` once unused (`get_ignore_label_specs` and `get_ignore_status_label_names`
-  stay for `define-labels` until step 9).
-- `workflow_utils/issue_helpers.py` — `ignore_reason`, `ignore_reasons` signatures.
-- Callers of `ignore_reason(s)`:
-  - hub: `hub/core/dependency_chart.py:200`, `links.py:205`, `assess/awaiting_blocker.py:62`,
-    `assess/hold.py:107` (and its `ignore_specs.get(name.lower())` → `ignore_label(name)`),
-    `assess/priority.py:34`, `assess/pr_cell.py:111`, `assess/whose_turn.py:108`,
-    `cycles/launch_bot.py:326-339` (raw `get_ignore_label_names(load_labels_config(...))` → `load_label_catalogue()`,
-    keep the `except ValueError` that skips the waiting rule).
-  - `hub/core/watch/epic_run.py` — `_is_epic` deleted, use `labels.has_epic_label(issue["labels"])`.
-  - `hub/ui/legend.py:171` — iterate `catalogue.ignore_labels` (now the specs, file order).
-  - `workflows/coordinator/core.py` (two `ignore = {...lower()...}` blocks), `park.py`, `issue_stats.py`
-    (log line lists `[spec.name for spec in catalogue.ignore_labels]`).
-  - `workflows/pr_health/checks.py:130` (inside the existing `try`).
-  - `workflows/vscodeclaude/issues.py` — delete `get_ignore_labels` and `get_matching_ignore_label`;
-    `_is_issue_eligible` / `_filter_eligible_vscodeclaude_issues` take the catalogue;
-    `assessment.py` and `session_restart.py` replace their `ignore_labels` set with
-    `load_label_catalogue()` and `get_matching_ignore_label(...)` with
-    `next(iter(catalogue.ignore_labels_on(issue["labels"])), None)`.
-  - `workflows/analyse_issue/approval.py:261,271` — epic part only:
-    `is_epic=load_label_catalogue().has_epic_label(written["labels"])` (the rest of the module changes in step 4).
-- Modules that still read raw config for other things (coordinator, vscodeclaude) call
-  `load_label_catalogue()` in addition, until their own step.
+- `src/mcp_coder/config/label_config.py` — `CATEGORIES` (public tuple, replaces `_CATEGORIES`),
+  `StatusInfo.category` required, `LabelCatalogue.default_status: str`, `MappingProxyType` mappings,
+  `@functools.cache` on `load_label_catalogue`, new private `_validate_shape`; delete `_attention`,
+  `_logged_attention` and `logger` if unused.
+- `hub/core/publish.py` module docstring: "reads the bundled `labels.json` once per publish" → "uses the label catalogue (loaded once per process)".
 
 ## WHAT
 
 ```python
+Category = Literal["human_action", "bot_pickup", "bot_busy"]
+CATEGORIES: tuple[Category, ...] = ("human_action", "bot_pickup", "bot_busy")
+AttentionLevel = Literal["yellow", "red", "dark_red"]
+
+@dataclass(frozen=True)
+class StatusInfo:            # fields as today, but:
+    category: Category       # required, no longer `| None`
+    # name, internal_id, short, color, description, default, attention, failure,
+    # session_eligible, step, flow, bots_follow_up, commands — unchanged
+
 @dataclass(frozen=True)
 class LabelCatalogue:
-    statuses: Mapping[str, StatusInfo]
-    default_status: str
-    ignore_labels: tuple[IgnoreLabel, ...]          # was tuple[str, ...]; now the specs, file order
+    statuses: Mapping[str, StatusInfo]        # MappingProxyType, file order
+    default_status: str                       # always set: validation requires one default
+    ignore_labels: tuple[str, ...]
+    ignore_specs: Mapping[str, IgnoreLabel]   # MappingProxyType, lower-cased keys
     favourite_labels: frozenset[str]
-    # ignore_specs is deleted; ignore_label() replaces it
+    def status(self, name: str) -> StatusInfo | None: ...
+    def ignore_status_label(self, labels: Iterable[str]) -> IgnoreLabel | None: ...  # unchanged
 
-    def ignore_label(self, name: str) -> IgnoreLabel | None: ...      # matched with lower()
-    def ignore_labels_on(self, labels: Iterable[str]) -> tuple[str, ...]: ...  # issue order, as written
-    def has_epic_label(self, labels: Iterable[str]) -> bool: ...
-    def ignore_status_label(self, labels: Iterable[str]) -> IgnoreLabel | None: ...  # file order, unchanged behaviour
+def catalogue_from_config(config: Mapping[str, Any]) -> LabelCatalogue:
+    """Validate ``config`` (ValueError on any broken rule), then build the catalogue."""
 
-# workflow_utils/issue_helpers.py
-def ignore_reason(issue: IssueData, labels: LabelCatalogue) -> str | None: ...
-def ignore_reasons(label_names: Iterable[str], blocked: bool, labels: LabelCatalogue) -> list[str]: ...
+@functools.cache
+def load_label_catalogue() -> LabelCatalogue:
+    """Return the bundled catalogue; read once per process, read-only."""
+
+def validate_labels_config(labels_config: Mapping[str, Any]) -> None:
+    """Unchanged checks, now preceded by _validate_shape so no check raises KeyError."""
 ```
 
 ## HOW
 
-- No extra lookup field: `ignore_label` scans `self.ignore_labels` (a handful of entries).
-  `ignore_status_label` iterates `self.ignore_labels` (file order) and checks `spec.name.lower()`
-  against the issue's lower-cased labels, returning the spec with the issue's spelling as today.
-- `ignore_reasons` keeps its blocker logic (`_BLOCKER_EXEMPT`) and its return order; only
-  `ignore = {...}` / the comprehension is replaced by `list(labels.ignore_labels_on(names))`.
-- Ignore labels compare with `lower()`; favourites keep `casefold()` — do not unify.
+- `load_label_catalogue` body: `catalogue_from_config(load_labels_config(get_labels_config_path()))`
+  (the reader becomes private in step 13).
+- Delete the lenient handling: `_attention`, `_logged_attention`, the `category in _CATEGORIES else None`
+  branch, the `logger` if unused. `attention` is read with `cast(AttentionLevel | None, entry.get("attention"))`
+  after validation proved it valid.
+- Wrap mappings with `types.MappingProxyType`; build `default_status` from the single `default: true` entry.
+- `catalogue_from_config` calls `validate_labels_config(config)` first, then builds.
+- `define-labels` still calls `validate_labels_config` itself until step 10; with `_validate_shape`
+  it now gets `ValueError` instead of `KeyError` for a missing field.
+- Imports in `label_config.py`: stdlib (`functools`, `types`, `dataclasses`, `typing`, `collections.abc`)
+  plus `mcp_coder.config.workflow_mapping.STEP_OF_LABEL`. Nothing else.
+- Check `config/label_config.py` stays under 750 lines.
 
-## ALGORITHM
+## ALGORITHM — `_validate_shape(config)` (runs first in `validate_labels_config`)
 
 ```
-ignore_label(name):          key = name.lower(); return next((s for s in self.ignore_labels if s.name.lower() == key), None)
-ignore_labels_on(labels):    return tuple(l for l in labels if self.ignore_label(l) is not None)
-has_epic_label(labels):      return any((s := self.ignore_label(l)) is not None and s.epic for l in labels)
-ignore_reasons(names, blocked, labels):
-    reasons = list(labels.ignore_labels_on(names))
-    if blocked and not any(n in _BLOCKER_EXEMPT for n in names): reasons.append(BLOCKED_BY_DEPENDENCY)
+require config["workflow_labels"] is a list; "ignore_labels"/"hub_labels", when present, are lists
+for each workflow entry: it is a dict; internal_id/name/color/description/category are str
+    category in CATEGORIES; default/failure/bots_follow_up, when present, are bool
+    promotes_to/promotes_to_when_blocked, when present, are str
+        (checked here so a non-hashable value such as a list never reaches _validate_promotions)
+    vscodeclaude, when present, is a dict whose "commands", when present, is a list of str
+names unique; internal_ids unique   (ValueError names the duplicate)
+for each ignore / hub entry: it is a dict; name/color/description, when present, are str
 ```
+
+Error messages name the label (`internal_id`, else `name`, else `at index N`) and the field,
+in the style of the existing `_validate_label_list` messages.
 
 ## DATA
 
-`ignore_labels_on` → `tuple[str, ...]` (names as written on the issue); `ignore_label` →
-`IgnoreLabel | None` (the configured spelling).
+`LabelCatalogue` and `StatusInfo` as above; all collections immutable (`MappingProxyType`,
+tuples, frozensets). `asdict`/`deepcopy`/`pickle`/`json.dumps` of the catalogue are not supported (nothing uses them).
 
 ## TESTS
 
-- `tests/config/test_label_catalogue.py`: `ignore_label` ignores case and returns the configured
-  spelling; `ignore_labels_on` keeps issue order and the issue's spelling; `has_epic_label`;
-  replace the `ignore_specs` tests.
-- `tests/workflow_utils/test_issue_helpers.py`: pass `catalogue_from_config(minimal_labels_config())`
-  (or the shipped catalogue) instead of name lists; same expectations.
-- Hub: `tests/hub/core/assess/test_hold.py`, `test_priority.py`, `test_awaiting_blocker.py`,
-  `test_whose_turn.py`, `tests/hub/core/watch/test_epic_run.py`, `tests/hub/ui/test_legend.py`,
-  `tests/hub/core/cycles/test_launch_bot_warning.py` (its `ignore_labels` fixture patches
-  `launch_bot.load_label_catalogue` instead of the raw loader).
-- Coordinator / pr_health / vscodeclaude: `tests/workflows/coordinator/test_core_eligibility.py`,
-  `test_park.py`, `test_issue_stats.py`, `tests/cli/commands/coordinator/test_issue_stats_cli.py`,
-  `tests/workflows/pr_health/test_checks*.py`, `tests/workflows/vscodeclaude/test_issues*.py`,
-  `test_assessment_*.py`, `test_cleanup_outcomes.py`, `test_rate_limit_reraise.py`,
-  `tests/workflows/analyse_issue/test_approval_check.py`. Patches of `get_ignore_label_names` /
-  `get_ignore_labels` become patches of `load_label_catalogue` in the consuming module.
-- Slow / integration tests: none.
+- `tests/config/test_label_catalogue.py`: delete the lenient tests: `test_no_default_status`,
+  `test_unknown_attention_logged_once`, `test_non_string_attention_reads_as_none`,
+  `test_attention_without_internal_id_does_not_raise`. Configs with `"workflow_labels": []` or
+  without a default label get a default entry (use `minimal_labels_config()`).
+- New: `load_label_catalogue() is load_label_catalogue()` (cached); `statuses` and `ignore_specs`
+  reject item assignment (`TypeError`); `default_status` is the default entry's name.
+- New `tests/config/test_label_validation_strict.py`: one `ValueError` case per new rule
+  (missing `category`, unknown category, non-str `name`, non-bool `failure`, list-valued `promotes_to`
+  (`["status-02:awaiting-planning"]`) and list-valued `promotes_to_when_blocked`, duplicate name,
+  duplicate internal_id, `vscodeclaude.commands` not a list, ignore entry not a dict) and the
+  shipped file passes.
+- New `tests/label_data.py`: `minimal_labels_config() -> dict[str, Any]` — a fresh dict per call with
+  `status-01:created` (human_action, default, `vscodeclaude.commands`), `status-02:awaiting-planning`
+  (bot_pickup), `status-03:planning` (bot_busy), ignore label `blocked`, hub label `pinned` (pinned).
+  Module docstring: shared label data; test packages may import it.
+- Hub tests: dicts that the builder now rejects get the missing default/fields.
+  `tests/hub/catalogue_config.py` already passes.
+- Direct `LabelCatalogue(...)` constructions that pass `default_status=None` or an empty `statuses`
+  (e.g. `tests/hub/core/test_links.py:36`, `CATALOGUE = LabelCatalogue(statuses={}, default_status=None)`):
+  build them with `catalogue_from_config(minimal_labels_config())` or pass a real default name, since
+  `default_status` is now `str`. Find them with a search for `LabelCatalogue(` under `tests/`.
+- Direct `StatusInfo(...)` constructions with `category=None` (e.g. `tests/hub/core/test_diagnostics.py:376`)
+  pass a real category.
+- `tests/config/test_label_config*.py`: messages for the cases that raised `KeyError` before now
+  match the new `ValueError`.
+- Slow / integration tests: `textual_integration` / `hub_ui_integration` groups only if `tests/hub/ui`
+  tests carry them and need nothing external; otherwise none.

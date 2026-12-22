@@ -1,40 +1,52 @@
-# Step 14 — Docs name the model, not the old helpers
+# Step 14 — Hard-coded label names match the model
 
 ## LLM prompt
 
 > Read `pr_info/steps/summary.md`, then implement `pr_info/steps/step_14.md`.
-> Docs only; one commit, checks green.
+> Write the test first; it should pass against the shipped `labels.json`. One commit, checks green.
 
 ## Goal
 
-Docs describe `config/label_config.py` as the one place that reads `labels.json`, the
-once-per-process load, and the strict validation. No doc names a deleted helper or
-`hub/core/labels.py`.
+Label names hard-coded for command mapping stay (they don't read the file), and a test
+proves they name real workflow labels of the right category.
 
 ## WHERE
 
-- `src/mcp_coder/config/labels_schema.md`:
-  - `vscodeclaude` table: add `requires_branch` (bool, no) and `color` (string, no — validated, not read by code);
-  - a short "Loading" section: read once per process through `load_label_catalogue()`; a file that breaks any
-    rule (missing or mistyped field, unknown category, duplicate name or internal id, …) fails to load as a whole
-    with `ValueError`; tests build their own catalogue with `catalogue_from_config`.
-- `docs/hub/data-model.md` — replace "re-read on every call" with "loaded once per process"; point to
-  `config/label_config.py`.
-- `docs/hub/architecture.md`, `docs/hub/watch-contract.md` — new location of `StatusInfo` / `LabelCatalogue`.
-- `docs/hub/data-inventory/status-label.md`, `holds.md`, `hub-memory-and-settings.md`, `jenkins.md`,
-  `row-view.md` — names and location of the model, `is_status_label` / `status_labels`,
-  `ignore_reasons(..., catalogue)`; remove `hub/core/labels.py`, `build_label_lookups`,
-  `load_labels_config`, `get_labels_config_path`, `ignore_specs`, `console_log.status_labels`.
-- Other hits of a search for those names under `docs/`, `.claude/skills/` and `tools/*.md`
-  (e.g. `docs/coordinator-vscodeclaude.md`, `docs/architecture/architecture.md`, `docs/getting-started/label-setup.md`,
-  `docs/repository-setup/github.md`, `tools/jenkins_status_check.md`): update only lines that name a deleted helper
-  or the old location.
+- New `tests/config/test_label_names_match.py`.
+- Sources checked (unchanged): `config/workflow_mapping.py` (`WORKFLOW_MAPPING`, `STEP_OF_LABEL`),
+  `workflows/coordinator/command_templates.py` (`PRIORITY_ORDER`), `workflows/pr_health/checks.py`
+  (`PR_CREATED_LABEL`).
 
-## WHAT / HOW / ALGORITHM / DATA
+## WHAT
 
-Text edits only. Keep each doc's existing structure; state what the code does now, not what changed.
+```python
+def test_workflow_mapping_names_match() -> None: ...
+def test_priority_order_names_match() -> None: ...
+def test_pr_created_label_matches() -> None: ...
+```
+
+## HOW
+
+- `labels = load_label_catalogue()` (shipped file; no patching).
+- Each test asserts with a message listing the unknown names.
+
+## ALGORITHM
+
+```
+for label, cfg in WORKFLOW_MAPPING.items():
+    assert labels.statuses[label].category == "bot_pickup"
+    assert labels.statuses[cfg["next_label"]].category == "bot_busy"
+assert set(PRIORITY_ORDER) <= set(labels.statuses)
+assert labels.by_id("pr_created").name == PR_CREATED_LABEL
+```
+
+## DATA
+
+none.
 
 ## TESTS
 
-- Docs tests that already run in the unit suite (`tests/docs/`) must stay green.
+- The new file. If an assertion fails against the shipped file, the constant or the file is wrong:
+  write one line naming the mismatch to `pr_info/.blocked.txt` and stop (no behaviour change is allowed here).
+- `tests/config/test_workflow_mapping.py`: drop any check this file now covers, if it duplicates one.
 - Slow / integration tests: none.

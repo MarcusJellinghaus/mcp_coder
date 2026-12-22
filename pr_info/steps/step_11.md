@@ -1,4 +1,4 @@
-# Step 11 — Issue timeline categories from the model
+# Step 11 — iCoder branch info bar on the model
 
 ## LLM prompt
 
@@ -7,42 +7,36 @@
 
 ## Goal
 
-The issue timeline stops keeping its own cached name → category lookup.
+The iCoder branch info bar takes its workflow-label colours from the model.
 
 ## WHERE
 
-- `services/issue_timeline/timeline.py` — delete `_categories` (lines ~190-202) and the raw imports;
-  `label_category` reads the model; module docstring line "The only file read is the bundled
-  `labels.json`, cached in-process." → "Label categories come from the label catalogue."
+- `icoder/ui/widgets/branch_info_bar.py` — `on_mount` (lines ~107-118), imports (~23-26), module docstring
+  ("`labels.json` is loaded once at mount time" → "label colours come from the label catalogue").
 
 ## WHAT
 
-```python
-def label_category(label: str | None) -> Category | None:
-    """Return the label's category; None for no label or an unknown one."""
-```
+`BranchInfoBar.on_mount(self) -> None` — unchanged signature.
 
 ## HOW
 
-- `from mcp_coder.config.label_config import Category, load_label_catalogue`.
-- `_role` and the two `label_category(...) == "bot_busy"` sites keep calling `label_category`.
-- Remove `import functools` if unused.
+- `from mcp_coder.config.label_config import load_label_catalogue`.
+- Inside the existing broad `try`:
+  `self._label_colors = {info.name: info.color for info in load_label_catalogue().statuses.values()}`.
+- The `"name" in lbl and "color" in lbl` filter goes (validation guarantees both). A broken file now
+  gives no colours at all instead of skipping the bad entry (accepted).
 
 ## ALGORITHM
 
-```
-if label is None: return None
-info = load_label_catalogue().status(label)
-return info.category if info is not None else None
-```
+none.
 
 ## DATA
 
-`Category | None` (was `str | None`; same values).
+`self._label_colors: dict[str, str]` — name → hex colour, as today.
 
 ## TESTS
 
-- `tests/services/issue_timeline/` tests that patch `_categories` or the raw loader: patch
-  `timeline.load_label_catalogue` instead, or use the shipped labels. Find them with a search for
-  `_categories` and `label_category` under `tests/services`.
-- Slow / integration tests: none.
+- `tests/icoder/test_branch_info_bar.py`: patches of `load_labels_config` / `get_labels_config_path`
+  become `branch_info_bar.load_label_catalogue` (returning `catalogue_from_config(minimal_labels_config())`,
+  or raising `ValueError` for the empty-colours case). Drop the "entry without color is skipped" case.
+- Slow / integration tests: `textual_integration` tests in that file, if any, run locally (no external service).

@@ -82,27 +82,29 @@ imports only the standard library and `config.workflow_mapping`):
   `tests/` because test packages may not import each other. `tests/hub/catalogue_config.py`
   stays the hub's own data.
 - Guard test `tests/config/test_no_raw_label_reads.py` (AST scan of `src/`, `tools/`,
-  `tests/`; `src/mcp_coder/config/` and `tests/config/` exempt).
+  `tests/`; `src/mcp_coder/config/` and `tests/config/` exempt). It also flags any use of
+  `catalogue_from_config` in `src/` (outside `config/`) or `tools/`: production code gets the model only
+  from `load_label_catalogue()`.
 
 ## Files
 
 ### Created
 
-- `tests/label_data.py` — shared minimal valid config (step 2)
+- `tests/label_data.py` — shared minimal valid config (step 3)
 - `tests/config/test_status_labels.py` — status-prefix rule (step 1)
 - `tests/config/test_label_catalogue.py` — model, builder, accessor (step 2, moved from `tests/hub/core/test_labels.py`)
-- `tests/config/test_label_validation_strict.py` — new validation rules (step 2)
-- `tests/config/test_label_names_match.py` — hard-coded names vs. model (step 13)
-- `tests/config/test_no_raw_label_reads.py` — guard (step 12)
+- `tests/config/test_label_validation_strict.py` — new validation rules (step 3)
+- `tests/config/test_label_names_match.py` — hard-coded names vs. model (step 14)
+- `tests/config/test_no_raw_label_reads.py` — guard (step 13)
 
 ### Deleted
 
-- `hub/core/labels.py` (step 2), `hub/core/actions/labels.py` (step 5)
+- `hub/core/labels.py` (step 2), `hub/core/actions/labels.py` (step 6)
 - `tests/hub/core/test_labels.py` (moved, step 2)
 
 ### Modified
 
-- `config/label_config.py` (steps 1–12), `config/labels_schema.md`, `config/__init__.py` docstring
+- `config/label_config.py` (steps 1–13), `config/labels_schema.md`, `config/__init__.py` docstring
 - `jenkins_operations/console_log.py` (step 1: `status_labels` moves to config)
 - `workflow_utils/issue_helpers.py`, `workflow_utils/label_transitions.py`
 - `services/branch_info.py`, `services/issue_timeline/timeline.py`
@@ -126,19 +128,20 @@ imports only the standard library and `config.workflow_mapping`):
 ## Steps
 
 1. `status-` prefix rule in `config`
-2. Typed model, strict validation and cached accessor in `config`; hub switched; `hub/core/labels.py` deleted
-3. Ignore-label matching through the model (`ignore_reasons` takes the catalogue)
-4. Lookups by id and promotions: `label_transitions`, `analyse_issue`, `pr_health/checks`
-5. Hub raw readers and the bot-category pair
-6. Coordinator: `only_label_in`, `core`, `park`, `cycle`, `issue_stats`
-7. vscodeclaude: nested `VSCodeClaude` object
-8. `set-status` and its epilog
-9. `define-labels`
-10. iCoder branch info bar
-11. Issue timeline categories
-12. Delete the old helpers; guard test
-13. Hard-coded label names match the model
-14. Docs
+2. Pure move of the typed model into `config` (`move_symbol`); hub switched; `hub/core/labels.py` deleted
+3. Strict validation, cached accessor, read-only mappings, required `category`, `default_status: str`; lenient handling removed
+4. Ignore-label matching through the model (`ignore_reasons` takes the catalogue)
+5. Lookups by id and promotions: `label_transitions`, `analyse_issue`, `pr_health/checks`
+6. Hub raw readers and the bot-category pair
+7. Coordinator: `only_label_in`, `core`, `park`, `cycle`, `issue_stats`
+8. vscodeclaude: nested `VSCodeClaude` object
+9. `set-status` and its epilog
+10. `define-labels`
+11. iCoder branch info bar
+12. Issue timeline categories
+13. Delete the old helpers; guard test
+14. Hard-coded label names match the model
+15. Docs
 
 ## Constraints to keep in every step
 

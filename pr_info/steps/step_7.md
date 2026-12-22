@@ -1,4 +1,4 @@
-# Step 7 — vscodeclaude on the model: nested `VSCodeClaude` object
+# Step 7 — Coordinator on the model
 
 ## LLM prompt
 
@@ -7,97 +7,81 @@
 
 ## Goal
 
-The `vscodeclaude` block becomes a typed nested object, `None` when absent; the
-vscodeclaude package stops handing the raw block around. Its own loaders and lookup
-helpers are deleted.
+The coordinator's bot-pickup set, its eligibility filter (written twice in `core.py` and
+once more in `park.py`), the blocked-promotion targets, name → id and the category
+grouping all come from the model. `cycle.py` only loses lines.
 
 ## WHERE
 
-- `config/label_config.py` — `VSCodeClaude`; `StatusInfo.vscodeclaude`; `commands` and
-  `session_eligible` become properties; `_validate_shape` checks the block's fields.
-- `workflows/vscodeclaude/config.py` — delete `_load_labels_config`, `get_vscodeclaude_config`,
-  `get_status_internal_id` and the raw imports.
-- `workflows/vscodeclaude/issues.py` — delete `_load_labels_config`, `get_human_action_labels`;
-  `is_status_eligible_for_session`, `status_requires_linked_branch`, `_is_issue_eligible`,
-  `_filter_eligible_vscodeclaude_issues` read the model.
-- `workflows/vscodeclaude/__init__.py` — drop `get_human_action_labels` from imports and `__all__`.
-- `workflows/vscodeclaude/{helpers,startup_script,status_file,workspace}.py` — `get_vscodeclaude_config(status)`
-  → `.vscodeclaude` of `load_label_catalogue().status(status)`.
-- `workflows/vscodeclaude/status.py:17,569` — `get_status_internal_id(status)` → `labels.status(status)` and `.internal_id`.
-- `tests/hub/catalogue_config.py` and any other test data with a `vscodeclaude` block: add
-  `emoji`, `display_name`, `stage_short` (required by the schema).
+- `config/label_config.py` — `LabelCatalogue.only_label_in`.
+- `workflows/coordinator/core.py` — `_filter_eligible_issues`, `get_eligible_issues`.
+- `workflows/coordinator/park.py` — `issues_to_park`, `park_issues`.
+- `workflows/coordinator/cycle.py:18,285,349,367` — pass the catalogue.
+- `workflows/coordinator/issue_stats.py` — `group_issues_by_category`, `display_statistics`, the runner (~289).
 
 ## WHAT
 
 ```python
-@dataclass(frozen=True)
-class VSCodeClaude:
-    """The vscodeclaude block of a workflow label."""
-    emoji: str
-    display_name: str
-    stage_short: str
-    commands: tuple[str, ...] = ()
-    requires_branch: bool = False
+class LabelCatalogue:
+    def only_label_in(self, category: Category, labels: Iterable[str]) -> str | None:
+        """Return the issue's single label of ``category``; None for none or several."""
 
-@dataclass(frozen=True)
-class StatusInfo:
-    ...
-    vscodeclaude: VSCodeClaude | None = None
-    @property
-    def commands(self) -> tuple[str, ...]: ...      # () without the block
-    @property
-    def session_eligible(self) -> bool: ...         # bool(self.commands)
+# core.py
+def _is_eligible(issue: IssueData, labels: LabelCatalogue) -> bool:
+    """Exactly one bot_pickup label and not ignored (ignore label or open blocker)."""
 
-# workflows/vscodeclaude/issues.py — one-line reads of the model, kept because of their many callers
-def is_status_eligible_for_session(status: str) -> bool: ...
-def status_requires_linked_branch(status: str) -> bool: ...
+# park.py
+def issues_to_park(issues: list[IssueData], labels: LabelCatalogue) -> list[ParkCandidate]: ...
+def park_issues(repo_name, repo_identifier, issue_manager, candidates, labels: LabelCatalogue) -> list[int]: ...
+
+# issue_stats.py
+def group_issues_by_category(issues: list[IssueData], labels: LabelCatalogue) -> dict[str, dict[str, list[IssueData]]]: ...
+def display_statistics(grouped_issues, labels: LabelCatalogue, ...) -> None: ...
 ```
 
 ## HOW
 
-- `_status_info` builds `VSCodeClaude(...)` from the block, `None` without it; `step` stays derived
-  (first command, else `STEP_OF_LABEL`).
-- Validation (`_validate_shape`): when the block is present, `emoji`, `display_name`, `stage_short` are
-  required str; `commands` a list of str; `requires_branch` bool; `color` str. `color` is validated
-  but not stored: no code reads it (vulture), and `labels_schema.md` documents it (step 14).
-- `is_status_eligible_for_session(status)`: `(info := load_label_catalogue().status(status)) is not None and info.session_eligible`.
-  `status_requires_linked_branch(status)`: same lookup, `info.vscodeclaude is not None and info.vscodeclaude.requires_branch`.
-  No rule is re-implemented; both only resolve the name.
-- Display callers: `helpers.py` → `block.display_name if block else status.upper()`; `startup_script.py`
-  → `commands = list(block.commands) if block else []`, `emoji = block.emoji if block else "📋"`
-  (the list-of-str check there stays harmless or is removed as now guaranteed by validation — remove it
-  and its test); `status_file.py` → emoji; `workspace.py` → `stage_short`.
-- `_is_issue_eligible(issue, labels, github_username)`:
-  `labels.only_label_in("human_action", issue["labels"]) is not None and ignore_reason(issue, labels) is None and github_username in issue["assignees"]`.
-- A broken file raises `ValueError` from the accessor; in `issues.py` the existing cache-error handling
-  catches it and the API fallback fails too (accepted).
+- `core.py`: both functions call `load_label_catalogue()` once and filter with `_is_eligible`;
+  `_filter_eligible_issues` keeps its `state == "open"` check before it. `get_eligible_issues`
+  passes the catalogue to `issues_to_park`.
+- `park.py`: `targets = {to: blocked for _, to, blocked in labels.promotions() if blocked}`;
+  `pickup = labels.only_label_in("bot_pickup", issue["labels"])`;
+  `ignore_reason(issue, labels)`; ids via `labels.statuses[candidate.from_label].internal_id`.
+  Module still must not import `core` or `cycle`.
+- `cycle.py`: `labels = load_label_catalogue()` replaces the raw load (same line count or fewer);
+  pass `labels` to `issues_to_park` / `park_issues`. Do not add lines.
+- `issue_stats.py`: categories from `info.category`, display order from `labels.statuses.values()`;
+  valid status labels = `labels.statuses`.
+- Keep `get_promotions` in `label_config.py`: define-labels still uses it until step 10.
+- Remove now-unused raw imports in these modules.
 
 ## ALGORITHM
 
 ```
-block = entry.get("vscodeclaude")
-vsc = None if block is None else VSCodeClaude(block["emoji"], block["display_name"], block["stage_short"],
-                                              tuple(block.get("commands", ())), bool(block.get("requires_branch", False)))
-step = vsc.commands[0] if vsc and vsc.commands else STEP_OF_LABEL.get(name)
+only_label_in(category, labels):
+    found = {l for l in labels if (info := self.status(l)) is not None and info.category == category}
+    return next(iter(found)) if len(found) == 1 else None
+_is_eligible(issue, labels):
+    return labels.only_label_in("bot_pickup", issue["labels"]) is not None and ignore_reason(issue, labels) is None
 ```
 
 ## DATA
 
-`VSCodeClaude | None` on every `StatusInfo`.
+`str | None`; the grouped dict keeps today's shape (`human_action` / `bot_pickup` / `bot_busy` / `errors`).
 
 ## TESTS
 
-- `tests/config/test_label_catalogue.py`: block → object; absent → `None`; `commands`/`session_eligible`
-  properties; validation cases (missing `emoji`, non-bool `requires_branch`, non-str `color`).
-- `tests/workflows/vscodeclaude/test_types.py` `TestLabelsJsonVscodeclaudeMetadata`: read
-  `load_label_catalogue()` instead of opening `labels.json`; same assertions on the typed fields.
-- `tests/workflows/vscodeclaude/conftest.py`, `test_config.py`, `test_helpers.py`, `test_issues.py`,
-  `test_issues_eligibility.py`, `test_startup_script.py`, `test_status*.py`, `test_workspace*.py`,
-  `test_assessment_*.py`, `test_cleanup_outcomes.py`, `test_rate_limit_reraise.py`: patches of
-  `get_vscodeclaude_config` / `_load_labels_config` / `get_status_internal_id` /
-  `get_human_action_labels` become patches of `load_label_catalogue` in the consuming module
-  (or none with the shipped labels).
-- `tests/hub/test_awaiting_blocker_loop.py`, `tests/workflows/coordinator/test_issue_stats.py`:
-  remove their uses of the deleted vscodeclaude helpers.
-- Hub tests whose data lacks the three block fields.
+- `tests/config/test_label_catalogue.py`: `only_label_in` — none, one, two of the category, a label of
+  another category, an unknown `status-*` label.
+- `tests/workflows/coordinator/test_core_eligibility.py`: patches of `load_labels_config` /
+  `get_labels_config_path` become `core.load_label_catalogue` patched with
+  `lambda: catalogue_from_config(data)` (data from `minimal_labels_config()` plus entries as needed),
+  or the shipped labels.
+- `tests/workflows/coordinator/test_park.py`, `test_issue_stats.py`,
+  `tests/cli/commands/coordinator/test_issue_stats_cli.py`; coordinator cycle tests that pass
+  `labels_config` dicts to `issues_to_park` / `park_issues`.
+- `tests/hub/test_awaiting_blocker_loop.py:118,128`: it passes a raw `labels_config` dict
+  (`load_labels_config(get_labels_config_path())`) to `issues_to_park`; pass `load_label_catalogue()` instead
+  and drop the raw imports.
+- `tests/hub/core/cycles/` tests that call into `coordinator.cycle` if they patch the raw loader.
 - Slow / integration tests: none.

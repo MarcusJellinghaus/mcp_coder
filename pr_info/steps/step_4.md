@@ -1,4 +1,4 @@
-# Step 4 — Lookups by id and promotion targets: `label_transitions`, `analyse_issue`, `pr_health/checks`
+# Step 4 — Ignore-label matching through the model
 
 ## LLM prompt
 
@@ -7,78 +7,111 @@
 
 ## Goal
 
-id ↔ name and a label's `/approve` targets are answered by the model. The workflow-side
-readers (`label_transitions`, through which all workflows change labels, plus
-`analyse_issue` and `pr_health/checks`) stop reading raw config.
+The ignore-label rules (case-insensitive match, issue order, epic flag) exist once, in
+`LabelCatalogue`. `ignore_reasons` stays in `workflow_utils` (it also covers blockers) but
+its label matching comes from the model. Every caller passes the catalogue instead of a list of names.
 
 ## WHERE
 
-- `config/label_config.py` — `StatusInfo.promotes_to`, `StatusInfo.promotes_to_when_blocked`;
-  `LabelCatalogue.by_id`. (`promotions()` lands in step 5 with its first user.)
-- `workflow_utils/label_transitions.py` — Step 4/5 of `update_workflow_label`.
-- `workflows/analyse_issue/approval.py` — `_targets` (line ~133) and the run check (line ~257, 286).
-- `workflows/analyse_issue/definition.py` — `busy_label_name`.
-- `workflows/analyse_issue/steps.py` — status ids of the issue (line ~180).
-- `workflows/pr_health/checks.py` — `label_names[...]` (line ~144), inside the existing `try`.
-- `get_promotions` stays in `label_config.py` until its last raw users (steps 5, 6, 9) switch.
+- `config/label_config.py` — `LabelCatalogue` changes (below); `catalogue_from_config` builds the
+  `IgnoreLabel` tuple itself; delete `get_ignore_label_names`, `ignore_labels_by_name`,
+  `get_epic_label_names` once unused (`get_ignore_label_specs` and `get_ignore_status_label_names`
+  stay for `define-labels` until step 10).
+- `workflow_utils/issue_helpers.py` — `ignore_reason`, `ignore_reasons` signatures.
+- Callers of `ignore_reason(s)`:
+  - hub: `hub/core/dependency_chart.py:200`, `links.py:205`, `assess/awaiting_blocker.py:62`,
+    `assess/hold.py:107` (and its `ignore_specs.get(name.lower())` → `ignore_label(name)`),
+    `assess/priority.py:34`, `assess/pr_cell.py:111`, `assess/whose_turn.py:108`,
+    `cycles/launch_bot.py:326-339` (raw `get_ignore_label_names(load_labels_config(...))` → `load_label_catalogue()`,
+    keep the `except ValueError` that skips the waiting rule).
+  - `hub/core/watch/epic_run.py` — `_is_epic` deleted, use `labels.has_epic_label(issue["labels"])`.
+  - `hub/ui/legend.py:171` — iterate `catalogue.ignore_labels` (now the specs, file order).
+  - `workflows/coordinator/core.py` (two `ignore = {...lower()...}` blocks), `park.py`, `issue_stats.py`
+    (log line lists `[spec.name for spec in catalogue.ignore_labels]`).
+  - `workflows/pr_health/checks.py:130` (inside the existing `try`).
+  - `workflows/vscodeclaude/issues.py` — delete `get_ignore_labels` and `get_matching_ignore_label`.
+    Only `_is_issue_eligible` takes the catalogue (replacing its `ignore_labels_set` parameter).
+    `_filter_eligible_vscodeclaude_issues(all_issues, github_username)` and
+    `get_cached_eligible_vscodeclaude_issues` keep their signatures, so their callers
+    (`eligible_launch.py:129`, `issues.py:268,386`, tests) don't change: `_filter_eligible_vscodeclaude_issues`
+    calls `load_label_catalogue()` itself and passes it to `_is_issue_eligible`. In
+    `get_cached_eligible_vscodeclaude_issues` that call runs inside its existing `try` (line ~305), so a
+    broken file's `ValueError` is handled as a cache error, as step 8 expects.
+    `assessment.py` and `session_restart.py` replace their `ignore_labels` set with
+    `load_label_catalogue()` and `get_matching_ignore_label(...)` with
+    `next(iter(catalogue.ignore_labels_on(issue["labels"])), None)`.
+  - `workflows/analyse_issue/approval.py:261,271` — epic part only:
+    `is_epic=load_label_catalogue().has_epic_label(written["labels"])` (the rest of the module changes in step 5).
+- Modules that still read raw config for other things (coordinator, vscodeclaude) call
+  `load_label_catalogue()` in addition, until their own step.
 
 ## WHAT
 
 ```python
 @dataclass(frozen=True)
-class StatusInfo:
-    ...
-    promotes_to: str | None = None
-    promotes_to_when_blocked: str | None = None
-
 class LabelCatalogue:
-    def by_id(self, internal_id: str) -> StatusInfo:
-        """Return the workflow label with this internal id; KeyError when unknown."""
+    statuses: Mapping[str, StatusInfo]
+    default_status: str
+    ignore_labels: tuple[IgnoreLabel, ...]          # was tuple[str, ...]; now the specs, file order
+    favourite_labels: frozenset[str]
+    # ignore_specs is deleted; ignore_label() replaces it
+
+    def ignore_label(self, name: str) -> IgnoreLabel | None: ...      # matched with lower()
+    def ignore_labels_on(self, labels: Iterable[str]) -> tuple[str, ...]: ...  # issue order, as written
+    def has_epic_label(self, labels: Iterable[str]) -> bool: ...
+    def ignore_status_label(self, labels: Iterable[str]) -> IgnoreLabel | None: ...  # file order, unchanged behaviour
+
+# workflow_utils/issue_helpers.py
+def ignore_reason(issue: IssueData, labels: LabelCatalogue) -> str | None: ...
+def ignore_reasons(label_names: Iterable[str], blocked: bool, labels: LabelCatalogue) -> list[str]: ...
 ```
 
 ## HOW
 
-- No extra lookup field: `by_id` scans `statuses.values()`; raise `KeyError(internal_id)` when absent
-  (same as today's `id_to_name[...]`).
-- Must-exist lookups by name use `catalogue.statuses[name]`; optional ones `catalogue.status(name)`.
-- `label_transitions.update_workflow_label`:
-  `labels = load_label_catalogue()` inside the existing `try`; look up both ids with
-  `by_id` in a `try/except KeyError` that logs the same "Label ID '…' not found in configuration.
-  Available IDs: […]" error and returns `False`; `labels_to_clear = set(labels.statuses) - {to_name}`.
-  A broken file now raises `ValueError` inside the outer `try` → logged, returns `False` (accepted).
-- `approval._targets`: `current = labels.by_id(SUCCESS_LABEL_ID)`; raise `ValueError` when
-  `current.promotes_to_when_blocked is None`; return
-  `labels.statuses[current.promotes_to].internal_id, labels.statuses[current.promotes_to_when_blocked].internal_id`.
-- `approval` run check: `busy_name = labels.by_id(...).name`; `status_labels = [n for n in written["labels"] if n in labels.statuses]`;
-  `label_name = labels.by_id(decision.label_id).name if decision.label_id else ""`.
-- `definition.busy_label_name(label_id)`: `return load_label_catalogue().by_id(label_id).name`.
-- `steps.py`: `status_ids = [info.internal_id for name in issue["labels"] if (info := labels.status(name))]`.
-- `pr_health/checks.py`: `labels = load_label_catalogue()` (it already loads it for ignore matching since step 3);
-  `labels.by_id("pr_review_comments").name`, `labels.by_id("pr_created").name`.
+- No extra lookup field: `ignore_label` scans `self.ignore_labels` (a handful of entries).
+  `ignore_status_label` iterates `self.ignore_labels` (file order) and checks `spec.name.lower()`
+  against the issue's lower-cased labels, returning the spec with the issue's spelling as today.
+- `ignore_reasons` keeps its blocker logic (`_BLOCKER_EXEMPT`) and its return order; only
+  `ignore = {...}` / the comprehension is replaced by `list(labels.ignore_labels_on(names))`.
+- Ignore labels compare with `lower()`; favourites keep `casefold()` — do not unify.
 
 ## ALGORITHM
 
 ```
-by_id(internal_id):
-    for info in self.statuses.values():
-        if info.internal_id == internal_id: return info
-    raise KeyError(internal_id)
+ignore_label(name):          key = name.lower(); return next((s for s in self.ignore_labels if s.name.lower() == key), None)
+ignore_labels_on(labels):    return tuple(l for l in labels if self.ignore_label(l) is not None)
+has_epic_label(labels):      return any((s := self.ignore_label(l)) is not None and s.epic for l in labels)
+ignore_reasons(names, blocked, labels):
+    reasons = list(labels.ignore_labels_on(names))
+    if blocked and not any(n in _BLOCKER_EXEMPT for n in names): reasons.append(BLOCKED_BY_DEPENDENCY)
 ```
 
 ## DATA
 
-`StatusInfo` (must exist) from `by_id`; `promotes_to` / `promotes_to_when_blocked` are label names or `None`.
+`ignore_labels_on` → `tuple[str, ...]` (names as written on the issue); `ignore_label` →
+`IgnoreLabel | None` (the configured spelling).
 
 ## TESTS
 
-- `tests/config/test_label_catalogue.py`: `by_id` hit and `KeyError`; `promotes_to*` read, `None`
-  when absent; shipped file: `status-01:created` promotes to `status-02:awaiting-planning`
-  / `status-01b:analysed-awaiting-blocker`.
-- `tests/workflow_utils/test_label_transitions.py`, `test_label_transitions_levels.py`: patch
-  `label_transitions.load_label_catalogue` (or use the shipped labels) instead of the raw loader;
-  unknown id → `False` with the same log message; a builder `ValueError` → `False`.
-- `tests/workflows/analyse_issue/test_approval_check.py`, `test_definition.py`, `test_finish.py`,
-  `test_steps.py`; `tests/workflows/pr_health/test_checks*.py`.
-- `tests/workflows/{create_plan,create_pr,fix_ci,fix_conflict,implement}/test_output_lines.py` patch the
-  label loaders used by `label_transitions`: switch them to `load_label_catalogue`.
+- `tests/config/test_label_catalogue.py`: `ignore_label` ignores case and returns the configured
+  spelling; `ignore_labels_on` keeps issue order and the issue's spelling; `has_epic_label`;
+  replace the `ignore_specs` tests.
+- `tests/workflow_utils/test_issue_helpers.py`: pass `catalogue_from_config(minimal_labels_config())`
+  (or the shipped catalogue) instead of name lists; same expectations.
+- Hub: `tests/hub/core/assess/test_hold.py`, `test_priority.py`, `test_awaiting_blocker.py`,
+  `test_whose_turn.py`, `tests/hub/core/watch/test_epic_run.py`, `tests/hub/ui/test_legend.py`,
+  `tests/hub/core/cycles/test_launch_bot_warning.py` (its `ignore_labels` fixture patches
+  `launch_bot.load_label_catalogue` instead of the raw loader).
+- Coordinator / pr_health / vscodeclaude: `tests/workflows/coordinator/test_core_eligibility.py`,
+  `test_park.py`, `test_issue_stats.py`, `tests/cli/commands/coordinator/test_issue_stats_cli.py`,
+  `tests/workflows/pr_health/test_checks*.py`, `tests/workflows/vscodeclaude/test_issues*.py`,
+  `test_assessment_*.py`, `test_cleanup_outcomes.py`, `test_rate_limit_reraise.py`,
+  `tests/workflows/analyse_issue/test_approval_check.py`. Patches of `get_ignore_label_names` /
+  `get_ignore_labels` become patches of `load_label_catalogue` in the consuming module.
+- `tests/hub/test_awaiting_blocker_loop.py`: it calls `_filter_eligible_vscodeclaude_issues([issue], "me")`
+  and reads `load_labels_config(get_labels_config_path())`. Check it still passes with the eligibility filter's
+  ignore matching from the shipped catalogue; its `issues_to_park` calls change in step 7.
+- `tests/workflows/vscodeclaude/test_closed_issues_integration.py`: calls `_filter_eligible_vscodeclaude_issues`;
+  patches of `get_ignore_label_names` / `_load_labels_config` used for its ignore labels become patches of
+  `issues.load_label_catalogue`.
 - Slow / integration tests: none.

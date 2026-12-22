@@ -1,4 +1,4 @@
-# Step 9 — `define-labels` on the model
+# Step 9 — `set-status` and its help epilog on the model
 
 ## LLM prompt
 
@@ -7,91 +7,58 @@
 
 ## Goal
 
-`gh-tool define-labels` (create, init, validate, GitHub Actions) uses the model like every
-other reader. Validation happens in the builder; the command keeps its two separate
-messages for a missing file and for invalid JSON.
+`mcp-coder set-status` and its help text read labels through the model. The epilog is
+built when the parser is configured: it stays import-light, and a failure shows the
+fallback text instead of breaking the CLI.
 
 ## WHERE
 
-- `config/label_config.py` — `HubLabel`; `LabelCatalogue.hub_labels`; `favourite_labels` becomes a
-  property derived from `hub_labels`; `StatusInfo.stale_timeout_minutes`.
-- `cli/commands/define_labels.py` — `execute_define_labels` (lines ~161-249).
-- `cli/commands/define_labels_actions.py` — delete `build_promotions`; `write_github_actions`.
-- `cli/commands/define_labels_validation.py` — `validate_issues`.
-- `config/label_config.py` — delete `get_promotions`, `get_ignore_status_label_names` and
-  `get_ignore_label_specs` (last users gone).
+- `cli/set_status_epilog.py` — `format_status_labels`, `build_set_status_epilog`.
+- `cli/commands/set_status.py` — `validate_status_label` and `execute_set_status` (lines ~46, 208, 231-244).
 
 ## WHAT
 
 ```python
-@dataclass(frozen=True)
-class HubLabel:
-    """One hub_labels entry: a display marker, created by define-labels when missing."""
-    name: str
-    color: str
-    description: str
-    pinned: bool = False
+# cli/set_status_epilog.py
+def format_status_labels(labels: LabelCatalogue) -> str: ...
+def build_set_status_epilog() -> str: ...   # unchanged signature
 
-class LabelCatalogue:
-    hub_labels: tuple[HubLabel, ...] = ()       # file order, configured spelling
-    @property
-    def favourite_labels(self) -> frozenset[str]: ...   # casefolded names of pinned hub labels
-
-class StatusInfo:
-    stale_timeout_minutes: int | None = None
-
-# cli/commands/define_labels_actions.py
-def write_github_actions(project_dir: Path, labels: LabelCatalogue, dry_run: bool = False,
-                         issue_conversation: bool = False) -> list[str]: ...
-# cli/commands/define_labels_validation.py
-def validate_issues(issues: list[IssueData], labels: LabelCatalogue, issue_manager: IssueManager,
-                    dry_run: bool = False) -> ValidationResults: ...
+# cli/commands/set_status.py
+def validate_status_label(label: str, labels: LabelCatalogue) -> tuple[bool, str | None]: ...
 ```
 
 ## HOW
 
-- `execute_define_labels`:
-  ```python
-  try:
-      labels = load_label_catalogue()
-  except FileNotFoundError as exc:
-      raise ValueError(f"Configuration file not found: {exc}") from exc
-  except json.JSONDecodeError as e:
-      raise ValueError(f"Invalid JSON in configuration file: {e}") from e
-  ```
-  A rule break raises `ValueError` from the builder (as `validate_labels_config` did); remove the explicit
-  `validate_labels_config(...)` call and the "No label with 'default: true'" branch (the builder guarantees it).
-- Workflow labels: `[(s.name, s.color, s.description) for s in labels.statuses.values()]`;
-  create-only: `[(x.name, x.color, x.description) for x in (*labels.ignore_labels, *labels.hub_labels)]`;
-  default: `labels.default_status`; names: `set(labels.statuses)`.
-- `write_github_actions`: `default_label = labels.default_status`; `promotions = list(labels.promotions())`;
-  `ignore_status = [s.name for s in labels.ignore_labels if s.ignore_status]` bound once and passed to both
-  generators; `labels.by_id(i).name` for `COMMAND_SOURCE_LABEL_IDS` / `COMMAND_TARGET_LABEL_IDS`.
-- `validate_issues`: `info = labels.status(label_name)`; `info.category == "bot_busy"`, `info.stale_timeout_minutes`.
-- Builder: `_status_info` reads `stale_timeout_minutes`; `_validate_shape` requires it to be an int (not bool) when present;
-  hub labels are built as `HubLabel` (validation already covers them); `favourite_labels` property =
-  `frozenset(h.name.casefold() for h in self.hub_labels if h.pinned)`.
+- `set_status_epilog.py` imports only `LabelCatalogue, load_label_catalogue` from
+  `..config.label_config` (stdlib-only module, so the parser stays cheap).
+- `build_set_status_epilog`: `return format_status_labels(load_label_catalogue())` inside the existing
+  broad `try`; fallback text unchanged. A broken file → fallback (accepted).
+- `format_status_labels`: iterate `labels.statuses.values()`; keep the "No labels configured." branch
+  only if reachable — validation requires a default label, so `statuses` is never empty: remove the branch and its test.
+- `set_status.py`: `labels = load_label_catalogue()` once; `valid = label in labels.statuses`;
+  the local set `status_labels = {...}` becomes `all_status_names = set(labels.statuses)` (avoid shadowing
+  the config function name); the no-args path prints `format_status_labels(load_label_catalogue())`.
+- Remove the raw imports.
 
 ## ALGORITHM
 
-none beyond the lookups above.
+```
+infos = list(labels.statuses.values())
+width = max(len(i.name) for i in infos) + 2
+lines = ["Available status labels:"] + [f"  {i.name:<{width}} {i.description}" for i in infos]
+return "\n".join(lines)
+```
 
 ## DATA
 
-The `(name, color, description)` tuples passed to `apply_labels` are unchanged in content and order.
+Same text output as today for the shipped file.
 
 ## TESTS
 
-- `tests/config/test_label_catalogue.py`: `hub_labels` with configured spelling, colour, description and
-  unpinned entries; `favourite_labels` still casefolded; `stale_timeout_minutes` read; non-int rejected.
-- `tests/config/test_hub_labels.py`, `test_label_config_promotions.py`, `test_label_config_ignore.py`:
-  move assertions on the deleted helpers to the model.
-- `tests/cli/commands/test_define_labels.py`, `test_define_labels_actions.py`,
-  `test_define_labels_analyse_auto.py`, `test_define_labels_config.py`, `test_define_labels_execute.py`,
-  `test_define_labels_flag.py`, `test_define_labels_summary.py`, `test_define_labels_sync.py`,
-  `test_define_labels_validation.py`, `tests/cli/commands/conftest.py`: pass catalogues built with
-  `catalogue_from_config(...)`; patches of `load_labels_config` / `get_labels_config_path` become
-  `define_labels.load_label_catalogue`. Keep the two error-message tests: the patched accessor raises
-  `FileNotFoundError` / `json.JSONDecodeError` and the messages stay as today.
-- `tests/config/test_issue_approve_skill_table.py`: if it uses `get_promotions`, use `load_label_catalogue().promotions()`.
-- Slow / integration tests: none (GitHub calls stay mocked).
+- `tests/cli/test_set_status_epilog.py`: build the input with `catalogue_from_config(minimal_labels_config())`;
+  fallback test patches `set_status_epilog.load_label_catalogue` to raise `ValueError`.
+- `tests/cli/commands/test_set_status.py`, `test_set_status_execute.py`, `test_set_status_from_status.py`,
+  `tests/cli/conftest.py`, `tests/cli/commands/conftest.py`: raw `labels_config` dicts and patches of
+  `load_labels_config` / `get_labels_config_path` become catalogues and patches of
+  `set_status.load_label_catalogue`.
+- Slow / integration tests: none.
