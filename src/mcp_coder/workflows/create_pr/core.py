@@ -2,7 +2,8 @@
 
 Phase A opens the PR (prerequisites, rebase, summary, cleanup, PR creation)
 or resumes when the branch already has an open PR. Phase B checks
-mergeability, waits for CI and applies the final label. Each phase is a
+mergeability, waits for CI and ends with the auto-merge (the shared merge
+check, review state included) or the final label. Each phase is a
 separate runtime call with its own definition, so a crash in phase B, where
 the PR already exists, sets ``pr_created`` instead of ``pr_creating_failed``.
 """
@@ -83,16 +84,18 @@ def post_creation_checks(run: RunContext) -> int:
 
     No fixing. If this phase pushed new commits (a rebase), the PR description
     is refreshed before any merge or label; the refresh never changes the
-    outcome. With ``run.auto_merge`` and CI really green on HEAD, the merge
-    outcome decides the final label.
+    outcome. With ``run.auto_merge`` and CI really green on HEAD, the
+    auto-merge runs the shared merge check (alert gate, review state, head)
+    and its outcome decides the final label.
 
     Args:
         run: The run context.
 
     Returns:
         Exit code: 1 on the auto-merge outcomes "pr_merge_conflict" /
-        "merge_failed", on "merge_conflict" with no label written, or when the
-        label write fails, else 0.
+        "merge_failed" and on an unreadable review state ("pr_created"), on
+        "merge_conflict" with no label written, or when the label write
+        fails, else 0.
     """
     branch = start_post_creation(run)
     if branch is None:
@@ -152,7 +155,8 @@ def run_create_pr_workflow(
         could not be applied, on merge_conflict with no label written (no
         ``update_issue_labels`` or no linked issue), when phase A fails, or
         when either phase crashes. With ``auto_merge``, the merge outcome
-        decides: 1 on pr_merge_conflict (74) / merge_failed (99f).
+        decides: 1 on pr_merge_conflict (74) / merge_failed (99f) and on an
+        unreadable review state (pr_created, 10).
 
     Note:
         Phase A runs under ``PHASE_A``: a failure is reported with
