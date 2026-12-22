@@ -559,6 +559,15 @@ class LabelCatalogue:
                 return info
         raise KeyError(internal_id)
 
+    def only_label_in(self, category: Category, labels: Iterable[str]) -> str | None:
+        """Return the issue's single label of ``category``; None for none or several."""
+        found = {
+            label
+            for label in labels
+            if (info := self.status(label)) is not None and info.category == category
+        }
+        return next(iter(found)) if len(found) == 1 else None
+
     def promotions(self) -> tuple[Promotion, ...]:
         """Every workflow label with promotes_to, in file order.
 

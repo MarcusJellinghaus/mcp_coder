@@ -9,12 +9,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any, cast
 
-from mcp_coder.config.label_config import (
-    get_labels_config_path,
-    get_promotions,
-    load_label_catalogue,
-    load_labels_config,
-)
+from mcp_coder.config.label_config import LabelCatalogue, load_label_catalogue
 from mcp_coder.hub.core.assess import CONTRIBUTORS
 from mcp_coder.hub.core.assess.base import assess_row
 from mcp_coder.hub.core.links import LINK_INDEX_BUILDERS, build_links
@@ -69,13 +64,13 @@ def _relabel(issue: IssueData, old: str, new: str) -> IssueData:
     return cast(IssueData, data)
 
 
-def _approve(issue: IssueData, labels_config: dict[str, Any]) -> str:
+def _approve(issue: IssueData, labels: LabelCatalogue) -> str:
     """Return the label a simulated ``/approve`` moves ``issue`` to.
 
     ``promotes_to_when_blocked`` while the issue has an open blocker and the
     label defines one, else ``promotes_to``.
     """
-    for current, to, blocked in get_promotions(labels_config):
+    for current, to, blocked in labels.promotions():
         if current in issue["labels"]:
             return blocked if has_open_blocker(issue) and blocked else to
     raise AssertionError(f"no promotion for {issue['labels']}")
@@ -111,21 +106,21 @@ def _hub_row(issue: IssueData, blocker: IssueData, rows: list[StatusRow]) -> Row
 
 
 def test_ignore_label_alone_never_parks() -> None:
-    labels_config = load_labels_config(get_labels_config_path())
+    labels = load_label_catalogue()
     unblocked = _issue(1, (S02, "wait"), open_count=0, refs=[])
     blocked = _issue(1, (S02, "wait"), open_count=1, refs=[_ref(2, "open")])
 
-    assert not issues_to_park([unblocked], labels_config)
-    assert not issues_to_park([blocked], labels_config)
+    assert not issues_to_park([unblocked], labels)
+    assert not issues_to_park([blocked], labels)
 
 
 def test_park_wait_reanalyse_approve_loop() -> None:
-    labels_config = load_labels_config(get_labels_config_path())
+    labels = load_label_catalogue()
     blocker = make_issue(2)
     issue = _issue(1, (S02,), open_count=1, refs=[_ref(2, "open")])
 
     # Park: the coordinator moves the blocked status-02 issue to status-01b.
-    candidates = issues_to_park([issue], labels_config)
+    candidates = issues_to_park([issue], labels)
     assert [c.to_label for c in candidates] == [S01B]
     issue = _relabel(issue, S02, S01B)
     blocked = issue
@@ -159,7 +154,7 @@ def test_park_wait_reanalyse_approve_loop() -> None:
     assert "blocker #2 closed — re-analysis" in row.why
 
     # Approve: stays parked while blocked, else moves on to the coordinator.
-    assert _approve(blocked, labels_config) == S01B
-    assert _approve(issue, labels_config) == S02
+    assert _approve(blocked, labels) == S01B
+    assert _approve(issue, labels) == S02
     issue = _relabel(issue, S01B, S02)
     assert _filter_eligible_issues([issue]) == [issue]

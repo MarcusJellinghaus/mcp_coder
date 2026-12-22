@@ -461,3 +461,49 @@ def test_promotions_empty_without_promotes_to() -> None:
 def test_bundled_promotions_match_get_promotions() -> None:
     expected = get_promotions(load_labels_config(get_labels_config_path()))
     assert load_label_catalogue().promotions() == tuple(expected)
+
+
+def _two_pickup_catalogue() -> Any:
+    config = minimal_labels_config()
+    config["workflow_labels"].append(
+        {
+            "internal_id": "plan_ready",
+            "name": "status-05:plan-ready",
+            "color": "6ee7b7",
+            "description": "Ready to implement",
+            "category": "bot_pickup",
+        }
+    )
+    return catalogue_from_config(config)
+
+
+@pytest.mark.parametrize(
+    ("issue_labels", "expected"),
+    [
+        pytest.param([], None, id="none"),
+        pytest.param(["bug"], None, id="no-status"),
+        pytest.param(
+            ["bug", "status-02:awaiting-planning"],
+            "status-02:awaiting-planning",
+            id="one",
+        ),
+        pytest.param(
+            ["status-02:awaiting-planning", "status-05:plan-ready"], None, id="two"
+        ),
+        pytest.param(
+            ["status-02:awaiting-planning", "status-02:awaiting-planning"],
+            "status-02:awaiting-planning",
+            id="same-twice",
+        ),
+        pytest.param(["status-03:planning"], None, id="other-category"),
+        pytest.param(
+            ["status-03:planning", "status-05:plan-ready"],
+            "status-05:plan-ready",
+            id="one-plus-other-category",
+        ),
+        pytest.param(["status-99:unknown"], None, id="unknown-status"),
+    ],
+)
+def test_only_label_in(issue_labels: list[str], expected: str | None) -> None:
+    catalogue = _two_pickup_catalogue()
+    assert catalogue.only_label_in("bot_pickup", issue_labels) == expected

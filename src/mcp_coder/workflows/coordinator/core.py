@@ -11,11 +11,7 @@ from enum import Enum
 
 from mcp_coder.config.workflow_mapping import WORKFLOW_MAPPING
 
-from ...config.label_config import (
-    get_labels_config_path,
-    load_label_catalogue,
-    load_labels_config,
-)
+from ...config.label_config import LabelCatalogue, load_label_catalogue
 from ...jenkins_operations.client import JenkinsClient
 from ...jenkins_operations.diagnostics import job_url_path
 from ...jenkins_operations.executor import build_jenkins_label
@@ -46,6 +42,19 @@ def stage_index(issue: IssueData) -> int:
     return len(PRIORITY_ORDER)
 
 
+def _is_eligible(issue: IssueData, labels: LabelCatalogue) -> bool:
+    """Tell whether the coordinator may dispatch ``issue``.
+
+    Returns:
+        True with exactly one bot_pickup label and no ignore reason
+        (ignore label or open native blocker).
+    """
+    return (
+        labels.only_label_in("bot_pickup", issue["labels"]) is not None
+        and ignore_reason(issue, labels) is None
+    )
+
+
 def _filter_eligible_issues(issues: list[IssueData]) -> list[IssueData]:
     """Filter issues for eligibility (same logic as get_eligible_issues).
 
@@ -53,44 +62,14 @@ def _filter_eligible_issues(issues: list[IssueData]) -> list[IssueData]:
         issues: List of issues to filter
 
     Returns:
-        Eligible issues in input order; the coordinator sorts globally.
+        Eligible open issues in input order; the coordinator sorts globally.
     """
-    # Load label configuration
-    labels_config = load_labels_config(get_labels_config_path())
-
-    # Extract bot_pickup labels and ignore_labels
-    bot_pickup_labels = set()
-    for label in labels_config["workflow_labels"]:
-        if label["category"] == "bot_pickup":
-            bot_pickup_labels.add(label["name"])
-
     labels = load_label_catalogue()
-
-    # Filter issues (only open state)
-    eligible_issues = []
-    for issue in issues:
-        # Skip if not open
-        if issue.get("state") != "open":
-            continue
-
-        issue_labels = set(issue["labels"])
-
-        # Count bot_pickup labels on this issue
-        bot_pickup_count = len(issue_labels & bot_pickup_labels)
-
-        # Skip if not exactly one bot_pickup label
-        if bot_pickup_count != 1:
-            continue
-
-        # Skip if it has an ignore label (compared ignoring case)
-        # or an open native blocker
-        if ignore_reason(issue, labels) is not None:
-            continue
-
-        # Issue is eligible
-        eligible_issues.append(issue)
-
-    return eligible_issues
+    return [
+        issue
+        for issue in issues
+        if issue.get("state") == "open" and _is_eligible(issue, labels)
+    ]
 
 
 def get_eligible_issues(
@@ -112,42 +91,15 @@ def get_eligible_issues(
         coordinator sorts globally.
 
     """
-    # Load label configuration
-    labels_config = load_labels_config(get_labels_config_path())
-
-    # Extract bot_pickup labels (labels with category="bot_pickup")
-    bot_pickup_labels = set()
-    for label in labels_config["workflow_labels"]:
-        if label["category"] == "bot_pickup":
-            bot_pickup_labels.add(label["name"])
-
     labels = load_label_catalogue()
 
     # Query all open issues (exclude pull requests)
     all_issues = issue_manager.list_issues(state="open", include_pull_requests=False)
     logger.debug(f"Found {len(all_issues)} open issues")
     if parked is not None:
-        parked.extend(issues_to_park(all_issues, labels_config))
+        parked.extend(issues_to_park(all_issues, labels))
 
-    # Filter issues
-    eligible_issues = []
-    for issue in all_issues:
-        issue_labels = set(issue["labels"])
-
-        # Count bot_pickup labels on this issue
-        bot_pickup_count = len(issue_labels & bot_pickup_labels)
-
-        # Skip if not exactly one bot_pickup label
-        if bot_pickup_count != 1:
-            continue
-
-        # Skip if it has an ignore label (compared ignoring case)
-        # or an open native blocker
-        if ignore_reason(issue, labels) is not None:
-            continue
-
-        # Issue is eligible
-        eligible_issues.append(issue)
+    eligible_issues = [issue for issue in all_issues if _is_eligible(issue, labels)]
 
     logger.debug(f"Filtered to {len(eligible_issues)} eligible issues")
 

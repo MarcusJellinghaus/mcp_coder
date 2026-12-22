@@ -1,19 +1,42 @@
+from collections.abc import Callable
 from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
 
+from mcp_coder.config.label_config import LabelCatalogue, catalogue_from_config
 from mcp_coder.workflows.coordinator import PRIORITY_ORDER, get_eligible_issues
 from mcp_coder.workflows.coordinator.core import _filter_eligible_issues, stage_index
 from mcp_coder.workflows.coordinator.park import ParkCandidate
 from tests.github_factories import BLOCKER_CASES, make_issue_data
+from tests.label_data import minimal_labels_config
 
-_BLOCKER_LABELS_CONFIG = {
-    "workflow_labels": [
-        {"name": "status-02:awaiting-planning", "category": "bot_pickup"},
-    ],
-    "ignore_labels": [{"name": "blocked"}],
-}
+_CATALOGUE_TARGET = "mcp_coder.workflows.coordinator.core.load_label_catalogue"
+
+
+def _workflow_label(internal_id: str, name: str, category: str) -> dict[str, Any]:
+    return {
+        "internal_id": internal_id,
+        "name": name,
+        "color": "000000",
+        "description": internal_id,
+        "category": category,
+    }
+
+
+def _loader(*extra: dict[str, Any]) -> Callable[[], LabelCatalogue]:
+    """Return a ``load_label_catalogue`` stand-in: the minimal config plus ``extra``.
+
+    The minimal config has ``status-02:awaiting-planning`` (bot_pickup), the
+    ignore label ``blocked`` and one human_action and one bot_busy label.
+    """
+    config = minimal_labels_config()
+    config["workflow_labels"].extend(extra)
+    catalogue = catalogue_from_config(config)
+    return lambda: catalogue
+
+
+_READY_PR = _workflow_label("ready_pr", "status-08:ready-pr", "bot_pickup")
 
 
 class TestStageIndex:
@@ -54,15 +77,8 @@ class TestStageIndex:
 class TestFilterEligibleIssues:
     """_filter_eligible_issues keeps input order."""
 
-    @patch("mcp_coder.workflows.coordinator.core.load_labels_config")
-    def test_keeps_input_order(self, mock_load_config: MagicMock) -> None:
-        mock_load_config.return_value = {
-            "workflow_labels": [
-                {"name": "status-02:awaiting-planning", "category": "bot_pickup"},
-                {"name": "status-08:ready-pr", "category": "bot_pickup"},
-            ],
-            "ignore_labels": [],
-        }
+    @patch(_CATALOGUE_TARGET, _loader(_READY_PR))
+    def test_keeps_input_order(self) -> None:
         issues = [
             make_issue_data(number=1, labels=["status-02:awaiting-planning"]),
             make_issue_data(number=2, labels=["status-08:ready-pr"]),
@@ -72,17 +88,25 @@ class TestFilterEligibleIssues:
 
         assert [issue["number"] for issue in result] == [1, 2]
 
-    @patch("mcp_coder.workflows.coordinator.core.load_labels_config")
-    def test_ignore_label_matches_ignoring_case(
-        self, mock_load_config: MagicMock
-    ) -> None:
+    @patch(_CATALOGUE_TARGET, _loader(_READY_PR))
+    def test_two_bot_pickup_labels_excluded(self) -> None:
+        issue = make_issue_data(
+            number=1, labels=["status-02:awaiting-planning", "status-08:ready-pr"]
+        )
+
+        assert not _filter_eligible_issues([issue])
+
+    @patch(_CATALOGUE_TARGET, _loader())
+    def test_closed_issue_excluded(self) -> None:
+        issue = make_issue_data(
+            number=1, labels=["status-02:awaiting-planning"], state="closed"
+        )
+
+        assert not _filter_eligible_issues([issue])
+
+    @patch(_CATALOGUE_TARGET, _loader())
+    def test_ignore_label_matches_ignoring_case(self) -> None:
         """An issue labelled 'Blocked' is excluded when config has 'blocked'."""
-        mock_load_config.return_value = {
-            "workflow_labels": [
-                {"name": "status-02:awaiting-planning", "category": "bot_pickup"},
-            ],
-            "ignore_labels": [{"name": "blocked"}],
-        }
         issues = [
             make_issue_data(
                 number=1, labels=["status-02:awaiting-planning", "Blocked"]
@@ -95,16 +119,14 @@ class TestFilterEligibleIssues:
         assert [issue["number"] for issue in result] == [2]
 
     @pytest.mark.parametrize(("extra_labels", "fields", "reason"), BLOCKER_CASES)
-    @patch("mcp_coder.workflows.coordinator.core.load_labels_config")
+    @patch(_CATALOGUE_TARGET, _loader())
     def test_skips_ignore_label_or_open_native_blocker(
         self,
-        mock_load_config: MagicMock,
         extra_labels: list[str],
         fields: dict[str, Any],
         reason: str | None,
     ) -> None:
         """An ignore label or an open native blocker excludes the issue."""
-        mock_load_config.return_value = _BLOCKER_LABELS_CONFIG
         issue = make_issue_data(
             number=1, labels=["status-02:awaiting-planning", *extra_labels], **fields
         )
@@ -137,23 +159,17 @@ class TestGetEligibleIssues:
     """Tests for get_eligible_issues function."""
 
     @patch("mcp_coder.workflows.coordinator.core.IssueManager")
-    @patch("mcp_coder.workflows.coordinator.core.load_labels_config")
+    @patch(
+        _CATALOGUE_TARGET,
+        _loader(
+            _workflow_label("plan_ready", "status-05:plan-ready", "bot_pickup"),
+            _READY_PR,
+        ),
+    )
     def test_get_eligible_issues_filters_by_bot_pickup_labels(
-        self, mock_load_config: MagicMock, mock_issue_manager_class: MagicMock
+        self, mock_issue_manager_class: MagicMock
     ) -> None:
         """Test filtering issues by bot_pickup labels."""
-        # Setup - Mock label configuration
-        mock_load_config.return_value = {
-            "workflow_labels": [
-                {"name": "status-01:created", "category": "human_action"},
-                {"name": "status-02:awaiting-planning", "category": "bot_pickup"},
-                {"name": "status-05:plan-ready", "category": "bot_pickup"},
-                {"name": "status-08:ready-pr", "category": "bot_pickup"},
-                {"name": "status-03:planning", "category": "bot_busy"},
-            ],
-            "ignore_labels": [{"name": "Overview"}],
-        }
-
         # Setup - Mock IssueManager instance
         mock_issue_manager = MagicMock()
         mock_issue_manager_class.return_value = mock_issue_manager
@@ -191,17 +207,9 @@ class TestGetEligibleIssues:
             state="open", include_pull_requests=False
         )
 
-    @patch("mcp_coder.workflows.coordinator.core.load_labels_config")
-    def test_ignore_label_matches_ignoring_case(
-        self, mock_load_config: MagicMock
-    ) -> None:
+    @patch(_CATALOGUE_TARGET, _loader())
+    def test_ignore_label_matches_ignoring_case(self) -> None:
         """An issue labelled 'Blocked' is excluded when config has 'blocked'."""
-        mock_load_config.return_value = {
-            "workflow_labels": [
-                {"name": "status-02:awaiting-planning", "category": "bot_pickup"},
-            ],
-            "ignore_labels": [{"name": "blocked"}],
-        }
         mock_issue_manager = MagicMock()
         mock_issue_manager.list_issues.return_value = [
             make_issue_data(
@@ -216,17 +224,15 @@ class TestGetEligibleIssues:
 
     @pytest.mark.parametrize(("extra_labels", "fields", "reason"), BLOCKER_CASES)
     @patch("mcp_coder.workflows.coordinator.core.IssueManager")
-    @patch("mcp_coder.workflows.coordinator.core.load_labels_config")
+    @patch(_CATALOGUE_TARGET, _loader())
     def test_skips_ignore_label_or_open_native_blocker(
         self,
-        mock_load_config: MagicMock,
         mock_issue_manager_class: MagicMock,
         extra_labels: list[str],
         fields: dict[str, Any],
         reason: str | None,
     ) -> None:
         """An ignore label or an open native blocker excludes the issue."""
-        mock_load_config.return_value = _BLOCKER_LABELS_CONFIG
         mock_issue_manager = MagicMock()
         mock_issue_manager_class.return_value = mock_issue_manager
         mock_issue_manager.list_issues.return_value = [

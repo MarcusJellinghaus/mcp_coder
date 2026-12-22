@@ -46,6 +46,12 @@ def test_labels_config(tmp_path: Path) -> dict[str, Any]:
 
 
 @pytest.fixture
+def test_catalogue(test_labels_config: dict[str, Any]) -> LabelCatalogue:
+    """The catalogue of the test labels configuration."""
+    return catalogue_from_config(test_labels_config)
+
+
+@pytest.fixture
 def sample_issue() -> IssueData:
     """Create a sample IssueData for testing."""
     return make_issue_data(
@@ -220,10 +226,10 @@ def test_filter_ignored_issues_labels_with_spaces() -> None:
 
 # Grouping Tests
 def test_group_issues_by_category_empty_list(
-    test_labels_config: dict[str, Any],
+    test_catalogue: LabelCatalogue,
 ) -> None:
     """Test grouping with empty issue list."""
-    grouped = group_issues_by_category([], test_labels_config)
+    grouped = group_issues_by_category([], test_catalogue)
 
     # Check structure exists
     assert "human_action" in grouped
@@ -237,12 +243,12 @@ def test_group_issues_by_category_empty_list(
 
 
 def test_group_issues_by_category_all_valid(
-    sample_issues: list[IssueData], test_labels_config: dict[str, Any]
+    sample_issues: list[IssueData], test_catalogue: LabelCatalogue
 ) -> None:
     """Test grouping with all valid issues."""
     # Use only valid issues (exclude #5 and #6)
     valid_issues = [issue for issue in sample_issues if issue["number"] in [1, 2, 3, 4]]
-    grouped = group_issues_by_category(valid_issues, test_labels_config)
+    grouped = group_issues_by_category(valid_issues, test_catalogue)
 
     # Check human_action category
     assert len(grouped["human_action"]["status-01:created"]) == 1
@@ -264,10 +270,10 @@ def test_group_issues_by_category_all_valid(
 
 
 def test_group_issues_by_category_with_errors(
-    sample_issues: list[IssueData], test_labels_config: dict[str, Any]
+    sample_issues: list[IssueData], test_catalogue: LabelCatalogue
 ) -> None:
     """Test grouping with validation errors."""
-    grouped = group_issues_by_category(sample_issues, test_labels_config)
+    grouped = group_issues_by_category(sample_issues, test_catalogue)
 
     # Check error categories
     assert len(grouped["errors"]["no_status"]) == 1
@@ -278,7 +284,7 @@ def test_group_issues_by_category_with_errors(
 
 
 def test_group_issues_by_category_zero_counts_included(
-    test_labels_config: dict[str, Any],
+    test_catalogue: LabelCatalogue,
 ) -> None:
     """Test that labels with zero issues are included in the structure."""
     # Create only one issue
@@ -292,7 +298,7 @@ def test_group_issues_by_category_zero_counts_included(
         )
     ]
 
-    grouped = group_issues_by_category(issues, test_labels_config)
+    grouped = group_issues_by_category(issues, test_catalogue)
 
     # All labels should exist in structure, even with zero counts
     assert "status-01:created" in grouped["human_action"]
@@ -366,15 +372,15 @@ def test_truncate_title_exact_length() -> None:
 # Display Tests
 def test_display_statistics_summary_mode(
     sample_issues: list[IssueData],
-    test_labels_config: dict[str, Any],
+    test_catalogue: LabelCatalogue,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     """Test display_statistics in summary mode (no details)."""
-    grouped = group_issues_by_category(sample_issues, test_labels_config)
+    grouped = group_issues_by_category(sample_issues, test_catalogue)
     repo_url = "https://github.com/owner/repo"
 
     display_statistics(
-        grouped, test_labels_config, repo_url, filter_category="all", show_details=False
+        grouped, test_catalogue, repo_url, filter_category="all", show_details=False
     )
 
     captured = capsys.readouterr()
@@ -403,15 +409,15 @@ def test_display_statistics_summary_mode(
 
 def test_display_statistics_details_mode_with_errors(
     sample_issues: list[IssueData],
-    test_labels_config: dict[str, Any],
+    test_catalogue: LabelCatalogue,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     """Test display_statistics in details mode with validation errors."""
-    grouped = group_issues_by_category(sample_issues, test_labels_config)
+    grouped = group_issues_by_category(sample_issues, test_catalogue)
     repo_url = "https://github.com/owner/repo"
 
     display_statistics(
-        grouped, test_labels_config, repo_url, filter_category="all", show_details=True
+        grouped, test_catalogue, repo_url, filter_category="all", show_details=True
     )
 
     captured = capsys.readouterr()
@@ -434,16 +440,16 @@ def test_display_statistics_details_mode_with_errors(
 
 def test_display_statistics_filter_human(
     sample_issues: list[IssueData],
-    test_labels_config: dict[str, Any],
+    test_catalogue: LabelCatalogue,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     """Test display_statistics with human filter."""
-    grouped = group_issues_by_category(sample_issues, test_labels_config)
+    grouped = group_issues_by_category(sample_issues, test_catalogue)
     repo_url = "https://github.com/owner/repo"
 
     display_statistics(
         grouped,
-        test_labels_config,
+        test_catalogue,
         repo_url,
         filter_category="human",
         show_details=False,
@@ -463,15 +469,15 @@ def test_display_statistics_filter_human(
 
 def test_display_statistics_filter_bot(
     sample_issues: list[IssueData],
-    test_labels_config: dict[str, Any],
+    test_catalogue: LabelCatalogue,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     """Test display_statistics with bot filter."""
-    grouped = group_issues_by_category(sample_issues, test_labels_config)
+    grouped = group_issues_by_category(sample_issues, test_catalogue)
     repo_url = "https://github.com/owner/repo"
 
     display_statistics(
-        grouped, test_labels_config, repo_url, filter_category="bot", show_details=False
+        grouped, test_catalogue, repo_url, filter_category="bot", show_details=False
     )
 
     captured = capsys.readouterr()
