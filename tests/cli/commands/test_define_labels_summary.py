@@ -12,6 +12,25 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from mcp_coder.cli.commands.define_labels import execute_define_labels
+from mcp_coder.config.label_config import LabelCatalogue, catalogue_from_config
+
+
+def _one_label_catalogue() -> LabelCatalogue:
+    """Return a catalogue holding only the default label ``status-01:created``."""
+    return catalogue_from_config(
+        {
+            "workflow_labels": [
+                {
+                    "internal_id": "created",
+                    "name": "status-01:created",
+                    "color": "10b981",
+                    "description": "Test",
+                    "category": "human_action",
+                    "default": True,
+                }
+            ]
+        }
+    )
 
 
 def _make_namespace(
@@ -36,18 +55,14 @@ def _make_namespace(
 class TestSummarySkipped:
     """Test that summary shows 'skipped' for operations not requested."""
 
-    @patch("mcp_coder.cli.commands.define_labels.validate_labels_config")
     @patch("mcp_coder.cli.commands.define_labels.apply_labels")
-    @patch("mcp_coder.cli.commands.define_labels.load_labels_config")
-    @patch("mcp_coder.cli.commands.define_labels.get_labels_config_path")
+    @patch("mcp_coder.cli.commands.define_labels.load_label_catalogue")
     @patch("mcp_coder.cli.commands.define_labels.resolve_project_dir")
     def test_no_flags_shows_skipped(
         self,
         mock_resolve_dir: MagicMock,
-        mock_get_config_path: MagicMock,
-        mock_load_config: MagicMock,
+        mock_load_catalogue: MagicMock,
         mock_apply_labels: MagicMock,
-        mock_validate_config: MagicMock,
         tmp_path: Path,
         capsys: pytest.CaptureFixture[str],
     ) -> None:
@@ -55,19 +70,7 @@ class TestSummarySkipped:
         project_dir = tmp_path / "project"
         project_dir.mkdir()
         mock_resolve_dir.return_value = project_dir
-        mock_get_config_path.return_value = project_dir / "labels.json"
-        mock_load_config.return_value = {
-            "workflow_labels": [
-                {
-                    "internal_id": "created",
-                    "name": "status-01:created",
-                    "color": "10b981",
-                    "description": "Test",
-                    "category": "human_action",
-                    "default": True,
-                }
-            ]
-        }
+        mock_load_catalogue.return_value = _one_label_catalogue()
         mock_apply_labels.return_value = {
             "created": [],
             "updated": [],
@@ -81,20 +84,16 @@ class TestSummarySkipped:
         output = capsys.readouterr().out
         assert "Issues initialized: skipped" in output
 
-    @patch("mcp_coder.cli.commands.define_labels.validate_labels_config")
     @patch("mcp_coder.cli.commands.define_labels.IssueManager")
     @patch("mcp_coder.cli.commands.define_labels.apply_labels")
-    @patch("mcp_coder.cli.commands.define_labels.load_labels_config")
-    @patch("mcp_coder.cli.commands.define_labels.get_labels_config_path")
+    @patch("mcp_coder.cli.commands.define_labels.load_label_catalogue")
     @patch("mcp_coder.cli.commands.define_labels.resolve_project_dir")
     def test_init_flag_shows_count(
         self,
         mock_resolve_dir: MagicMock,
-        mock_get_config_path: MagicMock,
-        mock_load_config: MagicMock,
+        mock_load_catalogue: MagicMock,
         mock_apply_labels: MagicMock,
         mock_issue_manager: MagicMock,
-        mock_validate_config: MagicMock,
         tmp_path: Path,
         capsys: pytest.CaptureFixture[str],
     ) -> None:
@@ -102,19 +101,7 @@ class TestSummarySkipped:
         project_dir = tmp_path / "project"
         project_dir.mkdir()
         mock_resolve_dir.return_value = project_dir
-        mock_get_config_path.return_value = project_dir / "labels.json"
-        mock_load_config.return_value = {
-            "workflow_labels": [
-                {
-                    "internal_id": "created",
-                    "name": "status-01:created",
-                    "color": "10b981",
-                    "description": "Test",
-                    "category": "human_action",
-                    "default": True,
-                }
-            ]
-        }
+        mock_load_catalogue.return_value = _one_label_catalogue()
         mock_apply_labels.return_value = {
             "created": [],
             "updated": [],

@@ -14,7 +14,15 @@ from mcp_coder.cli.commands.define_labels_sync import (
     apply_labels,
     calculate_label_changes,
 )
-from mcp_coder.config.label_config import load_labels_config
+from mcp_coder.config.label_config import load_label_catalogue
+
+
+def _shipped_workflow_labels() -> list[tuple[str, str, str]]:
+    """Return the shipped workflow labels as (name, color, description), in file order."""
+    return [
+        (s.name, s.color, s.description)
+        for s in load_label_catalogue().statuses.values()
+    ]
 
 
 class TestCalculateLabelChanges:
@@ -204,16 +212,9 @@ class TestCalculateLabelChanges:
             "status-05:plan-ready",
         ]
 
-    def test_calculate_label_changes_all_exist_unchanged(
-        self, labels_config_path: Path
-    ) -> None:
-        """Test when all 10 workflow labels already exist with correct values."""
-        # Load workflow labels from config
-        labels_config = load_labels_config(labels_config_path)
-        workflow_labels = [
-            (label["name"], label["color"], label["description"])
-            for label in labels_config["workflow_labels"]
-        ]
+    def test_calculate_label_changes_all_exist_unchanged(self) -> None:
+        """Test when all workflow labels already exist with correct values."""
+        workflow_labels = _shipped_workflow_labels()
 
         # Use actual workflow_labels as both existing and target
         existing_labels = list(workflow_labels)
@@ -267,7 +268,6 @@ class TestApplyLabels:
         mock_manager_class: MagicMock,
         mock_labels_manager: MagicMock,
         tmp_path: Path,
-        labels_config_path: Path,
     ) -> None:
         """Test apply_labels success flow with create, update, delete operations."""
         # Setup: Configure mock to return existing labels
@@ -286,12 +286,7 @@ class TestApplyLabels:
         mock_labels_manager.get_labels.return_value = existing_labels_data
         mock_manager_class.return_value = mock_labels_manager
 
-        # Load workflow labels from config
-        labels_config = load_labels_config(labels_config_path)
-        workflow_labels = [
-            (label["name"], label["color"], label["description"])
-            for label in labels_config["workflow_labels"]
-        ]
+        workflow_labels = _shipped_workflow_labels()
 
         # Execute: Call apply_labels with dry_run=False
         result = apply_labels(tmp_path, workflow_labels, dry_run=False)
@@ -328,7 +323,6 @@ class TestApplyLabels:
         mock_manager_class: MagicMock,
         mock_labels_manager: MagicMock,
         tmp_path: Path,
-        labels_config_path: Path,
     ) -> None:
         """Test apply_labels dry-run mode does not make API calls."""
         # Setup: Configure mock to return existing labels needing changes
@@ -347,12 +341,7 @@ class TestApplyLabels:
         mock_labels_manager.get_labels.return_value = existing_labels_data
         mock_manager_class.return_value = mock_labels_manager
 
-        # Load workflow labels from config
-        labels_config = load_labels_config(labels_config_path)
-        workflow_labels = [
-            (label["name"], label["color"], label["description"])
-            for label in labels_config["workflow_labels"]
-        ]
+        workflow_labels = _shipped_workflow_labels()
 
         # Execute: Call apply_labels with dry_run=True
         result = apply_labels(tmp_path, workflow_labels, dry_run=True)
@@ -376,7 +365,6 @@ class TestApplyLabels:
         mock_manager_class: MagicMock,
         mock_labels_manager: MagicMock,
         tmp_path: Path,
-        labels_config_path: Path,
     ) -> None:
         """Test apply_labels raises RuntimeError on API error."""
         # Setup: Configure mock to return empty labels (all need creation)
@@ -389,12 +377,7 @@ class TestApplyLabels:
 
         mock_manager_class.return_value = mock_labels_manager
 
-        # Load workflow labels from config
-        labels_config = load_labels_config(labels_config_path)
-        workflow_labels = [
-            (label["name"], label["color"], label["description"])
-            for label in labels_config["workflow_labels"]
-        ]
+        workflow_labels = _shipped_workflow_labels()
 
         # Execute & Verify: apply_labels should raise RuntimeError
         with pytest.raises(RuntimeError, match="Failed to create label"):

@@ -7,8 +7,10 @@ from typing import Any
 import pytest
 
 from mcp_coder.config.label_config import (
-    get_favourite_label_names,
+    HubLabel,
+    catalogue_from_config,
     get_labels_config_path,
+    load_label_catalogue,
     load_labels_config,
     validate_labels_config,
 )
@@ -40,15 +42,18 @@ def _config(hub_labels: list[dict[str, Any]] | None) -> dict[str, Any]:
 def test_bundled_config_validates_and_lists_pinned() -> None:
     config = load_labels_config(get_labels_config_path())
     validate_labels_config(config)
-    assert get_favourite_label_names(config) == ["pinned"]
-    (entry,) = config["hub_labels"]
-    assert entry["description"] == _PINNED_DESCRIPTION
+    catalogue = load_label_catalogue()
+    assert catalogue.favourite_labels == frozenset({"pinned"})
+    (entry,) = catalogue.hub_labels
+    assert entry.name == "pinned"
+    assert entry.pinned is True
+    assert entry.description == _PINNED_DESCRIPTION
 
 
 def test_missing_hub_labels_is_valid() -> None:
-    config = _config(None)
-    validate_labels_config(config)
-    assert get_favourite_label_names(config) == []
+    catalogue = catalogue_from_config(_config(None))
+    assert catalogue.hub_labels == ()
+    assert catalogue.favourite_labels == frozenset()
 
 
 @pytest.mark.parametrize(
@@ -86,7 +91,7 @@ def test_invalid_hub_labels_raise(
         validate_labels_config(_config(hub_labels))
 
 
-def test_accessor_returns_only_pinned_entries_in_file_order() -> None:
+def test_hub_labels_in_file_order_and_favourites_only_pinned() -> None:
     config = _config(
         [
             {"name": "Star", "color": "fbca04", "description": "d", "pinned": True},
@@ -95,12 +100,16 @@ def test_accessor_returns_only_pinned_entries_in_file_order() -> None:
             {"name": "Pin", "color": "fbca04", "description": "d", "pinned": True},
         ]
     )
-    validate_labels_config(config)
-    assert get_favourite_label_names(config) == ["Star", "Pin"]
+    catalogue = catalogue_from_config(config)
+    assert [h.name for h in catalogue.hub_labels] == ["Star", "marker", "off", "Pin"]
+    assert [h.name for h in catalogue.hub_labels if h.pinned] == ["Star", "Pin"]
+    assert catalogue.favourite_labels == frozenset({"star", "pin"})
 
 
-def test_accessor_ignores_favourite_flag() -> None:
+def test_favourite_flag_does_not_pin() -> None:
     config: dict[str, Any] = _config(
         [{"name": "old", "color": "fbca04", "description": "d", "favourite": True}]
     )
-    assert get_favourite_label_names(config) == []
+    catalogue = catalogue_from_config(config)
+    assert catalogue.hub_labels == (HubLabel("old", "fbca04", "d"),)
+    assert catalogue.favourite_labels == frozenset()

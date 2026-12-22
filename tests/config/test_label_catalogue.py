@@ -8,10 +8,10 @@ import pytest
 
 from mcp_coder.config.label_config import (
     BOT_CATEGORIES,
+    HubLabel,
     VSCodeClaude,
     catalogue_from_config,
     get_labels_config_path,
-    get_promotions,
     load_label_catalogue,
     load_labels_config,
 )
@@ -132,6 +132,47 @@ def test_favourite_labels_casefolded() -> None:
 
 def test_favourite_labels_empty_without_hub_labels() -> None:
     assert catalogue_from_config(CONFIG).favourite_labels == frozenset()
+
+
+def test_hub_labels_keep_spelling_colour_and_unpinned_entries() -> None:
+    config = {
+        **CONFIG,
+        "hub_labels": [
+            {"name": "Marker", "color": "aabbcc", "description": "No flag"},
+            {
+                "name": "Pinned",
+                "color": "fbca04",
+                "description": "Always listed",
+                "pinned": True,
+            },
+        ],
+    }
+    assert catalogue_from_config(config).hub_labels == (
+        HubLabel("Marker", "aabbcc", "No flag"),
+        HubLabel("Pinned", "fbca04", "Always listed", pinned=True),
+    )
+
+
+def test_hub_labels_empty_without_key() -> None:
+    assert catalogue_from_config(CONFIG).hub_labels == ()
+
+
+def test_stale_timeout_minutes_read() -> None:
+    config = minimal_labels_config()
+    config["workflow_labels"][2]["stale_timeout_minutes"] = 30
+    catalogue = catalogue_from_config(config)
+    assert catalogue.statuses["status-03:planning"].stale_timeout_minutes == 30
+    assert catalogue.statuses["status-01:created"].stale_timeout_minutes is None
+
+
+@pytest.mark.parametrize("value", ["30", 1.5, True, None])
+def test_stale_timeout_minutes_non_int_rejected(value: Any) -> None:
+    config = minimal_labels_config()
+    config["workflow_labels"][2]["stale_timeout_minutes"] = value
+    with pytest.raises(
+        ValueError, match=r"Label 'planning': stale_timeout_minutes must be an int"
+    ):
+        catalogue_from_config(config)
 
 
 def test_load_bundled_catalogue() -> None:
@@ -536,9 +577,15 @@ def test_promotions_empty_without_promotes_to() -> None:
     assert catalogue_from_config(minimal_labels_config()).promotions() == ()
 
 
-def test_bundled_promotions_match_get_promotions() -> None:
-    expected = get_promotions(load_labels_config(get_labels_config_path()))
-    assert load_label_catalogue().promotions() == tuple(expected)
+def test_bundled_promotions() -> None:
+    awaiting_blocker = "status-01b:analysed-awaiting-blocker"
+    assert load_label_catalogue().promotions() == (
+        ("status-01:created", "status-02:awaiting-planning", awaiting_blocker),
+        (awaiting_blocker, "status-02:awaiting-planning", awaiting_blocker),
+        ("status-04:plan-review", "status-05:plan-ready", None),
+        ("status-07:code-review", "status-08:ready-pr", None),
+        ("status-11q:issue-your-turn", "status-02:awaiting-planning", awaiting_blocker),
+    )
 
 
 def _two_pickup_catalogue() -> Any:

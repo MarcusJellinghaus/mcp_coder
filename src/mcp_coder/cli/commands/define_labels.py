@@ -9,12 +9,7 @@ import argparse
 import json
 import logging
 
-from ...config.label_config import (
-    build_label_lookups,
-    get_labels_config_path,
-    load_labels_config,
-    validate_labels_config,
-)
+from ...config.label_config import load_label_catalogue
 from ...mcp_workspace_github import IssueManager
 from ...utils.repo_config import get_repo_flag
 from ...workflows.utils import resolve_project_dir
@@ -158,22 +153,17 @@ def execute_define_labels(args: argparse.Namespace) -> int:
             args, "all", False
         )
 
-        # Load labels from JSON config using shared module
+        # Load and validate the label model; a broken rule raises ValueError
         try:
-            config_path = get_labels_config_path()
-            labels_config = load_labels_config(config_path)
+            labels = load_label_catalogue()
         except FileNotFoundError as exc:
             raise ValueError(f"Configuration file not found: {exc}") from exc
         except json.JSONDecodeError as e:
             raise ValueError(f"Invalid JSON in configuration file: {e}") from e
 
-        # Config validation — always runs
-        validate_labels_config(labels_config)
-
-        # Extract workflow labels and convert to tuple format for GitHub API
+        # Workflow labels as (name, color, description) for the GitHub API
         workflow_labels = [
-            (label["name"], label["color"], label["description"])
-            for label in labels_config["workflow_labels"]
+            (s.name, s.color, s.description) for s in labels.statuses.values()
         ]
 
         # Log dry-run mode status
@@ -183,30 +173,14 @@ def execute_define_labels(args: argparse.Namespace) -> int:
 
         # Apply labels; create-only = ignore + hub labels
         ignore_labels = [
-            (label["name"], label["color"], label["description"])
-            for section in ("ignore_labels", "hub_labels")
-            for label in labels_config.get(section, [])
-        ]
+            (x.name, x.color, x.description) for x in labels.ignore_labels
+        ] + [(x.name, x.color, x.description) for x in labels.hub_labels]
         label_changes = apply_labels(
             project_dir, workflow_labels, dry_run=dry_run, ignore_labels=ignore_labels
         )
 
-        # Find default label from config
-        default_label = next(
-            (
-                label
-                for label in labels_config["workflow_labels"]
-                if label.get("default")
-            ),
-            None,
-        )
-        if default_label is None:
-            raise ValueError("No label with 'default: true' found in labels config")
-        created_label_name = default_label["name"]
-
-        # Build label lookups for initialization and validation
-        label_lookups = build_label_lookups(labels_config)
-        workflow_label_names = label_lookups["all_names"]
+        created_label_name = labels.default_status
+        workflow_label_names = set(labels.statuses)
 
         # Initialize validation results
         validation: ValidationResults = {
@@ -236,7 +210,7 @@ def execute_define_labels(args: argparse.Namespace) -> int:
             if validate:
                 # Validate issues for errors and warnings
                 issue_validation = validate_issues(
-                    issues, labels_config, issue_manager, dry_run=dry_run
+                    issues, labels, issue_manager, dry_run=dry_run
                 )
                 validation["errors"] = issue_validation["errors"]
                 validation["warnings"] = issue_validation["warnings"]
@@ -245,7 +219,7 @@ def execute_define_labels(args: argparse.Namespace) -> int:
         if gen_actions:
             written = write_github_actions(
                 project_dir,
-                labels_config,
+                labels,
                 dry_run=dry_run,
                 issue_conversation=get_repo_flag(project_dir, "issue_conversation"),
             )

@@ -13,6 +13,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from mcp_coder.cli.commands.define_labels_validation import validate_issues
+from mcp_coder.config.label_config import catalogue_from_config
 from mcp_coder.mcp_workspace_github import IssueData
 from tests.github_factories import make_issue_data
 
@@ -31,6 +32,7 @@ class TestValidateIssues:
                     "category": "human_action",
                     "color": "10b981",
                     "description": "Fresh issue",
+                    "default": True,
                 },
                 {
                     "name": "status-03:planning",
@@ -67,7 +69,10 @@ class TestValidateIssues:
         mock_issue_manager = MagicMock()
 
         result = validate_issues(
-            issues, sample_labels_config, mock_issue_manager, dry_run=False
+            issues,
+            catalogue_from_config(sample_labels_config),
+            mock_issue_manager,
+            dry_run=False,
         )
 
         assert len(result["errors"]) == 1
@@ -105,7 +110,10 @@ class TestValidateIssues:
         ]
 
         result = validate_issues(
-            issues, sample_labels_config, mock_issue_manager, dry_run=False
+            issues,
+            catalogue_from_config(sample_labels_config),
+            mock_issue_manager,
+            dry_run=False,
         )
 
         assert len(result["warnings"]) == 1
@@ -147,7 +155,10 @@ class TestValidateIssues:
         ]
 
         result = validate_issues(
-            issues, sample_labels_config, mock_issue_manager, dry_run=False
+            issues,
+            catalogue_from_config(sample_labels_config),
+            mock_issue_manager,
+            dry_run=False,
         )
 
         assert len(result["errors"]) == 0
@@ -180,7 +191,10 @@ class TestValidateIssues:
         ]
 
         result = validate_issues(
-            issues, sample_labels_config, mock_issue_manager, dry_run=True
+            issues,
+            catalogue_from_config(sample_labels_config),
+            mock_issue_manager,
+            dry_run=True,
         )
 
         # Staleness check should run and report warning even in dry-run
@@ -216,7 +230,10 @@ class TestValidateIssues:
         mock_issue_manager = MagicMock()
 
         result = validate_issues(
-            issues, sample_labels_config, mock_issue_manager, dry_run=False
+            issues,
+            catalogue_from_config(sample_labels_config),
+            mock_issue_manager,
+            dry_run=False,
         )
 
         # Should pass validation (staleness check skipped when timeout not configured)

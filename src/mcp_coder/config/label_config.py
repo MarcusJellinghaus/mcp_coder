@@ -75,6 +75,16 @@ class IgnoreLabel:
     ignore_status: bool = False
 
 
+@dataclass(frozen=True)
+class HubLabel:
+    """One hub_labels entry: a display marker, created by define-labels when missing."""
+
+    name: str
+    color: str
+    description: str
+    pinned: bool = False
+
+
 def build_label_lookups(labels_config: dict[str, Any]) -> LabelLookups:
     """Build lookup dictionaries from label configuration.
 
@@ -152,6 +162,10 @@ def _validate_workflow_entry(label: Mapping[str, Any], ref: str) -> None:
     for key in _OPTIONAL_STR_FIELDS:
         if key in label and not isinstance(label[key], str):
             raise ValueError(f"Label {ref}: {key} must be a string")
+    if "stale_timeout_minutes" in label:
+        timeout = label["stale_timeout_minutes"]
+        if isinstance(timeout, bool) or not isinstance(timeout, int):
+            raise ValueError(f"Label {ref}: stale_timeout_minutes must be an int")
     if "vscodeclaude" in label:
         _validate_vscodeclaude_block(label["vscodeclaude"], ref)
 
@@ -387,23 +401,6 @@ def get_label_attention(labels_config: dict[str, Any]) -> dict[str, str]:
     }
 
 
-def get_promotions(labels_config: dict[str, Any]) -> list[tuple[str, str, str | None]]:
-    """Return the /approve promotions of the workflow labels.
-
-    Args:
-        labels_config: Loaded label configuration.
-
-    Returns:
-        (current, promotes_to, promotes_to_when_blocked or None) for every
-        workflow label with promotes_to, in list order.
-    """
-    return [
-        (label["name"], label["promotes_to"], label.get("promotes_to_when_blocked"))
-        for label in labels_config["workflow_labels"]
-        if "promotes_to" in label
-    ]
-
-
 def _validate_label_list(
     labels: list[dict[str, Any]],
     kind: str = "Ignore label",
@@ -451,41 +448,6 @@ def _validate_label_list(
                 f"Duplicate {kind.lower()} name '{name}' (case-insensitive)"
             )
         seen.add(name.lower())
-
-
-def get_ignore_label_specs(labels_config: dict[str, Any]) -> list[IgnoreLabel]:
-    """Return ignore labels as IgnoreLabel objects in file order; [] when absent."""
-    return [
-        IgnoreLabel(
-            name=label["name"],
-            color=label["color"],
-            description=label["description"],
-            epic=label.get("epic", False),
-            ignore_status=label.get("ignore_status", False),
-        )
-        for label in labels_config.get("ignore_labels", [])
-    ]
-
-
-def get_ignore_status_label_names(labels_config: dict[str, Any]) -> list[str]:
-    """Return names of ignore labels with ``"ignore_status": true``, in file order."""
-    return [
-        spec.name
-        for spec in get_ignore_label_specs(labels_config)
-        if spec.ignore_status
-    ]
-
-
-def get_favourite_label_names(labels_config: dict[str, Any]) -> list[str]:
-    """Return names of hub labels with ``"pinned": true``, in file order.
-
-    Names keep their configured case; [] when ``hub_labels`` is absent.
-    """
-    return [
-        label["name"]
-        for label in labels_config.get("hub_labels", [])
-        if label.get("pinned", False) is True
-    ]
 
 
 def get_labels_config_path() -> Traversable:
@@ -556,6 +518,8 @@ class StatusInfo:
     promotes_to: str | None = None
     # labels.json "promotes_to_when_blocked": /approve target while a blocker is open
     promotes_to_when_blocked: str | None = None
+    # labels.json "stale_timeout_minutes": bot_busy staleness threshold
+    stale_timeout_minutes: int | None = None
     # labels.json "vscodeclaude" block; None when the label has none
     vscodeclaude: VSCodeClaude | None = None
 
@@ -572,7 +536,7 @@ class StatusInfo:
 
 @dataclass(frozen=True)
 class LabelCatalogue:
-    """Workflow labels by name, the default status, ignore and favourite labels.
+    """Workflow labels by name, the default status, ignore and hub labels.
 
     Read-only: the mappings are ``MappingProxyType``, the collections tuples
     and frozensets.
@@ -584,8 +548,13 @@ class LabelCatalogue:
     default_status: str
     # labels.json order; names in configured case
     ignore_labels: tuple[IgnoreLabel, ...]
-    # Casefolded names of the hub labels with ``"pinned": true``.
-    favourite_labels: frozenset[str]
+    # labels.json order; names in configured case
+    hub_labels: tuple[HubLabel, ...] = ()
+
+    @property
+    def favourite_labels(self) -> frozenset[str]:
+        """Casefolded names of the hub labels with ``"pinned": true``."""
+        return frozenset(h.name.casefold() for h in self.hub_labels if h.pinned)
 
     def status(self, name: str) -> StatusInfo | None:
         """Return the workflow label with this name; ``None`` if unknown."""
@@ -699,6 +668,7 @@ def _status_info(entry: Mapping[str, Any]) -> StatusInfo:
         bots_follow_up=entry.get("bots_follow_up", False),
         promotes_to=entry.get("promotes_to"),
         promotes_to_when_blocked=entry.get("promotes_to_when_blocked"),
+        stale_timeout_minutes=entry.get("stale_timeout_minutes"),
         vscodeclaude=vscodeclaude,
     )
 
@@ -708,9 +678,8 @@ def catalogue_from_config(config: Mapping[str, Any]) -> LabelCatalogue:
 
     Returns:
         The ``workflow_labels`` entries by name, the ``default: true`` label's
-        name, the ignore labels in file order and the casefolded
-        favourite-label names. A rule of ``validate_labels_config`` broken
-        raises its ``ValueError`` instead.
+        name, and the ignore and hub labels in file order. A rule of
+        ``validate_labels_config`` broken raises its ``ValueError`` instead.
     """
     validate_labels_config(config)
     statuses = {
@@ -731,8 +700,14 @@ def catalogue_from_config(config: Mapping[str, Any]) -> LabelCatalogue:
             )
             for label in config.get("ignore_labels", [])
         ),
-        favourite_labels=frozenset(
-            name.casefold() for name in get_favourite_label_names(dict(config))
+        hub_labels=tuple(
+            HubLabel(
+                name=label["name"],
+                color=label["color"],
+                description=label["description"],
+                pinned=label.get("pinned", False),
+            )
+            for label in config.get("hub_labels", [])
         ),
     )
 

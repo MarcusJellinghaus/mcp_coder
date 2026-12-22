@@ -1,7 +1,6 @@
 """Tests for the ignore-label accessors of config/label_config.py."""
 
 import dataclasses
-from collections.abc import Callable
 from typing import Any
 
 import pytest
@@ -9,8 +8,6 @@ import pytest
 from mcp_coder.config.label_config import (
     IgnoreLabel,
     catalogue_from_config,
-    get_ignore_label_specs,
-    get_ignore_status_label_names,
     get_labels_config_path,
     load_label_catalogue,
     load_labels_config,
@@ -57,9 +54,8 @@ class TestBundledIgnoreLabels:
 
     def test_ignore_status_label_names(self) -> None:
         """Epic replaces the status; blocked and wait do not."""
-        config = load_labels_config(get_labels_config_path())
-        assert get_ignore_status_label_names(config) == ["Epic"]
         catalogue = load_label_catalogue()
+        assert [s.name for s in catalogue.ignore_labels if s.ignore_status] == ["Epic"]
         blocked = catalogue.ignore_label("blocked")
         wait = catalogue.ignore_label("wait")
         assert blocked is not None and wait is not None
@@ -87,16 +83,21 @@ _SPEC_CONFIG: dict[str, Any] = {
 }
 
 
+def _specs(config: dict[str, Any]) -> tuple[IgnoreLabel, ...]:
+    """Return the ignore labels of ``config`` added to a minimal valid config."""
+    return catalogue_from_config({**minimal_labels_config(), **config}).ignore_labels
+
+
 class TestIgnoreLabelSpecs:
-    """Tests for IgnoreLabel and the accessors built on it."""
+    """Tests for IgnoreLabel and the catalogue lookups built on it."""
 
     def test_specs_in_file_order(self) -> None:
         """Each entry becomes an IgnoreLabel; a missing epic key means False."""
-        specs = get_ignore_label_specs(_SPEC_CONFIG)
-        assert specs == [
+        specs = _specs(_SPEC_CONFIG)
+        assert specs == (
             IgnoreLabel("Overview", "d4c5f9", "d", True),
             IgnoreLabel("blocked", "d93f0b", "d"),
-        ]
+        )
         assert specs[1].epic is False
         assert specs[0].ignore_status is False
 
@@ -113,14 +114,14 @@ class TestIgnoreLabelSpecs:
                 {"name": "wait", "color": "fbca04", "description": "d"},
             ]
         }
-        specs = get_ignore_label_specs(config)
+        specs = _specs(config)
         assert specs[0].ignore_status is True
         assert specs[1].ignore_status is False
-        assert get_ignore_status_label_names(config) == ["Epic"]
+        assert [s.name for s in specs if s.ignore_status] == ["Epic"]
 
     def test_spec_is_frozen_and_hashable(self) -> None:
         """IgnoreLabel cannot be mutated and can be hashed."""
-        spec = get_ignore_label_specs(_SPEC_CONFIG)[0]
+        spec = _specs(_SPEC_CONFIG)[0]
         with pytest.raises(dataclasses.FrozenInstanceError):
             setattr(spec, "name", "x")  # noqa: B010  # mypy rejects spec.name = ...
         hash(spec)
@@ -128,21 +129,11 @@ class TestIgnoreLabelSpecs:
     def test_lookup_ignores_case(self) -> None:
         """catalogue.ignore_label() matches the lower-cased name."""
         catalogue = catalogue_from_config({**minimal_labels_config(), **_SPEC_CONFIG})
-        specs = get_ignore_label_specs(_SPEC_CONFIG)
+        specs = catalogue.ignore_labels
         assert catalogue.ignore_label("OVERVIEW") == specs[0]
         assert catalogue.ignore_label("Blocked") == specs[1]
         assert catalogue.has_epic_label(["overview"]) is True
         assert catalogue.has_epic_label(["blocked"]) is False
-
-    @pytest.mark.parametrize(
-        "accessor",
-        [get_ignore_label_specs, get_ignore_status_label_names],
-    )
-    def test_missing_key_returns_empty(
-        self, accessor: Callable[[dict[str, Any]], Any]
-    ) -> None:
-        """A config without ignore_labels yields an empty result."""
-        assert not accessor({"workflow_labels": []})
 
 
 def _workflow_label(**extra: Any) -> dict[str, Any]:

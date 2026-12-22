@@ -26,8 +26,40 @@ from mcp_coder.cli.commands.define_labels import (
     execute_define_labels,
 )
 from mcp_coder.cli.main import create_parser
-from mcp_coder.config.label_config import load_labels_config
+from mcp_coder.config.label_config import (
+    LabelCatalogue,
+    catalogue_from_config,
+    load_label_catalogue,
+)
 from mcp_coder.workflows.utils import resolve_project_dir
+
+_ACCESSOR = "mcp_coder.cli.commands.define_labels.load_label_catalogue"
+
+
+def _one_label_catalogue() -> LabelCatalogue:
+    """Return a catalogue holding only the default label ``status-01:created``."""
+    return catalogue_from_config(
+        {
+            "workflow_labels": [
+                {
+                    "internal_id": "created",
+                    "name": "status-01:created",
+                    "color": "10b981",
+                    "description": "Test",
+                    "category": "human_action",
+                    "default": True,
+                }
+            ]
+        }
+    )
+
+
+_UNCHANGED: dict[str, list[str]] = {
+    "created": [],
+    "updated": [],
+    "deleted": [],
+    "unchanged": ["status-01:created"],
+}
 
 
 def _make_namespace(
@@ -52,56 +84,32 @@ def _make_namespace(
 class TestWorkflowLabelsFromConfig:
     """Test loading workflow labels from JSON config."""
 
-    def test_load_workflow_labels_from_json(
-        self, tmp_path: Path, labels_config_path: Path
-    ) -> None:
+    def test_load_workflow_labels_from_json(self) -> None:
         """Test that workflow labels can be loaded from JSON config."""
-        # Create a temporary config file
-        config_dir = tmp_path / "workflows" / "config"
-        config_dir.mkdir(parents=True)
-
-        # Load the actual config to test against
-        labels_config = load_labels_config(labels_config_path)
+        statuses = list(load_label_catalogue().statuses.values())
 
         # Verify we have exactly 57 labels
-        assert len(labels_config["workflow_labels"]) == 57, (
-            "Config should contain exactly 57 workflow labels"
-        )
+        assert len(statuses) == 57, "Config should contain exactly 57 workflow labels"
 
-        # Verify each label has correct structure
-        for i, label in enumerate(labels_config["workflow_labels"], start=1):
-            assert isinstance(label, dict), f"Label {i} should be a dict"
-            assert "name" in label, f"Label {i} should have 'name' field"
-            assert "color" in label, f"Label {i} should have 'color' field"
-            assert "description" in label, f"Label {i} should have 'description' field"
-
-            name = label["name"]
-            color = label["color"]
-            description = label["description"]
-
+        for i, label in enumerate(statuses, start=1):
             # Verify name format
-            assert isinstance(name, str), f"Label {i} name should be string"
-            assert name.startswith("status-"), (
+            assert label.name.startswith("status-"), (
                 f"Label {i} name should start with 'status-'"
             )
 
             # Verify color format (6-char hex without '#')
-            assert isinstance(color, str), f"Label {i} color should be string"
-            assert len(color) == 6, f"Label {i} color should be 6 characters"
-            assert re.match(r"^[0-9A-Fa-f]{6}$", color), (
+            assert len(label.color) == 6, f"Label {i} color should be 6 characters"
+            assert re.match(r"^[0-9A-Fa-f]{6}$", label.color), (
                 f"Label {i} color should be valid hex code"
             )
 
             # Verify description
-            assert isinstance(description, str), (
-                f"Label {i} description should be string"
+            assert len(label.description) > 0, (
+                f"Label {i} description should not be empty"
             )
-            assert len(description) > 0, f"Label {i} description should not be empty"
 
-    def test_workflow_labels_names_from_json(self, labels_config_path: Path) -> None:
+    def test_workflow_labels_names_from_json(self) -> None:
         """Test that all expected workflow label names are present in JSON."""
-        labels_config = load_labels_config(labels_config_path)
-
         expected_names = [
             "status-01:created",
             "status-01b:analysed-awaiting-blocker",
@@ -162,56 +170,33 @@ class TestWorkflowLabelsFromConfig:
             "status-99f:merge-failed",
         ]
 
-        actual_names = [label["name"] for label in labels_config["workflow_labels"]]
+        actual_names = list(load_label_catalogue().statuses)
         assert actual_names == expected_names, (
             "Workflow label names should match expected sequence"
         )
 
-    def test_workflow_labels_unique_names_from_json(
-        self, labels_config_path: Path
-    ) -> None:
-        """Test that all workflow label names in JSON are unique."""
-        labels_config = load_labels_config(labels_config_path)
-
-        names = [label["name"] for label in labels_config["workflow_labels"]]
-        assert len(names) == len(set(names)), (
-            "All workflow label names should be unique"
-        )
-
-    def test_workflow_labels_valid_colors_from_json(
-        self, labels_config_path: Path
-    ) -> None:
+    def test_workflow_labels_valid_colors_from_json(self) -> None:
         """Test that all workflow label colors in JSON are valid hex."""
-        labels_config = load_labels_config(labels_config_path)
-
-        for label in labels_config["workflow_labels"]:
-            color = label["color"]
-            assert re.match(r"^[0-9A-Fa-f]{6}$", color), (
-                f"Label '{label['name']}' color '{color}' should be valid 6-char hex"
+        for label in load_label_catalogue().statuses.values():
+            assert re.match(r"^[0-9A-Fa-f]{6}$", label.color), (
+                f"Label '{label.name}' color '{label.color}' should be valid 6-char hex"
             )
 
 
 class TestWorkflowLabelsContent:
     """Test specific content and metadata of workflow labels."""
 
-    def test_all_labels_have_descriptions(self, labels_config_path: Path) -> None:
+    def test_all_labels_have_descriptions(self) -> None:
         """Test that all labels have non-empty descriptions."""
-        labels_config = load_labels_config(labels_config_path)
-
-        for label in labels_config["workflow_labels"]:
-            description = label["description"]
-            assert description.strip(), (
-                f"Label '{label['name']}' should have non-empty description"
+        for label in load_label_catalogue().statuses.values():
+            assert label.description.strip(), (
+                f"Label '{label.name}' should have non-empty description"
             )
 
-    def test_status_labels_cover_workflow_stages(
-        self, labels_config_path: Path
-    ) -> None:
+    def test_status_labels_cover_workflow_stages(self) -> None:
         """Test that labels cover the expected workflow stages."""
-        labels_config = load_labels_config(labels_config_path)
-
         # Check for key workflow stages
-        names = [label["name"] for label in labels_config["workflow_labels"]]
+        names = list(load_label_catalogue().statuses)
 
         # Should have creation stage
         assert any("created" in name for name in names), "Should have 'created' stage"
@@ -230,13 +215,11 @@ class TestWorkflowLabelsContent:
         # Should have PR-related stages
         assert any("pr" in name for name in names), "Should have PR-related stages"
 
-    def test_color_codes_are_github_compatible(self, labels_config_path: Path) -> None:
+    def test_color_codes_are_github_compatible(self) -> None:
         """Test that all color codes follow GitHub API format (6-char hex without #)."""
-        labels_config = load_labels_config(labels_config_path)
-
-        for label in labels_config["workflow_labels"]:
-            name = label["name"]
-            color = label["color"]
+        for label in load_label_catalogue().statuses.values():
+            name = label.name
+            color = label.color
 
             # GitHub API requires 6-char hex WITHOUT '#' prefix
             assert not color.startswith("#"), (
@@ -325,20 +308,16 @@ class TestResolveProjectDir:
 class TestExecuteDefineLabels:
     """Test the CLI execute function - minimal tests for wiring."""
 
-    @patch("mcp_coder.cli.commands.define_labels.validate_labels_config")
     @patch("mcp_coder.cli.commands.define_labels.IssueManager")
     @patch("mcp_coder.cli.commands.define_labels.apply_labels")
-    @patch("mcp_coder.cli.commands.define_labels.load_labels_config")
-    @patch("mcp_coder.cli.commands.define_labels.get_labels_config_path")
+    @patch(_ACCESSOR, side_effect=_one_label_catalogue)
     @patch("mcp_coder.cli.commands.define_labels.resolve_project_dir")
     def test_execute_define_labels_dry_run_returns_zero(
         self,
         mock_resolve_dir: MagicMock,
-        mock_get_config_path: MagicMock,
-        mock_load_config: MagicMock,
+        _mock_load_catalogue: MagicMock,
         mock_apply_labels: MagicMock,
         mock_issue_manager: MagicMock,
-        mock_validate_config: MagicMock,
         tmp_path: Path,
     ) -> None:
         """Test successful dry-run execution returns 0."""
@@ -346,25 +325,7 @@ class TestExecuteDefineLabels:
         project_dir = tmp_path / "project"
         project_dir.mkdir()
         mock_resolve_dir.return_value = project_dir
-        mock_get_config_path.return_value = project_dir / "config" / "labels.json"
-        mock_load_config.return_value = {
-            "workflow_labels": [
-                {
-                    "internal_id": "created",
-                    "name": "status-01:created",
-                    "color": "10b981",
-                    "description": "Test",
-                    "category": "human_action",
-                    "default": True,
-                }
-            ]
-        }
-        mock_apply_labels.return_value = {
-            "created": [],
-            "updated": [],
-            "deleted": [],
-            "unchanged": ["status-01:created"],
-        }
+        mock_apply_labels.return_value = _UNCHANGED
         # Setup IssueManager mock to return empty issues list
         mock_issue_manager_instance = MagicMock()
         mock_issue_manager_instance.list_issues.return_value = []
@@ -408,45 +369,23 @@ class TestExecuteDefineLabels:
 class TestFlagGating:
     """Test that --init, --validate, --all flags gate IssueManager usage."""
 
-    @patch("mcp_coder.cli.commands.define_labels.validate_labels_config")
     @patch("mcp_coder.cli.commands.define_labels.IssueManager")
     @patch("mcp_coder.cli.commands.define_labels.apply_labels")
-    @patch("mcp_coder.cli.commands.define_labels.load_labels_config")
-    @patch("mcp_coder.cli.commands.define_labels.get_labels_config_path")
+    @patch(_ACCESSOR, side_effect=_one_label_catalogue)
     @patch("mcp_coder.cli.commands.define_labels.resolve_project_dir")
     def test_no_flags_skips_issue_manager(
         self,
         mock_resolve_dir: MagicMock,
-        mock_get_config_path: MagicMock,
-        mock_load_config: MagicMock,
+        _mock_load_catalogue: MagicMock,
         mock_apply_labels: MagicMock,
         mock_issue_manager: MagicMock,
-        mock_validate_config: MagicMock,
         tmp_path: Path,
     ) -> None:
         """Without --init or --validate, IssueManager is never created."""
         project_dir = tmp_path / "project"
         project_dir.mkdir()
         mock_resolve_dir.return_value = project_dir
-        mock_get_config_path.return_value = project_dir / "labels.json"
-        mock_load_config.return_value = {
-            "workflow_labels": [
-                {
-                    "internal_id": "created",
-                    "name": "status-01:created",
-                    "color": "10b981",
-                    "description": "Test",
-                    "category": "human_action",
-                    "default": True,
-                }
-            ]
-        }
-        mock_apply_labels.return_value = {
-            "created": [],
-            "updated": [],
-            "deleted": [],
-            "unchanged": ["status-01:created"],
-        }
+        mock_apply_labels.return_value = _UNCHANGED
 
         args = _make_namespace(project_dir=str(project_dir))
         result = execute_define_labels(args)
@@ -454,45 +393,23 @@ class TestFlagGating:
         assert result == 0
         mock_issue_manager.assert_not_called()
 
-    @patch("mcp_coder.cli.commands.define_labels.validate_labels_config")
     @patch("mcp_coder.cli.commands.define_labels.IssueManager")
     @patch("mcp_coder.cli.commands.define_labels.apply_labels")
-    @patch("mcp_coder.cli.commands.define_labels.load_labels_config")
-    @patch("mcp_coder.cli.commands.define_labels.get_labels_config_path")
+    @patch(_ACCESSOR, side_effect=_one_label_catalogue)
     @patch("mcp_coder.cli.commands.define_labels.resolve_project_dir")
     def test_init_flag_creates_issue_manager(
         self,
         mock_resolve_dir: MagicMock,
-        mock_get_config_path: MagicMock,
-        mock_load_config: MagicMock,
+        _mock_load_catalogue: MagicMock,
         mock_apply_labels: MagicMock,
         mock_issue_manager: MagicMock,
-        mock_validate_config: MagicMock,
         tmp_path: Path,
     ) -> None:
         """With --init, IssueManager is created and initialize_issues called."""
         project_dir = tmp_path / "project"
         project_dir.mkdir()
         mock_resolve_dir.return_value = project_dir
-        mock_get_config_path.return_value = project_dir / "labels.json"
-        mock_load_config.return_value = {
-            "workflow_labels": [
-                {
-                    "internal_id": "created",
-                    "name": "status-01:created",
-                    "color": "10b981",
-                    "description": "Test",
-                    "category": "human_action",
-                    "default": True,
-                }
-            ]
-        }
-        mock_apply_labels.return_value = {
-            "created": [],
-            "updated": [],
-            "deleted": [],
-            "unchanged": ["status-01:created"],
-        }
+        mock_apply_labels.return_value = _UNCHANGED
         mock_instance = MagicMock()
         mock_instance.list_issues.return_value = []
         mock_issue_manager.return_value = mock_instance
@@ -504,45 +421,23 @@ class TestFlagGating:
         mock_issue_manager.assert_called_once_with(project_dir)
         mock_instance.list_issues.assert_called_once()
 
-    @patch("mcp_coder.cli.commands.define_labels.validate_labels_config")
     @patch("mcp_coder.cli.commands.define_labels.IssueManager")
     @patch("mcp_coder.cli.commands.define_labels.apply_labels")
-    @patch("mcp_coder.cli.commands.define_labels.load_labels_config")
-    @patch("mcp_coder.cli.commands.define_labels.get_labels_config_path")
+    @patch(_ACCESSOR, side_effect=_one_label_catalogue)
     @patch("mcp_coder.cli.commands.define_labels.resolve_project_dir")
     def test_validate_flag_creates_issue_manager(
         self,
         mock_resolve_dir: MagicMock,
-        mock_get_config_path: MagicMock,
-        mock_load_config: MagicMock,
+        _mock_load_catalogue: MagicMock,
         mock_apply_labels: MagicMock,
         mock_issue_manager: MagicMock,
-        mock_validate_config: MagicMock,
         tmp_path: Path,
     ) -> None:
         """With --validate, IssueManager is created and validate_issues called."""
         project_dir = tmp_path / "project"
         project_dir.mkdir()
         mock_resolve_dir.return_value = project_dir
-        mock_get_config_path.return_value = project_dir / "labels.json"
-        mock_load_config.return_value = {
-            "workflow_labels": [
-                {
-                    "internal_id": "created",
-                    "name": "status-01:created",
-                    "color": "10b981",
-                    "description": "Test",
-                    "category": "human_action",
-                    "default": True,
-                }
-            ]
-        }
-        mock_apply_labels.return_value = {
-            "created": [],
-            "updated": [],
-            "deleted": [],
-            "unchanged": ["status-01:created"],
-        }
+        mock_apply_labels.return_value = _UNCHANGED
         mock_instance = MagicMock()
         mock_instance.list_issues.return_value = []
         mock_issue_manager.return_value = mock_instance
@@ -555,20 +450,16 @@ class TestFlagGating:
 
     @patch("mcp_coder.cli.commands.define_labels.get_repo_flag", return_value=False)
     @patch("mcp_coder.cli.commands.define_labels.write_github_actions")
-    @patch("mcp_coder.cli.commands.define_labels.validate_labels_config")
     @patch("mcp_coder.cli.commands.define_labels.IssueManager")
     @patch("mcp_coder.cli.commands.define_labels.apply_labels")
-    @patch("mcp_coder.cli.commands.define_labels.load_labels_config")
-    @patch("mcp_coder.cli.commands.define_labels.get_labels_config_path")
+    @patch(_ACCESSOR, side_effect=_one_label_catalogue)
     @patch("mcp_coder.cli.commands.define_labels.resolve_project_dir")
     def test_all_flag_expands(
         self,
         mock_resolve_dir: MagicMock,
-        mock_get_config_path: MagicMock,
-        mock_load_config: MagicMock,
+        _mock_load_catalogue: MagicMock,
         mock_apply_labels: MagicMock,
         mock_issue_manager: MagicMock,
-        mock_validate_config: MagicMock,
         mock_write_actions: MagicMock,
         _mock_get_repo_flag: MagicMock,
         tmp_path: Path,
@@ -577,25 +468,7 @@ class TestFlagGating:
         project_dir = tmp_path / "project"
         project_dir.mkdir()
         mock_resolve_dir.return_value = project_dir
-        mock_get_config_path.return_value = project_dir / "labels.json"
-        mock_load_config.return_value = {
-            "workflow_labels": [
-                {
-                    "internal_id": "created",
-                    "name": "status-01:created",
-                    "color": "10b981",
-                    "description": "Test",
-                    "category": "human_action",
-                    "default": True,
-                }
-            ]
-        }
-        mock_apply_labels.return_value = {
-            "created": [],
-            "updated": [],
-            "deleted": [],
-            "unchanged": ["status-01:created"],
-        }
+        mock_apply_labels.return_value = _UNCHANGED
         mock_instance = MagicMock()
         mock_instance.list_issues.return_value = []
         mock_issue_manager.return_value = mock_instance
@@ -611,49 +484,32 @@ class TestFlagGating:
         # --all should trigger write_github_actions
         mock_write_actions.assert_called_once()
 
-    @patch("mcp_coder.cli.commands.define_labels.validate_labels_config")
     @patch("mcp_coder.cli.commands.define_labels.apply_labels")
-    @patch("mcp_coder.cli.commands.define_labels.load_labels_config")
-    @patch("mcp_coder.cli.commands.define_labels.get_labels_config_path")
+    @patch(_ACCESSOR)
     @patch("mcp_coder.cli.commands.define_labels.resolve_project_dir")
     def test_config_validation_always_runs(
         self,
         mock_resolve_dir: MagicMock,
-        mock_get_config_path: MagicMock,
-        mock_load_config: MagicMock,
+        mock_load_catalogue: MagicMock,
         mock_apply_labels: MagicMock,
-        mock_validate_config: MagicMock,
         tmp_path: Path,
+        caplog: pytest.LogCaptureFixture,
     ) -> None:
-        """validate_labels_config is called even without --init or --validate."""
+        """A rule break from the accessor stops the run, even without flags."""
         project_dir = tmp_path / "project"
         project_dir.mkdir()
         mock_resolve_dir.return_value = project_dir
-        mock_get_config_path.return_value = project_dir / "labels.json"
-        config = {
-            "workflow_labels": [
-                {
-                    "internal_id": "created",
-                    "name": "status-01:created",
-                    "color": "10b981",
-                    "description": "Test",
-                    "category": "human_action",
-                    "default": True,
-                }
-            ]
-        }
-        mock_load_config.return_value = config
-        mock_apply_labels.return_value = {
-            "created": [],
-            "updated": [],
-            "deleted": [],
-            "unchanged": ["status-01:created"],
-        }
+        mock_load_catalogue.side_effect = ValueError(
+            "Expected exactly one label with 'default': true, found 0"
+        )
 
         args = _make_namespace(project_dir=str(project_dir))
-        execute_define_labels(args)
+        with caplog.at_level(logging.ERROR):
+            result = execute_define_labels(args)
 
-        mock_validate_config.assert_called_once_with(config)
+        assert result == 1
+        assert "Expected exactly one label" in caplog.text
+        mock_apply_labels.assert_not_called()
 
 
 class TestDefineLabelsParser:

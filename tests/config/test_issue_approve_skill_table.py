@@ -2,18 +2,13 @@
 
 The skill runs in repos without mcp-coder's labels.json, so it carries its
 own copy of the targets and of the ignore_status label names; these tests keep
-them equal to get_promotions() and get_ignore_status_label_names().
+them equal to the catalogue's promotions() and its ignore_status labels.
 """
 
 import re
 from pathlib import Path
 
-from mcp_coder.config.label_config import (
-    get_ignore_status_label_names,
-    get_labels_config_path,
-    get_promotions,
-    load_labels_config,
-)
+from mcp_coder.config.label_config import load_label_catalogue
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SKILL = REPO_ROOT / ".claude" / "skills" / "issue_approve" / "SKILL.md"
@@ -34,7 +29,7 @@ def test_table_equals_labels_json() -> None:
         (current, nxt, blocked or None)
         for current, nxt, blocked in _ROW_RE.findall(SKILL.read_text(encoding="utf-8"))
     ]
-    expected = get_promotions(load_labels_config(get_labels_config_path()))
+    expected = list(load_label_catalogue().promotions())
     assert sorted(rows, key=str) == sorted(expected, key=str)
 
 
@@ -46,7 +41,6 @@ def test_ignore_status_names_equal_labels_json() -> None:
         if line.strip().startswith("- Issue carries")
     )
     names = re.findall(r"`([^`]+)`", line)
-    expected = get_ignore_status_label_names(
-        load_labels_config(get_labels_config_path())
-    )
+    labels = load_label_catalogue()
+    expected = [s.name for s in labels.ignore_labels if s.ignore_status]
     assert set(names) == set(expected)

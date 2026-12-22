@@ -11,13 +11,8 @@ import logging
 import textwrap
 from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import Any
 
-from mcp_coder.config.label_config import (
-    build_label_lookups,
-    get_ignore_status_label_names,
-    get_promotions,
-)
+from mcp_coder.config.label_config import LabelCatalogue, Promotion
 from mcp_coder.utils.log_utils import OUTPUT
 from mcp_coder.utils.text_io import write_repo_text
 from mcp_coder.workflows.analyse_issue.definition import (
@@ -211,14 +206,14 @@ jobs:
 
 
 def generate_approve_command_yml(
-    promotions: list[tuple[str, str, str | None]],
+    promotions: Sequence[Promotion],
     ignore_status_labels: Sequence[str] = (),
 ) -> str:
     """Return the YAML content for approve-command.yml.
 
     Args:
         promotions: (current_label, promotes_to, promotes_to_when_blocked)
-                   tuples from get_promotions().
+                   tuples from LabelCatalogue.promotions().
         ignore_status_labels: Names of labels whose issues' status label is
             ignored; /approve refuses such an issue.
 
@@ -322,23 +317,9 @@ jobs:
     return header + textwrap.indent(script, " " * 12)
 
 
-def build_promotions(
-    labels_config: dict[str, Any],
-) -> list[tuple[str, str, str | None]]:
-    """Build promotion paths from the promotes_to fields.
-
-    Args:
-        labels_config: Loaded labels config.
-
-    Returns:
-        (source, promotes_to, promotes_to_when_blocked or None) tuples.
-    """
-    return get_promotions(labels_config)
-
-
 def write_github_actions(
     project_dir: Path,
-    labels_config: dict[str, Any],
+    labels: LabelCatalogue,
     dry_run: bool = False,
     issue_conversation: bool = False,
 ) -> list[str]:
@@ -351,19 +332,16 @@ def write_github_actions(
 
     Args:
         project_dir: Project root directory.
-        labels_config: Loaded labels config.
+        labels: The label catalogue.
         dry_run: If True, log what would be written without writing.
         issue_conversation: Whether issue_conversation is on for the repo.
 
     Returns:
         List of file paths that were (or would be) written.
     """
-    default_label = next(
-        label["name"]
-        for label in labels_config["workflow_labels"]
-        if label.get("default")
-    )
-    promotions = build_promotions(labels_config)
+    default_label = labels.default_status
+    promotions = list(labels.promotions())
+    ignore_status = [s.name for s in labels.ignore_labels if s.ignore_status]
     workflows_dir = project_dir / ".github" / "workflows"
 
     files_to_write = {
@@ -371,17 +349,16 @@ def write_github_actions(
             default_label
         ),
         workflows_dir / "approve-command.yml": generate_approve_command_yml(
-            promotions, get_ignore_status_label_names(labels_config)
+            promotions, ignore_status
         ),
     }
 
     analyse = workflows_dir / "analyse-command.yml"
     if issue_conversation:
-        id_to_name = build_label_lookups(labels_config)["id_to_name"]
         files_to_write[analyse] = generate_analyse_command_yml(
-            [id_to_name[i] for i in COMMAND_SOURCE_LABEL_IDS],
-            {cmd: id_to_name[i] for cmd, i in COMMAND_TARGET_LABEL_IDS.items()},
-            get_ignore_status_label_names(labels_config),
+            [labels.by_id(i).name for i in COMMAND_SOURCE_LABEL_IDS],
+            {cmd: labels.by_id(i).name for cmd, i in COMMAND_TARGET_LABEL_IDS.items()},
+            ignore_status,
         )
     elif analyse.exists():
         logger.log(

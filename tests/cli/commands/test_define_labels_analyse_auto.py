@@ -16,12 +16,7 @@ from mcp_coder.cli.commands.define_labels_actions import (
     generate_analyse_command_yml,
     write_github_actions,
 )
-from mcp_coder.config.label_config import (
-    build_label_lookups,
-    get_ignore_status_label_names,
-    get_labels_config_path,
-    load_labels_config,
-)
+from mcp_coder.config.label_config import LabelCatalogue, load_label_catalogue
 from mcp_coder.workflows.analyse_issue.definition import (
     COMMAND_SOURCE_LABEL_IDS,
     COMMAND_TARGET_LABEL_IDS,
@@ -31,18 +26,17 @@ _TARGETS_PREFIX = "const targets = "
 _SOURCES_PREFIX = "const sources = "
 
 
-def _config() -> dict[str, Any]:
-    return load_labels_config(get_labels_config_path())
+def _config() -> LabelCatalogue:
+    return load_label_catalogue()
 
 
 def _bundled_yml() -> str:
     """Return the analyse workflow generated from the bundled labels config."""
-    config = _config()
-    id_to_name = build_label_lookups(config)["id_to_name"]
+    labels = _config()
     return generate_analyse_command_yml(
-        [id_to_name[i] for i in COMMAND_SOURCE_LABEL_IDS],
-        {cmd: id_to_name[i] for cmd, i in COMMAND_TARGET_LABEL_IDS.items()},
-        get_ignore_status_label_names(config),
+        [labels.by_id(i).name for i in COMMAND_SOURCE_LABEL_IDS],
+        {cmd: labels.by_id(i).name for cmd, i in COMMAND_TARGET_LABEL_IDS.items()},
+        [s.name for s in labels.ignore_labels if s.ignore_status],
     )
 
 
