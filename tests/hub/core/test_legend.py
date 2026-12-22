@@ -4,6 +4,12 @@ from __future__ import annotations
 
 import pytest
 
+from mcp_coder.config.label_config import (
+    Category,
+    StatusInfo,
+    catalogue_from_config,
+    load_label_catalogue,
+)
 from mcp_coder.hub.core.assess import CONTRIBUTORS
 from mcp_coder.hub.core.assess.base import assess_row
 from mcp_coder.hub.core.assess.epic import PROGRESS
@@ -20,12 +26,6 @@ from mcp_coder.hub.core.columns.jenkins import JENKINS_COLUMN
 from mcp_coder.hub.core.columns.session import SESSION_COLUMN
 from mcp_coder.hub.core.columns.turn import TURN_COLUMN
 from mcp_coder.hub.core.columns.work_order import WORK_ORDER_COLUMN
-from mcp_coder.hub.core.labels import (
-    Category,
-    StatusInfo,
-    catalogue_from_config,
-    load_label_catalogue,
-)
 from mcp_coder.hub.core.legend import SYMBOLS, actor_text, statuses_in_flow_order
 from mcp_coder.hub.core.model import (
     AssessContext,

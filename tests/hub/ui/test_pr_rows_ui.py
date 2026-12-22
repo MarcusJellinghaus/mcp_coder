@@ -7,6 +7,7 @@ from typing import Any
 
 import pytest
 
+from mcp_coder.config.label_config import load_label_catalogue
 from mcp_coder.hub.core.columns import COLUMNS
 from mcp_coder.hub.core.groups import (
     FAVOURITES_KEY,
@@ -14,7 +15,6 @@ from mcp_coder.hub.core.groups import (
     PR_GROUP_LABEL,
     leaf,
 )
-from mcp_coder.hub.core.labels import load_label_catalogue
 from mcp_coder.hub.core.model import GroupKey, GroupNode, HubSnapshot, RowView
 from mcp_coder.hub.core.sources.pr_health import UNLINKED_KEY
 from tests.hub.builders import DEFAULT_REPO, make_row, make_snapshot

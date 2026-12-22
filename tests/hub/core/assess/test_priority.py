@@ -7,11 +7,11 @@ from collections.abc import Sequence
 
 import pytest
 
+from mcp_coder.config.label_config import LabelCatalogue, catalogue_from_config
 from mcp_coder.hub.core.assess.base import RowContributor, RowDraft, assess_row
 from mcp_coder.hub.core.assess.hold import HoldContributor
 from mcp_coder.hub.core.assess.priority import PriorityContributor, rank_of
 from mcp_coder.hub.core.assess.status import StatusContributor
-from mcp_coder.hub.core.labels import LabelCatalogue, catalogue_from_config
 from mcp_coder.hub.core.model import AssessContext, LinkIndex, RowFacts, WorkOrder
 from tests.hub.builders import (
     DEFAULT_REPO,

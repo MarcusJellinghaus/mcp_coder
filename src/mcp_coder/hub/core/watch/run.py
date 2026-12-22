@@ -13,11 +13,11 @@ from collections.abc import Callable, Iterable
 from datetime import datetime, timedelta
 from typing import Protocol, TextIO
 
+from mcp_coder.config.label_config import LabelCatalogue, load_label_catalogue
 from mcp_coder.jenkins_operations.log_cache import LogCache, open_log_cache
 
 from ..app import build_watch_engine
 from ..engine import RegistryProvider
-from ..labels import LabelCatalogue, load_label_catalogue
 from ..model import HubSnapshot, IssueKey
 from ..rate_budget import utc_now
 from ..repos import RegistryLoader, RepoRegistry

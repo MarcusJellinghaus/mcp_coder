@@ -11,9 +11,9 @@ from pathlib import Path
 
 import pytest
 
+from mcp_coder.config.label_config import LabelCatalogue
 from mcp_coder.hub.core.columns import COLUMNS
 from mcp_coder.hub.core.filters import Filters
-from mcp_coder.hub.core.labels import LabelCatalogue
 from mcp_coder.hub.core.model import HubSnapshot, RepoName
 from mcp_coder.hub.core.repos import RepoRegistry
 from mcp_coder.hub.core.results import ActionResult

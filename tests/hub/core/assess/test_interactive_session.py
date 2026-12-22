@@ -7,6 +7,7 @@ from typing import Any
 
 import pytest
 
+from mcp_coder.config.label_config import Category
 from mcp_coder.hub.core.actions.sessions import REOPEN_SESSION
 from mcp_coder.hub.core.assess.base import RowDraft
 from mcp_coder.hub.core.assess.hold import BlockerHold
@@ -21,7 +22,6 @@ from mcp_coder.hub.core.cycles.interactive_launch import (
     LAUNCH_OUTCOMES,
     LaunchCapacity,
 )
-from mcp_coder.hub.core.labels import Category
 from mcp_coder.hub.core.links import IssueRef
 from mcp_coder.hub.core.model import AssessContext, CellMap, Fact, PartKey, RowFacts
 from mcp_coder.hub.core.options import HubOptions

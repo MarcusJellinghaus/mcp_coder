@@ -48,6 +48,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from mcp_coder.config.label_config import LabelCatalogue, load_label_catalogue
+
 from ..core.chart_layout import (
     Arrow,
     ChartLayout,
@@ -63,7 +65,6 @@ from ..core.dependency_chart import (
     ChartPayload,
     chart_payload,
 )
-from ..core.labels import LabelCatalogue, load_label_catalogue
 from ..core.model import GroupKey, HubSnapshot, IssueKey, RepoName
 from ..core.results import ActionResult
 from .base import HubEngineLike, RunAction

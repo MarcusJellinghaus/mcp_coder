@@ -8,6 +8,7 @@ from dataclasses import dataclass
 
 import pytest
 
+from mcp_coder.config.label_config import LabelCatalogue, catalogue_from_config
 from mcp_coder.hub.core.assess import CONTRIBUTORS
 from mcp_coder.hub.core.assess.base import assess_row
 from mcp_coder.hub.core.assess.unowned import (
@@ -15,7 +16,6 @@ from mcp_coder.hub.core.assess.unowned import (
     YOUR_TURN_UNOWNED_REASON,
     UnownedContributor,
 )
-from mcp_coder.hub.core.labels import LabelCatalogue, catalogue_from_config
 from mcp_coder.hub.core.model import Attention, IssueKey, LinkIndex, RowView
 from tests.hub.builders import DEFAULT_REPO, make_context, make_issue, make_row_facts
 from tests.hub.catalogue_config import CATALOGUE_CONFIG

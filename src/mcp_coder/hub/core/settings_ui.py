@@ -6,13 +6,13 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, Literal
 
+from mcp_coder.config.label_config import load_label_catalogue
 from mcp_coder.mcp_workspace_github import IssueData, RepoIdentifier
 from mcp_coder.utils.user_config import get_config_values
 from mcp_coder.workflow_utils.issue_helpers import get_issue_status
 
 from .actions.repo_extras import open_repo_session_disabled, verify_repo_disabled
 from .cycles.bot_config import bot_config_problem
-from .labels import load_label_catalogue
 from .model import HubSnapshot, RepoName
 from .settings import Settings
 from .ui_registry import LAUNCH_BOT_TOOLTIP

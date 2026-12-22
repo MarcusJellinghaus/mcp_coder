@@ -10,11 +10,11 @@ from collections import deque
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
+from mcp_coder.config.label_config import LabelCatalogue
 from mcp_coder.mcp_workspace_github import IssueData
 from mcp_coder.workflow_utils.work_order import rank_work, unit_weight
 
 from ..assess.pr_cell import PrCell, shown_flags
-from ..labels import LabelCatalogue
 from ..links import ref_key
 from ..links_work_order import work_graph
 from ..model import IssueKey, LinkIndex

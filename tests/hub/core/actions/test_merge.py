@@ -11,7 +11,12 @@ from typing import Any, cast
 
 import pytest
 
-from mcp_coder.config.label_config import get_labels_config_path, load_labels_config
+from mcp_coder.config.label_config import (
+    StatusInfo,
+    catalogue_from_config,
+    get_labels_config_path,
+    load_labels_config,
+)
 from mcp_coder.hub.core.actions import ACTIONS
 from mcp_coder.hub.core.actions import merge as merge_action
 from mcp_coder.hub.core.actions.base import Action, ActionContext
@@ -20,7 +25,6 @@ from mcp_coder.hub.core.assess.base import assess_row
 from mcp_coder.hub.core.assess.interactive_session import SESSION_CELL, SessionCell
 from mcp_coder.hub.core.assess.pr_cell import PR_CELL, PrCell, PrCellContributor
 from mcp_coder.hub.core.assess.status import StatusContributor
-from mcp_coder.hub.core.labels import StatusInfo, catalogue_from_config
 from mcp_coder.hub.core.memory import RowMemory
 from mcp_coder.hub.core.model import CellMap, Fact, HubSnapshot, RowView
 from mcp_coder.hub.core.options import HubOptions

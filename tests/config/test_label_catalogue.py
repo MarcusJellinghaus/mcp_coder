@@ -1,4 +1,4 @@
-"""Tests for hub.core.labels: catalogue from a config dict and the bundled file."""
+"""Tests for config.label_config: catalogue from a config dict and the bundled file."""
 
 from __future__ import annotations
 
@@ -7,9 +7,13 @@ from typing import Any
 
 import pytest
 
-from mcp_coder.config.label_config import get_labels_config_path, load_labels_config
-from mcp_coder.hub.core import labels
-from mcp_coder.hub.core.labels import catalogue_from_config, load_label_catalogue
+from mcp_coder.config import label_config
+from mcp_coder.config.label_config import (
+    catalogue_from_config,
+    get_labels_config_path,
+    load_label_catalogue,
+    load_labels_config,
+)
 
 CONFIG: dict[str, Any] = {
     "workflow_labels": [
@@ -140,8 +144,8 @@ def test_attention_read_from_config() -> None:
 def test_unknown_attention_logged_once(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
-    monkeypatch.setattr(labels, "_logged_attention", set())
-    with caplog.at_level(logging.WARNING, logger=labels.__name__):
+    monkeypatch.setattr(label_config, "_logged_attention", set())
+    with caplog.at_level(logging.WARNING, logger=label_config.__name__):
         first = catalogue_from_config(_attention_config("orange"))
         catalogue_from_config(_attention_config("orange"))
     info = first.status("status-99f:merge-failed")
@@ -154,8 +158,8 @@ def test_unknown_attention_logged_once(
 def test_non_string_attention_reads_as_none(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
-    monkeypatch.setattr(labels, "_logged_attention", set())
-    with caplog.at_level(logging.WARNING, logger=labels.__name__):
+    monkeypatch.setattr(label_config, "_logged_attention", set())
+    with caplog.at_level(logging.WARNING, logger=label_config.__name__):
         catalogue = catalogue_from_config(_attention_config(["red"]))
     info = catalogue.status("status-99f:merge-failed")
     assert info is not None

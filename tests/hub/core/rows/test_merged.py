@@ -6,8 +6,8 @@ from typing import Any
 
 import pytest
 
+from mcp_coder.config.label_config import catalogue_from_config
 from mcp_coder.hub.core.assess.next_action import is_merged_issue
-from mcp_coder.hub.core.labels import catalogue_from_config
 from mcp_coder.hub.core.memory import RowMemory
 from mcp_coder.hub.core.model import AssessContext, IssueKey, Scope
 from mcp_coder.hub.core.rows import ROW_SELECTORS

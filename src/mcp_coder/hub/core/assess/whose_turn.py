@@ -19,11 +19,10 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Literal
 
-from mcp_coder.config.label_config import status_labels
+from mcp_coder.config.label_config import LabelCatalogue, status_labels
 from mcp_coder.workflow_utils.issue_helpers import has_open_blocker, ignore_reasons
 from mcp_coder.workflows.pr_health.assess import PrHealth
 
-from ..labels import LabelCatalogue
 from ..model import AssessContext, CellKey, RowFacts
 from ..sources.pr_health import PR
 from .base import RowDraft

@@ -14,10 +14,10 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
 
+from mcp_coder.config.label_config import LabelCatalogue
 from mcp_coder.jenkins_operations.models import BuildInfo
 from mcp_coder.mcp_workspace_github import IssueData
 
-from ..labels import LabelCatalogue
 from ..links import ref_key
 from ..model import HubSnapshot, IssueKey, LinkIndex
 from ..repos import RepoRegistry

@@ -12,11 +12,11 @@ from typing import Any, cast
 from mcp_coder.config.label_config import (
     get_labels_config_path,
     get_promotions,
+    load_label_catalogue,
     load_labels_config,
 )
 from mcp_coder.hub.core.assess import CONTRIBUTORS
 from mcp_coder.hub.core.assess.base import assess_row
-from mcp_coder.hub.core.labels import load_label_catalogue
 from mcp_coder.hub.core.links import LINK_INDEX_BUILDERS, build_links
 from mcp_coder.hub.core.model import Fact, RowView
 from mcp_coder.hub.core.sources.sessions import SESSIONS_SUMMARY

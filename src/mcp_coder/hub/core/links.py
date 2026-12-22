@@ -7,11 +7,10 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from mcp_coder.config.label_config import status_labels
+from mcp_coder.config.label_config import LabelCatalogue, status_labels
 from mcp_coder.mcp_workspace_github import IssueData
 from mcp_coder.workflow_utils.issue_helpers import has_open_blocker, ignore_reasons
 
-from .labels import LabelCatalogue
 from .links_work_order import build_work_order
 from .model import GroupKey, IssueKey, LinkIndex
 from .repos import RepoRegistry

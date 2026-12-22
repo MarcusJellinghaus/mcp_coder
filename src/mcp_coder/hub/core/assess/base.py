@@ -6,7 +6,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Protocol, TypeVar
 
-from ..labels import Category, StatusInfo
+from mcp_coder.config.label_config import Category, StatusInfo
+
 from ..model import (
     AssessContext,
     Assignment,

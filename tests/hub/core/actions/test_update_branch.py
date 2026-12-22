@@ -6,7 +6,12 @@ from typing import Any
 
 import pytest
 
-from mcp_coder.config.label_config import get_labels_config_path, load_labels_config
+from mcp_coder.config.label_config import (
+    StatusInfo,
+    catalogue_from_config,
+    get_labels_config_path,
+    load_labels_config,
+)
 from mcp_coder.hub.core.actions import ACTIONS
 from mcp_coder.hub.core.actions import update_branch as update_branch_action
 from mcp_coder.hub.core.actions.base import ActionContext
@@ -18,7 +23,6 @@ from mcp_coder.hub.core.assess.pr_cell import (
     PR_SAME_REPO,
     PrCell,
 )
-from mcp_coder.hub.core.labels import StatusInfo, catalogue_from_config
 from mcp_coder.hub.core.model import CellMap, RowView
 from mcp_coder.hub.core.options import HubOptions
 from mcp_coder.hub.core.pr_rows import PR_AUTHOR

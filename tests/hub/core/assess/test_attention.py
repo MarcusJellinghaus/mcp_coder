@@ -8,11 +8,11 @@ from typing import Any
 
 import pytest
 
+from mcp_coder.config.label_config import catalogue_from_config
 from mcp_coder.hub.core.assess.attention import AttentionContributor
 from mcp_coder.hub.core.assess.base import RowContributor, RowDraft, assess_row
 from mcp_coder.hub.core.assess.pr_cell import PrCellContributor
 from mcp_coder.hub.core.assess.status import NO_STATUS_REASON, StatusContributor
-from mcp_coder.hub.core.labels import catalogue_from_config
 from mcp_coder.hub.core.model import (
     AssessContext,
     Attention,

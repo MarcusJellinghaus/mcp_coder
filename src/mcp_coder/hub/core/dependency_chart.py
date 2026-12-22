@@ -11,7 +11,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Literal
 
-from mcp_coder.config.label_config import status_labels
+from mcp_coder.config.label_config import LabelCatalogue, StatusInfo, status_labels
 from mcp_coder.mcp_workspace_github import IssueData
 from mcp_coder.workflow_utils.issue_helpers import has_open_blocker, ignore_reasons
 from mcp_coder.workflow_utils.work_order import rank_work, unit_weight
@@ -20,7 +20,6 @@ from .assess.awaiting_blocker import AWAITING_BLOCKER_ID
 from .assess.epic import progress_text
 from .assess.hold import short_ref
 from .groups import GROUPER
-from .labels import LabelCatalogue, StatusInfo
 from .links_work_order import work_graph
 from .model import (
     Attention,

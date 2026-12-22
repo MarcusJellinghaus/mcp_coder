@@ -22,6 +22,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from mcp_coder.config.label_config import load_label_catalogue
 from mcp_coder.mcp_workspace_github import IssueData
 from mcp_coder.workflows.vscodeclaude.status import status_rows
 from mcp_coder.workflows.vscodeclaude.types import (
@@ -50,7 +51,6 @@ from .groups import (
     lift_label_groups,
     with_header_attention,
 )
-from .labels import load_label_catalogue
 from .links import LinkIndexBuilder, build_links
 from .model import (
     ISSUE,

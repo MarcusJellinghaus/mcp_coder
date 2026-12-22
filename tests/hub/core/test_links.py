@@ -8,10 +8,10 @@ from typing import cast
 
 import pytest
 
+from mcp_coder.config.label_config import LabelCatalogue
 from mcp_coder.hub.core.assess.base import RowDraft
 from mcp_coder.hub.core.assess.epic import EpicContributor
 from mcp_coder.hub.core.assess.priority import PriorityContributor
-from mcp_coder.hub.core.labels import LabelCatalogue
 from mcp_coder.hub.core.links import (
     LINK_INDEX_BUILDERS,
     IssueRef,

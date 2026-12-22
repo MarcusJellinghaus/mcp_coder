@@ -14,9 +14,9 @@ from typing import Any
 
 import pytest
 
+from mcp_coder.config.label_config import LabelCatalogue
 from mcp_coder.hub.core import log_handlers
 from mcp_coder.hub.core.cycles import CYCLES, launch_bot
-from mcp_coder.hub.core.labels import LabelCatalogue
 from mcp_coder.hub.core.model import HubSnapshot
 from mcp_coder.hub.core.repos import RepoRegistry
 from tests.hub.builders import make_catalogue, make_registry, make_snapshot

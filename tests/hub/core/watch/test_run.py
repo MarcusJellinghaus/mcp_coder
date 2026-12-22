@@ -10,8 +10,8 @@ from typing import Any
 
 import pytest
 
+from mcp_coder.config.label_config import load_label_catalogue
 from mcp_coder.hub.core.engine import RegistryProvider
-from mcp_coder.hub.core.labels import load_label_catalogue
 from mcp_coder.hub.core.model import HubSnapshot, IssueKey
 from mcp_coder.hub.core.rate_budget import utc_now
 from mcp_coder.hub.core.watch import builds as builds_module

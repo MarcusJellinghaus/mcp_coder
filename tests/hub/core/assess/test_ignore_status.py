@@ -8,11 +8,11 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
+from mcp_coder.config.label_config import load_label_catalogue
 from mcp_coder.hub.core.assess import CONTRIBUTORS
 from mcp_coder.hub.core.assess.base import assess_row
 from mcp_coder.hub.core.columns.basic import STATUS_COLUMN, TITLE_COLUMN
 from mcp_coder.hub.core.filters import Filters, apply_show
-from mcp_coder.hub.core.labels import load_label_catalogue
 from mcp_coder.hub.core.model import Attention, LinkIndex, RowView
 from tests.hub.builders import DEFAULT_REPO, make_context, make_issue, make_row_facts
 

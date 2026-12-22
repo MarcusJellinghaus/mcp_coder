@@ -6,7 +6,12 @@ from typing import Any
 
 import pytest
 
-from mcp_coder.config.label_config import IgnoreLabel
+from mcp_coder.config.label_config import (
+    IgnoreLabel,
+    StatusInfo,
+    catalogue_from_config,
+    load_label_catalogue,
+)
 from mcp_coder.hub.core.assess.epic import PROGRESS
 from mcp_coder.hub.core.assess.hold import BlockerHold, LabelHold
 from mcp_coder.hub.core.assess.status import IGNORED_STATUS, NO_STATUS_REASON
@@ -24,11 +29,6 @@ from mcp_coder.hub.core.columns.basic import (
     REPO_COLUMN,
     STATUS_COLUMN,
     TITLE_COLUMN,
-)
-from mcp_coder.hub.core.labels import (
-    StatusInfo,
-    catalogue_from_config,
-    load_label_catalogue,
 )
 from mcp_coder.hub.core.links import IssueRef
 from mcp_coder.hub.core.model import (

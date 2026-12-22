@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from typing import Any, NamedTuple
 
+from mcp_coder.config.label_config import StatusInfo
 from mcp_coder.hub.core.assess.jenkins_cell import JENKINS_CELL, JenkinsCell
 from mcp_coder.hub.core.assess.pr_cell import PR_CELL, PrCell, PrFlag
 from mcp_coder.hub.core.assess.work_order import WORK_ORDER, WorkOrderCell
@@ -24,7 +25,6 @@ from mcp_coder.hub.core.diagnostics import (
     to_jsonable,
 )
 from mcp_coder.hub.core.groups import leaf
-from mcp_coder.hub.core.labels import StatusInfo
 from mcp_coder.hub.core.log_buffer import LogLine
 from mcp_coder.hub.core.model import (
     Attention,

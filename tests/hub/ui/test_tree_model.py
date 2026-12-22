@@ -7,6 +7,7 @@ from typing import Any
 
 import pytest
 
+from mcp_coder.config.label_config import load_label_catalogue
 from mcp_coder.hub.core.assess.epic import PROGRESS
 from mcp_coder.hub.core.columns import COLUMNS
 from mcp_coder.hub.core.groups import (
@@ -16,7 +17,6 @@ from mcp_coder.hub.core.groups import (
     iter_rows,
     leaf,
 )
-from mcp_coder.hub.core.labels import load_label_catalogue
 from mcp_coder.hub.core.model import (
     CellMap,
     GroupKey,

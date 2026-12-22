@@ -35,6 +35,7 @@ import dataclasses
 from collections.abc import Mapping, Sequence
 from datetime import datetime
 
+from mcp_coder.config.label_config import LabelCatalogue
 from mcp_coder.jenkins_operations.builds import describe
 from mcp_coder.jenkins_operations.log_cache import LogCache
 from mcp_coder.jenkins_operations.models import BuildInfo
@@ -42,7 +43,6 @@ from mcp_coder.jenkins_operations.models import BuildInfo
 from ..assess.jenkins_cell import JENKINS_CELL
 from ..assess.jenkins_mismatch import MISMATCH
 from ..assess.pr_cell import PR_CELL, PrCell
-from ..labels import LabelCatalogue
 from ..model import HubSnapshot, IssueKey
 from ..repos import RepoRegistry
 from ..sources.jenkins import BUILD_LIST, FINISHED_BUILDS

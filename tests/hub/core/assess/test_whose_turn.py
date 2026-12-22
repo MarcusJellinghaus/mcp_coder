@@ -11,6 +11,7 @@ from typing import Any
 
 import pytest
 
+from mcp_coder.config.label_config import LabelCatalogue, load_label_catalogue
 from mcp_coder.hub.core.assess import CONTRIBUTORS
 from mcp_coder.hub.core.assess.base import RowDraft, assess_row
 from mcp_coder.hub.core.assess.whose_turn import (
@@ -19,7 +20,6 @@ from mcp_coder.hub.core.assess.whose_turn import (
     WhoseTurnContributor,
     whose_turn,
 )
-from mcp_coder.hub.core.labels import LabelCatalogue, load_label_catalogue
 from mcp_coder.hub.core.memory import PendingLabel, RowMemory
 from mcp_coder.hub.core.model import AssessContext, Fact, PartKey, RowFacts
 from mcp_coder.hub.core.sources.pr_health import PR
