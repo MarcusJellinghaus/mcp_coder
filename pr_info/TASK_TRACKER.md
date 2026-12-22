@@ -117,9 +117,9 @@ See [step_13.md](./steps/step_13.md)
 ### Step 14: Hard-coded label names match the model
 See [step_14.md](./steps/step_14.md)
 
-- [ ] Implementation (tests + production code)
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code)
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 15: Docs name the model, not the old helpers
 See [step_15.md](./steps/step_15.md)
