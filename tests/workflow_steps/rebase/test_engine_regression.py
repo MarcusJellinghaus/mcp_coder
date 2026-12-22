@@ -1,13 +1,15 @@
 """Fully-mocked ``run_llm_rebase`` tests: regression-fix loop and push.
 
-Covers the post-rebase regression-fix loop (stall guard, attempt cap, LLM
-timeout) and the corroboration gate before the force-push.
+Covers the post-rebase per-request check loop as the engine drives it (fix
+turns, stall guard, attempt cap, LLM timeout) and the corroboration gate
+before the force-push. A check-call sequence lists the verification run
+first; a baseline run follows only when that request has findings.
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, call
 
 import pytest
 
@@ -24,6 +26,17 @@ from tests.rebase_fixtures import (
 )
 
 _NEEDS_HUMAN = ("rebase_failed", True)
+_OTHER: set[FailureKey] = {"check: src/m.py|arg-type|bad"}
+
+
+def _round_trip_then_restore(tmp_path: Path) -> list[object]:
+    """Reset calls of one baseline round trip followed by the restore."""
+    return [
+        call(tmp_path, "presha"),
+        call(tmp_path, "rebased"),
+        call(tmp_path, "presha"),
+    ]
+
 
 # --- Regression-fix loop ---
 
@@ -32,7 +45,7 @@ def test_regression_fixed_on_first_attempt(
     patched: SimpleNamespace, tmp_path: Path
 ) -> None:
     """A regression fixed on attempt 1 commits the fix and pushes (``ok``)."""
-    patched.all_checks.side_effect = [_checked(), _checked(*_REGRESSION), _checked()]
+    patched.checks.side_effect = [_checked(*_REGRESSION), _checked(), _checked()]
 
     assert _run(tmp_path).reason == "ok"
     patched.prompt.assert_called_once()
@@ -44,33 +57,40 @@ def test_regression_fixed_on_first_attempt(
     patched.push.assert_called_once()
 
 
-def test_automated_reaches_every_check_run_and_fix_prompt(
+def test_automated_reaches_binding_permissions_and_fix_prompt(
     patched: SimpleNamespace, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """``automated`` reaches baseline, verification, re-check and the filter text."""
+    """``automated`` reads the ``rebase_automated`` binding and grants."""
     fix_prompt = MagicMock(return_value="FIX:")
     filter_text = MagicMock(return_value="FILTER")
     monkeypatch.setattr(rebase_module, "_build_regression_fix_prompt", fix_prompt)
     monkeypatch.setattr(rebase_module, "_marker_filter_text", filter_text)
-    patched.all_checks.side_effect = [_checked(), _checked(*_REGRESSION), _checked()]
+    patched.checks.side_effect = [_checked(*_REGRESSION), _checked(), _checked()]
 
     result = rebase_module.run_llm_rebase(tmp_path, provider="claude", automated=True)
 
     assert result.reason == "ok"
-    assert [c.args for c in patched.all_checks.call_args_list] == [(tmp_path, True)] * 3
-    patched.permissions.assert_called_once_with(tmp_path, "claude", "rebase_automated")
-    filter_text.assert_called_once_with(tmp_path, True, [])
+    patched.binding.assert_called_once_with(tmp_path, "rebase_automated")
+    assert [c.args for c in patched.checks.call_args_list] == [
+        (tmp_path, "test@quick")
+    ] * 3
+    assert patched.permissions.call_args_list == [
+        call(tmp_path, "claude", requests=["test@quick"]),
+        call(tmp_path, "claude", "rebase_automated"),
+    ]
+    filter_text.assert_called_once_with(tmp_path, "test@quick", [])
     assert fix_prompt.call_args.args[0]["test_filter"] == "FILTER"
 
 
-def test_not_automated_uses_rebase_entry_permissions(
+def test_not_automated_uses_rebase_entry_for_grants(
     patched: SimpleNamespace, tmp_path: Path
 ) -> None:
-    """The CLI run renders the fix prompt from the ``rebase`` binding."""
-    patched.all_checks.side_effect = [_checked(), _checked(*_REGRESSION), _checked()]
+    """The CLI run reads the ``rebase`` binding and takes its grants from it."""
+    patched.checks.side_effect = [_checked(*_REGRESSION), _checked(), _checked()]
 
     assert _run(tmp_path).reason == "ok"
-    patched.permissions.assert_called_once_with(tmp_path, "claude", "rebase")
+    patched.binding.assert_called_once_with(tmp_path, "rebase")
+    assert call(tmp_path, "claude", "rebase") in patched.permissions.call_args_list
 
 
 def test_no_regressions_skips_permissions(
@@ -87,21 +107,34 @@ def test_no_regressions_skips_permissions(
     patched.permissions.assert_not_called()
 
 
-def test_permissions_derived_once_across_attempts(
-    patched: SimpleNamespace, tmp_path: Path
+def test_fix_prompt_uses_request_permissions_session_uses_entry_grants(
+    patched: SimpleNamespace, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Two fix attempts share one ``llm_permissions`` lookup."""
-    other: set[FailureKey] = {"check: src/m.py|arg-type|bad"}
-    patched.all_checks.side_effect = [
-        _checked(),
-        _checked(*_REGRESSION),
-        _checked(*other),
-        _checked(),
-    ]
+    """Prompt text comes from the failing request; Bash grants from the entry."""
+
+    def permissions(
+        _pd: Path,
+        _provider: str,
+        _entry: str | None = None,
+        *,
+        requests: Sequence[str] | None = None,
+    ) -> list[str]:
+        if requests is not None:
+            return ["mcp__tools__run_pytest_check"]
+        return ["mcp__tools__run_pytest_check", "Bash(npm run lint)"]
+
+    patched.permissions.side_effect = permissions
+    fix_prompt = MagicMock(return_value="FIX:")
+    monkeypatch.setattr(rebase_module, "_build_regression_fix_prompt", fix_prompt)
+    patched.checks.side_effect = [_checked(*_REGRESSION), _checked(), _checked()]
 
     assert _run(tmp_path).reason == "ok"
-    assert patched.prompt.call_count == 2
-    patched.permissions.assert_called_once()
+
+    replacements = fix_prompt.call_args.args[0]
+    assert "mcp__tools__run_pytest_check" in replacements["check_tools"]
+    assert "npm run lint" not in replacements["check_tools"]
+    assert replacements["shell_ban"] == "no shell commands of any kind; "
+    assert patched.prompt.call_args.kwargs["bash_grants"] == ["Bash(npm run lint)"]
 
 
 def test_fix_turns_get_bash_grants_conflict_turns_do_not(
@@ -112,7 +145,7 @@ def test_fix_turns_get_bash_grants_conflict_turns_do_not(
     patched.blob_info.return_value = _blob_info("src/a.py")
     patched.has_markers.side_effect = [True, False]
     patched.permissions.return_value = ["mcp__tools__x", "Bash(npm run lint)"]
-    patched.all_checks.side_effect = [_checked(), _checked(*_REGRESSION), _checked()]
+    patched.checks.side_effect = [_checked(*_REGRESSION), _checked(), _checked()]
 
     assert _run(tmp_path).reason == "ok"
 
@@ -123,17 +156,40 @@ def test_fix_turns_get_bash_grants_conflict_turns_do_not(
     assert calls["conflict_1_retry"].get("bash_grants") is None
 
 
+def test_fix_step_names_keep_one_number_across_requests(
+    patched: SimpleNamespace, tmp_path: Path
+) -> None:
+    """``fix_<n>`` counts every fix turn of the run, whichever request failed."""
+    patched.binding.return_value = ("check@standard", "test@quick")
+    patched.checks.side_effect = [
+        _checked(*_OTHER),  # check: verify
+        _checked(),  # check: baseline
+        _checked(),  # check: re-check after fix_1
+        _checked(*_REGRESSION),  # test: verify
+        _checked(),  # test: baseline
+        _checked(),  # check: re-check after fix_2
+        _checked(),  # test: re-check after fix_2
+    ]
+
+    result = _run(tmp_path)
+
+    assert result.reason == "ok"
+    names = [c.kwargs["step_name"] for c in patched.prompt.call_args_list]
+    assert names == ["fix_1", "fix_2"]
+    assert result.llm_stats is not None
+    assert result.llm_stats.regressions_fixed == 2
+
+
 def test_second_fix_prompt_uses_recheck_fix_text(
     patched: SimpleNamespace, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Attempt 2 inlines the output of the re-check after attempt 1."""
     fix_prompt = MagicMock(return_value="FIX:")
     monkeypatch.setattr(rebase_module, "_build_regression_fix_prompt", fix_prompt)
-    other: set[FailureKey] = {"check: src/m.py|arg-type|bad"}
-    patched.all_checks.side_effect = [
+    patched.checks.side_effect = [
+        (set(_REGRESSION), "FIRST OUTPUT"),
         _checked(),
-        (set(_REGRESSION), {"test": "FIRST OUTPUT"}),
-        (other, {"check": "SECOND OUTPUT"}),
+        (set(_OTHER), "SECOND OUTPUT"),
         _checked(),
     ]
 
@@ -143,15 +199,6 @@ def test_second_fix_prompt_uses_recheck_fix_text(
     assert first["fix_text"] == "FIRST OUTPUT"
     assert second["fix_text"] == "SECOND OUTPUT"
     assert second["regression_output"] == "check: src/m.py|arg-type|bad"
-
-
-def test_not_automated_runs_rebase_binding(
-    patched: SimpleNamespace, tmp_path: Path
-) -> None:
-    """Without ``automated`` (the CLI), every check run gets ``False``."""
-    assert _run(tmp_path).reason == "ok"
-    assert patched.all_checks.call_count == 2
-    assert all(c.args[1] is False for c in patched.all_checks.call_args_list)
 
 
 def test_regression_fix_formats_through_run_formatters(
@@ -164,7 +211,7 @@ def test_regression_fix_formats_through_run_formatters(
     )
     wrapper = MagicMock(return_value=[])
     monkeypatch.setattr(commit_module, "run_binding", wrapper)
-    patched.all_checks.side_effect = [_checked(), _checked(*_REGRESSION), _checked()]
+    patched.checks.side_effect = [_checked(*_REGRESSION), _checked(), _checked()]
 
     assert _run(tmp_path).reason == "ok"
     assert not hasattr(rebase_module, "run_format_code")
@@ -175,9 +222,9 @@ def test_identical_regression_text_stalls_and_resets(
     patched: SimpleNamespace, tmp_path: Path
 ) -> None:
     """Identical failure text on the re-check trips the stall guard (needs human)."""
-    patched.all_checks.side_effect = [
-        _checked(),
+    patched.checks.side_effect = [
         _checked(*_REGRESSION),
+        _checked(),
         _checked(*_REGRESSION),
     ]
 
@@ -185,7 +232,7 @@ def test_identical_regression_text_stalls_and_resets(
 
     assert (result.reason, result.needs_human) == _NEEDS_HUMAN
     patched.prompt.assert_called_once()  # stall guard blocks attempt 2
-    patched.reset.assert_called_once_with(tmp_path, "presha")
+    assert patched.reset.call_args_list == _round_trip_then_restore(tmp_path)
     patched.push.assert_not_called()
 
 
@@ -193,11 +240,10 @@ def test_regressions_after_two_attempts_reset_and_need_human(
     patched: SimpleNamespace, tmp_path: Path
 ) -> None:
     """Still-failing regressions after 2 attempts reset to ``pre_sha``."""
-    other: set[FailureKey] = {"check: src/m.py|arg-type|bad"}
-    patched.all_checks.side_effect = [
-        _checked(),
+    patched.checks.side_effect = [
         _checked(*_REGRESSION),
-        _checked(*other),
+        _checked(),
+        _checked(*_OTHER),
         _checked(*_REGRESSION),
     ]
 
@@ -205,7 +251,7 @@ def test_regressions_after_two_attempts_reset_and_need_human(
 
     assert (result.reason, result.needs_human) == _NEEDS_HUMAN
     assert patched.prompt.call_count == 2
-    patched.reset.assert_called_once_with(tmp_path, "presha")
+    assert patched.reset.call_args_list == _round_trip_then_restore(tmp_path)
     patched.push.assert_not_called()
 
 
@@ -213,16 +259,32 @@ def test_verification_check_run_error_resets_and_needs_human(
     patched: SimpleNamespace, tmp_path: Path
 ) -> None:
     """A verification infrastructure failure resets to ``pre_sha``."""
-    patched.all_checks.side_effect = [
-        _checked(),
-        CheckRunError("pylint: failed to run"),
-    ]
+    patched.checks.side_effect = CheckRunError("pylint: failed to run")
 
     result = _run(tmp_path)
 
     assert (result.reason, result.needs_human) == _NEEDS_HUMAN
     assert result.llm_detail is not None
+    assert result.llm_detail.startswith("Verification checks failed to run")
     assert "pylint: failed to run" in result.llm_detail
+    patched.reset.assert_called_once_with(tmp_path, "presha")
+    patched.push.assert_not_called()
+
+
+def test_binding_load_error_after_rebase_is_a_verification_error(
+    patched: SimpleNamespace, tmp_path: Path
+) -> None:
+    """A toolkit config that fails to load after the rebase resets to ``pre_sha``."""
+    patched.binding.side_effect = ValueError("bad toolkit config")
+
+    result = _run(tmp_path)
+
+    assert (result.reason, result.needs_human) == _NEEDS_HUMAN
+    assert result.llm_detail is not None
+    assert result.llm_detail.startswith(
+        "Verification checks failed to run: toolkit: bad toolkit config"
+    )
+    patched.checks.assert_not_called()
     patched.reset.assert_called_once_with(tmp_path, "presha")
     patched.push.assert_not_called()
 
@@ -231,13 +293,13 @@ def test_llm_timeout_during_fix_resets_and_needs_human(
     patched: SimpleNamespace, tmp_path: Path
 ) -> None:
     """An LLM timeout after the rebase completed resets to ``pre_sha``."""
-    patched.all_checks.side_effect = [_checked(), _checked(*_REGRESSION)]
+    patched.checks.side_effect = [_checked(*_REGRESSION), _checked()]
     patched.prompt.side_effect = LLMTimeoutError("no output for 600s")
 
     result = _run(tmp_path)
 
     assert (result.reason, result.needs_human) == _NEEDS_HUMAN
-    patched.reset.assert_called_once_with(tmp_path, "presha")
+    assert patched.reset.call_args_list == _round_trip_then_restore(tmp_path)
     patched.push.assert_not_called()
 
 
@@ -292,7 +354,10 @@ def _preflight_fails(_ns: SimpleNamespace, mp: pytest.MonkeyPatch) -> None:
 
 
 def _baseline_fails(ns: SimpleNamespace, _mp: pytest.MonkeyPatch) -> None:
-    ns.all_checks.side_effect = CheckRunError("pytest: failed to run")
+    ns.checks.side_effect = [
+        _checked(*_REGRESSION),
+        CheckRunError("pytest: failed to run"),
+    ]
 
 
 def _markers_remain(ns: SimpleNamespace, _mp: pytest.MonkeyPatch) -> None:
@@ -307,9 +372,9 @@ def _binary_conflict(ns: SimpleNamespace, _mp: pytest.MonkeyPatch) -> None:
 
 
 def _unfixed_regressions(ns: SimpleNamespace, _mp: pytest.MonkeyPatch) -> None:
-    ns.all_checks.side_effect = [
-        _checked(),
+    ns.checks.side_effect = [
         _checked(*_REGRESSION),
+        _checked(),
         _checked(*_REGRESSION),
     ]
 
@@ -332,7 +397,7 @@ def _push_rejected(ns: SimpleNamespace, _mp: pytest.MonkeyPatch) -> None:
     ("setup", "reason", "needs_human", "detail_part"),
     [
         (_preflight_fails, "rebase_failed", False, "Pre-flight failed: dirty tree"),
-        (_baseline_fails, "rebase_failed", False, "Baseline checks failed to run"),
+        (_baseline_fails, "rebase_failed", True, "Baseline checks failed to run"),
         (_markers_remain, "rebase_failed", True, "conflict markers remain in src/a.py"),
         (_binary_conflict, "rebase_failed", True, "binary conflict in img.png"),
         (_unfixed_regressions, "rebase_failed", True, "1 unfixed regression(s)"),
@@ -385,7 +450,7 @@ def test_success_stats_count_regression_cleared_by_fix_loop(
     patched: SimpleNamespace, tmp_path: Path
 ) -> None:
     """A regression the fix loop cleared counts as one fixed regression."""
-    patched.all_checks.side_effect = [_checked(), _checked(*_REGRESSION), _checked()]
+    patched.checks.side_effect = [_checked(*_REGRESSION), _checked(), _checked()]
 
     result = _run(tmp_path)
 
@@ -398,9 +463,9 @@ def test_unfixed_regression_exit_has_no_stats(
     patched: SimpleNamespace, tmp_path: Path
 ) -> None:
     """An abort exit carries no stats."""
-    patched.all_checks.side_effect = [
-        _checked(),
+    patched.checks.side_effect = [
         _checked(*_REGRESSION),
+        _checked(),
         _checked(*_REGRESSION),
     ]
 

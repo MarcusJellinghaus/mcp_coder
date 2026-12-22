@@ -93,6 +93,39 @@ def test_entry_with_no_requests(perm_project: Path) -> None:
     assert not llm_permissions(perm_project, "claude", "implement_task")
 
 
+def test_requests_use_resolved_depth(perm_project: Path) -> None:
+    """check@standard falls back to check.quick; test grants stay out."""
+    assert llm_permissions(perm_project, "claude", requests=["check@standard"]) == [
+        "Bash(npm run lint)",
+        "mcp__tools__check",
+    ]
+
+
+def test_requests_single_test_request(perm_project: Path) -> None:
+    """test@unattended grants only test.unattended's permissions."""
+    assert llm_permissions(perm_project, "claude", requests=["test@unattended"]) == [
+        "Bash(npm test)",
+        "Bash(npm run lint)",
+    ]
+
+
+def test_requests_win_over_entry(perm_project: Path) -> None:
+    """When both are given, the entry's binding is ignored."""
+    assert llm_permissions(
+        perm_project, "claude", "rebase", requests=["check@standard"]
+    ) == ["Bash(npm run lint)", "mcp__tools__check"]
+
+
+def test_requests_empty_grants_nothing(perm_project: Path) -> None:
+    """An empty request list grants no permissions."""
+    assert not llm_permissions(perm_project, "claude", requests=[])
+
+
+def test_requests_non_claude_drops_bash(perm_project: Path) -> None:
+    """A non-Claude provider loses the Bash grants of the requests."""
+    assert not llm_permissions(perm_project, "copilot", requests=["test@unattended"])
+
+
 def test_bash_grants_of_keeps_only_bash() -> None:
     """Only Bash(...) entries survive."""
     assert bash_grants_of(["Bash(npm test)", "mcp__x__y", "Bash(ls)"]) == [

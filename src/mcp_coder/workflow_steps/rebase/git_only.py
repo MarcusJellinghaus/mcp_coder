@@ -18,6 +18,7 @@ from mcp_coder.mcp_workspace_git import (
     get_full_status,
     get_latest_commit_sha,
     get_remote_branch_commit_sha,
+    get_working_tree_status,
     git_diff,
     git_merge_base,
     has_staged_changes,
@@ -86,10 +87,11 @@ class LlmRebaseStats:
     Attributes:
         files_resolved: Distinct non-``pr_info/`` files the LLM resolved,
             across all conflict stops.
-        regressions_fixed: Regressions of the first verify run that the fix
-            loop cleared.
-        checks_seconds: Wall time of all check runs (baseline, verify,
-            re-checks).
+        regressions_fixed: Distinct regression keys seen during the run,
+            across all requests; all were cleared, since only a clean run
+            pushes.
+        checks_seconds: Wall time of all check runs (verify, re-checks and
+            the on-demand baselines).
     """
 
     files_resolved: int
@@ -547,6 +549,16 @@ def _reset_hard(project_dir: Path, sha: str) -> bool:
         )
         return False
     return True
+
+
+def _is_clean(project_dir: Path) -> bool:
+    """Fail-closed clean check: a git failure is never clean.
+
+    Returns:
+        True only if the status query succeeded and the tree is clean.
+    """
+    status = get_working_tree_status(project_dir)
+    return status["success"] and status["clean"]
 
 
 def rebase_and_push_or_reset(

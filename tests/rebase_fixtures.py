@@ -13,6 +13,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from mcp_coder.workflow_steps.rebase import check_loop as check_loop_module
 from mcp_coder.workflow_steps.rebase import conflicts as conflicts_module
 from mcp_coder.workflow_steps.rebase import engine as rebase_module
 from mcp_coder.workflow_steps.rebase import git_only as rebase_step_module
@@ -95,9 +96,9 @@ _FAILED_STATUS = {**_CLEAN_STATUS, "success": False, "clean": False}
 _REGRESSION: set[FailureKey] = {"test: tests/test_new.py::test_case"}
 
 
-def _checked(*keys: FailureKey) -> tuple[set[FailureKey], dict[str, str]]:
-    """Build a ``_run_all_checks`` return value with ``keys`` and no fix texts."""
-    return set(keys), {}
+def _checked(*keys: FailureKey) -> tuple[set[FailureKey], str]:
+    """Build a ``_run_check`` return value with ``keys`` and no fix text."""
+    return set(keys), ""
 
 
 @pytest.fixture
@@ -146,10 +147,15 @@ def patched(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
     permissions = MagicMock(return_value=[])
     monkeypatch.setattr(rebase_module, "llm_permissions", permissions)
 
-    # Checks + formatter.
-    all_checks = MagicMock(return_value=_checked())
+    # Checks + formatter: one bound request; the rebased HEAD differs from
+    # the pre-rebase one so baseline round trips are visible in reset calls.
+    checks = MagicMock(return_value=_checked())
+    binding = MagicMock(return_value=("test@quick",))
+    rebased_sha = MagicMock(return_value="rebased")
     formatters = MagicMock(return_value=True)
-    monkeypatch.setattr(rebase_module, "_run_all_checks", all_checks)
+    monkeypatch.setattr(check_loop_module, "_run_check", checks)
+    monkeypatch.setattr(check_loop_module, "get_latest_commit_sha", rebased_sha)
+    monkeypatch.setattr(rebase_module, "get_binding", binding)
     monkeypatch.setattr(rebase_module, "run_formatters", formatters)
 
     # Rebase / conflict-loop shim calls.
@@ -189,7 +195,7 @@ def patched(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
     monkeypatch.setattr(rebase_module, "_rebase_success_shape", success_shape)
     monkeypatch.setattr(rebase_module, "rebase_abort", abort)
     monkeypatch.setattr(rebase_step_module, "reset_hard", reset)
-    monkeypatch.setattr(rebase_module, "get_working_tree_status", status)
+    monkeypatch.setattr(rebase_step_module, "get_working_tree_status", status)
     monkeypatch.setattr(rebase_module, "git_push", push)
 
     # Branch-moved check's collaborators — the check passes by default.
@@ -203,7 +209,9 @@ def patched(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
     return SimpleNamespace(
         prompt=prompt,
         permissions=permissions,
-        all_checks=all_checks,
+        checks=checks,
+        binding=binding,
+        rebased_sha=rebased_sha,
         formatters=formatters,
         rebase_start=rebase_start,
         rebase_continue=rebase_continue,

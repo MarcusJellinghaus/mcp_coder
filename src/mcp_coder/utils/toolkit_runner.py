@@ -494,7 +494,11 @@ def get_fragment(loaded: LoadedToolkit, name: str) -> str:
 
 
 def llm_permissions(
-    project_dir: Path, provider: str, entry: str | None = None
+    project_dir: Path,
+    provider: str,
+    entry: str | None = None,
+    *,
+    requests: Sequence[str] | None = None,
 ) -> list[str]:
     """Permission strings the LLM session gets from the loaded toolkit.
 
@@ -503,7 +507,10 @@ def llm_permissions(
         provider: LLM provider; empty falls back to MCP_CODER_LLM_PROVIDER,
             then "claude", as in prompt_llm.
         entry: Binding entry whose requests scope the permissions, or None
-            for the union over every action and depth.
+            for the union over every action and depth (when ``requests`` is
+            None too).
+        requests: ``action@depth`` requests that scope the permissions
+            instead of the entry's binding; ``entry`` is then ignored.
 
     Returns:
         The deduplicated permissions in declaration order. ``Bash(`` entries
@@ -519,12 +526,14 @@ def llm_permissions(
 
     perms = loaded.info.llm_permissions
     pairs: list[tuple[str, str]] = []
-    if entry is None:
+    if requests is None and entry is not None:
+        requests = loaded.config.bindings[entry]
+    if requests is None:
         pairs = [
             (action, depth) for action, depths in perms.items() for depth in depths
         ]
     else:
-        for request in loaded.config.bindings[entry]:
+        for request in requests:
             action, depth = request.split("@", 1)
             resolved = resolve_depth(loaded.info.actions.get(action, []), depth)
             if resolved is not None:

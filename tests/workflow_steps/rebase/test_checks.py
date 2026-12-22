@@ -1,4 +1,4 @@
-"""Unit tests for the rebase check layer over the ``rebase`` bindings.
+"""Unit tests for the rebase check layer.
 
 ``load_toolkit`` and ``run_request`` are patched to return ``ActionResult``s
 directly.
@@ -16,7 +16,7 @@ from mcp_coder.workflow_steps.rebase.checks import (
     CheckRunError,
     FailureKey,
     _format_failure_keys,
-    _run_all_checks,
+    _run_check,
 )
 
 _LOAD = "mcp_coder.workflow_steps.rebase.checks.load_toolkit"
@@ -33,178 +33,99 @@ def _findings(*keys: str, fix_text: str = "") -> ActionResult:
     )
 
 
-def _run_with(
-    tmp_path: Path, results: list[tuple[str, ActionResult]], automated: bool = False
-) -> tuple[set[str], MagicMock]:
-    """Run ``_run_all_checks`` with a patched toolkit returning ``results``.
+def _check_one(
+    tmp_path: Path, request: str, result: ActionResult
+) -> tuple[set[str], str, MagicMock, MagicMock]:
+    """Run ``_run_check`` with a patched toolkit returning ``result``.
 
     Returns:
-        ``(keys, run_request_mock)``.
+        ``(keys, fix_text, loaded, run_request_mock)``.
     """
-    keys, _, mock_run = _run_full(tmp_path, results, automated)
-    return keys, mock_run
-
-
-def _run_full(
-    tmp_path: Path, results: list[tuple[str, ActionResult]], automated: bool = False
-) -> tuple[set[str], dict[str, str], MagicMock]:
-    """Like ``_run_with``, also returning the fix texts.
-
-    Both binding entries hold the requests of ``results``; ``run_request``
-    returns their results in order.
-
-    Returns:
-        ``(keys, fix_texts, run_request_mock)``.
-    """
-    requests = [request for request, _ in results]
     loaded = MagicMock()
-    loaded.config.bindings = {"rebase": requests, "rebase_automated": requests}
     with (
         patch(_LOAD, return_value=loaded),
-        patch(_RUN, side_effect=[result for _, result in results]) as mock_run,
+        patch(_RUN, return_value=result) as mock_run,
     ):
-        keys, fix_texts = _run_all_checks(tmp_path, automated)
-    return keys, fix_texts, mock_run
+        keys, fix_text = _run_check(tmp_path, request)
+    return keys, fix_text, loaded, mock_run
 
 
-class TestRunAllChecks:
-    """_run_all_checks prefixes finding keys with the action and maps errors."""
+class TestRunCheck:
+    """_run_check runs one request and reduces it to keys and a fix text."""
 
-    def test_findings_become_action_prefixed_keys(self, tmp_path: Path) -> None:
-        """``ok`` adds nothing; ``findings`` adds ``"<action>: <key>"`` keys."""
-        keys, _ = _run_with(
+    def test_findings_give_prefixed_keys_and_fix_text(self, tmp_path: Path) -> None:
+        """``findings`` yields ``"<action>: <key>"`` keys and the ``fix_text``."""
+        keys, fix_text, _, _ = _check_one(
             tmp_path,
-            [
-                ("check@standard", _findings("a.py|E1|msg")),
-                ("test@standard", _findings("tests/t.py::test_x")),
-                ("test@quick", ActionResult("ok", "clean")),
-            ],
+            "test@standard",
+            _findings("tests/t.py::test_x", "tests/t.py::test_y", fix_text="fix"),
         )
-        assert keys == {"check: a.py|E1|msg", "test: tests/t.py::test_x"}
+        assert keys == {"test: tests/t.py::test_x", "test: tests/t.py::test_y"}
+        assert fix_text == "fix"
 
-    def test_clean_results_yield_empty_set(self, tmp_path: Path) -> None:
-        """All-``ok`` results produce an empty key set."""
-        keys, _ = _run_with(tmp_path, [("check@standard", ActionResult("ok", "ok"))])
-        assert keys == set()
+    def test_same_finding_key_differs_per_action(self, tmp_path: Path) -> None:
+        """The action prefix keeps equal finding keys of two actions apart."""
+        check_keys, _, _, _ = _check_one(tmp_path, "check@standard", _findings("same"))
+        test_keys, _, _, _ = _check_one(tmp_path, "test@standard", _findings("same"))
+        assert check_keys == {"check: same"}
+        assert test_keys == {"test: same"}
 
-    @pytest.mark.parametrize(
-        ("automated", "entry"),
-        [(False, "rebase"), (True, "rebase_automated")],
-    )
-    def test_entry_follows_automated(
-        self, tmp_path: Path, automated: bool, entry: str
-    ) -> None:
-        """``automated`` selects the ``rebase_automated`` binding."""
-        loaded = MagicMock()
-        loaded.config.bindings = {
-            "rebase": ["test@standard"],
-            "rebase_automated": ["test@unattended", "check@standard"],
-        }
-        with (
-            patch(_LOAD, return_value=loaded),
-            patch(_RUN, return_value=ActionResult("ok", "ok")) as mock_run,
-        ):
-            _run_all_checks(tmp_path, automated)
-        requests = [call.args[2] for call in mock_run.call_args_list]
-        assert requests == loaded.config.bindings[entry]
-        assert all(call.args[1] == tmp_path for call in mock_run.call_args_list)
+    def test_empty_fix_text_falls_back_to_summary(self, tmp_path: Path) -> None:
+        """A findings result without ``fix_text`` gives its summary."""
+        _, fix_text, _, _ = _check_one(tmp_path, "check@standard", _findings("a"))
+        assert fix_text == "found"
 
-    def test_one_info_line_per_request(
+    def test_ok_gives_nothing(self, tmp_path: Path) -> None:
+        """An ``ok`` result gives no keys and no fix text."""
+        keys, fix_text, _, _ = _check_one(
+            tmp_path, "check@standard", ActionResult("ok", "clean", fix_text="x")
+        )
+        assert (keys, fix_text) == (set(), "")
+
+    def test_skipped_gives_nothing_and_logs(
         self, tmp_path: Path, caplog: pytest.LogCaptureFixture
     ) -> None:
-        """Each request logs one INFO line with request, status and summary."""
+        """A ``skipped`` result gives no keys and no fix text, and is logged."""
         with caplog.at_level(logging.INFO, logger=rebase_checks.__name__):
-            _run_with(
-                tmp_path,
-                [
-                    ("test@unattended", ActionResult("ok", "5210 passed")),
-                    ("check@standard", _findings("a")),
-                ],
+            keys, fix_text, _, _ = _check_one(
+                tmp_path, "test@standard", ActionResult("skipped", "no tests")
             )
-        messages = [
-            r.getMessage()
-            for r in caplog.records
-            if r.name == rebase_checks.__name__ and r.levelno == logging.INFO
-        ]
-        assert len(messages) == 2
-        assert "test@unattended ok: 5210 passed (" in messages[0]
-        assert "check@standard findings: found (" in messages[1]
+        assert (keys, fix_text) == (set(), "")
+        assert "test@standard skipped: no tests" in caplog.text
 
-    def test_multiline_summary_logged_on_one_line(
-        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
-    ) -> None:
-        """A multi-line summary is collapsed onto the request's line."""
-        with caplog.at_level(logging.INFO, logger=rebase_checks.__name__):
-            _run_with(tmp_path, [("test@standard", ActionResult("ok", "a\n  b"))])
-        assert "test@standard ok: a b (" in caplog.text
-
-    def test_error_result_raises_naming_request(self, tmp_path: Path) -> None:
+    def test_error_raises_naming_request(self, tmp_path: Path) -> None:
         """An ``error`` result is an infrastructure failure naming the request."""
         with pytest.raises(CheckRunError, match="test@standard: pytest crashed"):
-            _run_with(
-                tmp_path,
-                [
-                    ("check@standard", ActionResult("ok", "ok")),
-                    ("test@standard", ActionResult("error", "pytest crashed")),
-                ],
+            _check_one(
+                tmp_path, "test@standard", ActionResult("error", "pytest crashed")
             )
-
-    def test_skipped_result_adds_no_keys_and_logs(
-        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
-    ) -> None:
-        """A ``skipped`` result adds no keys and is logged."""
-        with caplog.at_level(logging.INFO, logger=rebase_checks.__name__):
-            keys, _ = _run_with(
-                tmp_path, [("test@standard", ActionResult("skipped", "no tests"))]
-            )
-        assert keys == set()
-        assert "test@standard skipped: no tests" in caplog.text
 
     def test_toolkit_load_failure_raises(self, tmp_path: Path) -> None:
         """A config/registry problem from ``load_toolkit`` is a CheckRunError."""
         with patch(_LOAD, side_effect=ValueError("bad config")):
             with pytest.raises(CheckRunError, match="toolkit: bad config"):
-                _run_all_checks(tmp_path)
+                _run_check(tmp_path, "check@standard")
 
-    def test_same_key_from_two_actions_stays_distinct(self, tmp_path: Path) -> None:
-        """The action prefix keeps equal finding keys from colliding."""
-        keys, _ = _run_with(
-            tmp_path,
-            [
-                ("check@standard", _findings("same")),
-                ("test@standard", _findings("same")),
-            ],
+    def test_one_info_line(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """The request logs one INFO line with request, status and summary."""
+        with caplog.at_level(logging.INFO, logger=rebase_checks.__name__):
+            _check_one(tmp_path, "test@unattended", ActionResult("ok", "5210\npassed"))
+        messages = [
+            r.getMessage()
+            for r in caplog.records
+            if r.name == rebase_checks.__name__ and r.levelno == logging.INFO
+        ]
+        assert len(messages) == 1
+        assert "test@unattended ok: 5210 passed (" in messages[0]
+
+    def test_run_request_called_with_loaded_toolkit(self, tmp_path: Path) -> None:
+        """``run_request`` gets the loaded toolkit, the project dir and the request."""
+        _, _, loaded, mock_run = _check_one(
+            tmp_path, "check@standard", ActionResult("ok", "ok")
         )
-        assert keys == {"check: same", "test: same"}
-
-
-class TestFixTexts:
-    """_run_all_checks returns the fix text per action with findings."""
-
-    def test_fix_texts_joined_per_action(self, tmp_path: Path) -> None:
-        """Two requests of one action join with a blank line; ok/skipped omitted."""
-        _, fix_texts, _ = _run_full(
-            tmp_path,
-            [
-                ("check@standard", _findings("a", fix_text="lint\nE1 a.py")),
-                ("check@quick", _findings("b", fix_text="types\nb.py:2")),
-                ("test@standard", ActionResult("ok", "clean")),
-                ("format@standard", ActionResult("skipped", "nothing")),
-            ],
-        )
-        assert fix_texts == {"check": "lint\nE1 a.py\n\ntypes\nb.py:2"}
-
-    def test_empty_fix_text_falls_back_to_summary(self, tmp_path: Path) -> None:
-        """A findings result without ``fix_text`` contributes its summary."""
-        _, fix_texts, _ = _run_full(tmp_path, [("test@standard", _findings("t"))])
-        assert fix_texts == {"test": "found"}
-
-    def test_clean_run_has_no_fix_texts(self, tmp_path: Path) -> None:
-        """All-``ok`` results produce no fix texts."""
-        _, fix_texts, _ = _run_full(
-            tmp_path, [("check@standard", ActionResult("ok", "ok"))]
-        )
-        assert fix_texts == {}
+        mock_run.assert_called_once_with(loaded, tmp_path, "check@standard")
 
 
 class TestRegressionSemantics:

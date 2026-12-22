@@ -1,13 +1,15 @@
 """Automated ``mcp-coder rebase`` workflow — Python-driven (Issues #1066, #1085).
 
-Python executes every git operation and every check deterministically: guards,
-the rebase itself, the conflict loop, the baseline-vs-verification regression
-comparison, the force-push, and a ``finally`` abort safety net. The LLM is a
-content editor only, invoked for exactly two jobs — resolving non-``pr_info/``
-merge conflicts (three-stage content inlined by Python) and fixing regressions
-found by the deterministic check comparison. Success is decided purely from
-repository state plus a set-difference of failure keys; the LLM never
-self-reports an outcome.
+Python executes every git operation and every check deterministically, in this
+order: guards → the rebase itself with its conflict loop → the per-request
+check loop (``check_loop.verify_and_fix``) → git corroboration → force-push,
+with a ``finally`` abort safety net. The check loop runs the bound requests
+one at a time, in binding order, and measures a request's baseline at the
+pre-rebase commit only when that request has findings. The LLM is a content
+editor only, invoked for exactly two jobs — resolving non-``pr_info/`` merge
+conflicts (three-stage content inlined by Python) and fixing the regressions of
+one failing request. Success is decided purely from repository state plus a
+set-difference of failure keys; the LLM never self-reports an outcome.
 """
 
 import logging
@@ -24,7 +26,6 @@ from mcp_coder.mcp_workspace_git import (
     fetch_remote,
     get_conflict_blob_info,
     get_latest_commit_sha,
-    get_working_tree_status,
     git_push,
     has_staged_changes,
     is_rebase_in_progress,
@@ -38,18 +39,13 @@ from mcp_coder.mcp_workspace_git import (
 )
 from mcp_coder.utils.git_utils import get_branch_name_for_logging
 from mcp_coder.utils.log_utils import OUTPUT
-from mcp_coder.utils.toolkit_runner import bash_grants_of, llm_permissions
+from mcp_coder.utils.toolkit_runner import bash_grants_of, get_binding, llm_permissions
 from mcp_coder.workflow_steps.commit import run_formatters
 from mcp_coder.workflow_utils.base_branch import check_base_branch_on_origin
 from mcp_coder.workflow_utils.failure_handling import format_elapsed_time
 
-from .checks import (
-    CheckRunError,
-    FailureKey,
-    FixTexts,
-    _format_failure_keys,
-    _run_all_checks,
-)
+from .check_loop import verify_and_fix
+from .checks import CheckRunError
 from .conflicts import (
     _build_conflict_prompt,
     _has_conflict_markers,
@@ -59,6 +55,7 @@ from .git_only import (
     RebaseOutcome,
     RebaseReason,
     _check_branch_not_moved,
+    _is_clean,
     _reset_hard,
 )
 from .guards import (
@@ -74,16 +71,6 @@ from .prompt import (
 from .session import _prompt_in_session
 
 logger = logging.getLogger(__name__)
-
-
-def _is_clean(project_dir: Path) -> bool:
-    """Fail-closed clean check: a git failure is never clean.
-
-    Returns:
-        True only if the status query succeeded and the tree is clean.
-    """
-    status = get_working_tree_status(project_dir)
-    return status["success"] and status["clean"]
 
 
 def _rebase_in_progress_or_none(project_dir: Path) -> bool | None:
@@ -155,7 +142,7 @@ def _stage_all_and_continue(project_dir: Path) -> RebaseResult:
     return rebase_continue(project_dir)
 
 
-# --- Check baseline / comparison: extracted to checks.py ---
+# --- Per-request check loop: check_loop.py; check runs: checks.py ---
 
 
 # --- LLM steps ---
@@ -169,7 +156,6 @@ _MARKER_RETRY_PROMPT = (
 # --- Orchestrator --------------------------------------------------------------
 
 _MAX_SAME_FILE_CONFLICTS = 3  # /rebase abort rule 4
-_MAX_FIX_ATTEMPTS = 2  # /rebase abort rule 5
 
 
 @dataclass
@@ -191,6 +177,8 @@ class _Run:
     conflict_counts: Counter[str] = field(default_factory=Counter)
     # Rebase stops whose conflicts went to the LLM (names the session steps).
     stops: int = 0
+    # LLM fix turns so far (names the session steps: one number per rebase).
+    fix_turns: int = 0
     resolved: set[str] = field(default_factory=set)
 
 
@@ -233,19 +221,6 @@ def _end(
     return RebaseOutcome(
         reason, llm_detail=text, needs_human=needs_human, llm_stats=stats
     )
-
-
-def _run_checks(run: _Run) -> tuple[set[FailureKey], FixTexts]:
-    """Run every check via ``_run_all_checks``, adding its wall time to the run.
-
-    Returns:
-        The failure keys and fix texts of ``_run_all_checks``.
-    """
-    started = time.monotonic()
-    try:
-        return _run_all_checks(run.project_dir, run.automated)
-    finally:
-        run.checks_seconds += time.monotonic() - started
 
 
 def _prompt(
@@ -339,28 +314,6 @@ def _check_start(run: _Run) -> RebaseOutcome | None:
             "Branch check failed; nothing rebased or pushed",
         )
     return None
-
-
-def _baseline(run: _Run) -> set[FailureKey] | RebaseOutcome:
-    """Run the baseline checks before any git mutation.
-
-    Returns:
-        The pre-existing failure keys, or the failure outcome when the checks
-        could not run.
-    """
-    logger.log(run.stage_level, "Running baseline checks...")
-    try:
-        baseline, _ = _run_checks(run)
-    except CheckRunError as exc:
-        # No git mutation has happened yet — plain infrastructure error.
-        return _end(run, "rebase_failed", f"Baseline checks failed to run: {exc}")
-    if baseline:
-        logger.log(
-            OUTPUT,
-            "%d pre-existing failure(s) in baseline — these will not block the rebase",
-            len(baseline),
-        )
-    return baseline
 
 
 def _rebase(run: _Run) -> RebaseOutcome | None:
@@ -498,77 +451,67 @@ def _resolve_with_llm(run: _Run, files: list[str]) -> RebaseOutcome | None:
     return None
 
 
-def _fix_regressions(
-    run: _Run, baseline: set[FailureKey]
-) -> tuple[int, RebaseOutcome | None]:
-    """Verify against the baseline and run the bounded LLM fix loop.
+def _entry(run: _Run) -> str:
+    """Return the run's binding entry: ``rebase_automated`` or ``rebase``."""
+    return "rebase_automated" if run.automated else "rebase"
+
+
+def _verify(run: _Run) -> tuple[int, RebaseOutcome | None]:
+    """Run the per-request check loop on the rebased branch.
+
+    The request list is read once, after the rebase. An empty binding ends
+    the loop at once.
 
     Returns:
-        The number of regressions found after the rebase, and the failure
-        outcome when regressions are left (pre-rebase state restored), else
-        None.
+        The number of distinct regression keys seen, and the failure outcome
+        when the loop stopped (pre-rebase state restored), else None.
+
+    Raises:
+        CheckRunError: If the toolkit config fails to load, or a verification
+            run fails to run.
     """
     logger.log(run.stage_level, "Verifying no regression...")
-    keys, fix_texts = _run_checks(run)
-    regressions = keys - baseline
-    # Push is reached only with no regression left, so all were fixed.
-    regressions_found = len(regressions)
-    attempt = 0
-    last_text: str | None = None
-    # Loaded on the first fix turn only, so a clean rebase logs no
-    # dropped-grants warning.
-    perms: list[str] | None = None
-    while regressions and attempt < _MAX_FIX_ATTEMPTS:
-        text = _format_failure_keys(regressions)
-        if text == last_text:
-            break  # stall guard: the LLM changed nothing observable
-        last_text = text
-        attempt += 1
-        if perms is None:
-            entry = "rebase_automated" if run.automated else "rebase"
-            perms = llm_permissions(run.project_dir, run.provider, entry)
-        _fix_turn(run, regressions, fix_texts, attempt, perms, text)
-        keys, fix_texts = _run_checks(run)
-        regressions = keys - baseline
-    if regressions:
-        note = _restore_note(run.project_dir, run.pre_sha)
-        return regressions_found, _end(
-            run,
-            "rebase_failed",
-            f"{len(regressions)} unfixed regression(s){note}",
-            needs_human=True,
-        )
-    return regressions_found, None
-
-
-def _fix_turn(
-    run: _Run,
-    regressions: set[FailureKey],
-    fix_texts: FixTexts,
-    attempt: int,
-    perms: list[str],
-    text: str,
-) -> None:
-    """One LLM regression-fix turn, then format and commit its changes."""
-    check_tools, shell_ban = _check_tool_texts(perms)
-    logger.log(
-        OUTPUT,
-        "Fixing %d regression(s) (attempt %d/%d)...",
-        len(regressions),
-        attempt,
-        _MAX_FIX_ATTEMPTS,
+    try:
+        requests = get_binding(run.project_dir, _entry(run))
+    except Exception as exc:  # pylint: disable=broad-exception-caught
+        raise CheckRunError(f"toolkit: {exc}") from exc
+    result = verify_and_fix(
+        run.project_dir,
+        run.pre_sha,
+        requests,
+        lambda request, text, fix_text: _fix_turn(run, request, text, fix_text),
+        run.stage_level,
     )
-    actions = sorted({key.split(": ", 1)[0] for key in regressions})
+    run.checks_seconds += result.checks_seconds
+    if result.stop is None:
+        return result.regressions_found, None
+    note = _restore_note(run.project_dir, run.pre_sha)
+    return result.regressions_found, _end(
+        run, "rebase_failed", f"{result.stop}{note}", needs_human=True
+    )
+
+
+def _fix_turn(run: _Run, request: str, regression_text: str, fix_text: str) -> None:
+    """One LLM fix turn for the regressions of ``request``, then format and commit.
+
+    The prompt's check tools, shell ban and test filter come from the failing
+    request's permissions; the session's Bash grants come from the whole
+    binding entry.
+    """
+    perms = llm_permissions(run.project_dir, run.provider, requests=[request])
+    check_tools, shell_ban = _check_tool_texts(perms)
     prompt = _build_regression_fix_prompt(
         {
             "check_tools": check_tools,
-            "test_filter": _marker_filter_text(run.project_dir, run.automated, perms),
-            "regression_output": text,
-            "fix_text": "\n\n".join(fix_texts[a] for a in actions if fix_texts.get(a)),
+            "test_filter": _marker_filter_text(run.project_dir, request, perms),
+            "regression_output": regression_text,
+            "fix_text": fix_text,
             "shell_ban": shell_ban,
         }
     )
-    _prompt(run, prompt, f"fix_{attempt}", bash_grants_of(perms))
+    run.fix_turns += 1
+    grants = bash_grants_of(llm_permissions(run.project_dir, run.provider, _entry(run)))
+    _prompt(run, prompt, f"fix_{run.fix_turns}", grants)
     run_formatters(run.project_dir)
     # Result ignored: nothing to commit is harmless (re-check runs anyway;
     # identical regressions then hit the stall guard or attempt cap).
@@ -640,19 +583,23 @@ def run_llm_rebase(
 
     Composes the deterministic shell: pre-flight guards -> base-branch guard ->
     ``pr_info/``-on-base guard -> no-op short-circuit -> branch-moved check ->
-    baseline checks -> Python-executed rebase with a conflict loop (LLM edits
-    content only) -> regression verification and bounded LLM fix loop -> git
-    corroboration gate -> second branch-moved check (with restore) ->
-    Python-owned force-push (with restore on rejection) -> ``finally`` abort
-    safety net.
+    Python-executed rebase with a conflict loop (LLM edits content only) ->
+    per-request check loop with an on-demand baseline and bounded LLM fix
+    turns -> git corroboration gate -> second branch-moved check (with
+    restore) -> Python-owned force-push (with restore on rejection) ->
+    ``finally`` abort safety net.
+
+    The check loop runs the bound requests one at a time, in binding order.
+    A request with findings gets its baseline, measured at the pre-rebase
+    commit; after every fix turn the loop starts again at the first request.
 
     The exit-code mapping of ``mcp-coder rebase`` lives in
     ``cli/commands/rebase.py``.
 
-    ``automated`` runs every check through the ``rebase_automated`` binding
+    ``automated`` runs the checks through the ``rebase_automated`` binding
     instead of ``rebase``. The regression-fix prompt gets the toolkit's
-    unattended test-filter instruction when the active binding requests
-    ``test@unattended`` (both by default).
+    unattended test-filter instruction when the failing request is
+    ``test@unattended``.
 
     Returns:
         A ``RebaseOutcome`` with the end text as ``llm_detail``: ``"ok"``
@@ -681,16 +628,12 @@ def run_llm_rebase(
     if stopped is not None:
         return stopped
 
-    baseline = _baseline(run)
-    if isinstance(baseline, RebaseOutcome):
-        return baseline
-
     try:
         run.env_vars = prepare_llm_environment(project_dir)
         stopped = _rebase(run)
         if stopped is not None:
             return stopped
-        regressions_found, stopped = _fix_regressions(run, baseline)
+        regressions_found, stopped = _verify(run)
         if stopped is not None:
             return stopped
         return _finish(run, regressions_found)

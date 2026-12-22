@@ -1,9 +1,11 @@
 """Regression-fix prompt rendering for the ``mcp-coder rebase`` workflow.
 
-The "Rebase Regression Fix" prompt's check-tool sentence and shell ban are
-filled from the loaded toolkit's ``llm_permissions`` for the active rebase
-binding, so a ``command`` project sees its granted commands and a Python
-project its MCP check tools — no switch on the toolkit name.
+The "Rebase Regression Fix" prompt's check-tool sentence, shell ban and test
+filter are filled from the loaded toolkit's ``llm_permissions`` for the
+failing request only (``requests=[request]``), so a ``command`` project sees
+its granted commands and a Python project its MCP check tools — no switch on
+the toolkit name. The dropped-grants check of the test filter compares the
+same single-request scope on both sides.
 """
 
 import re
@@ -14,7 +16,6 @@ from mcp_coder.constants import PROMPTS_FILE_PATH
 from mcp_coder.prompt_manager import get_prompt
 from mcp_coder.utils.toolkit_runner import (
     bash_grants_of,
-    get_binding,
     get_fragment,
     llm_permissions,
     load_toolkit,
@@ -27,27 +28,26 @@ _REGRESSION_PLACEHOLDERS = re.compile(
 
 
 def _marker_filter_text(
-    project_dir: Path, automated: bool, permissions: Sequence[str]
+    project_dir: Path, request: str, permissions: Sequence[str]
 ) -> str:
     """Return the ``[test_filter]`` text: the toolkit's unattended test filter.
 
-    The active binding entry is ``rebase_automated`` when ``automated``, else
-    ``rebase``. The filter is given only when that entry's binding requests
-    ``test@unattended``. ``permissions`` are the fix session's permissions
-    for that entry. When the toolkit declares ``Bash(`` grants for it but
+    The filter is given only when the failing ``request`` is
+    ``test@unattended``. ``permissions`` are that request's permissions only.
+    When the toolkit declares ``Bash(`` grants for the same request but
     ``permissions`` has none, the provider dropped them and the LLM cannot
     run the filtered commands, so no instruction is given.
 
     Returns:
-        ``""`` when the active binding does not request ``test@unattended``
-        or when the Bash grants were dropped; otherwise the toolkit's
-        ``check_instructions.unattended`` fragment (``""`` if it has none).
+        ``""`` when ``request`` is not ``test@unattended`` (the toolkit is
+        not loaded then) or when the Bash grants were dropped; otherwise the
+        toolkit's ``check_instructions.unattended`` fragment (``""`` if it
+        has none).
     """
-    entry = "rebase_automated" if automated else "rebase"
-    if "test@unattended" not in get_binding(project_dir, entry):
+    if request != "test@unattended":
         return ""
     if not bash_grants_of(permissions) and bash_grants_of(
-        llm_permissions(project_dir, "claude", entry)
+        llm_permissions(project_dir, "claude", requests=[request])
     ):
         return ""
     return get_fragment(load_toolkit(project_dir), "check_instructions.unattended")

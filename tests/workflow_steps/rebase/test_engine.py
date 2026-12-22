@@ -28,6 +28,7 @@ from mcp_coder.workflow_steps.rebase.checks import CheckRunError
 from mcp_coder.workflow_steps.rebase.engine import run_llm_rebase
 from mcp_coder.workflow_steps.rebase.git_only import RebaseOutcome
 from tests.rebase_fixtures import (
+    _CLEAN_STATUS,
     _COMPLETED,
     _GIT_FAIL,
     _REAL_PR_INFO_GUARD,
@@ -126,7 +127,7 @@ def test_no_op_when_not_needed_returns_ok_without_checks(
     patched.needs.return_value = (False, "up-to-date")
 
     assert _run(tmp_path).reason == "ok"
-    patched.all_checks.assert_not_called()
+    patched.checks.assert_not_called()
     patched.prompt.assert_not_called()
 
 
@@ -178,32 +179,106 @@ def test_pr_info_listing_failure_returns_rebase_failed(
 
     assert _verdict(_run(tmp_path)) == _ERROR
     patched.rebase_start.assert_not_called()
-    patched.all_checks.assert_not_called()
+    patched.checks.assert_not_called()
 
 
-# --- Baseline ---
+# --- Per-request checks and the on-demand baseline ---
 
 
-def test_baseline_check_run_error_returns_rebase_failed_before_git(
+def _resets(ns: SimpleNamespace) -> list[tuple[Path, str]]:
+    return [(c.args[0], c.args[1]) for c in ns.reset.call_args_list]
+
+
+def test_clean_rebase_runs_each_request_once_without_baseline(
+    patched: SimpleNamespace, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Two bound requests without findings → one call each, no reset."""
+    patched.binding.return_value = ("check@standard", "test@quick")
+    with caplog.at_level(logging.INFO):
+        assert _run(tmp_path).reason == "ok"
+
+    assert [c.args for c in patched.checks.call_args_list] == [
+        (tmp_path, "check@standard"),
+        (tmp_path, "test@quick"),
+    ]
+    patched.reset.assert_not_called()
+    assert "Running baseline checks" not in caplog.text
+    patched.binding.assert_called_once_with(tmp_path, "rebase")
+
+
+def test_check_findings_get_a_fix_turn_before_test_runs(
     patched: SimpleNamespace, tmp_path: Path
 ) -> None:
-    """A baseline infrastructure failure is an error with no git mutation."""
-    patched.all_checks.side_effect = CheckRunError("pytest: failed to run")
+    """``check`` regressions are fixed before ``test`` ever runs."""
+    patched.binding.return_value = ("check@standard", "test@quick")
+    patched.checks.side_effect = [
+        _checked("check: E1"),  # verify check
+        _checked(),  # check baseline
+        _checked(),  # re-check after the fix turn
+        _checked(),  # test
+    ]
 
-    assert _verdict(_run(tmp_path)) == _ERROR
-    patched.rebase_start.assert_not_called()
-    patched.prompt.assert_not_called()
+    assert _run(tmp_path).reason == "ok"
+    requests = [c.args[1] for c in patched.checks.call_args_list]
+    assert requests == ["check@standard"] * 3 + ["test@quick"]
+    patched.prompt.assert_called_once()
 
 
 def test_pre_existing_baseline_failures_do_not_block(
     patched: SimpleNamespace, tmp_path: Path
 ) -> None:
     """Identical failures before and after the rebase are not regressions."""
-    patched.all_checks.side_effect = [_checked(*_REGRESSION), _checked(*_REGRESSION)]
+    patched.checks.side_effect = [_checked(*_REGRESSION), _checked(*_REGRESSION)]
 
     assert _run(tmp_path).reason == "ok"
     patched.prompt.assert_not_called()
     patched.push.assert_called_once()
+    assert _resets(patched) == [(tmp_path, "presha"), (tmp_path, "rebased")]
+
+
+def test_baseline_check_run_error_needs_human_without_push(
+    patched: SimpleNamespace, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A baseline that cannot run stops for a human; not a verification error."""
+    patched.checks.side_effect = [
+        _checked(*_REGRESSION),
+        CheckRunError("pytest: failed to run"),
+    ]
+    with caplog.at_level(logging.INFO):
+        result = _run(tmp_path)
+
+    assert _verdict(result) == _NEEDS_HUMAN
+    assert result.llm_detail is not None
+    assert result.llm_detail.startswith("Baseline checks failed to run")
+    assert not any(
+        r.levelno == logging.ERROR
+        and r.getMessage().startswith("Verification checks failed to run")
+        for r in caplog.records
+    )
+    patched.push.assert_not_called()
+
+
+def test_dirty_tree_before_baseline_needs_human_and_restores(
+    patched: SimpleNamespace, tmp_path: Path
+) -> None:
+    """A dirty tree before the baseline stops and restores ``pre_sha``."""
+    patched.checks.side_effect = [_checked(*_REGRESSION)]
+    patched.status.return_value = {**_CLEAN_STATUS, "clean": False}
+
+    assert _verdict(_run(tmp_path)) == _NEEDS_HUMAN
+    assert _resets(patched) == [(tmp_path, "presha")]
+    patched.push.assert_not_called()
+
+
+def test_failed_baseline_reset_needs_human_without_push(
+    patched: SimpleNamespace, tmp_path: Path
+) -> None:
+    """A reset that fails during the baseline stops for a human."""
+    patched.checks.side_effect = [_checked(*_REGRESSION)]
+    patched.reset.return_value = _GIT_FAIL
+
+    assert _verdict(_run(tmp_path)) == _NEEDS_HUMAN
+    patched.push.assert_not_called()
 
 
 # --- Fast path ---
@@ -388,7 +463,6 @@ def test_session_id_threads_between_llm_calls(
 
 _STAGE_LINES = (
     "Starting automated rebase...",
-    "Running baseline checks...",
     "Verifying no regression...",
 )
 

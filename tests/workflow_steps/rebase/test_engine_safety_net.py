@@ -7,12 +7,14 @@ Covers reset and abort reporting, the unknown-rebase-state paths, and
 import logging
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import call
 
 import pytest
 
 from mcp_coder.llm.interface import LLMTimeoutError
 from mcp_coder.utils.log_utils import OUTPUT
 from mcp_coder.workflow_steps.rebase import engine as rebase_module
+from mcp_coder.workflow_steps.rebase import git_only as git_only_module
 from mcp_coder.workflow_steps.rebase.git_only import RebaseOutcome
 from tests.rebase_fixtures import (
     _CLEAN_STATUS,
@@ -72,12 +74,16 @@ def test_unknown_rebase_state_in_except_skips_reset_and_abort(
     patched: SimpleNamespace, tmp_path: Path
 ) -> None:
     """``is_rebase_in_progress`` raising in except/finally: needs human, no reset/abort."""
-    patched.all_checks.side_effect = [_checked(), _checked(*_REGRESSION)]
+    patched.checks.side_effect = [_checked(*_REGRESSION), _checked()]
     patched.prompt.side_effect = LLMTimeoutError("no output for 600s")
     patched.mid_rebase.side_effect = ValueError("not a git repository")
 
     assert _verdict(_run(tmp_path)) == _NEEDS_HUMAN
-    patched.reset.assert_not_called()
+    # Only the baseline round trip; no restore.
+    assert patched.reset.call_args_list == [
+        call(tmp_path, "presha"),
+        call(tmp_path, "rebased"),
+    ]
     patched.abort.assert_not_called()
 
 
@@ -145,7 +151,7 @@ def test_success_shape_false_when_status_fails(
     """A failed ``get_working_tree_status`` is never clean (fail-closed)."""
     monkeypatch.setattr(rebase_module, "is_rebase_in_progress", lambda _pd: False)
     monkeypatch.setattr(
-        rebase_module, "get_working_tree_status", lambda _pd: _FAILED_STATUS
+        git_only_module, "get_working_tree_status", lambda _pd: _FAILED_STATUS
     )
     monkeypatch.setattr(rebase_module, "get_latest_commit_sha", lambda _pd: "newsha")
 
@@ -162,7 +168,7 @@ def test_success_shape_false_when_state_probe_raises(
 
     monkeypatch.setattr(rebase_module, "is_rebase_in_progress", _raise)
     monkeypatch.setattr(
-        rebase_module, "get_working_tree_status", lambda _pd: _CLEAN_STATUS
+        git_only_module, "get_working_tree_status", lambda _pd: _CLEAN_STATUS
     )
     monkeypatch.setattr(rebase_module, "get_latest_commit_sha", lambda _pd: "newsha")
 

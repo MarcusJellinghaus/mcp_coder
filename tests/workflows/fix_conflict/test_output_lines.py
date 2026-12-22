@@ -222,9 +222,9 @@ def test_conflict_then_llm_failed_line_set(
 ) -> None:
     """Conflict → LLM rebase fails on a regression, state dirty → banner, no end line."""
     caplog.set_level(OUTPUT)
-    patched.all_checks.side_effect = [
-        _checked(),
+    patched.checks.side_effect = [
         _checked(*_REGRESSION),
+        _checked(),
         _checked(*_REGRESSION),
     ]
     monkeypatch.setattr(
@@ -241,7 +241,7 @@ def test_conflict_then_llm_failed_line_set(
         "Rebase 2/2: LLM rebase onto origin/main",
         "Resolving 2 conflicted file(s) via LLM: a.py, b.py",
         "Conflicts resolved (<t>)",
-        "Fixing 1 regression(s) (attempt 1/2)...",
+        "Fixing 1 regression(s) in test@quick (attempt 1/2)...",
         "LLM rebase failed: 1 unfixed regression(s); pre-rebase state restored",
     ]
     errors = [r.getMessage() for r in caplog.records if r.levelno == logging.ERROR]
