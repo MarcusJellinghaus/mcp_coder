@@ -5,11 +5,10 @@ from typing import Any
 import pytest
 
 from mcp_coder.config.label_config import (
-    build_label_lookups,
-    get_labels_config_path,
-    load_labels_config,
+    load_label_catalogue,
     validate_labels_config,
 )
+from tests.config.bundled_labels import bundled_labels_config
 
 VALID_CATEGORIES = {"human_action", "bot_pickup", "bot_busy"}
 DEPRECATED_FIELDS = {"initial_command", "followup_command", "promotable"}
@@ -23,7 +22,7 @@ def test_bundled_labels_schema_validation() -> None:
     Catches JSON syntax errors, missing required fields, deprecated fields,
     invalid categories, and vscodeclaude sub-object inconsistencies.
     """
-    config = load_labels_config(get_labels_config_path())
+    config = bundled_labels_config()
 
     assert isinstance(config["workflow_labels"], list)
     assert len(config["workflow_labels"]) > 0
@@ -92,7 +91,7 @@ def test_bundled_labels_schema_validation() -> None:
 
 def test_pr_review_comments_label_definition() -> None:
     """status-91:pr-review-comments exists with the expected shape."""
-    config = load_labels_config(get_labels_config_path())
+    config = bundled_labels_config()
     label = next(
         entry
         for entry in config["workflow_labels"]
@@ -108,7 +107,7 @@ def test_pr_review_comments_label_definition() -> None:
 
 def test_pr_review_comments_description_mentions_alerts() -> None:
     """The status-91 description covers code-scanning alerts within the limit."""
-    config = load_labels_config(get_labels_config_path())
+    config = bundled_labels_config()
     validate_labels_config(config)
     label = next(
         entry
@@ -120,7 +119,7 @@ def test_pr_review_comments_description_mentions_alerts() -> None:
 
 def test_analysed_awaiting_blocker_label_definition() -> None:
     """status-01b is a calm human_action label that re-runs the analysis."""
-    config = load_labels_config(get_labels_config_path())
+    config = bundled_labels_config()
     validate_labels_config(config)
     label = next(
         entry
@@ -152,7 +151,7 @@ ERROR_STATUS_IDS = [
 @pytest.mark.parametrize("internal_id", ERROR_STATUS_IDS)
 def test_error_statuses_have_vscodeclaude_commands(internal_id: str) -> None:
     """Error statuses must have commands so a Claude session launches."""
-    config = load_labels_config(get_labels_config_path())
+    config = bundled_labels_config()
     label = next(
         entry
         for entry in config["workflow_labels"]
@@ -167,7 +166,7 @@ def test_error_statuses_have_vscodeclaude_commands(internal_id: str) -> None:
 
 def test_pr_created_has_no_commands() -> None:
     """status-10:pr-created intentionally has no commands."""
-    config = load_labels_config(get_labels_config_path())
+    config = bundled_labels_config()
     label = next(
         entry
         for entry in config["workflow_labels"]
@@ -224,7 +223,7 @@ REVIEW_FAILURE_IDS = [
 @pytest.mark.parametrize("internal_id,name,category", REVIEW_LABELS)
 def test_review_labels_present(internal_id: str, name: str, category: str) -> None:
     """Each of the 15 review labels exists with the expected name and category."""
-    config = load_labels_config(get_labels_config_path())
+    config = bundled_labels_config()
     label = next(
         (
             entry
@@ -238,19 +237,19 @@ def test_review_labels_present(internal_id: str, name: str, category: str) -> No
     assert label["category"] == category
 
 
-def test_review_labels_mapped_by_lookups() -> None:
-    """build_label_lookups maps every new review label id to its name."""
-    config = load_labels_config(get_labels_config_path())
-    lookups = build_label_lookups(config)
+def test_review_labels_in_catalogue() -> None:
+    """The catalogue finds every review label by id and by name."""
+    catalogue = load_label_catalogue()
     for internal_id, name, _category in REVIEW_LABELS:
-        assert lookups["id_to_name"][internal_id] == name
-        assert name in lookups["all_names"]
-        assert lookups["name_to_id"][name] == internal_id
+        assert catalogue.by_id(internal_id).name == name
+        info = catalogue.status(name)
+        assert info is not None
+        assert info.internal_id == internal_id
 
 
 def test_review_bot_busy_labels_have_stale_timeout() -> None:
     """The two bot_busy review labels carry a positive stale_timeout_minutes."""
-    config = load_labels_config(get_labels_config_path())
+    config = bundled_labels_config()
     for internal_id in ("plan_reviewing", "code_reviewing"):
         label = next(
             entry
@@ -264,7 +263,7 @@ def test_review_bot_busy_labels_have_stale_timeout() -> None:
 @pytest.mark.parametrize("internal_id", REVIEW_FAILURE_IDS)
 def test_review_failure_labels_shape(internal_id: str) -> None:
     """Review failure labels are failure:true and launch /check_branch_status."""
-    config = load_labels_config(get_labels_config_path())
+    config = bundled_labels_config()
     label = next(
         entry
         for entry in config["workflow_labels"]
@@ -277,7 +276,7 @@ def test_review_failure_labels_shape(internal_id: str) -> None:
 
 def test_open_tasks_label_recovery_command() -> None:
     """code_review_open_tasks is a failure label recovered via /implementation_finalise."""
-    config = load_labels_config(get_labels_config_path())
+    config = bundled_labels_config()
     label = next(
         entry
         for entry in config["workflow_labels"]
@@ -319,7 +318,7 @@ ISSUE_ANALYSIS_FAILURE_IDS = [
 
 def _bundled_label(internal_id: str) -> dict[str, Any]:
     """Return the bundled label entry with the given internal_id."""
-    config = load_labels_config(get_labels_config_path())
+    config = bundled_labels_config()
     label: dict[str, Any] = next(
         entry
         for entry in config["workflow_labels"]
@@ -333,7 +332,7 @@ def test_issue_analysis_labels_present(
     internal_id: str, name: str, category: str
 ) -> None:
     """Each issue-analysis label exists with its name and category."""
-    config = load_labels_config(get_labels_config_path())
+    config = bundled_labels_config()
     label = next(
         (
             entry
@@ -347,14 +346,14 @@ def test_issue_analysis_labels_present(
     assert label["category"] == category
 
 
-def test_issue_analysis_labels_mapped_by_lookups() -> None:
-    """build_label_lookups maps every issue-analysis label id to its name."""
-    config = load_labels_config(get_labels_config_path())
-    lookups = build_label_lookups(config)
+def test_issue_analysis_labels_in_catalogue() -> None:
+    """The catalogue finds every issue-analysis label by id and by name."""
+    catalogue = load_label_catalogue()
     for internal_id, name, _category in ISSUE_ANALYSIS_LABELS:
-        assert lookups["id_to_name"][internal_id] == name
-        assert name in lookups["all_names"]
-        assert lookups["name_to_id"][name] == internal_id
+        assert catalogue.by_id(internal_id).name == name
+        info = catalogue.status(name)
+        assert info is not None
+        assert info.internal_id == internal_id
 
 
 def test_issue_analysing_has_stale_timeout() -> None:
@@ -388,13 +387,13 @@ def test_issue_your_turn_label_shape() -> None:
 
 def test_review_labels_config_validates() -> None:
     """Bundled config with review labels still passes validate_labels_config."""
-    config = load_labels_config(get_labels_config_path())
+    config = bundled_labels_config()
     validate_labels_config(config)  # Should not raise
 
 
 def test_only_pr_created_has_bots_follow_up() -> None:
     """mcp-coder watch keeps watching on these labels; only status-10 qualifies."""
-    config = load_labels_config(get_labels_config_path())
+    config = bundled_labels_config()
     names = [
         label["name"]
         for label in config["workflow_labels"]

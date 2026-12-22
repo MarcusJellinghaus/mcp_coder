@@ -110,9 +110,9 @@ See [step_12.md](./steps/step_12.md)
 ### Step 13: Delete the old helpers; guard test
 See [step_13.md](./steps/step_13.md)
 
-- [ ] Implementation (tests + production code)
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code)
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 14: Hard-coded label names match the model
 See [step_14.md](./steps/step_14.md)

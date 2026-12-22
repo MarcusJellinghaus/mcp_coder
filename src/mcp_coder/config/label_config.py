@@ -1,11 +1,19 @@
-"""Label configuration loading utilities.
+"""The typed, read-only label model of the bundled ``labels.json``.
 
-This module provides functions to load and parse GitHub label configurations
-from JSON files.
+This module is the only reader of ``mcp_coder/config/labels.json``:
 
-Workflow labels always come from the bundled ``mcp_coder/config/labels.json``:
+- ``load_label_catalogue()`` — the accessor: reads, validates and builds the
+  bundled file once per process. The only way production code gets labels.
+- ``catalogue_from_config(config)`` — the builder: validates a raw dict
+  strictly (``ValueError`` on any broken rule), then builds a
+  ``LabelCatalogue``. For tests and this package.
+- ``LabelCatalogue`` / ``StatusInfo`` / ``IgnoreLabel`` / ``HubLabel`` — the
+  model: frozen dataclasses, read-only mappings and tuples.
+- ``is_status_label`` / ``status_labels`` / ``non_status_labels`` — the
+  ``status-`` prefix rule.
 
-    labels_config = load_labels_config(get_labels_config_path())
+    labels = load_label_catalogue()
+    labels.status("status-01:created")
 """
 
 import functools
@@ -16,7 +24,7 @@ from importlib import resources
 from importlib.resources.abc import Traversable
 from pathlib import Path
 from types import MappingProxyType
-from typing import Any, Literal, TypedDict, cast
+from typing import Any, Literal, cast
 
 from mcp_coder.config.workflow_mapping import STEP_OF_LABEL
 
@@ -55,15 +63,6 @@ def non_status_labels(names: Iterable[str]) -> tuple[str, ...]:
     return tuple(name for name in names if not is_status_label(name))
 
 
-class LabelLookups(TypedDict):
-    """TypedDict for label lookup data structures."""
-
-    id_to_name: dict[str, str]  # internal_id -> label_name
-    all_names: set[str]  # All workflow label names
-    name_to_category: dict[str, str]  # label_name -> category
-    name_to_id: dict[str, str]  # label_name -> internal_id
-
-
 @dataclass(frozen=True)
 class IgnoreLabel:
     """One ignore_labels entry from labels.json."""
@@ -83,42 +82,6 @@ class HubLabel:
     color: str
     description: str
     pinned: bool = False
-
-
-def build_label_lookups(labels_config: dict[str, Any]) -> LabelLookups:
-    """Build lookup dictionaries from label configuration.
-
-    Args:
-        labels_config: Loaded label configuration from JSON
-
-    Returns:
-        LabelLookups TypedDict with all lookup structures
-    """
-    # Initialize empty data structures
-    id_to_name: dict[str, str] = {}
-    all_names: set[str] = set()
-    name_to_category: dict[str, str] = {}
-    name_to_id: dict[str, str] = {}
-
-    # Loop through workflow labels and populate all lookups
-    for label in labels_config["workflow_labels"]:
-        internal_id = label["internal_id"]
-        label_name = label["name"]
-        category = label["category"]
-
-        # Populate all lookup structures
-        id_to_name[internal_id] = label_name
-        all_names.add(label_name)
-        name_to_category[label_name] = category
-        name_to_id[label_name] = internal_id
-
-    # Return LabelLookups TypedDict
-    return LabelLookups(
-        id_to_name=id_to_name,
-        all_names=all_names,
-        name_to_category=name_to_category,
-        name_to_id=name_to_id,
-    )
 
 
 _REQUIRED_STR_FIELDS = ("internal_id", "name", "color", "description", "category")
@@ -389,18 +352,6 @@ def _validate_flow(labels: list[dict[str, Any]]) -> None:
             )
 
 
-def get_label_attention(labels_config: dict[str, Any]) -> dict[str, str]:
-    """Return internal_id -> attention level for labels that set ``attention``.
-
-    Entries without an ``internal_id`` are skipped.
-    """
-    return {
-        label["internal_id"]: label["attention"]
-        for label in labels_config["workflow_labels"]
-        if "attention" in label and "internal_id" in label
-    }
-
-
 def _validate_label_list(
     labels: list[dict[str, Any]],
     kind: str = "Ignore label",
@@ -450,29 +401,22 @@ def _validate_label_list(
         seen.add(name.lower())
 
 
-def get_labels_config_path() -> Traversable:
-    """Return the bundled labels.json (mcp_coder/config/labels.json)."""
-    return resources.files("mcp_coder.config") / "labels.json"
-
-
-def load_labels_config(config_path: Path | Traversable) -> dict[str, Any]:
-    """Load label configuration from JSON file.
+def _read_labels_file(source: Path | Traversable) -> dict[str, Any]:
+    """Read a labels file as a raw dict; no validation beyond the top-level key.
 
     Args:
-        config_path: Path or Traversable resource pointing to labels.json:
-                     a plain Path (e.g. a test fixture) or the Traversable
-                     from get_labels_config_path().
+        source: A plain Path (tests) or the bundled Traversable resource.
 
     Returns:
-        Dict with 'workflow_labels' and 'ignore_labels' keys
+        The parsed JSON object; invalid JSON raises ``json.JSONDecodeError``.
 
     Raises:
-        FileNotFoundError: If a Path-based config file doesn't exist
-        ValueError: If required keys are missing
+        FileNotFoundError: If a Path-based file doesn't exist.
+        ValueError: If ``workflow_labels`` is missing.
     """
-    if isinstance(config_path, Path) and not config_path.exists():
-        raise FileNotFoundError(f"Label configuration not found: {config_path}")
-    config: dict[str, Any] = json.loads(config_path.read_text(encoding="utf-8"))
+    if isinstance(source, Path) and not source.exists():
+        raise FileNotFoundError(f"Label configuration not found: {source}")
+    config: dict[str, Any] = json.loads(source.read_text(encoding="utf-8"))
 
     # Validate required keys
     if "workflow_labels" not in config:
@@ -720,4 +664,6 @@ def load_label_catalogue() -> LabelCatalogue:
         The catalogue built by ``catalogue_from_config``; a bundled file that
         breaks a rule raises its ``ValueError`` instead.
     """
-    return catalogue_from_config(load_labels_config(get_labels_config_path()))
+    return catalogue_from_config(
+        _read_labels_file(resources.files("mcp_coder.config") / "labels.json")
+    )

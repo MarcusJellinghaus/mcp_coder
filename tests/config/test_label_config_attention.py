@@ -5,11 +5,10 @@ from typing import Any
 import pytest
 
 from mcp_coder.config.label_config import (
-    get_label_attention,
-    get_labels_config_path,
-    load_labels_config,
+    load_label_catalogue,
     validate_labels_config,
 )
+from tests.config.bundled_labels import bundled_labels_config
 
 
 def _minimal_workflow_label() -> dict[str, Any]:
@@ -51,15 +50,18 @@ class TestBundledAttention:
 
     @staticmethod
     def _attention() -> dict[str, str]:
-        return get_label_attention(load_labels_config(get_labels_config_path()))
+        return {
+            info.internal_id: info.attention
+            for info in load_label_catalogue().statuses.values()
+            if info.attention is not None
+        }
 
     def test_every_failure_label_has_attention(self) -> None:
         """Each "failure": true label sets an attention level."""
-        config = load_labels_config(get_labels_config_path())
         missing = [
-            label["internal_id"]
-            for label in config["workflow_labels"]
-            if label.get("failure") and "attention" not in label
+            info.internal_id
+            for info in load_label_catalogue().statuses.values()
+            if info.failure and info.attention is None
         ]
         assert not missing
 
@@ -86,22 +88,4 @@ class TestBundledAttention:
 
     def test_bundled_config_validates(self) -> None:
         """The bundled attention values pass validation."""
-        validate_labels_config(load_labels_config(get_labels_config_path()))
-
-
-def test_get_label_attention_returns_only_labels_that_set_it() -> None:
-    """get_label_attention() maps internal_id to level, skipping unset labels."""
-    config = {
-        "workflow_labels": [
-            {"internal_id": "a", "attention": "red"},
-            {"internal_id": "b"},
-            {"internal_id": "c", "attention": "yellow"},
-        ]
-    }
-    assert get_label_attention(config) == {"a": "red", "c": "yellow"}
-
-
-def test_get_label_attention_skips_entry_without_internal_id() -> None:
-    """An entry with attention but no internal_id is skipped, not a KeyError."""
-    config = {"workflow_labels": [{"name": "x", "attention": "red"}]}
-    assert not get_label_attention(config)
+        validate_labels_config(bundled_labels_config())

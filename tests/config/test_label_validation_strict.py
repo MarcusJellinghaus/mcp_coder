@@ -9,10 +9,9 @@ import pytest
 
 from mcp_coder.config.label_config import (
     catalogue_from_config,
-    get_labels_config_path,
-    load_labels_config,
     validate_labels_config,
 )
+from tests.config.bundled_labels import bundled_labels_config
 from tests.label_data import minimal_labels_config
 
 
@@ -116,4 +115,4 @@ def test_minimal_config_passes() -> None:
 
 
 def test_shipped_file_passes() -> None:
-    validate_labels_config(load_labels_config(get_labels_config_path()))
+    validate_labels_config(bundled_labels_config())

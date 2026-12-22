@@ -8,11 +8,10 @@ import pytest
 from mcp_coder.config.label_config import (
     IgnoreLabel,
     catalogue_from_config,
-    get_labels_config_path,
     load_label_catalogue,
-    load_labels_config,
     validate_labels_config,
 )
+from tests.config.bundled_labels import bundled_labels_config
 from tests.label_data import minimal_labels_config
 
 
@@ -64,7 +63,7 @@ class TestBundledIgnoreLabels:
 
     def test_each_has_name_color_description(self) -> None:
         """Each ignore label has name, color and a 6-hex-char color without '#'."""
-        config = load_labels_config(get_labels_config_path())
+        config = bundled_labels_config()
         for label in config["ignore_labels"]:
             assert {"name", "color", "description"}.issubset(label.keys())
             assert len(label["color"]) == 6, label["name"]
@@ -72,7 +71,7 @@ class TestBundledIgnoreLabels:
 
     def test_bundled_config_validates(self) -> None:
         """Bundled config with object-form ignore labels passes validation."""
-        validate_labels_config(load_labels_config(get_labels_config_path()))
+        validate_labels_config(bundled_labels_config())
 
 
 _SPEC_CONFIG: dict[str, Any] = {

@@ -11,10 +11,9 @@ from mcp_coder.config.label_config import (
     HubLabel,
     VSCodeClaude,
     catalogue_from_config,
-    get_labels_config_path,
     load_label_catalogue,
-    load_labels_config,
 )
+from tests.config.bundled_labels import bundled_labels_config
 from tests.label_data import minimal_labels_config
 
 CONFIG: dict[str, Any] = {
@@ -496,7 +495,7 @@ def test_bundled_catalogue_follow_up_and_commands() -> None:
     assert code_review.bots_follow_up is False
     entry = next(
         label
-        for label in load_labels_config(get_labels_config_path())["workflow_labels"]
+        for label in bundled_labels_config()["workflow_labels"]
         if label["name"] == "status-07:code-review"
     )
     assert code_review.commands == tuple(entry["vscodeclaude"]["commands"])

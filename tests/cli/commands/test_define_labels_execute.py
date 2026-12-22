@@ -559,8 +559,8 @@ class TestExecuteDefineLabelsConfigErrors:
         ("error", "message"),
         [
             (
-                FileNotFoundError("labels.json"),
-                "Configuration file not found: labels.json",
+                FileNotFoundError("bundled labels file"),
+                "Configuration file not found: bundled labels file",
             ),
             (
                 json.JSONDecodeError("Expecting value", "", 0),

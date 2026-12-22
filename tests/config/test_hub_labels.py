@@ -9,11 +9,10 @@ import pytest
 from mcp_coder.config.label_config import (
     HubLabel,
     catalogue_from_config,
-    get_labels_config_path,
     load_label_catalogue,
-    load_labels_config,
     validate_labels_config,
 )
+from tests.config.bundled_labels import bundled_labels_config
 
 _PINNED_DESCRIPTION = (
     "Listed in the hub even when not active; "
@@ -40,8 +39,7 @@ def _config(hub_labels: list[dict[str, Any]] | None) -> dict[str, Any]:
 
 
 def test_bundled_config_validates_and_lists_pinned() -> None:
-    config = load_labels_config(get_labels_config_path())
-    validate_labels_config(config)
+    validate_labels_config(bundled_labels_config())
     catalogue = load_label_catalogue()
     assert catalogue.favourite_labels == frozenset({"pinned"})
     (entry,) = catalogue.hub_labels

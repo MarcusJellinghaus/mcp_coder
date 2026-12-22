@@ -10,16 +10,16 @@ from typing import Any
 import pytest
 
 from mcp_coder.config.label_config import (
-    get_labels_config_path,
-    load_labels_config,
+    _read_labels_file,
+    load_label_catalogue,
     validate_labels_config,
 )
+from tests.config.bundled_labels import bundled_labels_config
 
 
 def test_load_bundled_labels_config() -> None:
     """Regression test: bundled labels.json is loadable via importlib.resources."""
-    bundled_ref = get_labels_config_path()
-    config = load_labels_config(bundled_ref)
+    config = bundled_labels_config()
 
     assert isinstance(config["workflow_labels"], list)
     assert len(config["workflow_labels"]) > 0
@@ -33,13 +33,13 @@ def test_load_bundled_labels_config() -> None:
     assert isinstance(config["ignore_labels"], list)
 
 
-def test_load_labels_config_valid() -> None:
+def test_read_labels_file_valid() -> None:
     """Test loading valid labels.json"""
     # Use the test fixture
     test_config_path = Path("tests/workflows/config/test_labels.json")
 
     # Should load successfully
-    config = load_labels_config(test_config_path)
+    config = _read_labels_file(test_config_path)
 
     # Verify structure
     assert isinstance(config, dict)
@@ -60,35 +60,35 @@ def test_load_labels_config_valid() -> None:
     assert isinstance(config["ignore_labels"], list)
 
 
-def test_load_labels_config_missing_file() -> None:
+def test_read_labels_file_missing_file() -> None:
     """Test error handling for missing config file"""
     non_existent_path = Path("tests/workflows/config/non_existent.json")
 
     with pytest.raises(FileNotFoundError) as exc_info:
-        load_labels_config(non_existent_path)
+        _read_labels_file(non_existent_path)
 
     assert "Label configuration not found" in str(exc_info.value)
     assert str(non_existent_path) in str(exc_info.value)
 
 
-def test_load_labels_config_invalid_json(tmp_path: Path) -> None:
+def test_read_labels_file_invalid_json(tmp_path: Path) -> None:
     """Test error handling for invalid JSON"""
     # Create a temporary file with invalid JSON
     invalid_json_file = tmp_path / "invalid.json"
     invalid_json_file.write_text("{ this is not valid JSON }", encoding="utf-8")
 
     with pytest.raises(json.JSONDecodeError):
-        load_labels_config(invalid_json_file)
+        _read_labels_file(invalid_json_file)
 
 
-def test_load_labels_config_missing_workflow_labels_key(tmp_path: Path) -> None:
+def test_read_labels_file_missing_workflow_labels_key(tmp_path: Path) -> None:
     """Test error handling for missing workflow_labels key"""
     # Create a temporary file with valid JSON but missing required key
     missing_key_file = tmp_path / "missing_key.json"
     missing_key_file.write_text('{"other_key": []}', encoding="utf-8")
 
     with pytest.raises(ValueError) as exc_info:
-        load_labels_config(missing_key_file)
+        _read_labels_file(missing_key_file)
 
     assert "Configuration missing required key: 'workflow_labels'" in str(
         exc_info.value
@@ -100,8 +100,7 @@ class TestValidateLabelsConfig:
 
     def test_valid_config_passes(self) -> None:
         """Bundled config should pass validation."""
-        config = load_labels_config(get_labels_config_path())
-        validate_labels_config(config)  # Should not raise
+        validate_labels_config(bundled_labels_config())  # Should not raise
 
     def test_missing_default_raises(self) -> None:
         """Config with no default: true label raises ValueError."""
@@ -291,6 +290,6 @@ def _minimal_workflow_label() -> dict[str, Any]:
     }
 
 
-def test_get_labels_config_path_takes_no_parameters() -> None:
+def test_load_label_catalogue_takes_no_parameters() -> None:
     """The bundled labels are the only source; no per-repo lookup exists."""
-    assert not inspect.signature(get_labels_config_path).parameters
+    assert not inspect.signature(load_label_catalogue).parameters

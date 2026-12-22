@@ -379,7 +379,6 @@ _.cleanup_test_artifacts
 _.git_repo_with_files
 _.verify_git_state
 _.mock_zip_content
-_.mock_label_config
 _.mock_git_operations
 _.ask_function
 _.set_response
