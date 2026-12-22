@@ -7,10 +7,33 @@ substitutes lightweight real classes when langchain is not installed, so
 
 from typing import Any
 
+import pytest
+
 from mcp_coder.llm.providers.langchain._messages import (
     assemble_messages,
     serialize_messages,
+    text_parts,
 )
+
+
+class TestTextParts:
+    """Tests for text_parts()."""
+
+    @pytest.mark.parametrize(
+        ("content", "expected"),
+        [
+            ("Hi", ["Hi"]),
+            ("", [""]),
+            ([{"type": "text", "text": "Hi"}], ["Hi"]),
+            (["Hello ", {"type": "text", "text": "world"}], ["Hello ", "world"]),
+            ([{"type": "thinking", "thinking": "..."}], []),
+            ([], []),
+            ([{"type": "text", "text": ""}], []),
+            ([{"type": "text"}], []),
+        ],
+    )
+    def test_text_parts(self, content: object, expected: list[str]) -> None:
+        assert list(text_parts(content)) == expected
 
 
 class _DictOnlyMessage:

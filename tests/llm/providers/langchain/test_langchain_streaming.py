@@ -21,7 +21,7 @@ def _make_config(backend: str = "openai") -> dict[str, str | None]:
     }
 
 
-def _mock_chunk(content: str) -> MagicMock:
+def _mock_chunk(content: str | list[object]) -> MagicMock:
     """Create a mock AIMessageChunk with given content."""
     chunk = MagicMock()
     chunk.content = content
@@ -128,6 +128,39 @@ class TestAskLangchainStreamTextStoresHistory:
         stored = args[1]
         types = [m["type"] for m in stored]
         assert types == ["human", "ai"]
+
+
+class TestAskLangchainStreamTextBlockContent:
+    """Block-list chunks stream and store their plain text."""
+
+    def test_block_chunks_yield_text_parts_only(
+        self, skip_langchain_history_guard: None
+    ) -> None:
+        """A text block, an empty list and a string give exactly two deltas."""
+        chunks = [
+            _mock_chunk([{"type": "text", "text": "Hi"}]),
+            _mock_chunk([]),
+            _mock_chunk(" there"),
+        ]
+        mock_model = MagicMock()
+        mock_model.stream.return_value = iter(chunks)
+        store_mock = MagicMock()
+
+        with (
+            patch(f"{_ENTRY}._load_langchain_config", return_value=_make_config()),
+            patch(f"{_TEXT}.load_langchain_history", return_value=[]),
+            patch(f"{_TEXT}.store_langchain_history", store_mock),
+            patch(f"{_TEXT}._create_chat_model", return_value=mock_model),
+        ):
+            from mcp_coder.llm.providers.langchain import ask_langchain_stream
+
+            events = list(ask_langchain_stream("Hi", session_id="sid"))
+
+        deltas = [e["text"] for e in events if e["type"] == "text_delta"]
+        assert deltas == ["Hi", " there"]
+        stored = store_mock.call_args[0][1]
+        assert stored[-1]["type"] == "ai"
+        assert stored[-1]["data"]["content"] == "Hi there"
 
 
 class TestAskLangchainStreamRoutesToText:
