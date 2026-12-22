@@ -8,6 +8,7 @@ import pytest
 
 from mcp_coder.config.label_config import (
     BOT_CATEGORIES,
+    VSCodeClaude,
     catalogue_from_config,
     get_labels_config_path,
     get_promotions,
@@ -202,12 +203,17 @@ def test_flow_read_from_config() -> None:
     assert created.flow is None
 
 
+def _block(**extra: Any) -> dict[str, Any]:
+    return {"emoji": "🔧", "display_name": "FIX", "stage_short": "fix", **extra}
+
+
 @pytest.mark.parametrize(
     ("extra", "expected"),
     [
         ({}, False),
-        ({"vscodeclaude": {"commands": []}}, False),
-        ({"vscodeclaude": {"commands": ["/a"]}}, True),
+        ({"vscodeclaude": _block()}, False),
+        ({"vscodeclaude": _block(commands=[])}, False),
+        ({"vscodeclaude": _block(commands=["/a"])}, True),
     ],
 )
 def test_session_eligible_flag(extra: dict[str, Any], expected: bool) -> None:
@@ -216,6 +222,78 @@ def test_session_eligible_flag(extra: dict[str, Any], expected: bool) -> None:
     )
     assert info is not None
     assert info.session_eligible is expected
+
+
+def test_vscodeclaude_block_read_into_object() -> None:
+    config = _flag_config(
+        vscodeclaude=_block(commands=["/a", "/b"], requires_branch=True, color="red")
+    )
+    info = catalogue_from_config(config).status("status-06f:implementing-failed")
+    assert info is not None
+    assert info.vscodeclaude == VSCodeClaude(
+        emoji="🔧",
+        display_name="FIX",
+        stage_short="fix",
+        commands=("/a", "/b"),
+        requires_branch=True,
+    )
+    assert info.commands == ("/a", "/b")
+
+
+def test_vscodeclaude_block_defaults() -> None:
+    info = catalogue_from_config(_flag_config(vscodeclaude=_block())).status(
+        "status-06f:implementing-failed"
+    )
+    assert info is not None and info.vscodeclaude is not None
+    assert info.vscodeclaude.commands == ()
+    assert info.vscodeclaude.requires_branch is False
+    assert info.commands == ()
+
+
+def test_vscodeclaude_absent_is_none() -> None:
+    info = catalogue_from_config(_flag_config()).status(
+        "status-06f:implementing-failed"
+    )
+    assert info is not None
+    assert info.vscodeclaude is None
+    assert info.commands == ()
+    assert info.session_eligible is False
+
+
+@pytest.mark.parametrize(
+    ("block", "message"),
+    [
+        pytest.param(
+            {"display_name": "FIX", "stage_short": "fix"},
+            "missing: vscodeclaude.emoji",
+            id="missing-emoji",
+        ),
+        pytest.param(
+            {"emoji": "🔧", "stage_short": "fix"},
+            "missing: vscodeclaude.display_name",
+            id="missing-display-name",
+        ),
+        pytest.param(
+            {"emoji": "🔧", "display_name": "FIX"},
+            "missing: vscodeclaude.stage_short",
+            id="missing-stage-short",
+        ),
+        pytest.param(
+            _block(emoji=1), "vscodeclaude.emoji must be a string", id="int-emoji"
+        ),
+        pytest.param(
+            _block(requires_branch="yes"),
+            "vscodeclaude.requires_branch must be true or false",
+            id="str-requires-branch",
+        ),
+        pytest.param(
+            _block(color=3), "vscodeclaude.color must be a string", id="int-color"
+        ),
+    ],
+)
+def test_vscodeclaude_block_validation(block: dict[str, Any], message: str) -> None:
+    with pytest.raises(ValueError, match=message):
+        catalogue_from_config(_flag_config(vscodeclaude=block))
 
 
 @pytest.mark.parametrize(
@@ -242,7 +320,7 @@ def test_step_without_commands_or_mapping_is_none() -> None:
 
 
 def test_step_is_the_first_command() -> None:
-    config = _flag_config(vscodeclaude={"commands": ["/first", "/second"]})
+    config = _flag_config(vscodeclaude=_block(commands=["/first", "/second"]))
     info = catalogue_from_config(config).status("status-06f:implementing-failed")
     assert info is not None
     assert info.step == "/first"
@@ -385,7 +463,7 @@ def test_bundled_catalogue_follow_up_and_commands() -> None:
 
 
 def test_commands_kept_in_order() -> None:
-    config = _flag_config(vscodeclaude={"commands": ["/first", "/second"]})
+    config = _flag_config(vscodeclaude=_block(commands=["/first", "/second"]))
     info = catalogue_from_config(config).status("status-06f:implementing-failed")
     assert info is not None
     assert info.commands == ("/first", "/second")

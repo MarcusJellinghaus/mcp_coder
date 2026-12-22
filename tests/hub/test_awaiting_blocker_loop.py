@@ -19,7 +19,6 @@ from mcp_coder.mcp_workspace_github import IssueData
 from mcp_coder.workflow_utils.issue_helpers import has_open_blocker
 from mcp_coder.workflows.coordinator.core import _filter_eligible_issues
 from mcp_coder.workflows.coordinator.park import issues_to_park
-from mcp_coder.workflows.vscodeclaude.config import get_vscodeclaude_config
 from mcp_coder.workflows.vscodeclaude.issues import (
     _filter_eligible_vscodeclaude_issues,
 )
@@ -146,9 +145,7 @@ def test_park_wait_reanalyse_approve_loop() -> None:
         repo_filter=None,
     )
     assert [(row.kind, row.action) for row in rows] == [("create", CREATE)]
-    vscodeclaude = get_vscodeclaude_config(S01B)
-    assert vscodeclaude is not None
-    assert vscodeclaude["commands"][0] == "/issue_analyse_supervisor"
+    assert labels.statuses[S01B].commands[0] == "/issue_analyse_supervisor"
     row = _hub_row(issue, blocker, rows)
     assert row.next_action == "your turn: /issue_analyse_supervisor"
     assert "blocker #2 closed — re-analysis" in row.why

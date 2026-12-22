@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 
-from mcp_coder.config.label_config import StatusInfo
+from mcp_coder.config.label_config import StatusInfo, VSCodeClaude
 from mcp_coder.hub.core.actions import ACTIONS, assign
 from mcp_coder.hub.core.actions.assign import ASSIGN_CONFIRM, ASSIGN_ME, UNASSIGN_ME
 from mcp_coder.hub.core.actions.base import ActionContext
@@ -35,7 +35,16 @@ def _status(eligible: bool = True) -> StatusInfo:
         description="",
         category="human_action",
         default=True,
-        session_eligible=eligible,
+        vscodeclaude=(
+            VSCodeClaude(
+                emoji="📝",
+                display_name="CREATED",
+                stage_short="new",
+                commands=("/issue_analyse",),
+            )
+            if eligible
+            else None
+        ),
     )
 
 

@@ -21,7 +21,12 @@ def minimal_labels_config() -> dict[str, Any]:
                 "description": "Fresh issue",
                 "category": "human_action",
                 "default": True,
-                "vscodeclaude": {"commands": ["/issue_analyse"]},
+                "vscodeclaude": {
+                    "emoji": "📝",
+                    "display_name": "ISSUE ANALYSIS",
+                    "stage_short": "new",
+                    "commands": ["/issue_analyse"],
+                },
             },
             {
                 "internal_id": "awaiting_planning",

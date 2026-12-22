@@ -153,16 +153,38 @@ def _validate_workflow_entry(label: Mapping[str, Any], ref: str) -> None:
         if key in label and not isinstance(label[key], str):
             raise ValueError(f"Label {ref}: {key} must be a string")
     if "vscodeclaude" in label:
-        block = label["vscodeclaude"]
-        if not isinstance(block, dict):
-            raise ValueError(f"Label {ref}: vscodeclaude must be an object")
-        commands = block.get("commands", [])
-        if not isinstance(commands, list) or not all(
-            isinstance(command, str) for command in commands
-        ):
-            raise ValueError(
-                f"Label {ref}: vscodeclaude.commands must be a list of strings"
-            )
+        _validate_vscodeclaude_block(label["vscodeclaude"], ref)
+
+
+def _validate_vscodeclaude_block(block: Any, ref: str) -> None:
+    """Check the field types of a workflow label's ``vscodeclaude`` block.
+
+    Required strings ``emoji``, ``display_name``, ``stage_short``; optional
+    ``commands`` (list of str), ``requires_branch`` (bool), ``color`` (str).
+
+    Raises:
+        ValueError: naming the label and the field.
+    """
+    if not isinstance(block, dict):
+        raise ValueError(f"Label {ref}: vscodeclaude must be an object")
+    for key in ("emoji", "display_name", "stage_short"):
+        if key not in block:
+            raise ValueError(f"Label {ref} is missing: vscodeclaude.{key}")
+        if not isinstance(block[key], str):
+            raise ValueError(f"Label {ref}: vscodeclaude.{key} must be a string")
+    commands = block.get("commands", [])
+    if not isinstance(commands, list) or not all(
+        isinstance(command, str) for command in commands
+    ):
+        raise ValueError(
+            f"Label {ref}: vscodeclaude.commands must be a list of strings"
+        )
+    if not isinstance(block.get("requires_branch", False), bool):
+        raise ValueError(
+            f"Label {ref}: vscodeclaude.requires_branch must be true or false"
+        )
+    if "color" in block and not isinstance(block["color"], str):
+        raise ValueError(f"Label {ref}: vscodeclaude.color must be a string")
 
 
 def _validate_shape(config: Mapping[str, Any]) -> None:
@@ -498,6 +520,19 @@ def load_labels_config(config_path: Path | Traversable) -> dict[str, Any]:
 
 
 @dataclass(frozen=True)
+class VSCodeClaude:
+    """The vscodeclaude block of a workflow label."""
+
+    emoji: str
+    display_name: str
+    stage_short: str
+    # vscodeclaude.commands, in file order
+    commands: tuple[str, ...] = ()
+    # vscodeclaude.requires_branch: a session needs a linked branch
+    requires_branch: bool = False
+
+
+@dataclass(frozen=True)
 class StatusInfo:
     """One workflow (``status-*``) label of the catalogue."""
 
@@ -511,20 +546,28 @@ class StatusInfo:
     attention: AttentionLevel | None = None
     # labels.json "failure": true
     failure: bool = False
-    # Non-empty vscodeclaude.commands: a VSCodeClaude session can start here
-    session_eligible: bool = False
     # First vscodeclaude.commands entry; for bot statuses, the STEP_OF_LABEL workflow
     step: str | None = None
     # labels.json "flow": workflow position; None when the label has none
     flow: int | None = None
     # labels.json "bots_follow_up": bots keep acting on a human-action label
     bots_follow_up: bool = False
-    # labels.json vscodeclaude.commands, in file order
-    commands: tuple[str, ...] = ()
     # labels.json "promotes_to": label name /approve moves to; None when unset
     promotes_to: str | None = None
     # labels.json "promotes_to_when_blocked": /approve target while a blocker is open
     promotes_to_when_blocked: str | None = None
+    # labels.json "vscodeclaude" block; None when the label has none
+    vscodeclaude: VSCodeClaude | None = None
+
+    @property
+    def commands(self) -> tuple[str, ...]:
+        """The vscodeclaude commands in file order; ``()`` without the block."""
+        return self.vscodeclaude.commands if self.vscodeclaude is not None else ()
+
+    @property
+    def session_eligible(self) -> bool:
+        """Whether a VSCodeClaude session can start here (non-empty commands)."""
+        return bool(self.commands)
 
 
 @dataclass(frozen=True)
@@ -627,7 +670,19 @@ def _status_info(entry: Mapping[str, Any]) -> StatusInfo:
         ``STEP_OF_LABEL`` workflow.
     """
     name: str = entry["name"]
-    commands: list[str] = entry.get("vscodeclaude", {}).get("commands", [])
+    block = entry.get("vscodeclaude")
+    vscodeclaude = (
+        None
+        if block is None
+        else VSCodeClaude(
+            emoji=block["emoji"],
+            display_name=block["display_name"],
+            stage_short=block["stage_short"],
+            commands=tuple(block.get("commands", ())),
+            requires_branch=block.get("requires_branch", False),
+        )
+    )
+    commands = vscodeclaude.commands if vscodeclaude is not None else ()
     step = commands[0] if commands else STEP_OF_LABEL.get(name)
     return StatusInfo(
         name=name,
@@ -639,13 +694,12 @@ def _status_info(entry: Mapping[str, Any]) -> StatusInfo:
         default=entry.get("default", False),
         attention=cast(AttentionLevel | None, entry.get("attention")),
         failure=entry.get("failure", False),
-        session_eligible=bool(commands),
         step=step,
         flow=entry.get("flow"),
         bots_follow_up=entry.get("bots_follow_up", False),
-        commands=tuple(commands),
         promotes_to=entry.get("promotes_to"),
         promotes_to_when_blocked=entry.get("promotes_to_when_blocked"),
+        vscodeclaude=vscodeclaude,
     )
 
 

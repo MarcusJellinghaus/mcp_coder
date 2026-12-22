@@ -43,7 +43,11 @@ def _catalogue() -> LabelCatalogue:
             "color": "34d399",
             "description": "Issue analysed: the author's turn",
             "category": "human_action",
-            "vscodeclaude": {"emoji": "🙋"},
+            "vscodeclaude": {
+                "emoji": "🙋",
+                "display_name": "ISSUE YOUR TURN",
+                "stage_short": "turn",
+            },
         }
     )
     return catalogue_from_config(config)

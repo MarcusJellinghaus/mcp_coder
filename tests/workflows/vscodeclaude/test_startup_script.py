@@ -13,12 +13,36 @@ from typing import Any
 
 import pytest
 
+from mcp_coder.config.label_config import catalogue_from_config
 from mcp_coder.workflows.vscodeclaude.session_setup import (
     build_claude_argv,
     build_step_argv,
 )
 from mcp_coder.workflows.vscodeclaude.startup_script import create_startup_script
 from mcp_coder.workflows.vscodeclaude.types import read_session_spec
+from tests.label_data import minimal_labels_config
+
+
+def _patch_block(
+    monkeypatch: pytest.MonkeyPatch, status: str, block: dict[str, Any]
+) -> None:
+    """Make ``startup_script`` see ``status`` with this vscodeclaude block."""
+    config = minimal_labels_config()
+    config["workflow_labels"].append(
+        {
+            "internal_id": status.replace("-", "_"),
+            "name": status,
+            "color": "aaaaaa",
+            "description": status,
+            "category": "human_action",
+            "vscodeclaude": block,
+        }
+    )
+    catalogue = catalogue_from_config(config)
+    monkeypatch.setattr(
+        "mcp_coder.workflows.vscodeclaude.startup_script.load_label_catalogue",
+        lambda: catalogue,
+    )
 
 
 class TestCreateStartupScript:
@@ -208,17 +232,15 @@ class TestCreateStartupScript:
             lambda: "Windows",
         )
 
-        empty_cmd_configs: dict[str, dict[str, Any]] = {
-            "status-empty": {
+        _patch_block(
+            monkeypatch,
+            "status-empty",
+            {
                 "emoji": "\U0001f4cb",
                 "display_name": "EMPTY",
                 "stage_short": "emp",
                 "commands": [],
             },
-        }
-        monkeypatch.setattr(
-            "mcp_coder.workflows.vscodeclaude.startup_script.get_vscodeclaude_config",
-            empty_cmd_configs.get,
         )
 
         create_startup_script(
@@ -244,17 +266,15 @@ class TestCreateStartupScript:
             lambda: "Windows",
         )
 
-        three_cmd_configs: dict[str, dict[str, Any]] = {
-            "status-triple": {
+        _patch_block(
+            monkeypatch,
+            "status-triple",
+            {
                 "emoji": "\U0001f527",
                 "display_name": "TRIPLE",
                 "stage_short": "tri",
                 "commands": ["/step_one", "/step_two", "/step_three"],
             },
-        }
-        monkeypatch.setattr(
-            "mcp_coder.workflows.vscodeclaude.startup_script.get_vscodeclaude_config",
-            three_cmd_configs.get,
         )
 
         create_startup_script(
@@ -273,76 +293,6 @@ class TestCreateStartupScript:
             "/step_three",
         ]
 
-    def test_invalid_commands_type_raises_error(
-        self,
-        tmp_path: Path,
-        monkeypatch: pytest.MonkeyPatch,
-    ) -> None:
-        """Config with non-list commands raises ValueError."""
-        monkeypatch.setattr(
-            "mcp_coder.workflows.vscodeclaude.startup_script.platform.system",
-            lambda: "Windows",
-        )
-
-        bad_configs: dict[str, dict[str, Any]] = {
-            "status-bad": {
-                "emoji": "\U0001f4cb",
-                "display_name": "BAD",
-                "stage_short": "bad",
-                "commands": "/single_string",
-            },
-        }
-        monkeypatch.setattr(
-            "mcp_coder.workflows.vscodeclaude.startup_script.get_vscodeclaude_config",
-            bad_configs.get,
-        )
-
-        with pytest.raises(ValueError, match="Invalid commands config"):
-            create_startup_script(
-                folder_path=tmp_path,
-                issue_number=1,
-                issue_title="Bad test",
-                status="status-bad",
-                repo_name="test-repo",
-                issue_url="https://github.com/test/repo/issues/1",
-                is_intervention=False,
-            )
-
-    def test_invalid_commands_element_raises_error(
-        self,
-        tmp_path: Path,
-        monkeypatch: pytest.MonkeyPatch,
-    ) -> None:
-        """Config with non-string elements in commands raises ValueError."""
-        monkeypatch.setattr(
-            "mcp_coder.workflows.vscodeclaude.startup_script.platform.system",
-            lambda: "Windows",
-        )
-
-        bad_configs: dict[str, dict[str, Any]] = {
-            "status-bad": {
-                "emoji": "\U0001f4cb",
-                "display_name": "BAD",
-                "stage_short": "bad",
-                "commands": ["/valid", 123],
-            },
-        }
-        monkeypatch.setattr(
-            "mcp_coder.workflows.vscodeclaude.startup_script.get_vscodeclaude_config",
-            bad_configs.get,
-        )
-
-        with pytest.raises(ValueError, match="Invalid commands config"):
-            create_startup_script(
-                folder_path=tmp_path,
-                issue_number=1,
-                issue_title="Bad test",
-                status="status-bad",
-                repo_name="test-repo",
-                issue_url="https://github.com/test/repo/issues/1",
-                is_intervention=False,
-            )
-
     def test_no_issue_spec(
         self,
         tmp_path: Path,
@@ -352,10 +302,6 @@ class TestCreateStartupScript:
         monkeypatch.setattr(
             "mcp_coder.workflows.vscodeclaude.startup_script.platform.system",
             lambda: "Windows",
-        )
-        monkeypatch.setattr(
-            "mcp_coder.workflows.vscodeclaude.startup_script.get_vscodeclaude_config",
-            lambda _status: None,
         )
 
         create_startup_script(

@@ -5,7 +5,7 @@ from pathlib import Path
 
 from tabulate import tabulate
 
-from ...config.label_config import status_labels
+from ...config.label_config import load_label_catalogue, status_labels
 from ...mcp_workspace_git import (
     get_working_tree_status,
     git_branch,
@@ -15,7 +15,6 @@ from ...mcp_workspace_git import (
 from ...mcp_workspace_github import IssueData, IssueManager
 from ...workflow_utils.issue_helpers import get_issue_status
 from ...workflow_utils.rate_limit import raise_if_rate_limited
-from .config import get_status_internal_id
 from .helpers import load_to_be_deleted
 from .issues import is_status_eligible_for_session, status_requires_linked_branch
 from .types import (
@@ -559,9 +558,10 @@ def status_rows(  # noqa: C901  # complexity baseline, #1893
             kind, action = "needs_branch", "-> Needs branch"
         elif not is_status_eligible_for_session(status):
             kind = "awaiting_merge"
+            info = load_label_catalogue().status(status)
             action = (
                 YOUR_TURN_ACTION
-                if get_status_internal_id(status) == ISSUE_YOUR_TURN_ID
+                if info is not None and info.internal_id == ISSUE_YOUR_TURN_ID
                 else "(awaiting merge)"
             )
         elif key in untrusted_keys:

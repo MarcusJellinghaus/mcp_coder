@@ -6,6 +6,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from mcp_coder.config.label_config import LabelCatalogue, catalogue_from_config
 from mcp_coder.mcp_workspace_github import BodyTrust, BodyTrustResult, BranchLookup
 from mcp_coder.workflows.vscodeclaude.assessment_layers import (
     INACTIVE_CONFIRM_SECONDS,
@@ -114,26 +115,32 @@ def patch_branch_cache(
     return cache
 
 
-def _mock_get_vscodeclaude_config(status: str) -> dict[str, Any] | None:
-    """Mock implementation for get_vscodeclaude_config."""
-    return MOCK_VSCODECLAUDE_CONFIGS.get(status)
+def mock_catalogue() -> LabelCatalogue:
+    """Catalogue whose workflow labels carry ``MOCK_VSCODECLAUDE_CONFIGS``."""
+    workflow_labels = [
+        {
+            "internal_id": name.split(":")[1].replace("-", "_"),
+            "name": name,
+            "color": "aaaaaa",
+            "description": name,
+            "category": "human_action",
+            "default": name == "status-01:created",
+            "vscodeclaude": block,
+        }
+        for name, block in MOCK_VSCODECLAUDE_CONFIGS.items()
+    ]
+    return catalogue_from_config({"workflow_labels": workflow_labels})
 
 
 @pytest.fixture
 def mock_vscodeclaude_config(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Mock get_vscodeclaude_config for workspace tests."""
-    monkeypatch.setattr(
-        "mcp_coder.workflows.vscodeclaude.workspace.get_vscodeclaude_config",
-        _mock_get_vscodeclaude_config,
-    )
-    monkeypatch.setattr(
-        "mcp_coder.workflows.vscodeclaude.startup_script.get_vscodeclaude_config",
-        _mock_get_vscodeclaude_config,
-    )
-    monkeypatch.setattr(
-        "mcp_coder.workflows.vscodeclaude.status_file.get_vscodeclaude_config",
-        _mock_get_vscodeclaude_config,
-    )
+    """Serve ``mock_catalogue()`` to the workspace, startup and status-file writers."""
+    catalogue = mock_catalogue()
+    for module in ("workspace", "startup_script", "status_file"):
+        monkeypatch.setattr(
+            f"mcp_coder.workflows.vscodeclaude.{module}.load_label_catalogue",
+            lambda: catalogue,
+        )
 
 
 # ---------------------------------------------------------------------------

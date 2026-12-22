@@ -17,7 +17,12 @@ CATALOGUE_CONFIG: dict[str, Any] = {
             "description": "Fresh issue",
             "category": "human_action",
             "default": True,
-            "vscodeclaude": {"commands": ["/x"]},
+            "vscodeclaude": {
+                "emoji": "x",
+                "display_name": "X",
+                "stage_short": "x",
+                "commands": ["/x"],
+            },
         },
         {
             "internal_id": "analysed_awaiting_blocker",
@@ -46,7 +51,12 @@ CATALOGUE_CONFIG: dict[str, Any] = {
             "color": "3b82f6",
             "description": "Plan ready for review",
             "category": "human_action",
-            "vscodeclaude": {"commands": ["/x"]},
+            "vscodeclaude": {
+                "emoji": "x",
+                "display_name": "X",
+                "stage_short": "x",
+                "commands": ["/x"],
+            },
         },
         {
             "internal_id": "implementing_failed",
@@ -55,7 +65,12 @@ CATALOGUE_CONFIG: dict[str, Any] = {
             "description": "Implementation failed",
             "category": "human_action",
             "failure": True,
-            "vscodeclaude": {"commands": ["/x"]},
+            "vscodeclaude": {
+                "emoji": "x",
+                "display_name": "X",
+                "stage_short": "x",
+                "commands": ["/x"],
+            },
         },
     ],
     "ignore_labels": [

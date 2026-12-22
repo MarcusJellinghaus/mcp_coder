@@ -11,8 +11,8 @@ from mcp_coder.mcp_workspace_github import (
     is_trusted_author,
 )
 
+from ...config.label_config import load_label_catalogue
 from ...workflow_utils.issue_helpers import is_marked
-from .config import get_vscodeclaude_config
 from .templates import (
     INTERVENTION_LINE,
     STATUS_FILE_NAME,
@@ -100,8 +100,9 @@ def create_status_file(
             branch). Default False.
     """
     # Get emoji for status from config
-    config = get_vscodeclaude_config(status)
-    status_emoji = config["emoji"] if config else "📋"
+    info = load_label_catalogue().status(status)
+    block = info.vscodeclaude if info is not None else None
+    status_emoji = block.emoji if block is not None else "📋"
 
     # Build intervention line if needed
     intervention_line = INTERVENTION_LINE if is_intervention else ""

@@ -2,14 +2,8 @@
 
 import logging
 import re
-from typing import Any
 
-from ...config.label_config import (
-    LabelCatalogue,
-    get_labels_config_path,
-    load_label_catalogue,
-    load_labels_config,
-)
+from ...config.label_config import LabelCatalogue, load_label_catalogue
 from ...mcp_workspace_github import (
     BodyTrust,
     BranchLookupCache,
@@ -27,38 +21,10 @@ from ...workflow_utils.issue_helpers import (
 )
 from ...workflow_utils.issue_trust import evaluate_body_trust
 from ...workflow_utils.rate_limit import raise_if_rate_limited
-from .config import (
-    get_github_username,
-    get_vscodeclaude_config,
-)
+from .config import get_github_username
 from .types import VSCodeClaudeSession
 
 logger = logging.getLogger(__name__)
-
-
-def _load_labels_config() -> dict[str, Any]:
-    """Load labels configuration from bundled package config.
-
-    Returns:
-        Labels config dict with workflow_labels and ignore_labels
-    """
-    result: dict[str, Any] = load_labels_config(get_labels_config_path())
-    return result
-
-
-def get_human_action_labels() -> set[str]:
-    """Get set of human_action status labels from labels.json.
-
-    Returns:
-        Set of label names with category="human_action"
-    """
-    labels_config = _load_labels_config()
-
-    return {
-        label["name"]
-        for label in labels_config["workflow_labels"]
-        if label["category"] == "human_action"
-    }
 
 
 def _get_status_priority(label: str) -> int:
@@ -93,10 +59,8 @@ def is_status_eligible_for_session(status: str) -> bool:
     Returns:
         True if status should have a VSCodeClaude session
     """
-    config = get_vscodeclaude_config(status)
-    if config is None:
-        return False
-    return len(config.get("commands", [])) > 0
+    info = load_label_catalogue().status(status)
+    return info is not None and info.session_eligible
 
 
 def status_requires_linked_branch(status: str) -> bool:
@@ -112,15 +76,16 @@ def status_requires_linked_branch(status: str) -> bool:
     Returns:
         True if the status config has ``requires_branch: true``
     """
-    config = get_vscodeclaude_config(status)
-    if config is None:
-        return False
-    return bool(config.get("requires_branch", False))
+    info = load_label_catalogue().status(status)
+    return (
+        info is not None
+        and info.vscodeclaude is not None
+        and info.vscodeclaude.requires_branch
+    )
 
 
 def _is_issue_eligible(
     issue: IssueData,
-    human_action_labels: set[str],
     labels: LabelCatalogue,
     github_username: str,
 ) -> bool:
@@ -128,7 +93,6 @@ def _is_issue_eligible(
 
     Args:
         issue: Issue to check
-        human_action_labels: Set of human_action label names
         labels: Label catalogue; its ignore labels match ignoring case
         github_username: Username that must be assigned
 
@@ -137,18 +101,11 @@ def _is_issue_eligible(
         no open native blocker, and is assigned to github_username.
         False otherwise.
     """
-    issue_labels = set(issue["labels"])
-
-    # Must have exactly one human_action label
-    if len(issue_labels & human_action_labels) != 1:
-        return False
-
-    # Must not have an ignore label (compared ignoring case) or open native blocker
-    if ignore_reason(issue, labels) is not None:
-        return False
-
-    # Must be assigned to github_username
-    return github_username in issue["assignees"]
+    return (
+        labels.only_label_in("human_action", issue["labels"]) is not None
+        and ignore_reason(issue, labels) is None
+        and github_username in issue["assignees"]
+    )
 
 
 def _filter_eligible_vscodeclaude_issues(
@@ -173,15 +130,6 @@ def _filter_eligible_vscodeclaude_issues(
     Returns:
         List of eligible issues sorted by priority (later stages first)
     """
-    labels_config = _load_labels_config()
-
-    # Extract human_action labels
-    human_action_labels = {
-        label["name"]
-        for label in labels_config["workflow_labels"]
-        if label["category"] == "human_action"
-    }
-
     labels = load_label_catalogue()
 
     # Filter issues - only open issues are eligible
@@ -189,7 +137,7 @@ def _filter_eligible_vscodeclaude_issues(
         issue
         for issue in all_issues
         if issue["state"] == "open"
-        and _is_issue_eligible(issue, human_action_labels, labels, github_username)
+        and _is_issue_eligible(issue, labels, github_username)
     ]
 
     # Sort by numeric prefix descending (higher number = higher priority)

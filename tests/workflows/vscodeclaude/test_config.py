@@ -6,7 +6,6 @@ from typing import Any
 import pytest
 
 from mcp_coder.workflows.vscodeclaude.config import (
-    get_status_internal_id,
     load_repo_vscodeclaude_config,
     load_vscodeclaude_config,
     sanitize_folder_name,
@@ -212,13 +211,3 @@ class TestConfiguration:
         assert sanitize_folder_name("my repo!@#$") == "my-repo"
         assert sanitize_folder_name("test_project") == "test_project"
         assert sanitize_folder_name("a/b\\c:d") == "a-b-c-d"
-
-
-class TestGetStatusInternalId:
-    """``get_status_internal_id`` maps a workflow label name to its internal_id."""
-
-    def test_known_label(self) -> None:
-        assert get_status_internal_id("status-11q:issue-your-turn") == "issue_your_turn"
-
-    def test_unknown_label(self) -> None:
-        assert get_status_internal_id("status-99:unknown") is None

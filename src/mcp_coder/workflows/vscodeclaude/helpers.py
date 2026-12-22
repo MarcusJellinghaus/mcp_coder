@@ -10,7 +10,7 @@ import logging
 from datetime import UTC, datetime
 from pathlib import Path
 
-from .config import get_vscodeclaude_config
+from ...config.label_config import load_label_catalogue
 from .types import VSCodeClaudeSession
 
 TO_BE_DELETED_FILENAME = ".to_be_deleted"
@@ -85,8 +85,9 @@ def get_stage_display_name(status: str) -> str:
     Returns:
         Display name (e.g., "CODE REVIEW")
     """
-    config = get_vscodeclaude_config(status)
-    return config["display_name"] if config else status.upper()
+    info = load_label_catalogue().status(status)
+    block = info.vscodeclaude if info is not None else None
+    return block.display_name if block is not None else status.upper()
 
 
 def truncate_title(title: str, max_length: int = 50) -> str:

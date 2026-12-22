@@ -46,7 +46,12 @@ def _catalogue() -> LabelCatalogue:
     config = copy.deepcopy(CATALOGUE_CONFIG)
     for entry in config["workflow_labels"]:
         if entry["name"] == S01B:
-            entry["vscodeclaude"] = {"commands": [STEP]}
+            entry["vscodeclaude"] = {
+                "emoji": "x",
+                "display_name": "X",
+                "stage_short": "x",
+                "commands": [STEP],
+            }
     return catalogue_from_config(config)
 
 

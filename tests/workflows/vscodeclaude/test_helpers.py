@@ -11,6 +11,7 @@ from mcp_coder.workflows.vscodeclaude.helpers import (
     get_stage_display_name,
     truncate_title,
 )
+from tests.workflows.vscodeclaude.conftest import mock_catalogue
 
 
 class TestRepoNameParsing:
@@ -84,19 +85,10 @@ class TestDisplayHelpers:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """Returns human-readable stage names."""
-
-        def mock_get_config(status: str) -> dict[str, str] | None:
-            configs: dict[str, dict[str, str]] = {
-                "status-07:code-review": {"display_name": "CODE REVIEW"},
-                "status-04:plan-review": {"display_name": "PLAN REVIEW"},
-                "status-01:created": {"display_name": "ISSUE ANALYSIS"},
-                "status-10:pr-created": {"display_name": "PR CREATED"},
-            }
-            return configs.get(status)
-
+        catalogue = mock_catalogue()
         monkeypatch.setattr(
-            "mcp_coder.workflows.vscodeclaude.helpers.get_vscodeclaude_config",
-            mock_get_config,
+            "mcp_coder.workflows.vscodeclaude.helpers.load_label_catalogue",
+            lambda: catalogue,
         )
 
         assert get_stage_display_name("status-07:code-review") == "CODE REVIEW"
@@ -104,17 +96,14 @@ class TestDisplayHelpers:
         assert get_stage_display_name("status-01:created") == "ISSUE ANALYSIS"
         assert get_stage_display_name("status-10:pr-created") == "PR CREATED"
 
-    def test_get_stage_display_name_unknown_status(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_get_stage_display_name_unknown_status(self) -> None:
         """Returns uppercased status for unknown statuses."""
-        monkeypatch.setattr(
-            "mcp_coder.workflows.vscodeclaude.helpers.get_vscodeclaude_config",
-            lambda status: None,  # Unknown status returns None
-        )
-
         result = get_stage_display_name("unknown-status")
         assert result == "UNKNOWN-STATUS"
+
+    def test_get_stage_display_name_without_block(self) -> None:
+        """A workflow label without a vscodeclaude block shows its name uppercased."""
+        assert get_stage_display_name("status-03:planning") == "STATUS-03:PLANNING"
 
     def test_truncate_title_short(self) -> None:
         """Returns unchanged if under max length."""

@@ -5,7 +5,7 @@ import platform
 import sys
 from pathlib import Path
 
-from .config import get_vscodeclaude_config
+from ...config.label_config import load_label_catalogue
 from .templates import LAUNCHER_POSIX, LAUNCHER_WINDOWS
 from .types import DEFAULT_PROMPT_TIMEOUT, SessionSpec, write_session_spec
 from .workspace import _MCP_CONFIG_FILES
@@ -118,24 +118,15 @@ def create_startup_script(
             (POSIX only).
         RuntimeError: If ``mcp_coder_install_path`` is not provided and cannot
             be auto-discovered from the running mcp-coder install.
-        ValueError: If commands config is not a list of strings.
     """
     is_windows = platform.system() == "Windows"
     mcp_config_filename = _MCP_CONFIG_FILES.get(platform.system(), ".mcp.json")
 
     # Get config for this status
-    config = get_vscodeclaude_config(status)
-    commands = config.get("commands", []) if config else []
-    emoji = config["emoji"] if config else "📋"
-
-    # Validate commands config (fail-fast; runs for every mode now).
-    if commands and (
-        not isinstance(commands, list) or not all(isinstance(c, str) for c in commands)
-    ):
-        raise ValueError(
-            f"Invalid commands config for status '{status}': "
-            f"expected list of strings, got {commands!r}"
-        )
+    info = load_label_catalogue().status(status)
+    block = info.vscodeclaude if info is not None else None
+    commands = list(block.commands) if block is not None else []
+    emoji = block.emoji if block is not None else "📋"
 
     # POSIX requires the platform-specific MCP config file to exist in the repo.
     if not is_windows and not (folder_path / mcp_config_filename).exists():

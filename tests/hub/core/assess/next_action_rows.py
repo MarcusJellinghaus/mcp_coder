@@ -103,7 +103,11 @@ def _catalogue() -> LabelCatalogue:
                 "color": "34d399",
                 "description": "Issue analysed: the author's turn",
                 "category": "human_action",
-                "vscodeclaude": {"emoji": "🙋", "display_name": "ISSUE YOUR TURN"},
+                "vscodeclaude": {
+                    "emoji": "🙋",
+                    "display_name": "ISSUE YOUR TURN",
+                    "stage_short": "turn",
+                },
             },
             {
                 "internal_id": "pr_created",
@@ -127,7 +131,12 @@ def _catalogue() -> LabelCatalogue:
                 "category": "human_action",
                 "failure": True,
                 "attention": "dark_red",
-                "vscodeclaude": {"commands": ["/check_branch_status"]},
+                "vscodeclaude": {
+                    "emoji": "x",
+                    "display_name": "X",
+                    "stage_short": "x",
+                    "commands": ["/check_branch_status"],
+                },
             },
             {
                 "internal_id": "busy",

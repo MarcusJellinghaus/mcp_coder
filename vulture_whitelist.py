@@ -152,7 +152,7 @@ _.cached
 # test_issue_manager_label_update.py - Fixture used for side effect (patching)
 _._mock_git_repo
 
-# test_workspace.py - Fixture used for side effect (monkeypatching get_vscodeclaude_config)
+# test_workspace.py - Fixture used for side effect (monkeypatching load_label_catalogue)
 _.mock_vscodeclaude_config
 
 # test_git_tool.py - Fixture used for side effect (patching get_git_diff_for_commit)

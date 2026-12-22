@@ -1,12 +1,10 @@
 """Test type definitions and constants for VSCode Claude session management."""
 
 import dataclasses
-import json
-from importlib import resources
-from pathlib import Path
 
 import pytest
 
+from mcp_coder.config.label_config import load_label_catalogue
 from mcp_coder.workflows.vscodeclaude.types import (
     DEFAULT_MAX_SESSIONS,
     Decision,
@@ -265,47 +263,30 @@ class TestLabelsJsonVscodeclaudeMetadata:
 
     def test_human_action_labels_have_vscodeclaude_metadata(self) -> None:
         """All human_action labels have required vscodeclaude fields."""
-        config_resource = resources.files("mcp_coder.config") / "labels.json"
-        config_path = Path(str(config_resource))
-        labels_config = json.loads(config_path.read_text(encoding="utf-8"))
-
         human_action_labels = [
-            label
-            for label in labels_config["workflow_labels"]
-            if label["category"] == "human_action"
+            info
+            for info in load_label_catalogue().statuses.values()
+            if info.category == "human_action"
         ]
 
         assert len(human_action_labels) == 39
 
-        base_fields = {"emoji", "display_name", "stage_short"}
-
-        for label in human_action_labels:
-            assert "vscodeclaude" in label, f"Missing vscodeclaude in {label['name']}"
-            vscodeclaude = label["vscodeclaude"]
-            assert base_fields.issubset(set(vscodeclaude.keys())), (
-                f"Missing base fields in {label['name']}"
+        for info in human_action_labels:
+            block = info.vscodeclaude
+            assert block is not None, f"Missing vscodeclaude in {info.name}"
+            assert block.emoji, f"Missing emoji in {info.name}"
+            assert block.display_name, f"Missing display_name in {info.name}"
+            assert block.stage_short, f"Missing stage_short in {info.name}"
+            assert all(isinstance(cmd, str) for cmd in block.commands), (
+                f"All commands must be strings in {info.name}"
             )
-            if "commands" in vscodeclaude:
-                assert isinstance(vscodeclaude["commands"], list), (
-                    f"commands must be a list in {label['name']}"
-                )
-                assert all(isinstance(cmd, str) for cmd in vscodeclaude["commands"]), (
-                    f"All commands must be strings in {label['name']}"
-                )
 
     def test_pr_created_has_no_commands(self) -> None:
-        """status-10:pr-created should have no commands key."""
-        config_resource = resources.files("mcp_coder.config") / "labels.json"
-        config_path = Path(str(config_resource))
-        labels_config = json.loads(config_path.read_text(encoding="utf-8"))
+        """status-10:pr-created has a vscodeclaude block without commands."""
+        pr_created = load_label_catalogue().statuses["status-10:pr-created"]
 
-        pr_created = next(
-            label
-            for label in labels_config["workflow_labels"]
-            if label["name"] == "status-10:pr-created"
-        )
-
-        assert "commands" not in pr_created["vscodeclaude"]
+        assert pr_created.vscodeclaude is not None
+        assert pr_created.vscodeclaude.commands == ()
 
 
 class TestRecordOutcome:
