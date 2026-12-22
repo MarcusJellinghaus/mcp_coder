@@ -28,3 +28,21 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-22
+
+**Findings**:
+
+`pr_info/steps/step_1.md:19` — low — The issue lists `docs/cli-details.md` under "Docs for the new command", but the plan edits that file only for the `init` sentence (step 3). Either add a short `gh-tool epic-run-hook` entry there or say in the plan that the `docs/cli-reference.md` section alone is enough. Today `cli-details.md` covers only `init`, `verify` and the two `check` commands.
+`pr_info/steps/step_3.md:33` — low — The renamed `TestSourceFiles` keeps `_make_source` unchanged, so its docstring ("mcp-coder-only files next to generic ones") goes stale once the exclusion is gone. Update it along with the class docstring.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_1.md, add docs/cli-details.md to WHERE with a short `gh-tool epic-run-hook` entry. The issue lists this file under 'Docs for the new command', and the step currently documents the command only in docs/cli-reference.md.
+
+**Changes**:
+
+applied
+applied
