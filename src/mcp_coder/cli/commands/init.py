@@ -25,11 +25,6 @@ logger = logging.getLogger(__name__)
 
 DEPLOY_SUBDIRS = ("skills", "knowledge_base", "agents")
 
-# Never deployed; posix prefixes relative to the source dir. epic-run-operator's
-# hook script exists only in mcp_coder's tools/hooks/, and epic_run routes every
-# merge / branch / status write through that operator.
-MCP_CODER_ONLY = ("agents/epic-run-operator.md", "skills/epic_run/")
-
 # Deployed only with the mcp-tools-py toolkit; relative to the source dir
 PYTHON_ONLY_FILE = Path("knowledge_base") / "python.md"
 _ADAPT_URL = (
@@ -76,8 +71,7 @@ def _is_mcp_coder_repo(path: Path) -> bool:
 def _source_files(source_dir: Path, skip_python: bool) -> list[Path]:
     """List the files to deploy from *source_dir*.
 
-    Leaves out the ``MCP_CODER_ONLY`` files and, with *skip_python*,
-    ``knowledge_base/python.md``.
+    Leaves out, with *skip_python*, ``knowledge_base/python.md``.
 
     Args:
         source_dir: Path containing skills/, knowledge_base/, agents/ subdirs.
@@ -96,8 +90,6 @@ def _source_files(source_dir: Path, skip_python: bool) -> list[Path]:
                 continue
             rel = src_file.relative_to(source_dir)
             if skip_python and rel == PYTHON_ONLY_FILE:
-                continue
-            if rel.as_posix().startswith(MCP_CODER_ONLY):
                 continue
             result.append(rel)
     return sorted(result)
