@@ -299,6 +299,7 @@ class WatchHarness:  # pylint: disable=too-many-instance-attributes
             log_cache=self.log_cache,
             labels=load_label_catalogue(),
             registry=REGISTRY,
+            fetch_log=self.jenkins.get_console_output,
         )
 
     def _sources(self, scope: WatchScope) -> list[FactSource]:

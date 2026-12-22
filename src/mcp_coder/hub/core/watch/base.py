@@ -18,6 +18,7 @@ from ..repos import RepoName, RepoRegistry
 from ..sources.issue_cache import SOURCE_NAME as ISSUE_CACHE
 from ..sources.jenkins import BUILD_LIST, BuildList, build_issue
 from ..sources.pr_health import SOURCE_NAME as PR_HEALTH
+from .builds import LogFetch, jenkins_console_output
 from .lines import listed, result_text
 from .options import JENKINS_ERROR_WINDOW, Entry, WatchOptions
 from .state import EntryState, JenkinsState, Out, StepOutput, WatchState
@@ -30,21 +31,27 @@ _WORKS_AGAIN = "GitHub check works again"
 class WatchBase:
     """Options, state and snapshot lookups of a watch; its source error lines."""
 
-    def __init__(
+    def __init__(  # pylint: disable=too-many-arguments
         self,
         options: WatchOptions,
         *,
         log_cache: LogCache,
         labels: LabelCatalogue,
         registry: RepoRegistry,
+        fetch_log: LogFetch | None = None,
     ) -> None:
         """Hold the options, the shared log cache, the labels and the registry.
 
         ``registry`` is the one the engine uses: it maps builds to issues and
-        an entry's full name to its config section.
+        an entry's full name to its config section. ``fetch_log`` downloads a
+        log missing from the cache; the default creates its Jenkins client
+        only when a log is fetched.
         """
         self.options = options
         self.log_cache = log_cache
+        self.fetch_log = (
+            fetch_log if fetch_log is not None else jenkins_console_output()
+        )
         self._labels = labels
         self._registry = registry
         self._state = WatchState()

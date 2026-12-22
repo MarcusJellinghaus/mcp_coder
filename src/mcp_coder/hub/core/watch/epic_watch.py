@@ -46,7 +46,7 @@ from ..labels import LabelCatalogue
 from ..model import HubSnapshot, IssueKey
 from ..repos import RepoRegistry
 from ..sources.jenkins import BUILD_LIST, FINISHED_BUILDS
-from .builds import build_key, named, stalled_lines
+from .builds import LogFetch, build_key, named, stalled_lines
 from .epic import (
     EntryState,
     entry_name,
@@ -95,13 +95,14 @@ STATUS_FILE = "status.md"
 class EpicWatch(Watch):  # pylint: disable=too-many-instance-attributes
     """``Watch`` of mode ``epic``: the entries follow the epic's sub-issues."""
 
-    def __init__(
+    def __init__(  # pylint: disable=too-many-arguments
         self,
         options: WatchOptions,
         *,
         log_cache: LogCache,
         labels: LabelCatalogue,
         registry: RepoRegistry,
+        fetch_log: LogFetch | None = None,
     ) -> None:
         """Hold the epic and the reader of the run folder's ``run.toml``.
 
@@ -112,7 +113,13 @@ class EpicWatch(Watch):  # pylint: disable=too-many-instance-attributes
             ValueError: ``options.epic`` is not set.
         """
         options = dataclasses.replace(options, entries=(), since=None, watch_only=False)
-        super().__init__(options, log_cache=log_cache, labels=labels, registry=registry)
+        super().__init__(
+            options,
+            log_cache=log_cache,
+            labels=labels,
+            registry=registry,
+            fetch_log=fetch_log,
+        )
         if options.epic is None:
             raise ValueError("epic mode needs options.epic")
         self._epic: IssueKey = options.epic

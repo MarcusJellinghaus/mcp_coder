@@ -2,8 +2,10 @@
 
 ``Watch.step`` holds all snapshot → line logic; its timers run on the given
 ``now``, so tests drive them with a fake clock. Output order within a step:
-build lines and the start check's ``newest`` lines (or the ``--since``
-look-back's info lines), the ``  label:`` lines and
+build lines and the start check's ``newest`` lines with their ``log:``
+blocks (or the ``--since``
+look-back's info lines; its ``unresolved`` lines print at the start result,
+each followed by its ``log:`` block), the ``  label:`` lines and
 ``log:`` blocks of newly finished builds, source-level GitHub check lines,
 GitHub-read ``label:`` lines, repo-error lines, ``Jenkins error:`` lines, then
 (when the start gate opens) the not-in-cache check and the start result or the
@@ -28,6 +30,7 @@ from .builds import (
     build_lines,
     build_ref,
     failed_log_lines,
+    fetched_log_lines,
     named,
     new_finished,
 )
@@ -40,7 +43,7 @@ from .labels import (
 )
 from .lines import entry_prefix
 from .options import Entry
-from .since import Finding, look_back, window_builds, window_start
+from .since import FINDING_LOGS, Finding, look_back, window_builds, window_start
 from .state import (
     Out,
     StepOutput,
@@ -165,7 +168,8 @@ class Watch(WatchChecks):
         """Print each entry's newest finished build (rows with a running build: none).
 
         Mode ``all`` checks the newest of all watched builds, once, and only
-        while none of them runs.
+        while none of them runs. A build with a bad end gets its ``log:``
+        block right after its ``newest`` line.
 
         Returns:
             The entries whose newest build ended failure, unstable or aborted.
@@ -185,6 +189,7 @@ class Watch(WatchChecks):
                 continue
             out.say(f"newest {describe(top)}")
             if top.status in PROBLEM_STATUSES:
+                self._log_block(out, top)
                 problems.append(entry)
         return problems
 
@@ -211,6 +216,28 @@ class Watch(WatchChecks):
         key, build = finding.key, finding.build
         name = self._entry(key).name or f"{self._section(key)} #{key[1]}"
         return f"unresolved {name}: {build.job_path} #{build.number} {build.status}"
+
+    def _log_block(self, out: Out, build: BuildInfo) -> None:
+        """Print the ``log:`` block of a finished build, downloading its log if needed."""
+        out.lines.extend(
+            fetched_log_lines(
+                build,
+                self.log_cache,
+                self.fetch_log,
+                self.options.log_dir,
+                out.now.astimezone(),
+            )
+        )
+
+    def _finding_lines(self, out: Out) -> None:
+        """Print each ``unresolved`` line; the newest ``FINDING_LOGS`` with their block."""
+        findings = self._state.findings
+        for n, finding in enumerate(findings):
+            out.say(self._finding_line(finding))
+            if n < FINDING_LOGS:
+                self._log_block(out, finding.build)
+        if (rest := len(findings) - FINDING_LOGS) > 0:
+            out.say(f"look-back: {rest} older finding(s) without a log block")
 
     def _build_lines(
         self, out: Out, builds: Mapping[IssueKey, Sequence[BuildInfo]]
@@ -375,8 +402,7 @@ class Watch(WatchChecks):
         if turns:
             return self._label_turn(out, *turns[0])
         if state.findings:
-            for finding in state.findings:
-                out.say(self._finding_line(finding))
+            self._finding_lines(out)
             hit = [self._entry(finding.key) for finding in state.findings]
             count = str(len(hit)) if self.options.mode == "all" else ""
             return self._end(out, "unresolved", hit, count)
