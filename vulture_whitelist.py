@@ -274,10 +274,18 @@ _._mocks
 # @pytest.fixture(name="mocks"), never requested by function name
 _.fixture_mocks
 
-# workflow_steps/test_merge_reasons.py - Fixtures registered under alias
-# name="pr_manager" / name="feedback", never requested by function name
+# workflow_steps/test_merge_reasons.py - Fixture registered under alias
+# name="pr_manager", never requested by function name
 _._pr_manager
-_._feedback_mock
+
+# tests/workflow_steps/test_merge_check.py - Fixtures registered via
+# @pytest.fixture(name=...), never requested by function name
+_._calls_fixture
+_._real_gate_fixture
+
+# dispatch_workflow in coordinator/core.py keeps the parameter for its keyword
+# callers but does not read it
+_.workflow_name
 
 # cli/commands/test_issue_timeline.py - Fixtures registered under alias
 # name="fake_load" / "resolve" / "identifier", never requested by function name
@@ -894,6 +902,10 @@ _.handoffs_done
 # and @pytest.fixture(name="make_harness"), injected by pytest.
 _.fixture_scripted
 _.fixture_make_harness
+
+# tests/hub/core/actions/test_merge_chain.py - fixture registered via
+# @pytest.fixture(name="github"), injected by pytest.
+_.fixture_github
 
 # tests/workflows/analyse_issue - fixtures registered via
 # @pytest.fixture(name=...), injected by pytest.

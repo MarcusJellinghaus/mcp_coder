@@ -23,6 +23,7 @@ _BRANCH_STEPS = "mcp_coder.workflow_steps.branch"
 _CHECK_AND_FIX = "mcp_coder.workflows.fix_ci.steps.check_and_fix_ci"
 _CHECK_FORMATTER = "mcp_coder.workflow_steps.commit.check_formatter_config"
 _MERGE = "mcp_coder.workflow_steps.merge"
+_CHECK = "mcp_coder.workflow_steps.merge_check"
 _ALERTS = "mcp_coder.workflow_steps.merge_alerts"
 _LABELS = "mcp_coder.workflow_utils.label_transitions"
 _ISSUE = 123
@@ -114,6 +115,8 @@ def test_fix_ci_output_line_set(
         "unavailable": {},
         "alerts": [],
         "skipped": {},
+        "unresolved_threads": [],
+        "changes_requested": [],
     }
     pr_manager.return_value.merge_pull_request.return_value = {
         "outcome": "merged",
@@ -130,8 +133,8 @@ def test_fix_ci_output_line_set(
         patch(f"{_BRANCH_STEPS}.refresh_pr_description", return_value=True),
         patch(f"{_MERGE}.IssueBranchManager"),
         patch(f"{_MERGE}.is_branch_linked_to_issue", return_value=True),
-        patch(f"{_MERGE}.PullRequestManager", pr_manager),
-        patch(f"{_MERGE}.CIResultsManager", merge_ci),
+        patch(f"{_CHECK}.PullRequestManager", pr_manager),
+        patch(f"{_CHECK}.CIResultsManager", merge_ci),
         patch(f"{_MERGE}.get_latest_commit_sha", return_value=_SHA2),
         patch(f"{_ALERTS}.PullRequestManager", pr_manager),
         patch(f"{_ALERTS}.CIResultsManager", merge_ci),

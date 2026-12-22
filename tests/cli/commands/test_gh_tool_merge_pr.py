@@ -14,8 +14,10 @@ from requests.exceptions import RetryError
 from mcp_coder.cli.commands.merge_pr import execute_merge_pr
 from mcp_coder.mcp_workspace_github import GithubException
 from mcp_coder.workflow_steps.merge_alerts import AlertGateResult
+from mcp_coder.workflow_steps.merge_check import AttemptKind, MergeAttempt
 
 _MODULE = "mcp_coder.cli.commands.merge_pr"
+_CHECK_MODULE = "mcp_coder.workflow_steps.merge_check"
 _PROJECT = Path("/test/project")
 _URL = "https://github.com/o/r"
 _SHA = "a" * 40
@@ -96,6 +98,15 @@ def _merge_result(
     }
 
 
+def _attempt(
+    kind: AttemptKind = "merged",
+    outcome: str = "merged",
+    status: int | None = 200,
+    message: str = "merged",
+) -> MergeAttempt:
+    return MergeAttempt(kind, _merge_result(outcome, status, message))  # type: ignore[arg-type]
+
+
 def _github_error(status: int) -> GithubException:
     return GithubException(status, {"message": "nope"}, None)
 
@@ -139,14 +150,14 @@ def _mocks() -> Iterator[Mocks]:
             return_value=_remote("123-feature", "main"),
         ) as remote,
         patch(f"{_MODULE}.PullRequestManager", return_value=pr_manager) as pr_cls,
-        patch(f"{_MODULE}.check_ci_on_sha", return_value="green") as check_ci,
+        patch(f"{_CHECK_MODULE}.check_ci_on_sha", return_value="green") as check_ci,
         patch(
-            f"{_MODULE}.run_alert_gate",
+            f"{_CHECK_MODULE}.run_alert_gate",
             return_value=AlertGateResult("clear", feedback=_feedback()),  # type: ignore[arg-type]
         ) as gate,
-        patch(f"{_MODULE}.poll_mergeable_state", return_value="clean") as poll,
-        patch(f"{_MODULE}.pr_head_sha", return_value=_SHA) as head_sha,
-        patch(f"{_MODULE}.squash_merge", return_value=_merge_result()) as merge,
+        patch(f"{_CHECK_MODULE}.poll_mergeable_state", return_value="clean") as poll,
+        patch(f"{_CHECK_MODULE}.pr_head_sha", return_value=_SHA) as head_sha,
+        patch(f"{_MODULE}.squash_merge", return_value=_attempt()) as merge,
     ):
         yield Mocks(
             resolve=resolve,
@@ -256,20 +267,33 @@ def _state(state: str | None) -> Callable[[Mocks], None]:
     return mutate
 
 
-def _second_read_threads(m: Mocks) -> None:
-    m.gate.return_value = AlertGateResult(
-        "clear",
-        feedback=_feedback(threads=[THREAD]),  # type: ignore[arg-type]
-    )
+def _second_read(**kwargs: Any) -> Callable[[Mocks], None]:
+    def mutate(m: Mocks) -> None:
+        m.gate.return_value = AlertGateResult(
+            "clear",
+            feedback=_feedback(**kwargs),  # type: ignore[arg-type]
+        )
+
+    return mutate
+
+
+_second_read_threads = _second_read(threads=[THREAD])
+
+
+def _second_read_threads_head_moved(m: Mocks) -> None:
+    _second_read_threads(m)
+    m.head_sha.return_value = _OTHER_SHA
 
 
 def _head_moved(m: Mocks) -> None:
     m.head_sha.return_value = _OTHER_SHA
 
 
-def _merge(outcome: str, status: int | None) -> Callable[[Mocks], None]:
+def _merge(
+    kind: AttemptKind, outcome: str, status: int | None
+) -> Callable[[Mocks], None]:
     def mutate(m: Mocks) -> None:
-        m.merge.return_value = _merge_result(outcome, status, message="refused")
+        m.merge.return_value = _attempt(kind, outcome, status, message="refused")
 
     return mutate
 
@@ -311,13 +335,42 @@ def _merge(outcome: str, status: int | None) -> Callable[[Mocks], None]:
             _state(None), "not-mergeable:unknown", False, id="not-mergeable-unknown"
         ),
         pytest.param(_second_read_threads, "threads", False, id="second-read-threads"),
-        pytest.param(_head_moved, "head-moved", False, id="head-moved-recheck"),
-        pytest.param(_merge("refused", 409), "head-moved", True, id="head-moved-409"),
         pytest.param(
-            _merge("refused", 405), "merge-refused:405", True, id="merge-refused-405"
+            _second_read(changes_requested=[CHANGES]),
+            "changes-requested",
+            False,
+            id="second-read-changes-requested",
         ),
         pytest.param(
-            _merge("error", None), "merge-refused:error", True, id="merge-refused-err"
+            _second_read(unavailable={"threads": _github_error(500)}),
+            "review-read-failed",
+            False,
+            id="second-read-review-read-failed",
+        ),
+        pytest.param(
+            _second_read_threads_head_moved,
+            "threads",
+            False,
+            id="second-read-threads-head-moved",
+        ),
+        pytest.param(_head_moved, "head-moved", False, id="head-moved-recheck"),
+        pytest.param(
+            _merge("pr_changed", "refused", 409),
+            "head-moved",
+            True,
+            id="head-moved-409",
+        ),
+        pytest.param(
+            _merge("refused", "refused", 405),
+            "merge-refused:405",
+            True,
+            id="merge-refused-405",
+        ),
+        pytest.param(
+            _merge("error", "error", None),
+            "merge-refused:error",
+            True,
+            id="merge-refused-err",
         ),
     ],
 )
@@ -380,9 +433,17 @@ def _gate_raises(m: Mocks) -> None:
         pytest.param(_auth_error, id="auth-401"),
         pytest.param(_rate_limit_in("threads"), id="rate-limit-threads"),
         pytest.param(_rate_limit_in("comments"), id="rate-limit-comments"),
+        pytest.param(
+            _second_read(unavailable={"threads": RetryError("retries exhausted")}),
+            id="second-read-rate-limit-threads",
+        ),
+        pytest.param(
+            _second_read(unavailable={"comments": RetryError("retries exhausted")}),
+            id="second-read-rate-limit-comments",
+        ),
         pytest.param(_gate_rate_limited, id="gate-rate-limited"),
         pytest.param(_gate_raises, id="gate-raises"),
-        pytest.param(_merge("error", 429), id="merge-429"),
+        pytest.param(_merge("rate_limited", "error", 429), id="merge-429"),
     ],
 )
 def test_error(
@@ -416,6 +477,21 @@ class TestOrder:
         execute_merge_pr(_args())
 
         mocks.gate.assert_not_called()
+
+    def test_dirty_wins_over_threads_in_gate_feedback(
+        self, mocks: Mocks, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        mocks.gate.return_value = AlertGateResult(
+            "clear",
+            feedback=_feedback(threads=[THREAD]),  # type: ignore[arg-type]
+        )
+        mocks.poll.return_value = "dirty"
+
+        rc, out = _run(capsys)
+
+        assert rc == 1
+        assert out == "refused: dirty\n"
+        mocks.merge.assert_not_called()
 
     def test_alerts_unavailable_logs_detail(
         self, mocks: Mocks, caplog: pytest.LogCaptureFixture

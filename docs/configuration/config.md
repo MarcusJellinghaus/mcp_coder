@@ -761,21 +761,23 @@ issue_conversation = true
 
 #### Auto-merge
 
-With `auto_merge = true`, `create-pr`, `fix-ci` and `fix-conflict` squash-merge the PR themselves, but only after a real green: a completed, successful CI run for the PR's current HEAD commit. The merge is guarded by the HEAD SHA; on `dirty` / `behind` the helper rebases once and retries. Every merge attempt also checks code-scanning alerts first. Outcomes:
+With `auto_merge = true`, `create-pr`, `fix-ci` and `fix-conflict` squash-merge the PR themselves, but only after a real green: a completed, successful CI run for the PR's current HEAD commit. The merge is guarded by the HEAD SHA; on `dirty` / `behind` the helper rebases once and retries. Every merge attempt first runs the shared merge check: code-scanning alerts, then the review state, then the PR head. A PR with an unresolved review thread or a standing changes-requested review — by any author, the bot included — is not merged. Outcomes:
 
 | Outcome | Label | Exit |
 |---|---|---|
 | Merged | `status-99:merged` | 0 |
-| No green on HEAD yet (no PR, soft pass, HEAD moved, rate limit) | `status-10:pr-created` | 0 |
+| No green on HEAD yet (no PR, soft pass, HEAD moved, also during the alert wait or at the merge call (409); rate limit, also on the review read) | `status-10:pr-created` | 0 |
 | Open code-scanning alert | `status-10:pr-created`; the coordinator then escalates to `status-91:pr-review-comments` | 0 |
+| Unresolved review thread or standing changes-requested review | `status-10:pr-created`, no comment; PR-health then moves trusted feedback to `status-91:pr-review-comments` | 0 |
+| Review state could not be read (review threads read failed) | `status-10:pr-created` + comment | 1 |
 | CI red on HEAD | `status-81:failing-ci` | 0 |
 | Rebase hit a conflict | `status-74:pr-merge-conflict` + comment | 1 |
-| Merge refused or errored (409, `blocked`, auth, failed rebase, refusal on retry) | `status-99f:merge-failed` + comment | 1 |
+| Merge refused or errored (`blocked`, auth, failed rebase, refusal on retry) | `status-99f:merge-failed` + comment | 1 |
 | Alert check failed (code-scanning run failed or still running after the wait, lookup or alert read errored) | `status-99f:merge-failed` + comment | 1 |
 
 `--auto-merge` / `--no-auto-merge` override the config for one run.
 
-[`gh-tool merge-pr`](../cli-reference.md#gh-tool-merge-pr) (run by `/epic_run`) runs the same real-green, alert and SHA guards independent of `auto_merge`. It never rebases and writes no labels: where auto-merge would rebase or set a label, it refuses instead.
+[`gh-tool merge-pr`](../cli-reference.md#gh-tool-merge-pr) (run by `/epic_run`) runs the same merge check as auto-merge (real-green CI, alert gate, review state, head SHA), independent of `auto_merge`. The differences: `merge-pr` also judges the mergeable state before merging, waits on CI itself, never rebases and writes no labels — where auto-merge would rebase or set a label, it refuses instead.
 
 It finds the open PR whose head branch matches `N-…` / `…/N_…`: in a checkout, from the remote branches; with `--repo` (a `[coordinator.repos.<name>]` section name or `owner/repo`, no checkout needed), from the repo's open PRs through the API, with the same branch pattern and the same filter on PRs from the repo's own owner. Then it checks, in this order: draft, unresolved review threads, standing changes-requested reviews, real-green CI on the head SHA (waits for pending CI), code-scanning alerts, mergeable state, the review state again and the head SHA. Then it squash-merges with the SHA guard. Works through the GitHub API on the PR's head SHA only; independent of the status label. Writes nothing else: no labels, comments, rebase or push. One result line on stdout (`merged PR #N for issue #<issue> into <base>` or `refused: <token>`), logs on stderr. Exit code 0 merged, 1 refused, 2 error (invalid project dir, no GitHub token, auth error, rate limit, branch listing failed in a checkout, unknown `--repo` — the log line `No coordinator section matches --repo …` lists the configured sections — and `--repo` with `--project-dir`). With `--repo`, any GitHub API error in the PR lookup, including 401/403 auth and rate-limit errors, ends as `refused: no-pr`, not exit 2; auth and rate-limit errors in the later gate and merge steps stay exit 2.
 
@@ -810,6 +812,7 @@ Caveats:
 - Each merge attempt waits for the code-scanning run on `refs/pull/N/head`: up to ~5 minutes. If no run appears for the commit within ~105 s, it reads the alerts anyway and warns, so a repo without CodeQL pays that wait on every merge.
 - Alerts skipped (403/404: the token lacks the [code-scanning permission](../repository-setup/github.md#github-token-configuration), or code scanning is not enabled) → merges, with a warning in the Jenkins log.
 - A PR blocked by alerts needs a manual merge or `/epic_run`'s `merge-pr` after triage (`status-10` launches no command), unless a later `fix-conflict` or `fix-ci` run merges it.
+- A PR held by an open review has no force option: resolve the thread, dismiss the review, or merge on GitHub.
 - Rate limit: the issue may stay on its busy label; the Jenkins fallback label applies.
 - Branch not linked to an issue → label write skipped (the merge still runs); after a merge, the Jenkins fallback label applies.
 

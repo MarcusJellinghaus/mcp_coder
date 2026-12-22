@@ -5,9 +5,9 @@ from __future__ import annotations
 import dataclasses
 import logging
 import threading
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -28,9 +28,9 @@ from mcp_coder.hub.core.repos import RepoRegistry
 from mcp_coder.hub.core.results import ActionResult, SourceResult
 from mcp_coder.hub.core.settings import Settings
 from mcp_coder.hub.core.sources.pr_health import PR
-from mcp_coder.mcp_workspace_github import RepoIdentifier
+from mcp_coder.mcp_workspace_github import GithubException, MergeResult, RepoIdentifier
 from mcp_coder.workflow_steps.merge import MergeOutcome
-from mcp_coder.workflow_utils.failure_handling import CommentField
+from mcp_coder.workflow_steps.merge_check import MergeAttempt, MergeCheck
 from mcp_coder.workflows.pr_health.assess import PrHealth
 from tests.hub.builders import (
     NOW,
@@ -147,25 +147,69 @@ def _ctx(
     )
 
 
+def _result(outcome: str, status: int | None, message: str = "msg") -> MergeResult:
+    return cast(
+        MergeResult,
+        {
+            "merged": outcome == "merged",
+            "outcome": outcome,
+            "sha": None,
+            "message": message,
+            "status": status,
+        },
+    )
+
+
+PR_DATA: dict[str, Any] = {"number": 7, "title": "Fix x", "head_sha": SHA}
+MERGED_ATTEMPT = MergeAttempt("merged", _result("merged", 200))
+REFUSED = MergeAttempt("refused", _result("refused", 405, "HTTP 405 not mergeable"))
+
+
 class _FakeMerge:
-    """Scripted merge chain and cache patch patched into the action module."""
+    """Scripted merge check, attempt and cache patch patched into the action module."""
 
     def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        self.outcome: MergeOutcome | Exception = MergeOutcome("merged")
+        self.pr: dict[str, Any] | Exception | None = dict(PR_DATA)
+        self.check = MergeCheck()
+        self.attempt: MergeAttempt | Exception = MERGED_ATTEMPT
+        self.state: str | None = "blocked"
         self.finish_result: tuple[int, bool] = (0, True)
-        self.merge_calls: list[tuple[tuple[Any, ...], dict[str, Any]]] = []
+        self.find_calls: list[tuple[Any, ...]] = []
+        self.check_calls: list[tuple[tuple[Any, ...], dict[str, Any]]] = []
+        self.merge_calls: list[tuple[Any, ...]] = []
+        self.poll_calls: list[tuple[Any, ...]] = []
         self.finish_calls: list[tuple[tuple[Any, ...], dict[str, Any]]] = []
         self.cache_calls: list[tuple[Any, ...]] = []
-        monkeypatch.setattr(merge_action, "run_auto_merge", self.run_auto_merge)
+        monkeypatch.setattr(merge_action, "find_single_pr", self.find_single_pr)
+        monkeypatch.setattr(merge_action, "check_merge", self.check_merge)
+        monkeypatch.setattr(merge_action, "squash_merge", self.squash_merge)
+        monkeypatch.setattr(merge_action, "poll_mergeable_state", self.poll)
         monkeypatch.setattr(merge_action, "finish_merge_outcome", self.finish)
         monkeypatch.setattr(merge_action, "update_issue_labels_in_cache", self.cache)
 
-    def run_auto_merge(self, *args: Any, **kwargs: Any) -> MergeOutcome:
-        """Record the call; return or raise the scripted outcome."""
-        self.merge_calls.append((args, kwargs))
-        if isinstance(self.outcome, Exception):
-            raise self.outcome
-        return self.outcome
+    def find_single_pr(self, *args: Any) -> dict[str, Any] | None:
+        """Record the lookup; return or raise the scripted PR."""
+        self.find_calls.append(args)
+        if isinstance(self.pr, Exception):
+            raise self.pr
+        return self.pr
+
+    def check_merge(self, *args: Any, **kwargs: Any) -> MergeCheck:
+        """Record the call; return the scripted check."""
+        self.check_calls.append((args, kwargs))
+        return self.check
+
+    def squash_merge(self, *args: Any) -> MergeAttempt:
+        """Record the call; return or raise the scripted attempt."""
+        self.merge_calls.append(args)
+        if isinstance(self.attempt, Exception):
+            raise self.attempt
+        return self.attempt
+
+    def poll(self, *args: Any) -> str | None:
+        """Record the poll; return the scripted mergeable state."""
+        self.poll_calls.append(args)
+        return self.state
 
     def finish(self, *args: Any, **kwargs: Any) -> tuple[int, bool]:
         """Record the call; return the scripted ``(rc, label_written)``."""
@@ -181,6 +225,16 @@ class _FakeMerge:
 def fixture_fake(monkeypatch: pytest.MonkeyPatch) -> _FakeMerge:
     """The scripted merge chain."""
     return _FakeMerge(monkeypatch)
+
+
+def _set(**values: Any) -> Callable[[_FakeMerge], None]:
+    """Return a script that sets the given fake attributes."""
+
+    def apply(fake: _FakeMerge) -> None:
+        for name, value in values.items():
+            setattr(fake, name, value)
+
+    return apply
 
 
 # ------------------------------------------------------------------ applies
@@ -286,7 +340,11 @@ def test_run_calls_merge_chain_with_repo_url_and_verified_sha(
 ) -> None:
     row = _row()
     MERGE.run(_ctx(row), row)
-    assert fake.merge_calls == [((REPO_URL, "1-x"), {"verified_sha": SHA})]
+    assert fake.find_calls == [(REPO_URL, "1-x")]
+    # No CI wait and no mergeable judgement: the hub verified both.
+    assert fake.check_calls == [((REPO_URL, "1-x", 7, SHA), {})]
+    assert fake.merge_calls == [(REPO_URL, PR_DATA, SHA)]
+    assert not fake.poll_calls
 
 
 @pytest.mark.parametrize("status_id", ["pr_created", "merge_failed"])
@@ -349,11 +407,8 @@ def test_run_patches_cache_when_snapshot_lacks_the_status_label(
 
 
 def test_run_merge_failed_reports_the_error(fake: _FakeMerge) -> None:
-    fields: tuple[CommentField, ...] = (
-        ("Stage", "Auto-merge"),
-        ("Error", "HTTP 405 not mergeable"),
-    )
-    fake.outcome = MergeOutcome("merge_failed", fields, reason="merge_failed")
+    fake.attempt = REFUSED
+    fake.state = "clean"
     row = _row()
     result = MERGE.run(_ctx(row), row)
     assert len(fake.finish_calls) == 1
@@ -367,49 +422,69 @@ def test_run_merge_failed_reports_the_error(fake: _FakeMerge) -> None:
 
 
 def test_run_merge_failed_without_error_field(fake: _FakeMerge) -> None:
-    fake.outcome = MergeOutcome("merge_failed", reason="merge_failed")
+    fake.attempt = MergeAttempt("error", _result("error", 500, ""))
     row = _row()
     assert MERGE.run(_ctx(row), row).message == "merge failed: see log"
+    assert not fake.poll_calls
 
 
 RESET = datetime(2026, 1, 1, 13, 45, tzinfo=UTC)
 
 
 @pytest.mark.parametrize(
-    ("outcome", "message"),
+    ("script", "message"),
     [
-        (MergeOutcome("pr_created", reason="pr_changed"), "PR changed — not merged"),
-        (
-            MergeOutcome("pr_created", reason="alerts_open"),
+        pytest.param(
+            _set(check=MergeCheck("pr_changed")),
+            "PR changed — not merged",
+            id="pr-changed",
+        ),
+        pytest.param(
+            _set(check=MergeCheck("alerts_open")),
             "open code-scanning alert — not merged",
+            id="alerts-open",
         ),
-        (
-            MergeOutcome("pr_created", reason="alert_check_failed"),
+        pytest.param(
+            _set(check=MergeCheck("alert_check_failed", "boom")),
             "code-scanning alert check failed — not merged",
+            id="alert-check-failed",
         ),
-        (
-            MergeOutcome("pr_created", reason="rate_limited", rate_limit_reset=RESET),
+        pytest.param(
+            _set(check=MergeCheck("rate_limited", rate_limit_reset=RESET)),
             "GitHub rate limit, resets at 13:45 UTC — not merged",
+            id="rate-limited-reset",
         ),
-        (
-            MergeOutcome("pr_created", reason="rate_limited"),
+        pytest.param(
+            _set(attempt=MergeAttempt("rate_limited", _result("error", 429))),
             "GitHub rate limit, reset unknown — not merged",
+            id="rate-limited-429",
         ),
-        (
-            MergeOutcome("pr_created", reason="dirty"),
+        pytest.param(
+            _set(attempt=REFUSED, state="dirty"),
             "PR has merge conflicts — not merged",
+            id="dirty",
         ),
-        (
-            MergeOutcome("pr_created", reason="behind"),
+        pytest.param(
+            _set(attempt=REFUSED, state="behind"),
             "PR is behind its base — not merged",
+            id="behind",
         ),
+        pytest.param(
+            _set(pr={**PR_DATA, "head_sha": "f" * 40}),
+            "PR changed — not merged",
+            id="looked-up-head-differs",
+        ),
+        pytest.param(_set(pr=None), "PR changed — not merged", id="no-single-pr"),
     ],
 )
 @pytest.mark.parametrize("status_id", ["pr_created", "merge_failed"])
 def test_run_not_merged_writes_nothing(
-    fake: _FakeMerge, status_id: str, outcome: MergeOutcome, message: str
+    fake: _FakeMerge,
+    status_id: str,
+    script: Callable[[_FakeMerge], None],
+    message: str,
 ) -> None:
-    fake.outcome = outcome
+    script(fake)
     row = _row(status_id)
     result = MERGE.run(_ctx(row), row)
     assert result.ok is False
@@ -422,9 +497,40 @@ def test_run_not_merged_writes_nothing(
 
 
 def test_pr_changed_message_names_the_change(fake: _FakeMerge) -> None:
-    fake.outcome = MergeOutcome("pr_created", reason="pr_changed")
+    fake.check = MergeCheck("pr_changed")
     row = _row()
     assert "PR changed" in MERGE.run(_ctx(row), row).message
+
+
+def _finish_fields(fake: _FakeMerge) -> dict[str, str | None]:
+    """Return the comment fields of the outcome given to finish_merge_outcome."""
+    outcome = fake.finish_calls[0][0][1]
+    assert outcome.label_id == "merge_failed"
+    assert outcome.reason == "merge_failed"
+    return dict(outcome.comment_fields)
+
+
+def test_run_405_clean_fields_name_branch_pr_and_state(fake: _FakeMerge) -> None:
+    fake.attempt = REFUSED
+    fake.state = "clean"
+    row = _row()
+    MERGE.run(_ctx(row), row)
+    assert fake.poll_calls == [(REPO_URL, "1-x")]
+    fields = _finish_fields(fake)
+    assert fields["Stage"] == "Auto-merge"
+    assert fields["Branch"] == f"1-x @ {SHA[:7]}"
+    assert fields["PR"] == "#7"
+    assert fields["Mergeable state"] == "clean"
+    assert fields["HTTP status"] == "405"
+
+
+def test_run_401_from_lookup_writes_merge_failed_without_pr(
+    fake: _FakeMerge,
+) -> None:
+    fake.pr = GithubException(401, {"message": "nope"}, None)
+    row = _row()
+    assert MERGE.run(_ctx(row), row).message.startswith("merge failed: ")
+    assert "PR" not in _finish_fields(fake)
 
 
 def test_run_passes_repo_flags_and_skips_cache_when_no_label_written(
@@ -460,7 +566,7 @@ def test_run_merged_but_label_write_failed_is_reported(fake: _FakeMerge) -> None
 
 
 def test_run_error_is_not_ok(fake: _FakeMerge) -> None:
-    fake.outcome = RuntimeError("boom")
+    fake.attempt = RuntimeError("boom")
     row = _row()
     result = MERGE.run(_ctx(row), row)
     assert result.ok is False
@@ -549,19 +655,17 @@ def test_run_merged_without_other_rows_forces_the_merged_row() -> None:
 
 
 @pytest.mark.parametrize(
-    "outcome",
+    "script",
     [
-        pytest.param(MergeOutcome("pr_created", reason="dirty"), id="dirty"),
-        pytest.param(
-            MergeOutcome("merge_failed", reason="merge_failed"), id="merge-failed"
-        ),
-        pytest.param(RuntimeError("boom"), id="exception"),
+        pytest.param(_set(attempt=REFUSED, state="dirty"), id="dirty"),
+        pytest.param(_set(attempt=REFUSED, state="clean"), id="merge-failed"),
+        pytest.param(_set(attempt=RuntimeError("boom")), id="exception"),
     ],
 )
 def test_run_not_merged_forces_nothing(
-    fake: _FakeMerge, outcome: MergeOutcome | Exception
+    fake: _FakeMerge, script: Callable[[_FakeMerge], None]
 ) -> None:
-    fake.outcome = outcome
+    script(fake)
     row = _row()
     ctx, _ = _scope_ctx(row)
     result = MERGE.run(ctx, row)

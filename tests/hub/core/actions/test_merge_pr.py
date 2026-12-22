@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import Any
+from datetime import UTC, datetime
+from typing import Any, cast
 
 import pytest
 
@@ -19,10 +20,12 @@ from mcp_coder.hub.core.assess.pr_cell import (
 from mcp_coder.hub.core.model import CellMap, RowView
 from mcp_coder.hub.core.options import HubOptions
 from mcp_coder.hub.core.settings import Settings
-from mcp_coder.workflow_steps.merge import MergeOutcome
+from mcp_coder.mcp_workspace_github import GitHubRateLimitError, MergeResult
+from mcp_coder.workflow_steps.merge_check import MergeAttempt, MergeCheck
 from tests.hub.builders import DEFAULT_REPO, make_registry, make_row, make_snapshot
 
 SHA = "0123456789abcdef0123456789abcdef01234567"
+RESET = datetime(2026, 1, 1, 13, 45, tzinfo=UTC)
 KEY = (DEFAULT_REPO, 7)
 REPO_URL = "https://github.com/owner/repo"
 
@@ -81,15 +84,38 @@ def _ctx(row: RowView, *, options: HubOptions | None = None) -> ActionContext:
     )
 
 
+def _result(outcome: str, status: int | None, message: str = "msg") -> MergeResult:
+    return cast(
+        MergeResult,
+        {
+            "merged": outcome == "merged",
+            "outcome": outcome,
+            "sha": None,
+            "message": message,
+            "status": status,
+        },
+    )
+
+
+PR_DATA: dict[str, Any] = {"number": 7, "title": "Fix x", "head_sha": SHA}
+
+
 class _FakeMerge:
-    """Scripted ``run_auto_merge`` patched into the action module."""
+    """Scripted merge check and attempt patched into the action module."""
 
     def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        self.outcome: MergeOutcome | Exception = MergeOutcome("merged")
-        self.calls: list[tuple[tuple[Any, ...], dict[str, Any]]] = []
+        self.check: MergeCheck | Exception = MergeCheck()
+        self.attempt: MergeAttempt | Exception = MergeAttempt(
+            "merged", _result("merged", 200)
+        )
+        self.state: str | None = "blocked"
+        self.calls: list[tuple[str, tuple[Any, ...], dict[str, Any]]] = []
         self.finish_calls: list[Any] = []
         self.cache_calls: list[Any] = []
-        monkeypatch.setattr(merge_action, "run_auto_merge", self.run_auto_merge)
+        monkeypatch.setattr(merge_action, "find_single_pr", self.find_single_pr)
+        monkeypatch.setattr(merge_action, "check_merge", self.check_merge)
+        monkeypatch.setattr(merge_action, "squash_merge", self.squash_merge)
+        monkeypatch.setattr(merge_action, "poll_mergeable_state", lambda *a: self.state)
         monkeypatch.setattr(
             merge_action, "finish_merge_outcome", self.finish_calls.append
         )
@@ -99,12 +125,24 @@ class _FakeMerge:
             lambda *a: self.cache_calls.append(a),
         )
 
-    def run_auto_merge(self, *args: Any, **kwargs: Any) -> MergeOutcome:
-        """Record the call; return or raise the scripted outcome."""
-        self.calls.append((args, kwargs))
-        if isinstance(self.outcome, Exception):
-            raise self.outcome
-        return self.outcome
+    def find_single_pr(self, *args: Any) -> dict[str, Any]:
+        """Record the lookup; return the PR at the verified SHA."""
+        self.calls.append(("find_single_pr", args, {}))
+        return PR_DATA
+
+    def check_merge(self, *args: Any, **kwargs: Any) -> MergeCheck:
+        """Record the call; return or raise the scripted check."""
+        self.calls.append(("check_merge", args, kwargs))
+        if isinstance(self.check, Exception):
+            raise self.check
+        return self.check
+
+    def squash_merge(self, *args: Any) -> MergeAttempt:
+        """Record the call; return or raise the scripted attempt."""
+        self.calls.append(("squash_merge", args, {}))
+        if isinstance(self.attempt, Exception):
+            raise self.attempt
+        return self.attempt
 
 
 @pytest.fixture(name="fake")
@@ -178,24 +216,77 @@ def test_run_merged(fake: _FakeMerge) -> None:
     assert result.force == {"pr_health": frozenset({KEY})}
     assert not result.issues
     assert not result.memory
-    assert fake.calls == [((REPO_URL, "fix-x"), {"verified_sha": SHA})]
+    assert fake.calls == [
+        ("find_single_pr", (REPO_URL, "fix-x"), {}),
+        ("check_merge", (REPO_URL, "fix-x", 7, SHA), {}),
+        ("squash_merge", (REPO_URL, PR_DATA, SHA), {}),
+    ]
     assert not fake.finish_calls
     assert not fake.cache_calls
 
 
 @pytest.mark.parametrize(
-    ("outcome", "message"),
+    ("check", "attempt", "state", "message"),
     [
-        (MergeOutcome("pr_created", reason="pr_changed"), "PR changed — not merged"),
-        (
-            MergeOutcome("pr_created", reason="dirty"),
-            "PR has merge conflicts — not merged",
+        pytest.param(
+            MergeCheck("pr_changed"), None, None, "PR changed — not merged", id="pr"
         ),
-        (MergeOutcome("merge_failed", reason="merge_failed"), "merge failed: see log"),
+        pytest.param(
+            MergeCheck("threads"),
+            None,
+            None,
+            "open review threads — not merged",
+            id="threads",
+        ),
+        pytest.param(
+            MergeCheck("changes_requested"),
+            None,
+            None,
+            "changes requested — not merged",
+            id="changes-requested",
+        ),
+        pytest.param(
+            MergeCheck("review_read_failed", "status 500"),
+            None,
+            None,
+            "review state could not be read: status 500 — not merged",
+            id="review-read-failed",
+        ),
+        pytest.param(
+            GitHubRateLimitError("limit", reset_at=RESET),
+            None,
+            None,
+            "GitHub rate limit, resets at 13:45 UTC — not merged",
+            id="review-rate-limit-raised",
+        ),
+        pytest.param(
+            None,
+            MergeAttempt("refused", _result("refused", 405)),
+            "dirty",
+            "PR has merge conflicts — not merged",
+            id="dirty",
+        ),
+        pytest.param(
+            None,
+            MergeAttempt("error", _result("error", 500, "")),
+            None,
+            "merge failed: see log",
+            id="merge-failed",
+        ),
     ],
 )
-def test_run_not_merged(fake: _FakeMerge, outcome: MergeOutcome, message: str) -> None:
-    fake.outcome = outcome
+def test_run_not_merged(
+    fake: _FakeMerge,
+    check: MergeCheck | Exception | None,
+    attempt: MergeAttempt | None,
+    state: str | None,
+    message: str,
+) -> None:
+    if check is not None:
+        fake.check = check
+    if attempt is not None:
+        fake.attempt = attempt
+    fake.state = state
     row = _row()
     result = MERGE_PR.run(_ctx(row), row)
     assert result.ok is False
@@ -208,7 +299,7 @@ def test_run_not_merged(fake: _FakeMerge, outcome: MergeOutcome, message: str) -
 
 
 def test_run_error_is_not_ok(fake: _FakeMerge) -> None:
-    fake.outcome = RuntimeError("boom")
+    fake.attempt = RuntimeError("boom")
     row = _row()
     result = MERGE_PR.run(_ctx(row), row)
     assert result.ok is False

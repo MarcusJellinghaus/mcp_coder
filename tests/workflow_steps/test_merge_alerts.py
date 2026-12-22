@@ -5,29 +5,24 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
-from unittest.mock import MagicMock, call, patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 from requests.exceptions import RetryError
 
 from mcp_coder.mcp_workspace_github import GithubException
-from mcp_coder.workflow_steps.constants import CI_POLL_INTERVAL_SECONDS
-from mcp_coder.workflow_steps.merge import (
-    MergeOutcome,
-    _check_alert_gate,
-    run_auto_merge,
-)
+from mcp_coder.workflow_steps.merge import MergeOutcome, run_auto_merge
 from mcp_coder.workflow_steps.merge_alerts import AlertGateResult, run_alert_gate
 from mcp_coder.workflow_steps.rebase import RebaseOutcome
 
 _MODULE = "mcp_coder.workflow_steps.merge"
+_CHECK = "mcp_coder.workflow_steps.merge_check"
 _ALERTS = "mcp_coder.workflow_steps.merge_alerts"
 _REBASE = "mcp_coder.workflow_steps.rebase.git_only"
 _PROJECT = Path("/fake/project")
 _BRANCH = "123-feature"
 _SHA = "a" * 40
 _NEW_SHA = "b" * 40
-_OLD_SHA = "c" * 40
 _REF = "refs/pull/7/head"
 
 
@@ -67,7 +62,6 @@ def _github_error(status: int) -> GithubException:
 
 SUCCESS = _run()
 IN_PROGRESS = _run(status="in_progress", conclusion=None)
-OLD_RUN = _run(_OLD_SHA)
 NO_RUN: dict[str, Any] = {"run": {}, "jobs": []}
 LOOKUP_FAILED: dict[str, Any] = {"run": {}, "jobs": [], "lookup_failed": True}
 ALERT = {"number": 51, "rule_id": "py/sql-injection"}
@@ -107,14 +101,14 @@ def _mocks() -> Iterator[Mocks]:
     # One HEAD reader for both modules keeps side_effect sequences in call order.
     latest_sha = MagicMock(return_value=_SHA)
     with (
-        patch(f"{_MODULE}.PullRequestManager", return_value=pr_manager) as pr_cls,
+        patch(f"{_CHECK}.PullRequestManager", return_value=pr_manager) as pr_cls,
         patch(f"{_ALERTS}.PullRequestManager", pr_cls),
-        patch(f"{_MODULE}.CIResultsManager") as ci_cls,
+        patch(f"{_CHECK}.CIResultsManager") as ci_cls,
         patch(f"{_ALERTS}.CIResultsManager", ci_cls),
         patch(f"{_MODULE}.get_latest_commit_sha", latest_sha),
         patch(f"{_REBASE}.get_latest_commit_sha", latest_sha),
         patch(
-            f"{_MODULE}._poll_for_ci_completion",
+            f"{_CHECK}._poll_for_ci_completion",
             return_value=(_run(), True),
         ) as poll_ci,
         patch(f"{_MODULE}.poll_mergeable_state", return_value="dirty"),
@@ -227,43 +221,7 @@ class TestRunAlertGate:
 
 
 class TestWaitForCodeScanning:
-    """The wait on refs/pull/N/head before alerts are read."""
-
-    @pytest.mark.parametrize(
-        "polls",
-        [
-            pytest.param([SUCCESS], id="success_at_once"),
-            pytest.param([IN_PROGRESS, SUCCESS], id="in_progress_then_success"),
-            pytest.param([IN_PROGRESS] * 20 + [SUCCESS], id="success_on_last_poll"),
-            pytest.param([OLD_RUN, SUCCESS], id="older_sha_then_success"),
-            pytest.param(
-                [_run(_OLD_SHA, conclusion="failure"), SUCCESS],
-                id="older_sha_failure_is_ignored",
-            ),
-            pytest.param([NO_RUN, SUCCESS], id="no_run_then_success"),
-            pytest.param([NO_RUN] * 8, id="no_run_on_8_polls"),
-            pytest.param([OLD_RUN] * 8, id="older_sha_on_8_polls"),
-            pytest.param([LOOKUP_FAILED, SUCCESS], id="one_lookup_failed"),
-            pytest.param(
-                [LOOKUP_FAILED, LOOKUP_FAILED, IN_PROGRESS] * 2 + [SUCCESS],
-                id="lookup_failed_count_resets",
-            ),
-        ],
-    )
-    def test_goes_on_to_read_alerts(
-        self, mocks: Mocks, polls: list[dict[str, Any]]
-    ) -> None:
-        mocks.ci_manager.get_latest_ci_status.side_effect = polls
-
-        assert _check_alert_gate(_PROJECT, 7, _SHA) is None
-
-        assert mocks.ci_manager.get_latest_ci_status.call_args_list == (
-            [call(_REF)] * len(polls)
-        )
-        assert mocks.sleep.call_args_list == (
-            [call(CI_POLL_INTERVAL_SECONDS)] * (len(polls) - 1)
-        )
-        mocks.pr_manager.get_pr_feedback.assert_called_once_with(7)
+    """A failed wait on refs/pull/N/head ends the auto-merge at merge_failed."""
 
     @pytest.mark.parametrize(
         ("polls", "error"),
@@ -293,28 +251,16 @@ class TestWaitForCodeScanning:
     ) -> None:
         mocks.ci_manager.get_latest_ci_status.side_effect = polls
 
-        outcome = _check_alert_gate(_PROJECT, 7, _SHA)
+        outcome = run_auto_merge(_PROJECT, _BRANCH, verified_sha=_SHA)
 
-        assert outcome is not None
         assert outcome.label_id == "merge_failed"
+        assert outcome.reason == "alert_check_failed"
         assert _fields(outcome)["Stage"] == "Auto-merge alert check"
         assert error in str(_fields(outcome)["Error"])
         assert mocks.ci_manager.get_latest_ci_status.call_count == len(polls)
         assert mocks.sleep.call_count == len(polls) - 1
         mocks.pr_manager.get_pr_feedback.assert_not_called()
-
-    def test_no_run_logs_warning(
-        self, mocks: Mocks, caplog: pytest.LogCaptureFixture
-    ) -> None:
-        mocks.ci_manager.get_latest_ci_status.side_effect = [NO_RUN] * 8
-
-        with caplog.at_level(logging.WARNING, logger=_ALERTS):
-            _check_alert_gate(_PROJECT, 7, _SHA)
-
-        assert any(
-            record.levelno == logging.WARNING and "code-scanning run" in record.message
-            for record in caplog.records
-        )
+        mocks.pr_manager.merge_pull_request.assert_not_called()
 
     def test_lookup_error_is_named(self, mocks: Mocks) -> None:
         mocks.ci_manager.get_latest_ci_status.return_value = {
@@ -322,17 +268,13 @@ class TestWaitForCodeScanning:
             "lookup_error": "GitHub API error 502: Bad Gateway",
         }
 
-        outcome = _check_alert_gate(_PROJECT, 7, _SHA)
+        outcome = run_auto_merge(_PROJECT, _BRANCH, verified_sha=_SHA)
 
         assert "GitHub API error 502" in str(_fields(outcome)["Error"])
 
 
-class TestCheckAlertGate:
-    """Every result of reading the alerts keys."""
-
-    def test_no_alerts_merges(self, mocks: Mocks) -> None:
-        assert _check_alert_gate(_PROJECT, 7, _SHA) is None
-        mocks.pr_manager.get_pr_feedback.assert_called_once_with(7)
+class TestAlertOutcomes:
+    """Every result of reading the alerts keys, as the bot's outcome."""
 
     def test_open_alert_blocks(
         self, mocks: Mocks, caplog: pytest.LogCaptureFixture
@@ -340,13 +282,15 @@ class TestCheckAlertGate:
         mocks.pr_manager.get_pr_feedback.return_value = _feedback(alerts=[ALERT, ALERT])
 
         with caplog.at_level(logging.DEBUG, logger=_ALERTS):
-            outcome = _check_alert_gate(_PROJECT, 7, _SHA)
+            outcome = run_auto_merge(_PROJECT, _BRANCH, verified_sha=_SHA)
 
         assert outcome == MergeOutcome("pr_created")
+        assert outcome.reason == "alerts_open"
         assert (
             "Auto-merge: 2 open code-scanning alert(s) on PR #7 — not merging"
             in caplog.messages
         )
+        mocks.pr_manager.merge_pull_request.assert_not_called()
 
     @pytest.mark.parametrize("status", [401, 500])
     def test_unavailable_alerts_is_merge_failed(
@@ -356,10 +300,10 @@ class TestCheckAlertGate:
             unavailable={"alerts": _github_error(status)}
         )
 
-        outcome = _check_alert_gate(_PROJECT, 7, _SHA)
+        outcome = run_auto_merge(_PROJECT, _BRANCH, verified_sha=_SHA)
 
-        assert outcome is not None
         assert outcome.label_id == "merge_failed"
+        assert outcome.reason == "alert_check_failed"
         assert _fields(outcome)["Stage"] == "Auto-merge alert check"
         assert _fields(outcome)["Error"]
 
@@ -371,47 +315,12 @@ class TestCheckAlertGate:
         )
 
         with caplog.at_level(logging.DEBUG):
-            outcome = _check_alert_gate(_PROJECT, 7, _SHA)
+            outcome = run_auto_merge(_PROJECT, _BRANCH, verified_sha=_SHA)
 
         assert outcome == MergeOutcome("pr_created")
+        assert outcome.reason == "rate_limited"
         assert any("GitHub rate limit hit" in message for message in caplog.messages)
-
-    @pytest.mark.parametrize("section", ["threads", "comments"])
-    def test_other_unavailable_sections_merge(self, mocks: Mocks, section: str) -> None:
-        mocks.pr_manager.get_pr_feedback.return_value = _feedback(
-            unavailable={section: RuntimeError("boom")}
-        )
-
-        assert _check_alert_gate(_PROJECT, 7, _SHA) is None
-
-    @pytest.mark.parametrize(
-        ("exc", "status_text"),
-        [
-            pytest.param(_github_error(403), "status 403", id="403"),
-            pytest.param(_github_error(404), "status 404", id="404"),
-            pytest.param(RuntimeError("no status"), "status None", id="no_status"),
-        ],
-    )
-    def test_skipped_merges_with_warning(
-        self,
-        mocks: Mocks,
-        caplog: pytest.LogCaptureFixture,
-        exc: Exception,
-        status_text: str,
-    ) -> None:
-        mocks.pr_manager.get_pr_feedback.return_value = _feedback(
-            skipped={"alerts": exc}
-        )
-
-        with caplog.at_level(logging.WARNING, logger=_ALERTS):
-            outcome = _check_alert_gate(_PROJECT, 7, _SHA)
-
-        assert outcome is None
-        assert (
-            f"alerts not checked ({status_text}); the token may lack "
-            "`Code scanning alerts: Read`, or code scanning is not enabled"
-            in caplog.messages
-        )
+        mocks.pr_manager.merge_pull_request.assert_not_called()
 
     @pytest.mark.parametrize(
         ("target", "exc"),
@@ -429,27 +338,41 @@ class TestCheckAlertGate:
         else:
             mocks.pr_manager.get_pr_feedback.side_effect = exc
 
-        outcome = _check_alert_gate(_PROJECT, 7, _SHA)
+        outcome = run_auto_merge(_PROJECT, _BRANCH, verified_sha=_SHA)
 
-        assert outcome is not None
         assert outcome.label_id == "merge_failed"
+        assert outcome.reason == "alert_check_failed"
         assert _fields(outcome)["Stage"] == "Auto-merge alert check"
         assert _fields(outcome)["Error"]
+
+    @pytest.mark.parametrize("status", [401, 403])
+    def test_raised_auth_error_is_merge_failed(self, mocks: Mocks, status: int) -> None:
+        mocks.pr_manager.get_pr_feedback.side_effect = _github_error(status)
+
+        outcome = run_auto_merge(_PROJECT, _BRANCH, verified_sha=_SHA)
+
+        assert outcome.label_id == "merge_failed"
+        assert outcome.reason == "merge_failed"
+        assert _fields(outcome)["Stage"] == "Auto-merge"
+        mocks.pr_manager.merge_pull_request.assert_not_called()
 
     @pytest.mark.parametrize(
         "exc",
         [
-            pytest.param(_github_error(401), id="401"),
-            pytest.param(_github_error(403), id="403"),
             pytest.param(_github_error(429), id="429"),
             pytest.param(RetryError("retries exhausted"), id="retry_error"),
         ],
     )
-    def test_auth_and_rate_limit_propagate(self, mocks: Mocks, exc: Exception) -> None:
+    def test_raised_rate_limit_is_pr_created(
+        self, mocks: Mocks, exc: Exception
+    ) -> None:
         mocks.pr_manager.get_pr_feedback.side_effect = exc
 
-        with pytest.raises(type(exc)):
-            _check_alert_gate(_PROJECT, 7, _SHA)
+        outcome = run_auto_merge(_PROJECT, _BRANCH, verified_sha=_SHA)
+
+        assert outcome == MergeOutcome("pr_created")
+        assert outcome.reason == "rate_limited"
+        mocks.pr_manager.merge_pull_request.assert_not_called()
 
 
 class TestRunAutoMergeRealGate:
