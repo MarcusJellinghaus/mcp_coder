@@ -13,7 +13,7 @@ hooks:
     - matcher: "Bash|mcp__mcp-workspace__git_branch|mcp__mcp-workspace__git_branch_delete|mcp__mcp-workspace__github_issue_set_status"
       hooks:
         - type: command
-          command: '"${CLAUDE_PROJECT_DIR}/.venv/Scripts/python.exe" "${CLAUDE_PROJECT_DIR}/tools/hooks/epic_run_operator_allow.py"'
+          command: "mcp-coder gh-tool epic-run-hook"
 ---
 
 # Epic-Run-Operator Agent

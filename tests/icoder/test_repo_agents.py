@@ -9,16 +9,18 @@ from pathlib import Path
 import frontmatter
 import pytest
 
+from mcp_coder.cli import registry
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 AGENTS_DIR = REPO_ROOT / ".claude" / "agents"
 SKILLS_DIR = REPO_ROOT / ".claude" / "skills"
 SETTINGS_LOCAL = REPO_ROOT / ".claude" / "settings.local.json"
 
 ALLOW_DECISION = '"permissionDecision":"allow"'
-HOOK_SCRIPT = re.compile(r"tools/hooks/[\w.]+\.py")
+HOOK_COMMAND = re.compile(r"mcp-coder (gh-tool [a-z][a-z-]*)")
 
 # Existing agents: their extra (not allow-listed) tools, granted by an allow
-# hook — an inline allow decision or a script under ``tools/hooks/``.
+# hook — an inline allow or a ``mcp-coder gh-tool`` command.
 HOOKED_AGENTS: dict[str, set[str]] = {
     "commit-pusher": {
         "mcp__mcp-workspace__git_commit",
@@ -48,13 +50,11 @@ def _str_list(meta: AgentMeta, key: str) -> list[str]:
 
 
 def _is_allow_hook(command: str) -> bool:
-    """Inline allow decision, or a script under ``tools/hooks/`` that exists."""
+    """Inline allow decision, or a bare ``mcp-coder gh-tool <name>`` registry command."""
     if ALLOW_DECISION in command:
         return True
-    match = HOOK_SCRIPT.search(command)
-    if match is None:
-        return False
-    return (REPO_ROOT / match.group()).is_file()
+    match = HOOK_COMMAND.fullmatch(command)
+    return match is not None and match.group(1) in registry.ENTRIES
 
 
 def _skill_meta(name: str) -> AgentMeta:
@@ -115,7 +115,7 @@ def test_engineer_agent_tools_are_allow_listed(
 def test_hooked_agent_allow_hook(
     repo_agents: dict[str, AgentMeta], allow_list: set[str], agent: str
 ) -> None:
-    """One PreToolUse hook — an inline allow or an existing hook script.
+    """One PreToolUse hook — an inline allow or a ``mcp-coder gh-tool`` command.
 
     Its matcher is exactly the agent's extra tools.
     """
