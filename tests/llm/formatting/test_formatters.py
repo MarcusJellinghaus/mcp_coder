@@ -3,6 +3,7 @@
 import argparse
 import io
 import json
+import re
 from collections.abc import Iterator
 from unittest.mock import Mock, patch
 
@@ -390,7 +391,7 @@ class TestRenderedStreamFormat:
             pytest.param(
                 "\n".join(f"line {i}" for i in range(20)),
                 [f"\u2502  line {i}" for i in range(10)],
-                "\u2514 done (20 lines, truncated to 16)",
+                "\u2514 done (20 lines, truncated)",
                 id="long_result_truncated",
             ),
             pytest.param(
@@ -448,6 +449,28 @@ class TestRenderedStreamFormat:
         output = buf.getvalue()
         # Should end with └ done\n\n (footer + blank line)
         assert output.endswith("\n\n")
+
+    def test_error_result_footer(self) -> None:
+        """A failed tool prints the error footer, not the done footer."""
+        buf = io.StringIO()
+        _print(
+            {"type": "tool_result", "output": "boom", "is_error": True},
+            output_format="rendered",
+            file=buf,
+        )
+        output = buf.getvalue()
+        assert "└ error" in output
+        assert "└ done" not in output
+
+    def test_paired_result_footer_has_duration(self) -> None:
+        """A result paired with its tool start reports line count and duration."""
+        buf = io.StringIO()
+        printer = make_stream_printer("rendered", buf, io.StringIO())
+        printer.print(
+            {"type": "tool_use_start", "name": "read_file", "args": {"path": "a"}}
+        )
+        printer.print({"type": "tool_result", "name": "read_file", "output": "ok"})
+        assert re.search(r"└ done \(1 line, \d+ms\)", buf.getvalue())
 
 
 class TestStreamPrinters:

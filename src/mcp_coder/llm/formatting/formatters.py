@@ -17,6 +17,7 @@ from .render_actions import ErrorMessage, StreamDone, TextChunk, ToolResult, Too
 from .stream_renderer import (
     StreamEventRenderer,
     _render_value_compact,
+    format_tool_compressed,
     format_tool_start,
 )
 
@@ -120,15 +121,16 @@ class RenderedPrinter:
             for line in format_tool_start(action, full=False):
                 print(line, file=self.file)
         elif isinstance(action, ToolResult):
-            for line in action.output_lines:
-                print(f"\u2502  {line}", file=self.file)
-            if action.truncated:
-                print(
-                    f"\u2514 done ({action.total_lines} lines, truncated to {len(action.output_lines)})",
-                    file=self.file,
-                )
-            else:
-                print("\u2514 done", file=self.file)
+            for line in format_tool_compressed(
+                name=action.name,
+                args={},
+                output_lines=tuple(action.output_lines),
+                total_lines=action.total_lines,
+                truncated=action.truncated,
+                duration_ms=action.duration_ms,
+                is_error=action.is_error,
+            ):
+                print(line, file=self.file)
             print(file=self.file)
         elif isinstance(action, ErrorMessage):
             print(action.message, file=self.err_file)
