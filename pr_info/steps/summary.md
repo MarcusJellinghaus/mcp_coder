@@ -90,7 +90,7 @@ Everything else stays: labels, exit codes, comment fields, hub texts, `merge-pr`
 | `src/mcp_coder/hub/core/actions/merge.py` | 6, 8 |
 | `src/mcp_coder/workflow_steps/merge_finish.py` | 8 |
 | `src/mcp_coder/workflows/create_pr/core.py` (phase B docstring) | 9 |
-| `tests/workflow_steps/test_merge.py`, `test_merge_reasons.py`, `test_merge_helpers.py`, `test_phase_lines_rebase_merge.py`, `test_merge_finish.py` | 4, 7, 8 |
+| `tests/workflow_steps/test_merge.py`, `test_merge_reasons.py`, `test_merge_alerts.py`, `test_phase_lines_rebase_merge.py`, `test_merge_finish.py` | 4, 7, 8 |
 | `tests/workflows/fix_ci/test_output_lines.py` (and other tests that patch moved names) | 4, 7 |
 | `tests/hub/core/actions/test_merge.py`, `test_merge_pr.py` | 6, 8 |
 | `docs/architecture/architecture.md`, `docs/configuration/config.md`, `docs/processes-prompts/processes/71-pr-follow-up.md`, `docs/hub/data-inventory/pr.md`, `docs/hub/data-inventory/repo.md` | 7 |
@@ -100,6 +100,7 @@ Everything else stays: labels, exit codes, comment fields, hub texts, `merge-pr`
 
 | File | Step |
 |---|---|
+| `tests/workflow_steps/test_merge_helpers.py` (its classes move to `test_merge_check.py`) | 4 |
 | `tests/workflow_steps/test_merge_repo_url.py` (its outcome cases move to the hub action tests) | 7 |
 
 ## Steps
@@ -114,7 +115,7 @@ Everything else stays: labels, exit codes, comment fields, hub texts, `merge-pr`
 | 6 | 2 | Hub merge chain on check and attempt; shared comment-field builders |
 | 7 | 2 | Bot `run_auto_merge` for a project directory only; 409 and head-check decisions; part 2 docs |
 | 8 | 3 | Review rule inside the check; `MergeOutcome.failed`; bot, hub and `merge-pr` mappings |
-| 9 | 3 | Part 3 docs; no `C901` baseline left on the touched functions |
+| 9 | 3 | Part 3 docs |
 
 ## Constraints that apply to every step
 

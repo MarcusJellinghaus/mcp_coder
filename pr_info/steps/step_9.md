@@ -1,8 +1,8 @@
-# Step 9 — Docs for the review rule; complexity baseline gone
+# Step 9 — Docs for the review rule
 
 ## LLM prompt
 
-> Read `pr_info/steps/summary.md`, then implement `pr_info/steps/step_9.md`: update the documentation for the merge redesign and the review rule, update the phase B docstring in `src/mcp_coder/workflows/create_pr/core.py`, and confirm that no `noqa: C901  # complexity baseline, #1891` remains. One commit.
+> Read `pr_info/steps/summary.md`, then implement `pr_info/steps/step_9.md`: update the documentation for the merge redesign and the review rule, and update the phase B docstring in `src/mcp_coder/workflows/create_pr/core.py`. One commit.
 
 ## WHERE
 
@@ -29,13 +29,7 @@
 
 ```
 for each file above: find the paragraph / row, edit it, keep surrounding structure
-search src/ for "complexity baseline, #1891": must find nothing
-search src/ for "too-many-return-statements" / "too-many-statements" on the touched functions: remove the no-op ones
 ```
-
-## Precondition
-
-If the search still finds `complexity baseline, #1891` in `src/`, bring that function to C901 ≤ 15 by extracting a helper in the same module; if that is not possible without a logic change, write one line to `pr_info/.blocked.txt` naming the function and stop.
 
 ## DATA
 

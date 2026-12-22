@@ -7,7 +7,7 @@
 ## WHERE
 
 - `src/mcp_coder/workflow_steps/merge.py`
-- Tests: `tests/workflow_steps/test_merge.py`, `test_merge_reasons.py`, `test_phase_lines_rebase_merge.py`, `tests/workflows/fix_ci/test_output_lines.py`, `tests/workflows/fix_conflict/test_output_lines.py` (patch targets, if affected); delete `tests/workflow_steps/test_merge_repo_url.py`.
+- Tests: `tests/workflow_steps/test_merge.py`, `test_merge_reasons.py`, `test_merge_alerts.py`, `test_merge_check.py`, `test_phase_lines_rebase_merge.py`, `tests/workflows/fix_ci/test_output_lines.py`, `tests/workflows/fix_conflict/test_output_lines.py` (patch targets, if affected); delete `tests/workflow_steps/test_merge_repo_url.py`.
 - Docs: `docs/configuration/config.md` (409 row of the auto-merge outcome table), `docs/processes-prompts/processes/71-pr-follow-up.md` (409 in the `status-99f` row), `docs/architecture/architecture.md` (the `workflow_steps` row: `merge_check.py` holds the shared check and attempt used by auto-merge, the hub and `gh-tool merge-pr`; `merge.py` is the bot), `docs/hub/data-inventory/pr.md` and `repo.md` (references to `merge.py:<line>`, `_check_alert_gate`, `run_auto_merge` for the hub → the new names).
 
 ## WHAT
@@ -70,6 +70,8 @@ _merge_with_rebase:
 
 ## TESTS
 
+`_check_alert_gate` is removed, so every test that patches or calls it changes in this step: `test_merge.py`, `test_merge_reasons.py` and `test_merge_alerts.py` (search `tests/` for `_check_alert_gate`: nothing may remain). The step ends with all tests passing.
+
 - `test_merge.py`: the fixture patches `PullRequestManager`, `CIResultsManager`, `_poll_for_ci_completion` and `run_alert_gate` in `mcp_coder.workflow_steps.merge_check` (`run_alert_gate` returns `AlertGateResult("clear", feedback=<clean feedback>)` and replaces the `_check_alert_gate` mock; `assert_called_once_with(_PROJECT, 7, _SHA)` still holds). `get_latest_commit_sha` and `poll_mergeable_state` stay patched in `merge`.
   - `test_alert_gate_outcome_is_returned_without_merge` scripts `AlertGateResult("check_failed", "<detail>")` and expects `merge_failed` with `Stage` "Auto-merge alert check" and `Error` "<detail>".
   - `test_409_is_merge_failed_without_poll` → rename to `test_409_is_pr_created_without_poll`: `label_id == "pr_created"`, `reason == "pr_changed"`, no fields, no poll, no rebase (decided change).
@@ -77,6 +79,7 @@ _merge_with_rebase:
   - New: `verified_sha` differs from the looked-up PR's `head_sha` → `pr_created` / `pr_changed`, alert gate not called.
   - New: after a rebase no comparison with the stale PR object; the retry polls CI on the new HEAD (existing `test_rebase_then_merged` covers it if it asserts the second CI poll; add the assertion otherwise).
 - `test_merge_reasons.py`: same patch targets; the `merge_409` case expects `pr_created` / `pr_changed` (decided change); `TestCheckAlertGateReasons` becomes bot cases through `run_auto_merge` with `run_alert_gate` scripted (open alerts, rate-limited alerts with reset, check failed → `merge_failed` / `alert_check_failed`, unavailable non-rate-limit → `alert_check_failed`). The neutral reasons of the gate are already covered in `test_merge_check.py`.
+- `test_merge_alerts.py`: drop the `_check_alert_gate` import. The `TestCheckAlertGate` and `TestWaitForCodeScanning` cases that call `_check_alert_gate(_PROJECT, 7, _SHA)` directly are rewritten so the project-directory alert-outcome coverage stays: a case that asserts a `MergeOutcome` (clear → merged, open alerts → `pr_created` / `alerts_open`, check failed → `merge_failed` with Stage / Error, rate limit → `pr_created` / `rate_limited` with reset, a raised 401 / rate limit) runs through `run_auto_merge(_PROJECT, _BRANCH, verified_sha=_SHA)` with the file's real-gate mocks; a case that asserts only the gate's neutral verdict (wait, sleep, CodeQL run on the SHA) calls `check_merge(_PROJECT, _BRANCH, 7, _SHA)` and moves to `test_merge_check.py`. Keep `TestRunAutoMergeRealGate`; its patch targets (`PullRequestManager`, `CIResultsManager`, `_poll_for_ci_completion`) point at `mcp_coder.workflow_steps.merge_check`, `get_latest_commit_sha` and `poll_mergeable_state` stay in `merge`.
 - `test_phase_lines_rebase_merge.py`: delete `test_auto_merge_value_error_logs_error`; `test_auto_merge_without_single_pr_logs_ok` patches `merge_check.PullRequestManager`.
 - Delete `tests/workflow_steps/test_merge_repo_url.py` (its outcome cases moved to the hub tests in step 6; `test_missing_verified_sha_raises` loses its subject).
 - Create-pr, fix-ci and fix-conflict tests stay green (`tests/workflows/create_pr/`, `tests/workflows/fix_ci/`, `tests/workflows/fix_conflict/`, `tests/workflow_steps/test_merge_finish.py`).

@@ -7,6 +7,7 @@
 ## WHERE
 
 - New: `src/mcp_coder/workflow_steps/merge_check.py`, `tests/workflow_steps/test_merge_check.py`
+- Deleted: `tests/workflow_steps/test_merge_helpers.py` (its classes move to `test_merge_check.py`)
 - Modified: `src/mcp_coder/workflow_steps/merge.py`, `src/mcp_coder/cli/commands/merge_pr.py`, `src/mcp_coder/workflows/create_pr/post_creation.py` (import only), tests that import or patch the moved names.
 
 ## WHAT
@@ -71,12 +72,12 @@ review_block: today's _review_token body, returning "threads" / "changes_request
 
 Write first, in `tests/workflow_steps/test_merge_check.py`:
 - `find_single_pr`: zero PRs, two PRs, one PR without head SHA → `None` with the warning; one PR → that PR; manager built with `manager_kwargs(target)` for a path and for a URL.
-- `squash_merge`: kind for merged (200), 409, 429 (`outcome="error"`), 405 refused, 500 error; the call arguments (`"squash"`, `sha=`, `commit_title="<title> (#N)"`).
+- `squash_merge`: kind for merged (200), 409, 429 (`outcome="error"`), 405 refused, 500 error, added to the moved `TestSquashMerge` (its existing case already pins the call arguments `"squash"`, `sha=`, `commit_title="<title> (#N)"`; do not duplicate it).
 - `review_block`: clean → `None`; unresolved thread → `threads`; changes requested → `changes_requested`; `unavailable["threads"]` non-rate-limit → `review_read_failed`; `unavailable["comments"]` non-rate-limit → `None`; a rate limit in `threads` or `comments` raises `GitHubRateLimitError`.
 
 Then update existing tests (patch targets and moved imports only, plus the `MergeAttempt` shape):
-- Tests that patch `mcp_coder.workflow_steps.merge.PullRequestManager`, `.CIResultsManager` or `._poll_for_ci_completion` now patch them in `mcp_coder.workflow_steps.merge_check` (`test_merge.py`, `test_merge_reasons.py`, `test_merge_repo_url.py`, `test_merge_helpers.py`, `test_phase_lines_rebase_merge.py`, `tests/workflows/fix_ci/test_output_lines.py`; search `tests/` for `workflow_steps.merge` to find the rest).
-- `test_merge_helpers.py`: assertions on `squash_merge`'s return read `.result`.
+- Tests that patch `mcp_coder.workflow_steps.merge.PullRequestManager`, `.CIResultsManager` or `._poll_for_ci_completion` now patch them in `mcp_coder.workflow_steps.merge_check` (`test_merge.py`, `test_merge_reasons.py`, `test_merge_repo_url.py`, `test_merge_alerts.py`, `test_phase_lines_rebase_merge.py`, `tests/workflows/fix_ci/test_output_lines.py`; search `tests/` for `workflow_steps.merge` to find the rest).
+- Move `TestCheckCiOnSha`, `TestPrHeadSha` and `TestSquashMerge` from `tests/workflow_steps/test_merge_helpers.py` into `test_merge_check.py` (tests mirror the source layout): patch targets point at `mcp_coder.workflow_steps.merge_check`; assertions on `squash_merge`'s return read `.result`. Delete `test_merge_helpers.py`.
 - `tests/cli/commands/test_gh_tool_merge_pr.py`: the `squash_merge` mock returns `MergeAttempt` values (kind matching each scripted result).
 - If a test pins the logger name of a moved log line, it follows the new module's logger.
 - Slow / integration tests: none.

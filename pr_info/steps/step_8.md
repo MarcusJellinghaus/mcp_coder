@@ -40,12 +40,12 @@ class _HubMerge(NamedTuple):
 ## HOW
 
 - `check_merge`: after the mergeable state, before the head check, judge `gate.feedback` (the gate always reads feedback before `clear`; `assert gate.feedback is not None  # noqa: S101  # nosec B101`, as `merge-pr` does today).
-  - `review_block` returns `threads` / `changes_requested` → log one OUTPUT line, `"Auto-merge: PR #%d has unresolved review threads — not merging"` or `"... has a changes-requested review — not merging"`, and return `MergeCheck(reason, feedback=..., mergeable_state=...)`.
+  - `review_block` returns `threads` / `changes_requested` → return `MergeCheck(reason, feedback=..., mergeable_state=...)`. `check_merge` logs nothing of its own (step 5's docstring stays true); the bot logs the OUTPUT line (see `_check_outcome`).
   - `review_read_failed` → `MergeCheck("review_read_failed", exception_summary(feedback["unavailable"]["threads"]), ...)`.
   - A rate limit in the `threads` / `comments` section raises out of `check_merge` (from `review_block`). The bot and the hub map it to `rate_limited` in their exception handlers; `merge-pr` exits 2 with nothing on stdout.
 - `merge-pr` `_decide`: remove the interim second review judgement from step 5. The check's `threads`, `changes_requested` and `review_read_failed` map through the token map. The first review read before the CI wait stays.
 - Bot `_check_outcome`:
-  - `threads`, `changes_requested` → `MergeOutcome("pr_created", reason=...)`, exit 0, no comment (falls through the generic branch).
+  - `threads`, `changes_requested` → log one OUTPUT line, `"Auto-merge: PR #%d has unresolved review threads — not merging"` or `"Auto-merge: PR #%d has a changes-requested review — not merging"` (`_check_outcome` gets the PR number as a parameter), then `MergeOutcome("pr_created", reason=...)`, exit 0, no comment.
   - `review_read_failed` → `MergeOutcome("pr_created", (("Stage", "Auto-merge review check"), ("Error", detail)), reason="review_read_failed", failed=True)`.
 - `merge_finish.py`:
   - `finish_merge_outcome` returns `rc or (1 if outcome.exit_failure else 0)`.
@@ -60,7 +60,7 @@ class _HubMerge(NamedTuple):
 check_merge (after the mergeable state):
   review = review_block(gate.feedback)          # raises on a rate limit
   if review == "review_read_failed": return MergeCheck(review, exception_summary(threads_error), gate.feedback, state)
-  if review is not None: logger.log(OUTPUT, ...); return MergeCheck(review, feedback=gate.feedback, mergeable_state=state)
+  if review is not None: return MergeCheck(review, feedback=gate.feedback, mergeable_state=state)   # no log here
   head check, ready (unchanged)
 ```
 
@@ -72,9 +72,9 @@ check_merge (after the mergeable state):
 ## TESTS
 
 Write first:
-- `test_merge_check.py`: unresolved thread → `threads`; changes requested → `changes_requested`; `unavailable["threads"]` non-rate-limit → `review_read_failed` with detail; rate limit in `threads` or `comments` raises; review blocks before the head check (head moved and threads → `threads`); `judge_mergeable` state still wins over review (`dirty` + threads → `dirty`); the OUTPUT line is logged once.
+- `test_merge_check.py`: unresolved thread → `threads`; changes requested → `changes_requested`; `unavailable["threads"]` non-rate-limit → `review_read_failed` with detail; rate limit in `threads` or `comments` raises; review blocks before the head check (head moved and threads → `threads`); `judge_mergeable` state still wins over review (`dirty` + threads → `dirty`); `check_merge` logs no OUTPUT line.
 - `test_merge.py` / `test_merge_reasons.py` (bot through `run_auto_merge`, gate scripted with the feedback):
-  - threads / changes requested → `pr_created`, reason set, no fields, no merge;
+  - threads / changes requested → `pr_created`, reason set, no fields, no merge, the OUTPUT line logged once by `merge`;
   - unreadable threads → `pr_created`, reason `review_read_failed`, fields with Stage and Error, `failed=True`;
   - rate limit in the review read → `pr_created` / `rate_limited` with reset.
 - `test_merge_finish.py`:
