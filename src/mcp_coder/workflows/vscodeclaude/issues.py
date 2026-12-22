@@ -76,12 +76,8 @@ def status_requires_linked_branch(status: str) -> bool:
     Returns:
         True if the status config has ``requires_branch: true``
     """
-    info = load_label_catalogue().status(status)
-    return (
-        info is not None
-        and info.vscodeclaude is not None
-        and info.vscodeclaude.requires_branch
-    )
+    block = load_label_catalogue().vscodeclaude(status)
+    return block is not None and block.requires_branch
 
 
 def _is_issue_eligible(

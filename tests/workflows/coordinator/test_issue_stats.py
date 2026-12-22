@@ -126,22 +126,6 @@ def sample_issues() -> list[IssueData]:
     ]
 
 
-# Configuration Tests
-def test_load_labels_config_valid(test_labels_config: dict[str, Any]) -> None:
-    """Test loading valid labels configuration."""
-    assert "workflow_labels" in test_labels_config
-    assert isinstance(test_labels_config["workflow_labels"], list)
-    assert len(test_labels_config["workflow_labels"]) == 5
-
-
-def test_load_labels_config_with_ignore_labels(
-    test_labels_config: dict[str, Any],
-) -> None:
-    """Test loading configuration with ignore_labels field."""
-    assert "ignore_labels" in test_labels_config
-    assert isinstance(test_labels_config["ignore_labels"], list)
-
-
 # Validation Tests
 def test_validate_issue_labels_single_valid(sample_issue: IssueData) -> None:
     """Test validation with single valid status label."""

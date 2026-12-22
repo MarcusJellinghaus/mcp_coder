@@ -85,8 +85,7 @@ def get_stage_display_name(status: str) -> str:
     Returns:
         Display name (e.g., "CODE REVIEW")
     """
-    info = load_label_catalogue().status(status)
-    block = info.vscodeclaude if info is not None else None
+    block = load_label_catalogue().vscodeclaude(status)
     return block.display_name if block is not None else status.upper()
 
 

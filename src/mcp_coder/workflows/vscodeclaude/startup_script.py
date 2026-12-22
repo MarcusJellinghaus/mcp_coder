@@ -123,8 +123,7 @@ def create_startup_script(
     mcp_config_filename = _MCP_CONFIG_FILES.get(platform.system(), ".mcp.json")
 
     # Get config for this status
-    info = load_label_catalogue().status(status)
-    block = info.vscodeclaude if info is not None else None
+    block = load_label_catalogue().vscodeclaude(status)
     commands = list(block.commands) if block is not None else []
     emoji = block.emoji if block is not None else "📋"
 

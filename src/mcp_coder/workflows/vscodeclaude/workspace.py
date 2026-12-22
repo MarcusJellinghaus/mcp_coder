@@ -184,8 +184,7 @@ def create_workspace_file(
     """
     # Truncate title if too long
     title_short = issue_title[:30] + "..." if len(issue_title) > 30 else issue_title
-    info = load_label_catalogue().status(status)
-    block = info.vscodeclaude if info is not None else None
+    block = load_label_catalogue().vscodeclaude(status)
     stage_short = block.stage_short if block is not None else status[:6]
 
     # Serialize a dict so quotes and backslashes in the title stay valid JSON

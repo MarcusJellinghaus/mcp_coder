@@ -300,6 +300,15 @@ def test_vscodeclaude_absent_is_none() -> None:
     assert info.session_eligible is False
 
 
+def test_vscodeclaude_lookup_by_status_name() -> None:
+    catalogue = catalogue_from_config(minimal_labels_config())
+    block = catalogue.vscodeclaude("status-01:created")
+    assert block is not None
+    assert block.display_name == "ISSUE ANALYSIS"
+    assert catalogue.vscodeclaude("status-02:awaiting-planning") is None
+    assert catalogue.vscodeclaude("status-99:unknown") is None
+
+
 @pytest.mark.parametrize(
     ("block", "message"),
     [

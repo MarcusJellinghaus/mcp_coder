@@ -504,6 +504,14 @@ class LabelCatalogue:
         """Return the workflow label with this name; ``None`` if unknown."""
         return self.statuses.get(name)
 
+    def vscodeclaude(self, name: str) -> VSCodeClaude | None:
+        """Return the vscodeclaude block of status ``name``.
+
+        ``None`` when the status is unknown or has no block.
+        """
+        info = self.status(name)
+        return info.vscodeclaude if info is not None else None
+
     def by_id(self, internal_id: str) -> StatusInfo:
         """Return the workflow label with this internal id.
 

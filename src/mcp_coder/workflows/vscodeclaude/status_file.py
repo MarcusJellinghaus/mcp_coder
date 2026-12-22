@@ -100,8 +100,7 @@ def create_status_file(
             branch). Default False.
     """
     # Get emoji for status from config
-    info = load_label_catalogue().status(status)
-    block = info.vscodeclaude if info is not None else None
+    block = load_label_catalogue().vscodeclaude(status)
     status_emoji = block.emoji if block is not None else "📋"
 
     # Build intervention line if needed

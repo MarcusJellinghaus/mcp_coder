@@ -194,6 +194,22 @@ def test_broken_labels_file_with_a_park_record_ends_in_a_failed_summary(
     assert result.issues == {}
 
 
+@pytest.mark.usefixtures("config_errors")
+def test_no_park_record_never_loads_the_labels(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    loads: list[None] = []
+
+    def broken() -> LabelCatalogue:
+        loads.append(None)
+        raise ValueError("'workflow_labels' must be a list")
+
+    monkeypatch.setattr(launch_bot_records, "load_label_catalogue", broken)
+    result = _run([_dispatched(1)], {_key(1): _issue(1, "bug", S02)})
+    assert not loads
+    assert _labels(result, 1) == ["bug", S03]
+
+
 @pytest.mark.usefixtures("config_errors", "labels_config")
 def test_park_then_dispatch_of_one_issue_apply_in_sequence(
     bot_log: pytest.LogCaptureFixture,
