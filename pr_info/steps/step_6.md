@@ -36,6 +36,14 @@ def _message(merge: _HubMerge) -> str: ...     # replaces _message(outcome); sam
 - `_run`: `merged = merge.reason is None`. Only `merged` and `reason == "merge_failed"` write a label: build `MergeOutcome("merged")` or `MergeOutcome("merge_failed", merge.fields, reason="merge_failed")` and pass it to `finish_merge_outcome` as today. The rest of `_run` uses the label id `"merged"` / `"merge_failed"` where it used `outcome.label_id`.
 - `_run_pr` never builds a `MergeOutcome` and never calls `finish_merge_outcome`.
 - The info log lines keep their shape; the `→ %s (%s)` part shows `"merged"` or the reason.
+- `_merge_chain` keeps logging why a merge failed or was skipped, with today's texts (the hub module's logger; `check_merge` logs nothing of its own):
+  - head mismatch (looked-up PR or `check_merge` → `pr_changed`): warning `"Auto-merge skipped: PR head no longer matches verified %s"`;
+  - alert check failed: warning `"Auto-merge alert check failed: %s"` with `check.detail`;
+  - 409: warning `"Auto-merge skipped: PR changed (409)"`;
+  - 429: warning `"Auto-merge stopped: GitHub returned 429"`;
+  - `dirty` / `behind` after a refusal: warning `"Auto-merge skipped: PR is %s"`;
+  - `merge_failed`: warning `"Auto-merge failed: %s (outcome=%s, status=%s, mergeable_state=%s)"` as `_failed` logs it; 401/403: `"Auto-merge failed: %s"` with `exception_summary(exc)`.
+  - The "no single PR" warning stays in `find_single_pr`. Logged directly, so `_HubMerge` needs no detail field in this step.
 - No `log_phase`: the hub path no longer logs `auto_merge` (decided).
 - Imports: `find_single_pr`, `check_merge`, `squash_merge`, `MergeReason` from `workflow_steps.merge_check`; `MergeOutcome`, `merge_failed_fields`, `auth_failed_fields` from `workflow_steps.merge`; `poll_mergeable_state` from `workflow_steps.rebase`; `as_rate_limit`, `log_rate_limit_stop` from `workflow_utils.rate_limit`; `CommentField` from `workflow_utils.failure_handling`. Drop the `run_auto_merge` import.
 - Update the module docstring: the hub runs the shared check and attempt at the verified head SHA, no rebase, no checkout.
@@ -84,6 +92,7 @@ Write first:
   - the looked-up PR's `head_sha` differs from the verified SHA → "PR changed — not merged", `check_merge` not called;
   - no single PR → same text;
   - 401 from the PR lookup → `merge_failed` fields with `Branch` but no `PR`;
-  - `check_merge` called without `wait_ci` / `judge_mergeable`.
+  - `check_merge` called without `wait_ci` / `judge_mergeable`;
+  - each skip / failure above logs its warning (`caplog`), the alert-check failure with its detail.
 - Workflow-step tests stay green with the extracted field builders (`tests/workflow_steps/test_merge.py`, `test_merge_reasons.py`, `test_merge_repo_url.py`).
 - Slow / integration tests: `tests/hub/ui/test_merge_ui.py` (`hub_ui_integration`, local only).

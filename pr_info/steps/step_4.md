@@ -78,6 +78,7 @@ Write first, in `tests/workflow_steps/test_merge_check.py`:
 Then update existing tests (patch targets and moved imports only, plus the `MergeAttempt` shape):
 - Tests that patch `mcp_coder.workflow_steps.merge.PullRequestManager`, `.CIResultsManager` or `._poll_for_ci_completion` now patch them in `mcp_coder.workflow_steps.merge_check` (`test_merge.py`, `test_merge_reasons.py`, `test_merge_repo_url.py`, `test_merge_alerts.py`, `test_phase_lines_rebase_merge.py`, `tests/workflows/fix_ci/test_output_lines.py`; search `tests/` for `workflow_steps.merge` to find the rest).
 - Move `TestCheckCiOnSha`, `TestPrHeadSha` and `TestSquashMerge` from `tests/workflow_steps/test_merge_helpers.py` into `test_merge_check.py` (tests mirror the source layout): patch targets point at `mcp_coder.workflow_steps.merge_check`; assertions on `squash_merge`'s return read `.result`. Delete `test_merge_helpers.py`.
+- Move the `is_real_green` tests from `tests/workflow_steps/test_merge.py` into `test_merge_check.py` as well; `test_merge.py` drops `is_real_green` from its `workflow_steps.merge` import, and `test_merge_check.py` imports it from `merge_check`.
 - `tests/cli/commands/test_gh_tool_merge_pr.py`: the `squash_merge` mock returns `MergeAttempt` values (kind matching each scripted result).
 - If a test pins the logger name of a moved log line, it follows the new module's logger.
 - Slow / integration tests: none.

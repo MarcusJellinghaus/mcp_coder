@@ -11,7 +11,7 @@
 - `src/mcp_coder/workflow_steps/merge_finish.py`
 - `src/mcp_coder/hub/core/actions/merge.py`
 - `src/mcp_coder/cli/commands/merge_pr.py`
-- Tests: `tests/workflow_steps/test_merge_check.py`, `test_merge.py`, `test_merge_reasons.py`, `test_merge_finish.py`, `tests/hub/core/actions/test_merge.py`, `test_merge_pr.py`, `tests/cli/commands/test_gh_tool_merge_pr.py`
+- Tests: `tests/workflow_steps/test_merge_check.py`, `test_merge.py`, `test_merge_reasons.py`, `test_merge_alerts.py`, `test_merge_finish.py`, `tests/hub/core/actions/test_merge.py`, `test_merge_pr.py`, `tests/cli/commands/test_gh_tool_merge_pr.py`, `tests/workflows/fix_ci/test_output_lines.py`
 
 ## WHAT
 
@@ -82,5 +82,7 @@ Write first:
   - `MergeOutcome("merge_failed")` and `MergeOutcome("pr_merge_conflict")` without a flag → rc 1 (existing cases);
   - `pr_created` without a flag → rc 0, no banner.
 - Hub `test_merge.py` / `test_merge_pr.py`: `check_merge` → `threads` / `changes_requested` / `review_read_failed` → `ok=False` with the new texts, `finish_merge_outcome` not called; a raised rate limit from the check → the rate-limit text.
+- `test_merge_alerts.py`: the rewritten `test_other_unavailable_sections_merge` case (parametrized over `threads` / `comments`): the `threads` variant now expects `review_read_failed` and no merge; the `comments` variant still expects a merge. Rename the case if its name no longer fits.
+- `tests/workflows/fix_ci/test_output_lines.py`: the feedback dict the real alert gate reads (`get_pr_feedback.return_value`) gets `"unresolved_threads": []` and `"changes_requested": []`, so `review_block` does not raise `KeyError`; the asserted output lines stay.
 - `test_gh_tool_merge_pr.py`: existing review tokens stay (`threads`, `changes-requested`, `review-read-failed`, rate limit → exit 2 with empty stdout); the review judgement of the second read now comes from the check (patched gate feedback). Step 3's test still passes.
 - Slow / integration tests: `tests/hub/ui/test_merge_ui.py` (`hub_ui_integration`, local only).
