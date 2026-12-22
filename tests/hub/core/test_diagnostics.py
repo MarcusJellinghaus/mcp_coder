@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from typing import Any, NamedTuple
 
-from mcp_coder.config.label_config import StatusInfo
+from mcp_coder.config.label_config import Category, StatusInfo
 from mcp_coder.hub.core.assess.jenkins_cell import JENKINS_CELL, JenkinsCell
 from mcp_coder.hub.core.assess.pr_cell import PR_CELL, PrCell, PrFlag
 from mcp_coder.hub.core.assess.work_order import WORK_ORDER, WorkOrderCell
@@ -373,7 +373,7 @@ SECTIONS = [
 MARKER = "DO-NOT-EXPORT-7f3a"
 
 
-def _status(name: str, category: Any = None) -> StatusInfo:
+def _status(name: str, category: Category = "bot_busy") -> StatusInfo:
     return StatusInfo(
         name=name,
         internal_id=name,

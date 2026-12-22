@@ -452,8 +452,22 @@ def test_status_without_flow_sorts_after_flow() -> None:
     catalogue = catalogue_from_config(
         {
             "workflow_labels": [
-                {"name": "status-99:a", "color": "000000", "flow": 5},
-                {"name": "status-01:b", "color": "000000", "default": True},
+                {
+                    "internal_id": "a",
+                    "name": "status-99:a",
+                    "color": "000000",
+                    "description": "a",
+                    "category": "human_action",
+                    "flow": 5,
+                },
+                {
+                    "internal_id": "b",
+                    "name": "status-01:b",
+                    "color": "000000",
+                    "description": "b",
+                    "category": "human_action",
+                    "default": True,
+                },
             ]
         }
     )

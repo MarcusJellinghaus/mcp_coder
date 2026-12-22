@@ -8,18 +8,22 @@ Workflow labels always come from the bundled ``mcp_coder/config/labels.json``:
     labels_config = load_labels_config(get_labels_config_path())
 """
 
+import functools
 import json
-import logging
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, replace
 from importlib import resources
 from importlib.resources.abc import Traversable
 from pathlib import Path
+from types import MappingProxyType
 from typing import Any, Literal, TypedDict, cast
 
 from mcp_coder.config.workflow_mapping import STEP_OF_LABEL
 
-logger = logging.getLogger(__name__)
+Category = Literal["human_action", "bot_pickup", "bot_busy"]
+CATEGORIES: tuple[Category, ...] = ("human_action", "bot_pickup", "bot_busy")
+
+AttentionLevel = Literal["yellow", "red", "dark_red"]
 
 ATTENTION_LEVELS: tuple[str, ...] = ("yellow", "red", "dark_red")
 
@@ -101,8 +105,102 @@ def build_label_lookups(labels_config: dict[str, Any]) -> LabelLookups:
     )
 
 
-def validate_labels_config(labels_config: dict[str, Any]) -> None:
+_REQUIRED_STR_FIELDS = ("internal_id", "name", "color", "description", "category")
+_OPTIONAL_BOOL_FIELDS = ("default", "failure", "bots_follow_up")
+_OPTIONAL_STR_FIELDS = ("promotes_to", "promotes_to_when_blocked")
+
+
+def _label_ref(label: Mapping[str, Any], index: int) -> str:
+    """Name a label in an error message.
+
+    Returns:
+        ``'<internal_id>'``, else ``'<name>'``, else ``at index N``.
+    """
+    for key in ("internal_id", "name"):
+        value = label.get(key)
+        if isinstance(value, str):
+            return f"'{value}'"
+    return f"at index {index}"
+
+
+def _validate_workflow_entry(label: Mapping[str, Any], ref: str) -> None:
+    """Check the field types of one workflow label.
+
+    Raises:
+        ValueError: naming the label and the field.
+    """
+    for key in _REQUIRED_STR_FIELDS:
+        if key not in label:
+            raise ValueError(f"Label {ref} is missing: {key}")
+        if not isinstance(label[key], str):
+            raise ValueError(f"Label {ref}: {key} must be a string")
+    if label["category"] not in CATEGORIES:
+        raise ValueError(
+            f"Label {ref}: category '{label['category']}' must be one of "
+            f"{', '.join(CATEGORIES)}"
+        )
+    for key in _OPTIONAL_BOOL_FIELDS:
+        if key in label and not isinstance(label[key], bool):
+            raise ValueError(f"Label {ref}: {key} must be true or false")
+    # Checked here so a non-hashable value never reaches _validate_promotions.
+    for key in _OPTIONAL_STR_FIELDS:
+        if key in label and not isinstance(label[key], str):
+            raise ValueError(f"Label {ref}: {key} must be a string")
+    if "vscodeclaude" in label:
+        block = label["vscodeclaude"]
+        if not isinstance(block, dict):
+            raise ValueError(f"Label {ref}: vscodeclaude must be an object")
+        commands = block.get("commands", [])
+        if not isinstance(commands, list) or not all(
+            isinstance(command, str) for command in commands
+        ):
+            raise ValueError(
+                f"Label {ref}: vscodeclaude.commands must be a list of strings"
+            )
+
+
+def _validate_shape(config: Mapping[str, Any]) -> None:
+    """Check container and field types so no later check raises ``KeyError``.
+
+    Raises:
+        ValueError: naming the label (internal_id, else name, else index)
+            and the field.
+    """
+    labels = config.get("workflow_labels")
+    if not isinstance(labels, list):
+        raise ValueError("'workflow_labels' must be a list")
+    for key in ("ignore_labels", "hub_labels"):
+        if key in config and not isinstance(config[key], list):
+            raise ValueError(f"'{key}' must be a list")
+    names: set[str] = set()
+    ids: set[str] = set()
+    for index, label in enumerate(labels):
+        if not isinstance(label, dict):
+            raise ValueError(f"Label at index {index} must be an object")
+        _validate_workflow_entry(label, _label_ref(label, index))
+        if label["name"] in names:
+            raise ValueError(f"Duplicate label name '{label['name']}'")
+        if label["internal_id"] in ids:
+            raise ValueError(f"Duplicate label internal_id '{label['internal_id']}'")
+        names.add(label["name"])
+        ids.add(label["internal_id"])
+    for kind, key in (("Ignore label", "ignore_labels"), ("Hub label", "hub_labels")):
+        for index, entry in enumerate(config.get(key, [])):
+            if not isinstance(entry, dict):
+                raise ValueError(f"{kind} at index {index} must be an object")
+            for field_name in ("name", "color", "description"):
+                if field_name in entry and not isinstance(entry[field_name], str):
+                    raise ValueError(
+                        f"{kind} {_label_ref(entry, index)}: {field_name} "
+                        f"must be a string"
+                    )
+
+
+def validate_labels_config(labels_config: Mapping[str, Any]) -> None:
     """Validate label config constraints. Raises ValueError on problems.
+
+    Field and container types are checked first (``_validate_shape``), so a
+    broken entry raises ``ValueError``, never ``KeyError``.
 
     Checks:
     1. Exactly one label has "default": true
@@ -128,6 +226,7 @@ def validate_labels_config(labels_config: dict[str, Any]) -> None:
     Raises:
         ValueError: If any label config constraint is violated.
     """
+    _validate_shape(labels_config)
     labels = labels_config["workflow_labels"]
 
     # Check exactly one default
@@ -407,15 +506,6 @@ def load_labels_config(config_path: Path | Traversable) -> dict[str, Any]:
     return config
 
 
-Category = Literal["human_action", "bot_pickup", "bot_busy"]
-_CATEGORIES: frozenset[str] = frozenset({"human_action", "bot_pickup", "bot_busy"})
-
-AttentionLevel = Literal["yellow", "red", "dark_red"]
-# Unknown attention values already logged; local de-dup because this leaf
-# module cannot import the hub's warn_once.
-_logged_attention: set[str] = set()
-
-
 @dataclass(frozen=True)
 class StatusInfo:
     """One workflow (``status-*``) label of the catalogue."""
@@ -425,7 +515,7 @@ class StatusInfo:
     short: str
     color: str
     description: str
-    category: Category | None
+    category: Category
     default: bool
     attention: AttentionLevel | None = None
     # labels.json "failure": true
@@ -444,15 +534,21 @@ class StatusInfo:
 
 @dataclass(frozen=True)
 class LabelCatalogue:
-    """Workflow labels by name, the default status, ignore and favourite labels."""
+    """Workflow labels by name, the default status, ignore and favourite labels.
 
+    Read-only: the mappings are ``MappingProxyType``, the collections tuples
+    and frozensets.
+    """
+
+    # labels.json order
     statuses: Mapping[str, StatusInfo]
-    default_status: str | None
-    ignore_labels: tuple[str, ...] = ()
+    # Name of the single ``"default": true`` label
+    default_status: str
+    ignore_labels: tuple[str, ...]
     # Keys lower-cased; look up with ``label.lower()``
-    ignore_specs: Mapping[str, IgnoreLabel] = field(default_factory=dict)
+    ignore_specs: Mapping[str, IgnoreLabel]
     # Casefolded names of the hub labels with ``"pinned": true``.
-    favourite_labels: frozenset[str] = frozenset()
+    favourite_labels: frozenset[str]
 
     def status(self, name: str) -> StatusInfo | None:
         """Return the workflow label with this name; ``None`` if unknown."""
@@ -475,72 +571,66 @@ def _short_name(name: str) -> str:
     return name.split(":")[0].removeprefix("status-")
 
 
-def _attention(value: object) -> AttentionLevel | None:
-    """Return the level; any other value, a non-string too, is logged once as None."""
-    if value is None:
-        return None
-    if isinstance(value, str) and value in ATTENTION_LEVELS:
-        return cast(AttentionLevel, value)
-    shown = repr(value)
-    if shown not in _logged_attention:
-        _logged_attention.add(shown)
-        logger.warning("labels.json: unknown attention %s, ignored", shown)
-    return None
-
-
 def _status_info(entry: Mapping[str, Any]) -> StatusInfo:
-    name = str(entry["name"])
-    category = entry.get("category")
-    commands = (entry.get("vscodeclaude") or {}).get("commands") or []
-    step = str(commands[0]) if commands else STEP_OF_LABEL.get(name)
+    """Build one status from a workflow entry that passed validation.
+
+    Returns:
+        The entry as ``StatusInfo``; ``step`` is the first command, else the
+        ``STEP_OF_LABEL`` workflow.
+    """
+    name: str = entry["name"]
+    commands: list[str] = entry.get("vscodeclaude", {}).get("commands", [])
+    step = commands[0] if commands else STEP_OF_LABEL.get(name)
     return StatusInfo(
         name=name,
-        internal_id=str(entry.get("internal_id", "")),
+        internal_id=entry["internal_id"],
         short=_short_name(name),
-        color=str(entry.get("color", "")),
-        description=str(entry.get("description", "")),
-        category=cast(Category, category) if category in _CATEGORIES else None,
-        default=bool(entry.get("default", False)),
-        attention=_attention(entry.get("attention")),
-        failure=bool(entry.get("failure", False)),
+        color=entry["color"],
+        description=entry["description"],
+        category=cast(Category, entry["category"]),
+        default=entry.get("default", False),
+        attention=cast(AttentionLevel | None, entry.get("attention")),
+        failure=entry.get("failure", False),
         session_eligible=bool(commands),
         step=step,
         flow=entry.get("flow"),
-        bots_follow_up=bool(entry.get("bots_follow_up", False)),
-        commands=tuple(str(command) for command in commands),
+        bots_follow_up=entry.get("bots_follow_up", False),
+        commands=tuple(commands),
     )
 
 
 def catalogue_from_config(config: Mapping[str, Any]) -> LabelCatalogue:
-    """Build the catalogue from a parsed ``labels.json`` dict.
+    """Validate ``config`` (ValueError on any broken rule), then build the catalogue.
 
     Returns:
         The ``workflow_labels`` entries by name, the ``default: true`` label's
         name, the ignore-label names, the ignore-label specs and the casefolded
-        favourite-label names.
+        favourite-label names. A rule of ``validate_labels_config`` broken
+        raises its ``ValueError`` instead.
     """
+    validate_labels_config(config)
     statuses = {
         info.name: info
-        for info in (_status_info(entry) for entry in config.get("workflow_labels", []))
+        for info in (_status_info(entry) for entry in config["workflow_labels"])
     }
-    default_status = next(
-        (info.name for info in statuses.values() if info.default), None
-    )
+    default_status = next(info.name for info in statuses.values() if info.default)
     return LabelCatalogue(
-        statuses=statuses,
+        statuses=MappingProxyType(statuses),
         default_status=default_status,
         ignore_labels=tuple(get_ignore_label_names(dict(config))),
-        ignore_specs=ignore_labels_by_name(dict(config)),
+        ignore_specs=MappingProxyType(ignore_labels_by_name(dict(config))),
         favourite_labels=frozenset(
             name.casefold() for name in get_favourite_label_names(dict(config))
         ),
     )
 
 
+@functools.cache
 def load_label_catalogue() -> LabelCatalogue:
-    """Load the catalogue from the bundled ``labels.json``.
+    """Return the bundled catalogue; read once per process, read-only.
 
     Returns:
-        The catalogue built by ``catalogue_from_config``.
+        The catalogue built by ``catalogue_from_config``; a bundled file that
+        breaks a rule raises its ``ValueError`` instead.
     """
     return catalogue_from_config(load_labels_config(get_labels_config_path()))

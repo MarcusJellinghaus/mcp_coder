@@ -33,7 +33,7 @@ def _status(eligible: bool = True) -> StatusInfo:
         short="created",
         color="ffffff",
         description="",
-        category=None,
+        category="human_action",
         default=True,
         session_eligible=eligible,
     )

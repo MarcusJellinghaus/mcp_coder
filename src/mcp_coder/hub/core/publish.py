@@ -1,6 +1,6 @@
 """Publish pipeline: from the engine state to one ``HubSnapshot``.
 
-Pure apart from reading the bundled ``labels.json`` once per publish. Stages:
+Pure apart from using the label catalogue (loaded once per process). Stages:
 Show filter → label catalogue → link index → pre-assess pass (``STATUS_ROWS``)
 → ``AssessContext`` → row selectors → ``assess_row`` → first-seen statuses →
 highlight + render values → PR rows (``OPEN_PRS``, never dimmed) → Show +

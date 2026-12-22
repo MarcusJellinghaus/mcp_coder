@@ -59,12 +59,7 @@ def statuses_in_flow_order(catalogue: LabelCatalogue) -> tuple[StatusInfo, ...]:
 
 
 def actor_text(info: StatusInfo) -> str:
-    """Return who acts on the status, e.g. ``"human, bots follow up"``.
-
-    Empty for a label without a category.
-    """
-    if info.category is None:
-        return ""
+    """Return who acts on the status, e.g. ``"human, bots follow up"``."""
     words = ACTORS[info.category]
     if info.bots_follow_up:
         words += ", bots follow up"

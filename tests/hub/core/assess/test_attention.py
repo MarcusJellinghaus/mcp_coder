@@ -59,6 +59,7 @@ def _label(
 def _config(code_review: str | None = None) -> dict[str, Any]:
     return {
         "workflow_labels": [
+            {**_label("created", "status-01:created", "human_action"), "default": True},
             _label("code_review", S07, "human_action", code_review),
             _label("pr_created", S10, "human_action"),
             _label("merge_conflict", S71, "bot_pickup", "yellow"),

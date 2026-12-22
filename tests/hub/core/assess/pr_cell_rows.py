@@ -45,7 +45,7 @@ def label_entry(internal_id: str, name: str, category: str) -> dict[str, Any]:
 
 CONFIG: dict[str, Any] = {
     "workflow_labels": [
-        label_entry("created", S01, "human_action"),
+        {**label_entry("created", S01, "human_action"), "default": True},
         label_entry("code_review", S07, "human_action"),
         label_entry("pr_created", S10, "human_action"),
         label_entry("merge_conflict", S71, "bot_pickup"),

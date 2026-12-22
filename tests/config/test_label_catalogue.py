@@ -2,18 +2,17 @@
 
 from __future__ import annotations
 
-import logging
 from typing import Any
 
 import pytest
 
-from mcp_coder.config import label_config
 from mcp_coder.config.label_config import (
     catalogue_from_config,
     get_labels_config_path,
     load_label_catalogue,
     load_labels_config,
 )
+from tests.label_data import minimal_labels_config
 
 CONFIG: dict[str, Any] = {
     "workflow_labels": [
@@ -82,11 +81,36 @@ def test_short_name() -> None:
     }
 
 
-def test_no_default_status() -> None:
-    config = {"workflow_labels": [CONFIG["workflow_labels"][2]]}
-    catalogue = catalogue_from_config(config)
-    assert catalogue.default_status is None
-    assert catalogue.ignore_labels == ()
+def test_default_status_is_the_default_entry() -> None:
+    config = minimal_labels_config()
+    config["workflow_labels"][0]["default"] = False
+    config["workflow_labels"][2]["default"] = True
+    assert catalogue_from_config(config).default_status == "status-03:planning"
+
+
+def test_ignore_labels_empty_without_key() -> None:
+    config = minimal_labels_config()
+    del config["ignore_labels"]
+    assert catalogue_from_config(config).ignore_labels == ()
+
+
+def test_statuses_in_file_order() -> None:
+    names = [entry["name"] for entry in CONFIG["workflow_labels"]]
+    assert list(catalogue_from_config(CONFIG).statuses) == names
+
+
+def test_mappings_are_read_only() -> None:
+    catalogue = catalogue_from_config(minimal_labels_config())
+    created = catalogue.statuses["status-01:created"]
+    blocked = catalogue.ignore_specs["blocked"]
+    with pytest.raises(TypeError):
+        catalogue.statuses["status-99:new"] = created  # type: ignore[index]
+    with pytest.raises(TypeError):
+        catalogue.ignore_specs["new"] = blocked  # type: ignore[index]
+
+
+def test_load_label_catalogue_is_cached() -> None:
+    assert load_label_catalogue() is load_label_catalogue()
 
 
 def test_favourite_labels_casefolded() -> None:
@@ -141,40 +165,6 @@ def test_attention_read_from_config() -> None:
     assert created.attention is None
 
 
-def test_unknown_attention_logged_once(
-    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
-) -> None:
-    monkeypatch.setattr(label_config, "_logged_attention", set())
-    with caplog.at_level(logging.WARNING, logger=label_config.__name__):
-        first = catalogue_from_config(_attention_config("orange"))
-        catalogue_from_config(_attention_config("orange"))
-    info = first.status("status-99f:merge-failed")
-    assert info is not None
-    assert info.attention is None
-    messages = [r.getMessage() for r in caplog.records if "orange" in r.getMessage()]
-    assert messages == ["labels.json: unknown attention 'orange', ignored"]
-
-
-def test_non_string_attention_reads_as_none(
-    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
-) -> None:
-    monkeypatch.setattr(label_config, "_logged_attention", set())
-    with caplog.at_level(logging.WARNING, logger=label_config.__name__):
-        catalogue = catalogue_from_config(_attention_config(["red"]))
-    info = catalogue.status("status-99f:merge-failed")
-    assert info is not None
-    assert info.attention is None
-    assert "unknown attention ['red']" in caplog.text
-
-
-def test_attention_without_internal_id_does_not_raise() -> None:
-    config = _attention_config("red")
-    del config["workflow_labels"][0]["internal_id"]
-    info = catalogue_from_config(config).status("status-99f:merge-failed")
-    assert info is not None
-    assert info.attention == "red"
-
-
 def _flag_config(**extra: Any) -> dict[str, Any]:
     entry: dict[str, Any] = {
         "internal_id": "implementing_failed",
@@ -184,7 +174,9 @@ def _flag_config(**extra: Any) -> dict[str, Any]:
         "category": "human_action",
         **extra,
     }
-    return {"workflow_labels": [entry]}
+    config = minimal_labels_config()
+    config["workflow_labels"].append(entry)
+    return config
 
 
 @pytest.mark.parametrize(
@@ -258,7 +250,7 @@ def test_step_is_the_first_command() -> None:
 
 def test_ignore_specs_keyed_lower_case() -> None:
     config: dict[str, Any] = {
-        "workflow_labels": [],
+        **minimal_labels_config(),
         "ignore_labels": [
             {"name": "Epic", "color": "5319e7", "description": "Epic", "epic": True},
             {"name": "wait", "color": "cccccc", "description": "Waiting"},
@@ -275,7 +267,7 @@ def test_ignore_specs_keyed_lower_case() -> None:
 
 
 _IGNORE_STATUS_CONFIG: dict[str, Any] = {
-    "workflow_labels": [],
+    **minimal_labels_config(),
     "ignore_labels": [
         {
             "name": "Overview",
@@ -323,8 +315,9 @@ def test_ignore_status_label_none_without_a_flagged_label(
 
 
 def test_ignore_specs_empty_without_ignore_labels() -> None:
-    catalogue = catalogue_from_config({"workflow_labels": []})
-    assert not catalogue.ignore_specs
+    config = minimal_labels_config()
+    del config["ignore_labels"]
+    assert not catalogue_from_config(config).ignore_specs
 
 
 def test_bundled_catalogue_flags() -> None:

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
 
 from mcp_coder.config.label_config import (
@@ -181,16 +183,28 @@ def test_statuses_in_flow_order_covers_the_real_catalogue() -> None:
     assert all(info.flow is None for info in ordered[len(flows) :])
 
 
+def _entry(name: str, **extra: Any) -> dict[str, Any]:
+    return {
+        "internal_id": name,
+        "name": name,
+        "color": "ffffff",
+        "description": name,
+        "category": "human_action",
+        **extra,
+    }
+
+
 def test_statuses_in_flow_order_keeps_file_order_on_ties_and_puts_no_flow_last() -> (
     None
 ):
     catalogue = catalogue_from_config(
         {
             "workflow_labels": [
-                {"name": "status-a", "flow": 20},
-                {"name": "status-d"},
-                {"name": "status-b", "flow": 10},
-                {"name": "status-c", "flow": 10},
+                _entry("status-a", flow=20, default=True),
+                _entry("status-d"),
+                # Only failure labels may share a flow value.
+                _entry("status-b", flow=10, failure=True),
+                _entry("status-c", flow=10, failure=True),
             ]
         }
     )
@@ -198,7 +212,7 @@ def test_statuses_in_flow_order_keeps_file_order_on_ties_and_puts_no_flow_last()
     assert names == ["status-b", "status-c", "status-a", "status-d"]
 
 
-def _status(category: Category | None, *, bots_follow_up: bool = False) -> StatusInfo:
+def _status(category: Category, *, bots_follow_up: bool = False) -> StatusInfo:
     return StatusInfo(
         name="status-01:x",
         internal_id="x",
@@ -218,9 +232,8 @@ def _status(category: Category | None, *, bots_follow_up: bool = False) -> Statu
         (_status("bot_pickup"), "bot (queued)"),
         (_status("bot_busy"), "bot (running)"),
         (_status("human_action", bots_follow_up=True), "human, bots follow up"),
-        (_status(None), ""),
     ],
-    ids=["human", "queued", "running", "follow-up", "none"],
+    ids=["human", "queued", "running", "follow-up"],
 )
 def test_actor_text(info: StatusInfo, expected: str) -> None:
     assert actor_text(info) == expected
