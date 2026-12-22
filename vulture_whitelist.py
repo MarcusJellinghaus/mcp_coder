@@ -279,6 +279,15 @@ _.fixture_mocks
 _._pr_manager
 _._feedback_mock
 
+# tests/workflow_steps/test_merge_check.py - Fixtures registered via
+# @pytest.fixture(name=...), never requested by function name
+_._calls_fixture
+_._real_gate_fixture
+
+# dispatch_workflow in coordinator/core.py keeps the parameter for its keyword
+# callers but does not read it
+_.workflow_name
+
 # cli/commands/test_issue_timeline.py - Fixtures registered under alias
 # name="fake_load" / "resolve" / "identifier", never requested by function name
 _.fake_load_fixture
