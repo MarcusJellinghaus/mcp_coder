@@ -13,7 +13,7 @@
 - `src/mcp_coder/llm/providers/langchain/_mcp_tools.py` — new `discover_tools`; module docstring
 - `src/mcp_coder/llm/providers/langchain/agent.py` — tool loading in `run_agent_stream`
 - `src/mcp_coder/llm/providers/langchain/mcp_manager.py`
-- `tests/llm/providers/langchain/test_discover_tools.py` (new)
+- `tests/llm/providers/langchain/test_mcp_tools.py` (new)
 - `tests/llm/providers/langchain/test_tool_build_helper.py`
 - `tests/llm/test_mcp_manager.py`
 
@@ -89,7 +89,7 @@ stamping: only `MCPManager` stamps `mcp_canonical_name`, so tools from the
 
 ## TESTS
 
-- `tests/llm/providers/langchain/test_discover_tools.py` (new), with the mocked client
+- `tests/llm/providers/langchain/test_mcp_tools.py` (new; the test file of `_mcp_tools.py`), with the mocked client
   shape already used in `test_tool_build_helper.py`:
   - two servers → names and pairs in order; the raw tool is paired with its converted tool
   - interceptors are forwarded as the 4th positional argument; `None` by default

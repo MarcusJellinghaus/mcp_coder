@@ -62,7 +62,7 @@ def _consume(
   conditioned on its own setup, attach as the first statement in the `try`, detach
   before join, the `CancelledError` clause, the held-error comment).
 - `stream_in_thread` body order:
-  `clock = TurnClock(overall_timeout, bridge.pending or None)` (the clock starts before
+  `clock = TurnClock(overall_timeout, approval_bridge.pending if approval_bridge is not None else None)` (the clock starts before
   `attach()`) → `try:` attach → start thread running
   `asyncio.run(_produce(make_stream(cancel), q, errors))` → `yield from _consume(...)`
   → `except GeneratorExit: cancel.set(); cancelled = True` → `finally:` detach (if

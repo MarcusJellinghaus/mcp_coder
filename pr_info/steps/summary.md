@@ -129,7 +129,7 @@ _ask_agent_stream(...)                      # sync generator, signature unchange
 | `src/mcp_coder/llm/providers/langchain/_agent_events.py` | 6 |
 | `src/mcp_coder/llm/providers/langchain/_turn_clock.py` | 7 |
 | `src/mcp_coder/llm/providers/langchain/_thread_stream.py` | 8 |
-| `tests/llm/providers/langchain/test_discover_tools.py` | 5 |
+| `tests/llm/providers/langchain/test_mcp_tools.py` | 5 |
 | `tests/llm/providers/langchain/test_agent_events.py` | 6 |
 | `tests/llm/providers/langchain/test_turn_clock.py` | 7 |
 | `tests/llm/providers/langchain/test_thread_stream.py` | 8 |
