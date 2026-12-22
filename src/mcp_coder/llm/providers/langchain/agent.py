@@ -22,7 +22,7 @@ from ._mcp_tools import (
     _format_launch_error,
     _load_mcp_server_config,
 )
-from ._messages import assemble_messages, serialize_messages
+from ._messages import assemble_messages, serialize_messages, text_parts
 from ._product import BASE_EXTRA
 from ._usage import _extract_usage, _sum_usage
 
@@ -162,18 +162,11 @@ def _summarize_messages(messages: list[Any]) -> tuple[str, dict[str, Any]]:
     from langchain_core.messages import AIMessage, ToolMessage
 
     # Extract final text from the last AIMessage. Some backends (Anthropic)
-    # return content as a list of blocks; join its text blocks, as the stream does.
+    # return content as a list of blocks; join its text parts, as the stream does.
     final_text = ""
     for msg in reversed(messages):
         if isinstance(msg, AIMessage):
-            if isinstance(msg.content, str):
-                final_text = msg.content
-            else:
-                final_text = "".join(
-                    str(block.get("text", ""))
-                    for block in msg.content
-                    if isinstance(block, dict) and block.get("type") == "text"
-                )
+            final_text = "".join(text_parts(msg.content))
             break
 
     agent_steps = 0
@@ -400,17 +393,11 @@ async def run_agent_stream(  # noqa: C901  # complexity baseline, #1892
 
             if event_kind == "on_chat_model_stream":
                 chunk = event.get("data", {}).get("chunk")
-                content = chunk.content if chunk else ""
-                if isinstance(content, str) and content:
-                    accumulated_text += content
-                    yield {"type": "text_delta", "text": content}
-                elif isinstance(content, list):
-                    for block in content:
-                        if isinstance(block, dict) and block.get("type") == "text":
-                            text = block.get("text", "")
-                            if text:
-                                accumulated_text += text
-                                yield {"type": "text_delta", "text": text}
+                for text in text_parts(chunk.content if chunk else ""):
+                    # The agent stream never emits empty deltas.
+                    if text:
+                        accumulated_text += text
+                        yield {"type": "text_delta", "text": text}
 
             elif event_kind == "on_tool_start":
                 run_id = event.get("run_id", "")

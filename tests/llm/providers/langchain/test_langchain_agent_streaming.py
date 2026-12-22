@@ -116,6 +116,34 @@ class TestRunAgentStream:
         assert len(text_deltas) == 1
         assert text_deltas[0]["text"] == "Hello"
 
+    async def test_text_delta_bare_string_in_content_list(self) -> None:
+        """A bare string in a content list yields its own text_delta."""
+        chunk = MagicMock()
+        chunk.content = ["a", {"type": "text", "text": "b"}]
+        events: list[dict[str, object]] = [
+            {
+                "event": "on_chat_model_stream",
+                "data": {"chunk": chunk},
+                "run_id": "r1",
+                "name": "model",
+            },
+        ]
+        with _patch_run_agent_stream(events):
+            from mcp_coder.llm.providers.langchain.agent import run_agent_stream
+
+            result = [
+                e
+                async for e in run_agent_stream(
+                    question="Hi",
+                    chat_model=MagicMock(),
+                    messages=[],
+                    mcp_config_path="/tmp/mcp.json",
+                    session_id="s1",
+                )
+            ]
+        text_deltas = [e["text"] for e in result if e["type"] == "text_delta"]
+        assert text_deltas == ["a", "b"]
+
     async def test_tool_use_start_from_on_tool_start(self) -> None:
         """on_tool_start events become tool_use_start StreamEvents."""
         events: list[dict[str, object]] = [

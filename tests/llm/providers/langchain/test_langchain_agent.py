@@ -354,3 +354,12 @@ class TestSummarizeMessagesFinalText:
         )
         final_text, _ = _summarize_messages([msg])
         assert final_text == "Hello world"
+
+    def test_bare_string_in_content_list_is_kept(self) -> None:
+        """A bare string inside a content list is text, as langchain's ``.text``."""
+        messages_mod = pytest.importorskip("langchain_core.messages")
+        msg = messages_mod.AIMessage(
+            content=["Hello ", {"type": "text", "text": "world"}]
+        )
+        final_text, _ = _summarize_messages([msg])
+        assert final_text == "Hello world"
