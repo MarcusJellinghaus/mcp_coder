@@ -22,13 +22,13 @@ instructions and none of the gating below applies. Baseline: Claude Code 2.1.317
 | `commit-pusher` | plan / implementation review supervisors, `epic_run` | `git_commit`, `git_push` | inline allow | none | – (reads `commit_push/SKILL.md`) |
 | `issue-updater` | `issue_analyse_supervisor`, `epic_run` | `github_issue_edit`, file tools | inline allow | none — `.scratch/` by instruction | – (reads `issue_update/SKILL.md`) |
 | `issue-approver` | `issue_analyse_supervisor`, `epic_run` | `github_issue_set_status` | inline allow | none | – (reads `issue_approve/SKILL.md`) |
-| `epic-run-operator` | `epic_run` | `Bash` (merge-pr only, optionally with `--repo`), `git_branch`, `git_branch_delete`, `github_issue_set_status` | script allow | none — one operation per launch prompt | – |
+| `epic-run-operator` | `epic_run` | `Bash` (merge-pr only, optionally with `--repo`), `git_branch`, `git_branch_delete`, `github_issue_set_status` | command allow | none — one operation per launch prompt | – |
 
 Extra tools = beyond the MCP read tools and mcp-tools-py. Inline allow = the one-line
-frontmatter `PreToolUse` hook below, matcher = the agent's GitHub / git write tools. Script
-allow = a hook script deciding per call (`epic-run-operator`); matcher = its extra tools,
-`Bash` included. Enforcing a write limit would need a hook with path parsing; the paths are
-instructions.
+frontmatter `PreToolUse` hook below, matcher = the agent's GitHub / git write tools. Command
+allow = the `mcp-coder gh-tool epic-run-hook` command deciding per call (`epic-run-operator`);
+matcher = its extra tools, `Bash` included. Enforcing a write limit would need a hook with
+path parsing; the paths are instructions.
 
 None has `Skill` or `permissionMode`; only `epic-run-operator` has `Bash`, and its hook allows
 a single command. None has GitHub or git write tools beyond
@@ -103,16 +103,17 @@ No script, nothing extra to deploy; the command runs in Git Bash on Windows (no 
 key needed). A frontmatter hook fires only for its own agent, so the global allow list stays
 narrow.
 
-**Script hook (`epic-run-operator`).** Its matcher names its four extras (`Bash`,
-`git_branch`, `git_branch_delete`, `github_issue_set_status`); the command, single-quoted in
-the YAML, runs a script instead of `echo`:
+**Command hook (`epic-run-operator`).** Its matcher names its four extras (`Bash`,
+`git_branch`, `git_branch_delete`, `github_issue_set_status`); the command runs an mcp-coder
+command instead of `echo`:
 
 ```yaml
-command: '"${CLAUDE_PROJECT_DIR}/.venv/Scripts/python.exe" "${CLAUDE_PROJECT_DIR}/tools/hooks/epic_run_operator_allow.py"'
+command: "mcp-coder gh-tool epic-run-hook"
 ```
 
-The script allows the three MCP tools, and `Bash` only when `re.fullmatch(pattern, command)`
-matches one of three patterns:
+No path and no interpreter: it runs through the installed mcp-coder, so it needs `mcp-coder`
+on `PATH`. The command allows the three MCP tools, and `Bash` only when
+`re.fullmatch(pattern, command)` matches one of three patterns:
 
 ```python
 # local checkout
@@ -135,7 +136,11 @@ included, is denied with a reason: JSON with `permissionDecision: "deny"` on std
 Without that, normal permission handling would auto-accept a read-only command such as
 `echo`. Other tools get no decision. It reads
 stdin as UTF-8 bytes; the input fields `tool_name` and `tool_input.command` follow Claude
-Code's hooks reference. Unit-tested in `tests/tools/hooks/test_epic_run_operator_allow.py`.
+Code's hooks reference. Tested in `tests/cli/commands/test_epic_run_hook.py`.
+
+An installed mcp-coder too old to know the command exits 2 with `invalid choice`: the call is
+blocked, never allowed. Exit 1 or 127 (incomplete install, `mcp-coder` missing) is a
+non-blocking error, so normal permission handling applies.
 
 - **Why the redirect:** a background task's completion notice gives the agent only the exit
   code, so the operator reads the result from the log with `read_file` (live test, #1724).
@@ -164,11 +169,13 @@ Do not treat any of the following as enforced:
   agent with file write tools could edit another agent's hook. Write limits would need a
   hook with path parsing ([#1434](https://github.com/MarcusJellinghaus/mcp_coder/issues/1434)).
 - **Edits take a restart.** Changes to an agent file apply only after a session restart.
-  The hook **script** is the exception: it is live-editable through MCP and applies on its
-  next call; CI's `WATCH_LIST` flags changes under `tools/hooks/`.
+  The hook **command**'s logic is the installed mcp-coder's, also in the mcp_coder checkout:
+  a change applies only after the tool env is updated, not on its next call; CI's
+  `WATCH_LIST` flags changes to `src/mcp_coder/cli/commands/epic_run_hook.py`.
 - **`tools:` cannot narrow `Bash`.** Agent `tools:` takes bare tool names, so any shell limit
-  stated in an agent body would be prose; only a script hook can narrow it.
-  `epic-run-operator` relies on its script; the agents with an inline allow have no `Bash`.
+  stated in an agent body would be prose; only a hook that decides per call can narrow it.
+  `epic-run-operator` relies on its hook command; the agents with an inline allow have no
+  `Bash`.
 - **The status hook allows any status on any repo.** The transition limits (`from_status`,
   the one named transition) are launch-prompt instructions.
 - **A "refuse unless launched by a supervisor" instruction would not help either.** The
@@ -235,5 +242,25 @@ together — the supervisors name agents that must exist.
 because their `tools:` are allow-listed there: copy those `allow` entries into the adopting
 repo's file, or every `issue-analyst` / `plan-engineer` / `code-engineer` call prompts and
 the supervisor loops stop being autonomous. The allow hooks of the privileged agents run
-only once the folder is trusted. `init` does not deploy `epic-run-operator` or `/epic_run`:
-both are mcp-coder-only, and the agent's hook script lives in `tools/hooks/` of mcp-coder.
+only once the folder is trusted. `init` deploys `epic-run-operator` and `/epic_run` too.
+
+**Running `/epic_run` in another repo** needs:
+
+- allow entries: `TaskStop`, `Bash(mcp-coder watch:*)`, `mcp__mcp-workspace__read_file`,
+  `mcp__mcp-workspace__read_reference_file` (the skill reads mcp_coder's docs through it),
+  `mcp__mcp-workspace__github_pr_view`, and those of the `issue-analyst` agent;
+- a `[coordinator.repos.*]` section for the repo, and Jenkins, in the user config;
+- a trusted folder — frontmatter hooks don't run in an untrusted one;
+- the current workflow labels, including `status-01b`;
+- token scopes for merging;
+- an mcp-workspace version with the git-write tools;
+- `mcp-coder` on `PATH` (the launchers do this), recent enough to know
+  `gh-tool epic-run-hook`;
+- mcp_coder as a reference project — the skill reads its docs through `read_reference_file`;
+- default branch `main` — hard-coded in the skill's branch steps.
+
+A repo that allows `Bash(mcp-coder gh-tool:*)` also allows `merge-pr` in every session —
+narrow it to `Bash(mcp-coder gh-tool checkout-issue-branch:*)`. The settings files are
+protected: the user edits them. `merge-pr` stays out of `settings.local.json`: headless bot
+sessions load the same file. The skill is user-only (`disable-model-invocation`), so a repo
+without the bot workflow gets it without anything starting by itself.
