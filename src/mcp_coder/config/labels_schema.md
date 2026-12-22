@@ -10,6 +10,14 @@
 }
 ```
 
+## Loading
+
+`config/label_config.py` is the only reader of this file. `load_label_catalogue()` reads it
+once per process and returns a read-only `LabelCatalogue`. A file that breaks any rule
+(missing or mistyped field, unknown category, duplicate name or internal id, bad promotion
+target, …) fails to load as a whole with `ValueError`; nothing is skipped or guessed. Tests
+build their own catalogue from a dict with `catalogue_from_config`.
+
 ## Per-label Fields
 
 | Field | Type | Required | Description |
@@ -37,6 +45,8 @@
 | `display_name` | string | yes | Human-readable stage name |
 | `stage_short` | string | yes | Short stage key |
 | `commands` | list[str] | no | Slash commands to run in order. Absent = display-only (no session). |
+| `requires_branch` | bool | no | A session starts or restarts only when the issue has a linked branch. |
+| `color` | string | no | Colour word (e.g. `red`). Validated, not read by code. |
 
 ### `commands` field behavior
 

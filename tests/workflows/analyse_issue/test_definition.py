@@ -7,11 +7,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from mcp_coder.config.label_config import (
-    build_label_lookups,
-    get_labels_config_path,
-    load_labels_config,
-)
+from mcp_coder.config.label_config import load_label_catalogue
 from mcp_coder.workflow_utils.runtime import RunContext, WorkflowDefinition
 from mcp_coder.workflows.analyse_issue import definition
 from mcp_coder.workflows.analyse_issue.definition import (
@@ -29,9 +25,7 @@ from mcp_coder.workflows.analyse_issue.definition import (
 
 ISSUE_NUMBER = 42
 
-ID_TO_NAME = build_label_lookups(load_labels_config(get_labels_config_path()))[
-    "id_to_name"
-]
+LABELS = load_label_catalogue()
 
 
 @pytest.fixture(name="run")
@@ -57,7 +51,7 @@ def fixture_manager(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
 
 
 def _issue(state: str, label_id: str) -> dict[str, Any]:
-    return {"state": state, "labels": [ID_TO_NAME[label_id], "enhancement"]}
+    return {"state": state, "labels": [LABELS.by_id(label_id).name, "enhancement"]}
 
 
 @pytest.fixture(name="auto_run")
@@ -67,7 +61,7 @@ def fixture_auto_run(run: RunContext) -> RunContext:
 
 @pytest.mark.parametrize("label_id", [BUSY_LABEL_ID, BUSY_AUTO_LABEL_ID])
 def test_busy_label_name(label_id: str) -> None:
-    assert busy_label_name(label_id) == ID_TO_NAME[label_id]
+    assert busy_label_name(label_id) == LABELS.by_id(label_id).name
 
 
 def test_busy_auto_label_name_is_11ai() -> None:
@@ -112,7 +106,7 @@ class TestCommandSourceLabelIds:
             QUEUED_AUTO_LABEL_ID,
             BUSY_AUTO_LABEL_ID,
         ):
-            assert label_id in ID_TO_NAME
+            assert LABELS.by_id(label_id).internal_id == label_id
 
 
 class TestStillBusy:

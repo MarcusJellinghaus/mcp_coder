@@ -4,13 +4,7 @@ import json
 import logging
 import re
 from pathlib import Path
-from typing import Any, cast
 
-from ...config.label_config import (
-    build_label_lookups,
-    get_labels_config_path,
-    load_labels_config,
-)
 from ...mcp_workspace_github import RepoIdentifier, get_authenticated_username
 from ...utils.user_config import get_config_file_path, get_config_values, load_config
 from .types import (
@@ -20,46 +14,6 @@ from .types import (
 )
 
 logger = logging.getLogger(__name__)
-
-
-def _load_labels_config() -> dict[str, Any]:
-    """Load labels configuration from bundled package config.
-
-    Returns:
-        Labels config dict with workflow_labels and ignore_labels
-    """
-    result: dict[str, Any] = load_labels_config(get_labels_config_path())
-    return result
-
-
-def get_vscodeclaude_config(status: str) -> dict[str, Any] | None:
-    """Get vscodeclaude config for a status label.
-
-    Shared helper used by workspace.py, helpers.py, and issues.py.
-
-    Args:
-        status: Status label like "status-07:code-review"
-
-    Returns:
-        vscodeclaude config dict or None if not found
-    """
-    labels_config = _load_labels_config()
-    for label in labels_config["workflow_labels"]:
-        if label["name"] == status and "vscodeclaude" in label:
-            return cast(dict[str, Any], label["vscodeclaude"])
-    return None
-
-
-def get_status_internal_id(status: str) -> str | None:
-    """Return the ``internal_id`` of the workflow label named ``status``.
-
-    Args:
-        status: Status label like "status-11q:issue-your-turn"
-
-    Returns:
-        The label's internal_id, or None if no workflow label has that name
-    """
-    return build_label_lookups(_load_labels_config())["name_to_id"].get(status)
 
 
 def load_vscodeclaude_config() -> VSCodeClaudeConfig:

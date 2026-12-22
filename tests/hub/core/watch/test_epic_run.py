@@ -7,8 +7,8 @@ from typing import cast
 
 import pytest
 
+from mcp_coder.config.label_config import load_label_catalogue
 from mcp_coder.hub.core.assess.pr_cell import PrCell
-from mcp_coder.hub.core.labels import load_label_catalogue
 from mcp_coder.hub.core.model import IssueKey, LinkIndex
 from mcp_coder.hub.core.watch.epic import entry_name
 from mcp_coder.hub.core.watch.epic_run import (

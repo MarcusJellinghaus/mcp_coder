@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
+from mcp_coder.config.label_config import load_label_catalogue
 from mcp_coder.hub.core.assess.base import RowDraft
 from mcp_coder.hub.core.assess.work_order import (
     WORK_ORDER,
     WorkOrderCell,
     WorkOrderContributor,
 )
-from mcp_coder.hub.core.labels import load_label_catalogue
 from mcp_coder.hub.core.model import LinkIndex, WorkOrder
 from tests.hub.builders import DEFAULT_REPO, make_context, make_issue, make_row_facts
 

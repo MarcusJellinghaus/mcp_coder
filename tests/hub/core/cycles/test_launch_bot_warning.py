@@ -11,6 +11,7 @@ from typing import Any
 
 import pytest
 
+from mcp_coder.config.label_config import LabelCatalogue, catalogue_from_config
 from mcp_coder.hub.core.cycles import launch_bot
 from mcp_coder.hub.core.cycles.base import CycleContext
 from mcp_coder.hub.core.cycles.bot_summary import BOT_SUMMARY, BotSummary
@@ -48,6 +49,7 @@ from tests.hub.core.cycles.conftest import (
     FakeDispatch,
     bot_messages,
 )
+from tests.label_data import minimal_labels_config
 
 S05 = "status-05:plan-ready"
 S06 = "status-06:implementing"
@@ -134,12 +136,14 @@ LOCK_WARNING = (
 
 @pytest.fixture(name="ignore_labels")
 def fixture_ignore_labels(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Labels config with the ignore label ``wait``."""
+    """Label catalogue with the ignore label ``wait``."""
     config: dict[str, Any] = {
-        "workflow_labels": [],
-        "ignore_labels": [{"name": "wait"}],
+        **minimal_labels_config(),
+        "ignore_labels": [{"name": "wait", "color": "cccccc", "description": "d"}],
     }
-    monkeypatch.setattr(launch_bot, "load_labels_config", lambda _path: config)
+    monkeypatch.setattr(
+        launch_bot, "load_label_catalogue", lambda: catalogue_from_config(config)
+    )
 
 
 # --- lock held -------------------------------------------------------------
@@ -270,10 +274,10 @@ def test_carry_over_without_pickup_issues_clears_the_waiting_warning(
 def test_broken_labels_config_skips_the_waiting_rule_on_carry_over(
     clock: Clock, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    def broken(_path: Any) -> dict[str, Any]:
-        raise ValueError("Configuration missing required key: 'workflow_labels'")
+    def broken() -> LabelCatalogue:
+        raise ValueError("'workflow_labels' must be a list")
 
-    monkeypatch.setattr(launch_bot, "load_labels_config", broken)
+    monkeypatch.setattr(launch_bot, "load_label_catalogue", broken)
     cycle = LaunchBotCycle(FakeDispatch(_skipped()), FakeClientFactory())
     first = _summary(cycle.run(_ctx(PENDING, requested=True, executors=IDLE)))
     clock.now = START + timedelta(seconds=30)  # inside the back-off: carry-over

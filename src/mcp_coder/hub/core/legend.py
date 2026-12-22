@@ -13,6 +13,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from mcp_coder.config.label_config import LabelCatalogue, StatusInfo
+
 from .assess.epic import progress_text
 from .assess.interactive_session import SESSION_OPEN, SESSION_UNKNOWN
 from .assess.next_action import NO_ACTION
@@ -32,7 +34,6 @@ from .columns.jenkins import FAILURE_MARK, JENKINS_COLUMN, SUCCESS_MARK
 from .columns.session import SESSION_COLUMN
 from .columns.turn import TURN_COLUMN, TURN_MEANINGS, TURN_ORDER
 from .columns.work_order import WORK_ORDER_COLUMN, order_text
-from .labels import LabelCatalogue, StatusInfo
 from .notify import ATTENTION_MARKER
 
 ACTORS: dict[str, str] = {
@@ -58,12 +59,7 @@ def statuses_in_flow_order(catalogue: LabelCatalogue) -> tuple[StatusInfo, ...]:
 
 
 def actor_text(info: StatusInfo) -> str:
-    """Return who acts on the status, e.g. ``"human, bots follow up"``.
-
-    Empty for a label without a category.
-    """
-    if info.category is None:
-        return ""
+    """Return who acts on the status, e.g. ``"human, bots follow up"``."""
     words = ACTORS[info.category]
     if info.bots_follow_up:
         words += ", bots follow up"

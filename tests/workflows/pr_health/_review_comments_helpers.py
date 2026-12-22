@@ -135,30 +135,6 @@ def _make_issue(number: int) -> IssueData:
     )
 
 
-MOCK_REVIEW_LABELS_CONFIG: dict[str, Any] = {
-    "workflow_labels": [
-        {
-            "internal_id": "pr_created",
-            "name": "status-10:pr-created",
-            "color": "8b5cf6",
-            "description": "Pull request created, awaiting approval/merge",
-            "category": "human_action",
-        },
-        {
-            "internal_id": "pr_review_comments",
-            "name": "status-91:pr-review-comments",
-            "color": "b60205",
-            "description": (
-                "PR has new review comments, unresolved threads, or a "
-                "changes-requested review"
-            ),
-            "category": "human_action",
-        },
-    ],
-    "ignore_labels": [],
-}
-
-
 def _assess(
     feedback: dict[str, Any] | None = None,
     *,

@@ -21,9 +21,9 @@ from typing import Any, cast
 
 import pytest
 
+from mcp_coder.config.label_config import load_label_catalogue
 from mcp_coder.hub.core.app import WatchScope, build_watch_engine
 from mcp_coder.hub.core.engine import HubEngine
-from mcp_coder.hub.core.labels import load_label_catalogue
 from mcp_coder.hub.core.model import HubSnapshot, IssueKey
 from mcp_coder.hub.core.repos import RepoName, RepoRef, RepoRegistry
 from mcp_coder.hub.core.settings import SETTINGS_VERSION, SETTINGS_VERSION_KEY

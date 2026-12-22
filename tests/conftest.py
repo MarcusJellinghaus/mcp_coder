@@ -8,7 +8,6 @@ import shutil
 import sys
 import tempfile
 from collections.abc import Callable, Generator, Iterable
-from importlib.resources.abc import Traversable
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -95,14 +94,6 @@ def pytest_sessionfinish(session: pytest.Session) -> None:
             )
     if unrun and session.exitstatus == pytest.ExitCode.OK:
         session.exitstatus = pytest.ExitCode.TESTS_FAILED
-
-
-@pytest.fixture
-def labels_config_path() -> Path | Traversable:
-    """Get the path to the labels configuration file."""
-    from mcp_coder.config.label_config import get_labels_config_path
-
-    return get_labels_config_path()
 
 
 @pytest.fixture

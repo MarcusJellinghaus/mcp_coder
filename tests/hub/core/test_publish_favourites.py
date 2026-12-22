@@ -7,10 +7,10 @@ from typing import Any
 
 import pytest
 
+from mcp_coder.config.label_config import LabelCatalogue, load_label_catalogue
 from mcp_coder.hub.core import publish
 from mcp_coder.hub.core.assess import CONTRIBUTORS
 from mcp_coder.hub.core.groups import FAVOURITES_KEY, FlatGrouper
-from mcp_coder.hub.core.labels import LabelCatalogue, load_label_catalogue
 from mcp_coder.hub.core.model import (
     Fact,
     IssueKey,

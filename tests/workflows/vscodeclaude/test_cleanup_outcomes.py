@@ -313,9 +313,6 @@ class TestRemoveMissingOnceAcrossCleanupAndRestart:
             "mcp_coder.workflows.vscodeclaude.session_restart._get_configured_repos",
             lambda: {"owner/repo"},
         )
-        monkeypatch.setattr(
-            "mcp_coder.workflows.vscodeclaude.session_restart.get_ignore_labels", set
-        )
         folder = tmp_path / "gone"
         sessions_file = tmp_path / "sessions.json"
         _patch_sessions_file(

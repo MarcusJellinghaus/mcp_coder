@@ -6,7 +6,7 @@ from typing import Any
 
 import pytest
 
-from mcp_coder.config.label_config import get_labels_config_path, load_labels_config
+from mcp_coder.config.label_config import StatusInfo, load_label_catalogue
 from mcp_coder.hub.core.actions import ACTIONS
 from mcp_coder.hub.core.actions import update_branch as update_branch_action
 from mcp_coder.hub.core.actions.base import ActionContext
@@ -18,7 +18,6 @@ from mcp_coder.hub.core.assess.pr_cell import (
     PR_SAME_REPO,
     PrCell,
 )
-from mcp_coder.hub.core.labels import StatusInfo, catalogue_from_config
 from mcp_coder.hub.core.model import CellMap, RowView
 from mcp_coder.hub.core.options import HubOptions
 from mcp_coder.hub.core.pr_rows import PR_AUTHOR
@@ -27,7 +26,7 @@ from mcp_coder.hub.core.sources.pr_health import SOURCE_NAME
 from mcp_coder.mcp_workspace_github import UpdateBranchResult
 from tests.hub.builders import DEFAULT_REPO, make_registry, make_row, make_snapshot
 
-REAL = catalogue_from_config(load_labels_config(get_labels_config_path()))
+REAL = load_label_catalogue()
 SHA = "0123456789abcdef0123456789abcdef01234567"
 REPO_URL = "https://github.com/owner/repo"
 REFUSED = "Update refused (422): expected head sha didn't match"

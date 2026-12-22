@@ -31,7 +31,7 @@ def rank_of(facts: RowFacts, ctx: AssessContext, draft: RowDraft) -> tuple[int, 
     if issue is None:
         return (5, 0)
     status, key = draft.status, facts.key
-    no_ignore = not ignore_reasons(issue["labels"], False, ctx.labels.ignore_labels)
+    no_ignore = not ignore_reasons(issue["labels"], False, ctx.labels)
     if (
         issue["state"] == "open"
         and status is not None

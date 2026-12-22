@@ -4,6 +4,8 @@ import dataclasses
 
 import pytest
 
+from mcp_coder.config.label_config import catalogue_from_config
+from mcp_coder.workflows.analyse_issue import approval as approval_module
 from mcp_coder.workflows.analyse_issue.approval import (
     ApprovalDecision,
     ApprovalFacts,
@@ -12,6 +14,7 @@ from mcp_coder.workflows.analyse_issue.approval import (
     decide_approval,
 )
 from mcp_coder.workflows.analyse_issue.definition import SUCCESS_LABEL_ID
+from tests.label_data import minimal_labels_config
 
 TO_ID = "awaiting_planning"
 BLOCKED_ID = "analysed_awaiting_blocker"
@@ -91,6 +94,27 @@ def test_approval_targets_reads_promotions_of_your_turn() -> None:
         "awaiting_planning",
         "analysed_awaiting_blocker",
     )
+
+
+def test_approval_targets_without_blocked_target_raises(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    config = minimal_labels_config()
+    config["workflow_labels"].append(
+        {
+            "internal_id": SUCCESS_LABEL_ID,
+            "name": "status-01y:your-turn",
+            "color": "10b981",
+            "description": "Your turn",
+            "category": "human_action",
+            "promotes_to": "status-02:awaiting-planning",
+        }
+    )
+    monkeypatch.setattr(
+        approval_module, "load_label_catalogue", lambda: catalogue_from_config(config)
+    )
+    with pytest.raises(ValueError, match="status-01y:your-turn has no"):
+        approval_targets()
 
 
 def test_approval_line_approved_without_blockers() -> None:

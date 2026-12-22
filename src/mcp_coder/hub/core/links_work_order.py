@@ -6,11 +6,11 @@ import dataclasses
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
+from mcp_coder.config.label_config import LabelCatalogue
 from mcp_coder.mcp_workspace_github import IssueData
 from mcp_coder.workflow_utils.issue_helpers import has_open_blocker
 from mcp_coder.workflow_utils.work_order import rank_work, unit_weight
 
-from .labels import LabelCatalogue
 from .model import GroupKey, IssueKey, LinkIndex, WorkOrder
 from .repos import RepoRegistry
 

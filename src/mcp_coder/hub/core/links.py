@@ -7,11 +7,10 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from mcp_coder.jenkins_operations.console_log import status_labels
+from mcp_coder.config.label_config import LabelCatalogue, status_labels
 from mcp_coder.mcp_workspace_github import IssueData
 from mcp_coder.workflow_utils.issue_helpers import has_open_blocker, ignore_reasons
 
-from .labels import LabelCatalogue
 from .links_work_order import build_work_order
 from .model import GroupKey, IssueKey, LinkIndex
 from .repos import RepoRegistry
@@ -202,7 +201,7 @@ def _not_started(issue: IssueData, catalogue: LabelCatalogue) -> bool:
 
 def _label_held(issue: IssueData, catalogue: LabelCatalogue) -> bool:
     """Return whether the issue carries an ignore label."""
-    return bool(ignore_reasons(issue["labels"], False, catalogue.ignore_labels))
+    return bool(ignore_reasons(issue["labels"], False, catalogue))
 
 
 def build_work_groups(

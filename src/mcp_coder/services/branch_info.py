@@ -22,11 +22,13 @@ from mcp_coder.mcp_workspace_git import (
 )
 from mcp_coder.mcp_workspace_github import (
     IssueBranchManager,
+    IssueData,
     IssueManager,
     PullRequestManager,
     get_all_cached_issues,
     get_issue_cache_last_checked,
 )
+from mcp_coder.workflow_utils.issue_helpers import get_issue_status
 
 logger = logging.getLogger(__name__)
 
@@ -55,11 +57,8 @@ _EMPTY = BranchInfo(
 )
 
 
-def _pick_status_label(labels: list[str]) -> str | None:
-    for name in labels:
-        if name.startswith("status-"):
-            return name
-    return None
+def _pick_status_label(issue: IssueData) -> str | None:
+    return get_issue_status(issue) or None
 
 
 def get_branch_info(project_dir: Path) -> BranchInfo:
@@ -94,7 +93,7 @@ def get_branch_info(project_dir: Path) -> BranchInfo:
                 for issue in get_all_cached_issues(repo_id, issue_manager=issue_mgr):
                     if issue.get("number") == issue_number:
                         issue_title = issue.get("title")
-                        status_label = _pick_status_label(list(issue.get("labels", [])))
+                        status_label = _pick_status_label(issue)
                         break
         except Exception as exc:  # pylint: disable=broad-exception-caught
             logger.debug("Issue lookup failed: %s", exc)

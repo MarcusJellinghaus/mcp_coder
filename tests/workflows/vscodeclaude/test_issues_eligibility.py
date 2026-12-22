@@ -3,17 +3,48 @@ from unittest.mock import Mock
 
 import pytest
 
+from mcp_coder.config.label_config import catalogue_from_config, load_label_catalogue
 from mcp_coder.mcp_workspace_github import RepoIdentifier
-from mcp_coder.workflows.vscodeclaude.config import get_vscodeclaude_config
 from mcp_coder.workflows.vscodeclaude.issues import (
     _filter_eligible_vscodeclaude_issues,
     _is_issue_eligible,
     get_cached_eligible_vscodeclaude_issues,
     get_eligible_vscodeclaude_issues,
-    get_human_action_labels,
     is_status_eligible_for_session,
+    status_requires_linked_branch,
 )
 from tests.github_factories import BLOCKER_CASES, make_issue_data
+from tests.label_data import minimal_labels_config
+
+_CATALOGUE = "mcp_coder.workflows.vscodeclaude.issues.load_label_catalogue"
+
+_HUMAN_ACTION_EXTRA = {
+    "status-04:plan-review": "plan_review",
+    "status-07:code-review": "code_review",
+}
+
+
+def _patch_ignore_labels(monkeypatch: pytest.MonkeyPatch, *names: str) -> None:
+    """Make ``issues.load_label_catalogue`` return a catalogue ignoring ``names``.
+
+    Its workflow labels are the minimal ones plus the human-action labels
+    ``status-04:plan-review`` and ``status-07:code-review``.
+    """
+    config = minimal_labels_config()
+    config["workflow_labels"].extend(
+        {
+            "internal_id": internal_id,
+            "name": name,
+            "color": "aaaaaa",
+            "description": name,
+            "category": "human_action",
+        }
+        for name, internal_id in _HUMAN_ACTION_EXTRA.items()
+    )
+    config["ignore_labels"] = [
+        {"name": name, "color": "cccccc", "description": name} for name in names
+    ]
+    monkeypatch.setattr(_CATALOGUE, lambda: catalogue_from_config(config))
 
 
 def test_issue_your_turn_opens_no_session() -> None:
@@ -32,9 +63,57 @@ def test_is_issue_eligible_false_for_ignore_label_or_open_native_blocker(
         **fields,
     )
 
-    eligible = _is_issue_eligible(issue, {"status-01:created"}, {"blocked"}, "testuser")
+    eligible = _is_issue_eligible(issue, load_label_catalogue(), "testuser")
 
     assert eligible is (reason is None)
+
+
+@pytest.mark.parametrize(
+    ("labels", "expected"),
+    [
+        pytest.param(["status-01:created"], True, id="one-human-action"),
+        pytest.param(["status-02:awaiting-planning"], False, id="bot-pickup"),
+        pytest.param(["bug"], False, id="no-status"),
+        pytest.param(
+            ["status-01:created", "status-04:plan-review"], False, id="two-human-action"
+        ),
+    ],
+)
+def test_is_issue_eligible_needs_exactly_one_human_action_label(
+    labels: list[str], expected: bool
+) -> None:
+    """Only an issue with exactly one human_action label is eligible."""
+    issue = make_issue_data(labels=labels, assignees=["testuser"])
+
+    assert _is_issue_eligible(issue, load_label_catalogue(), "testuser") is expected
+
+
+@pytest.mark.parametrize(
+    ("status", "expected"),
+    [
+        pytest.param("status-04:plan-review", True, id="requires-branch"),
+        pytest.param("status-01:created", False, id="no-requires-branch"),
+        pytest.param("status-03:planning", False, id="no-block"),
+        pytest.param("status-99:unknown", False, id="unknown"),
+    ],
+)
+def test_status_requires_linked_branch(status: str, expected: bool) -> None:
+    """Reads ``requires_branch`` of the status's vscodeclaude block."""
+    assert status_requires_linked_branch(status) is expected
+
+
+@pytest.mark.parametrize(
+    ("status", "expected"),
+    [
+        pytest.param("status-07:code-review", True, id="commands"),
+        pytest.param("status-10:pr-created", False, id="block-without-commands"),
+        pytest.param("status-03:planning", False, id="no-block"),
+        pytest.param("status-99:unknown", False, id="unknown"),
+    ],
+)
+def test_is_status_eligible_for_session(status: str, expected: bool) -> None:
+    """A status with vscodeclaude commands is session-eligible."""
+    assert is_status_eligible_for_session(status) is expected
 
 
 _AWAITING_BLOCKER = "status-01b:analysed-awaiting-blocker"
@@ -83,36 +162,13 @@ def test_analysed_awaiting_blocker_unheld_opens_session(
 
 def test_analysed_awaiting_blocker_session_command() -> None:
     """A 01b session starts the supervised re-analysis."""
-    config = get_vscodeclaude_config(_AWAITING_BLOCKER)
+    info = load_label_catalogue().statuses[_AWAITING_BLOCKER]
 
-    assert config is not None
-    assert config["commands"] == ["/issue_analyse_supervisor"]
+    assert info.commands == ("/issue_analyse_supervisor",)
 
 
 class TestIssueSelection:
     """Test issue filtering for vscodeclaude."""
-
-    def test_get_human_action_labels(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """Extracts human_action labels from config."""
-        mock_labels_config = {
-            "workflow_labels": [
-                {"name": "status-01:created", "category": "human_action"},
-                {"name": "status-02:awaiting-planning", "category": "bot_pickup"},
-                {"name": "status-04:plan-review", "category": "human_action"},
-            ],
-            "ignore_labels": [{"name": "Overview"}],
-        }
-
-        # Mock _load_labels_config to return our test config
-        monkeypatch.setattr(
-            "mcp_coder.workflows.vscodeclaude.issues._load_labels_config",
-            lambda: mock_labels_config,
-        )
-
-        labels = get_human_action_labels()
-        assert "status-01:created" in labels
-        assert "status-04:plan-review" in labels
-        assert "status-02:awaiting-planning" not in labels
 
     def test_get_eligible_issues_filters_by_assignment(
         self, monkeypatch: pytest.MonkeyPatch
@@ -138,19 +194,7 @@ class TestIssueSelection:
         mock_issue_manager = Mock()
         mock_issue_manager.list_issues.return_value = mock_issues
 
-        # Mock labels config
-        mock_labels_config = {
-            "workflow_labels": [
-                {"name": "status-07:code-review", "category": "human_action"},
-            ],
-            "ignore_labels": [],
-        }
-
-        # Mock _load_labels_config to return our test config
-        monkeypatch.setattr(
-            "mcp_coder.workflows.vscodeclaude.issues._load_labels_config",
-            lambda: mock_labels_config,
-        )
+        _patch_ignore_labels(monkeypatch)
 
         eligible = get_eligible_vscodeclaude_issues(mock_issue_manager, "testuser")
 
@@ -174,20 +218,7 @@ class TestIssueSelection:
         mock_issue_manager = Mock()
         mock_issue_manager.list_issues.return_value = mock_issues
 
-        mock_labels_config = {
-            "workflow_labels": [
-                {"name": "status-01:created", "category": "human_action"},
-                {"name": "status-04:plan-review", "category": "human_action"},
-                {"name": "status-07:code-review", "category": "human_action"},
-            ],
-            "ignore_labels": [],
-        }
-
-        # Mock _load_labels_config to return our test config
-        monkeypatch.setattr(
-            "mcp_coder.workflows.vscodeclaude.issues._load_labels_config",
-            lambda: mock_labels_config,
-        )
+        _patch_ignore_labels(monkeypatch)
 
         eligible = get_eligible_vscodeclaude_issues(mock_issue_manager, "user")
 
@@ -213,18 +244,7 @@ class TestIssueSelection:
         mock_issue_manager = Mock()
         mock_issue_manager.list_issues.return_value = mock_issues
 
-        mock_labels_config = {
-            "workflow_labels": [
-                {"name": "status-07:code-review", "category": "human_action"},
-            ],
-            "ignore_labels": [{"name": "Overview"}],
-        }
-
-        # Mock _load_labels_config to return our test config
-        monkeypatch.setattr(
-            "mcp_coder.workflows.vscodeclaude.issues._load_labels_config",
-            lambda: mock_labels_config,
-        )
+        _patch_ignore_labels(monkeypatch, "Overview")
 
         eligible = get_eligible_vscodeclaude_issues(mock_issue_manager, "user")
 
@@ -267,19 +287,7 @@ class TestFilterEligibleVscodeclaudeIssues:
             ),
         ]
 
-        # Mock labels config
-        mock_labels_config = {
-            "workflow_labels": [
-                {"name": "status-07:code-review", "category": "human_action"},
-            ],
-            "ignore_labels": [{"name": "Overview"}],
-        }
-
-        # Mock _load_labels_config to return our test config
-        monkeypatch.setattr(
-            "mcp_coder.workflows.vscodeclaude.issues._load_labels_config",
-            lambda: mock_labels_config,
-        )
+        _patch_ignore_labels(monkeypatch, "Overview")
 
         eligible = _filter_eligible_vscodeclaude_issues(all_issues, "testuser")
 
@@ -302,16 +310,7 @@ class TestFilterEligibleVscodeclaudeIssues:
                 assignees=["testuser"],
             ),
         ]
-        mock_labels_config = {
-            "workflow_labels": [
-                {"name": "status-07:code-review", "category": "human_action"},
-            ],
-            "ignore_labels": [{"name": "blocked"}],
-        }
-        monkeypatch.setattr(
-            "mcp_coder.workflows.vscodeclaude.issues._load_labels_config",
-            lambda: mock_labels_config,
-        )
+        _patch_ignore_labels(monkeypatch, "blocked")
 
         eligible = _filter_eligible_vscodeclaude_issues(all_issues, "testuser")
 
@@ -333,19 +332,7 @@ class TestFilterEligibleVscodeclaudeIssues:
             ),
         ]
 
-        mock_labels_config = {
-            "workflow_labels": [
-                {"name": "status-01:created", "category": "human_action"},
-                {"name": "status-07:code-review", "category": "human_action"},
-            ],
-            "ignore_labels": [],
-        }
-
-        # Mock _load_labels_config to return our test config
-        monkeypatch.setattr(
-            "mcp_coder.workflows.vscodeclaude.issues._load_labels_config",
-            lambda: mock_labels_config,
-        )
+        _patch_ignore_labels(monkeypatch)
 
         eligible = _filter_eligible_vscodeclaude_issues(all_issues, "user")
 
@@ -377,19 +364,7 @@ class TestGetCachedEligibleVscodeclaudeIssues:
             mock_get_all_cached,
         )
 
-        # Mock labels config
-        mock_labels_config = {
-            "workflow_labels": [
-                {"name": "status-07:code-review", "category": "human_action"},
-            ],
-            "ignore_labels": [],
-        }
-
-        # Mock _load_labels_config to return our test config
-        monkeypatch.setattr(
-            "mcp_coder.workflows.vscodeclaude.issues._load_labels_config",
-            lambda: mock_labels_config,
-        )
+        _patch_ignore_labels(monkeypatch)
 
         mock_issue_manager = Mock()
 
@@ -437,19 +412,7 @@ class TestGetCachedEligibleVscodeclaudeIssues:
         mock_issue_manager = Mock()
         mock_issue_manager.list_issues.return_value = api_issues
 
-        # Mock labels config
-        mock_labels_config = {
-            "workflow_labels": [
-                {"name": "status-07:code-review", "category": "human_action"},
-            ],
-            "ignore_labels": [],
-        }
-
-        # Mock _load_labels_config to return our test config
-        monkeypatch.setattr(
-            "mcp_coder.workflows.vscodeclaude.issues._load_labels_config",
-            lambda: mock_labels_config,
-        )
+        _patch_ignore_labels(monkeypatch)
 
         # Call function
         eligible = get_cached_eligible_vscodeclaude_issues(

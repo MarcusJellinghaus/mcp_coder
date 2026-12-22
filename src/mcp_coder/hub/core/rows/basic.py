@@ -4,10 +4,9 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 
-from mcp_coder.jenkins_operations.console_log import status_labels
+from mcp_coder.config.label_config import LabelCatalogue, status_labels
 from mcp_coder.mcp_workspace_github import IssueData
 
-from ..labels import LabelCatalogue
 from ..model import AssessContext, IssueKey, RowFacts
 from .base import RowSelector
 

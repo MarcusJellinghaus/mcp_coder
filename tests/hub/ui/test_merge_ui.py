@@ -8,10 +8,9 @@ from typing import Any
 
 import pytest
 
-from mcp_coder.config.label_config import get_labels_config_path, load_labels_config
+from mcp_coder.config.label_config import load_label_catalogue
 from mcp_coder.hub.core.assess.interactive_session import SESSION_CELL, SessionCell
 from mcp_coder.hub.core.assess.pr_cell import PR_CELL, PrCell
-from mcp_coder.hub.core.labels import catalogue_from_config
 from mcp_coder.hub.core.model import CellMap, RowView
 from mcp_coder.hub.core.results import ActionResult
 from tests.hub.builders import DEFAULT_REPO, make_row, make_snapshot
@@ -24,7 +23,7 @@ pytest.importorskip("PySide6.QtWidgets")
 
 KEY = (DEFAULT_REPO, 1)
 NOT_MERGED = "PR changed — not merged"
-REAL = catalogue_from_config(load_labels_config(get_labels_config_path()))
+REAL = load_label_catalogue()
 
 
 def _merge_ready_row() -> RowView:

@@ -11,7 +11,7 @@ from typing import Any
 
 import pytest
 
-from mcp_coder.config.label_config import get_labels_config_path, load_labels_config
+from mcp_coder.config.label_config import StatusInfo, load_label_catalogue
 from mcp_coder.hub.core.actions import ACTIONS, hand_to_bot
 from mcp_coder.hub.core.actions.base import Action, ActionContext, applicable_actions
 from mcp_coder.hub.core.actions.hand_to_bot import (
@@ -23,7 +23,6 @@ from mcp_coder.hub.core.actions.hand_to_bot import (
 from mcp_coder.hub.core.assess.interactive_session import SESSION_CELL, SessionCell
 from mcp_coder.hub.core.assess.pr_cell import PR_CELL, PrCell
 from mcp_coder.hub.core.engine_actions import action_error
-from mcp_coder.hub.core.labels import StatusInfo, catalogue_from_config
 from mcp_coder.hub.core.memory import RowMemory
 from mcp_coder.hub.core.model import CellMap, RowView
 from mcp_coder.hub.core.options import HubOptions
@@ -35,7 +34,7 @@ from mcp_coder.workflows.coordinator.dispatch_lock import (
 )
 from tests.hub.builders import make_issue, make_registry, make_row, make_snapshot
 
-REAL = catalogue_from_config(load_labels_config(get_labels_config_path()))
+REAL = load_label_catalogue()
 KEY = ("owner/repo", 1)
 PR_CREATED = "status-10:pr-created"
 CONFLICT = "status-71:merge-conflict"

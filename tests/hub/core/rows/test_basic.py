@@ -6,8 +6,8 @@ from collections.abc import Sequence
 
 import pytest
 
+from mcp_coder.config.label_config import LabelCatalogue
 from mcp_coder.hub.core.assess.base import assess_row
-from mcp_coder.hub.core.labels import LabelCatalogue
 from mcp_coder.hub.core.model import AssessContext, IssueKey
 from mcp_coder.hub.core.rows import ROW_SELECTORS
 from mcp_coder.hub.core.rows.base import run_selectors

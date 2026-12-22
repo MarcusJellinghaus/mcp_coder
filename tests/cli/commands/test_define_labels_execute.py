@@ -8,6 +8,8 @@ Tests cover:
 """
 
 import argparse
+import json
+import logging
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from unittest.mock import MagicMock, patch
@@ -15,7 +17,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from mcp_coder.cli.commands.define_labels import execute_define_labels
-from mcp_coder.config.label_config import get_labels_config_path, load_labels_config
+from mcp_coder.config.label_config import catalogue_from_config, load_label_catalogue
 from tests.github_factories import make_issue_data
 
 
@@ -36,20 +38,16 @@ def _make_namespace(**kwargs: object) -> argparse.Namespace:
 class TestExecuteDefineLabelsExitCodes:
     """Test exit codes from execute_define_labels."""
 
-    @patch("mcp_coder.cli.commands.define_labels.validate_labels_config")
     @patch("mcp_coder.cli.commands.define_labels.IssueManager")
     @patch("mcp_coder.cli.commands.define_labels.apply_labels")
-    @patch("mcp_coder.cli.commands.define_labels.load_labels_config")
-    @patch("mcp_coder.cli.commands.define_labels.get_labels_config_path")
+    @patch("mcp_coder.cli.commands.define_labels.load_label_catalogue")
     @patch("mcp_coder.cli.commands.define_labels.resolve_project_dir")
     def test_returns_zero_on_success(
         self,
         mock_resolve_dir: MagicMock,
-        mock_get_config_path: MagicMock,
-        mock_load_config: MagicMock,
+        mock_load_catalogue: MagicMock,
         mock_apply_labels: MagicMock,
         mock_issue_manager_class: MagicMock,
-        mock_validate_config: MagicMock,
         tmp_path: Path,
     ) -> None:
         """Test successful execution returns 0."""
@@ -57,19 +55,20 @@ class TestExecuteDefineLabelsExitCodes:
         project_dir = tmp_path / "project"
         project_dir.mkdir()
         mock_resolve_dir.return_value = project_dir
-        mock_get_config_path.return_value = project_dir / "config" / "labels.json"
-        mock_load_config.return_value = {
-            "workflow_labels": [
-                {
-                    "name": "status-01:created",
-                    "internal_id": "created",
-                    "category": "human_action",
-                    "color": "10b981",
-                    "description": "Test",
-                    "default": True,
-                }
-            ]
-        }
+        mock_load_catalogue.return_value = catalogue_from_config(
+            {
+                "workflow_labels": [
+                    {
+                        "name": "status-01:created",
+                        "internal_id": "created",
+                        "category": "human_action",
+                        "color": "10b981",
+                        "description": "Test",
+                        "default": True,
+                    }
+                ]
+            }
+        )
         mock_apply_labels.return_value = {
             "created": [],
             "updated": [],
@@ -92,20 +91,16 @@ class TestExecuteDefineLabelsExitCodes:
 
         assert result == 0
 
-    @patch("mcp_coder.cli.commands.define_labels.validate_labels_config")
     @patch("mcp_coder.cli.commands.define_labels.IssueManager")
     @patch("mcp_coder.cli.commands.define_labels.apply_labels")
-    @patch("mcp_coder.cli.commands.define_labels.load_labels_config")
-    @patch("mcp_coder.cli.commands.define_labels.get_labels_config_path")
+    @patch("mcp_coder.cli.commands.define_labels.load_label_catalogue")
     @patch("mcp_coder.cli.commands.define_labels.resolve_project_dir")
     def test_returns_one_on_errors(
         self,
         mock_resolve_dir: MagicMock,
-        mock_get_config_path: MagicMock,
-        mock_load_config: MagicMock,
+        mock_load_catalogue: MagicMock,
         mock_apply_labels: MagicMock,
         mock_issue_manager_class: MagicMock,
-        mock_validate_config: MagicMock,
         tmp_path: Path,
     ) -> None:
         """Test execution with errors returns 1."""
@@ -113,27 +108,28 @@ class TestExecuteDefineLabelsExitCodes:
         project_dir = tmp_path / "project"
         project_dir.mkdir()
         mock_resolve_dir.return_value = project_dir
-        mock_get_config_path.return_value = project_dir / "config" / "labels.json"
-        mock_load_config.return_value = {
-            "workflow_labels": [
-                {
-                    "name": "status-01:created",
-                    "internal_id": "created",
-                    "category": "human_action",
-                    "color": "10b981",
-                    "description": "Test",
-                    "default": True,
-                },
-                {
-                    "name": "status-03:planning",
-                    "internal_id": "planning",
-                    "category": "bot_busy",
-                    "color": "a7f3d0",
-                    "description": "Planning",
-                    "stale_timeout_minutes": 15,
-                },
-            ]
-        }
+        mock_load_catalogue.return_value = catalogue_from_config(
+            {
+                "workflow_labels": [
+                    {
+                        "name": "status-01:created",
+                        "internal_id": "created",
+                        "category": "human_action",
+                        "color": "10b981",
+                        "description": "Test",
+                        "default": True,
+                    },
+                    {
+                        "name": "status-03:planning",
+                        "internal_id": "planning",
+                        "category": "bot_busy",
+                        "color": "a7f3d0",
+                        "description": "Planning",
+                        "stale_timeout_minutes": 15,
+                    },
+                ]
+            }
+        )
         mock_apply_labels.return_value = {
             "created": [],
             "updated": [],
@@ -162,20 +158,16 @@ class TestExecuteDefineLabelsExitCodes:
 
         assert result == 1
 
-    @patch("mcp_coder.cli.commands.define_labels.validate_labels_config")
     @patch("mcp_coder.cli.commands.define_labels.IssueManager")
     @patch("mcp_coder.cli.commands.define_labels.apply_labels")
-    @patch("mcp_coder.cli.commands.define_labels.load_labels_config")
-    @patch("mcp_coder.cli.commands.define_labels.get_labels_config_path")
+    @patch("mcp_coder.cli.commands.define_labels.load_label_catalogue")
     @patch("mcp_coder.cli.commands.define_labels.resolve_project_dir")
     def test_returns_two_on_warnings_only(
         self,
         mock_resolve_dir: MagicMock,
-        mock_get_config_path: MagicMock,
-        mock_load_config: MagicMock,
+        mock_load_catalogue: MagicMock,
         mock_apply_labels: MagicMock,
         mock_issue_manager_class: MagicMock,
-        mock_validate_config: MagicMock,
         tmp_path: Path,
     ) -> None:
         """Test execution with warnings only returns 2."""
@@ -183,20 +175,21 @@ class TestExecuteDefineLabelsExitCodes:
         project_dir = tmp_path / "project"
         project_dir.mkdir()
         mock_resolve_dir.return_value = project_dir
-        mock_get_config_path.return_value = project_dir / "config" / "labels.json"
-        mock_load_config.return_value = {
-            "workflow_labels": [
-                {
-                    "name": "status-06:implementing",
-                    "internal_id": "implementing",
-                    "category": "bot_busy",
-                    "color": "bfdbfe",
-                    "description": "Implementing",
-                    "stale_timeout_minutes": 120,
-                    "default": True,
-                },
-            ]
-        }
+        mock_load_catalogue.return_value = catalogue_from_config(
+            {
+                "workflow_labels": [
+                    {
+                        "name": "status-06:implementing",
+                        "internal_id": "implementing",
+                        "category": "bot_busy",
+                        "color": "bfdbfe",
+                        "description": "Implementing",
+                        "stale_timeout_minutes": 120,
+                        "default": True,
+                    },
+                ]
+            }
+        )
         mock_apply_labels.return_value = {
             "created": [],
             "updated": [],
@@ -236,20 +229,16 @@ class TestExecuteDefineLabelsExitCodes:
 
         assert result == 2
 
-    @patch("mcp_coder.cli.commands.define_labels.validate_labels_config")
     @patch("mcp_coder.cli.commands.define_labels.IssueManager")
     @patch("mcp_coder.cli.commands.define_labels.apply_labels")
-    @patch("mcp_coder.cli.commands.define_labels.load_labels_config")
-    @patch("mcp_coder.cli.commands.define_labels.get_labels_config_path")
+    @patch("mcp_coder.cli.commands.define_labels.load_label_catalogue")
     @patch("mcp_coder.cli.commands.define_labels.resolve_project_dir")
     def test_errors_take_precedence_over_warnings(
         self,
         mock_resolve_dir: MagicMock,
-        mock_get_config_path: MagicMock,
-        mock_load_config: MagicMock,
+        mock_load_catalogue: MagicMock,
         mock_apply_labels: MagicMock,
         mock_issue_manager_class: MagicMock,
-        mock_validate_config: MagicMock,
         tmp_path: Path,
     ) -> None:
         """Test that errors (exit code 1) take precedence over warnings (exit code 2)."""
@@ -257,35 +246,36 @@ class TestExecuteDefineLabelsExitCodes:
         project_dir = tmp_path / "project"
         project_dir.mkdir()
         mock_resolve_dir.return_value = project_dir
-        mock_get_config_path.return_value = project_dir / "config" / "labels.json"
-        mock_load_config.return_value = {
-            "workflow_labels": [
-                {
-                    "name": "status-01:created",
-                    "internal_id": "created",
-                    "category": "human_action",
-                    "color": "10b981",
-                    "description": "Test",
-                    "default": True,
-                },
-                {
-                    "name": "status-03:planning",
-                    "internal_id": "planning",
-                    "category": "bot_busy",
-                    "color": "a7f3d0",
-                    "description": "Planning",
-                    "stale_timeout_minutes": 15,
-                },
-                {
-                    "name": "status-06:implementing",
-                    "internal_id": "implementing",
-                    "category": "bot_busy",
-                    "color": "bfdbfe",
-                    "description": "Implementing",
-                    "stale_timeout_minutes": 120,
-                },
-            ]
-        }
+        mock_load_catalogue.return_value = catalogue_from_config(
+            {
+                "workflow_labels": [
+                    {
+                        "name": "status-01:created",
+                        "internal_id": "created",
+                        "category": "human_action",
+                        "color": "10b981",
+                        "description": "Test",
+                        "default": True,
+                    },
+                    {
+                        "name": "status-03:planning",
+                        "internal_id": "planning",
+                        "category": "bot_busy",
+                        "color": "a7f3d0",
+                        "description": "Planning",
+                        "stale_timeout_minutes": 15,
+                    },
+                    {
+                        "name": "status-06:implementing",
+                        "internal_id": "implementing",
+                        "category": "bot_busy",
+                        "color": "bfdbfe",
+                        "description": "Implementing",
+                        "stale_timeout_minutes": 120,
+                    },
+                ]
+            }
+        )
         mock_apply_labels.return_value = {
             "created": [],
             "updated": [],
@@ -381,29 +371,26 @@ class TestExecuteDefineLabelsIgnoreLabels:
             ({}, []),
         ],
     )
-    @patch("mcp_coder.cli.commands.define_labels.validate_labels_config")
     @patch("mcp_coder.cli.commands.define_labels.apply_labels")
-    @patch("mcp_coder.cli.commands.define_labels.load_labels_config")
-    @patch("mcp_coder.cli.commands.define_labels.get_labels_config_path")
+    @patch("mcp_coder.cli.commands.define_labels.load_label_catalogue")
     @patch("mcp_coder.cli.commands.define_labels.resolve_project_dir")
     def test_passes_ignore_labels(  # pylint: disable=too-many-positional-arguments
         self,
         mock_resolve_dir: MagicMock,
-        mock_get_config_path: MagicMock,
-        mock_load_config: MagicMock,
+        mock_load_catalogue: MagicMock,
         mock_apply_labels: MagicMock,
-        mock_validate_config: MagicMock,
         extra_config: dict[str, object],
         expected_ignore: list[tuple[str, str, str]],
         tmp_path: Path,
     ) -> None:
         """Ignore then hub labels reach apply_labels as tuples; [] when absent."""
         mock_resolve_dir.return_value = tmp_path
-        mock_get_config_path.return_value = tmp_path / "labels.json"
-        mock_load_config.return_value = {
-            "workflow_labels": [self._WORKFLOW_LABEL],
-            **extra_config,
-        }
+        mock_load_catalogue.return_value = catalogue_from_config(
+            {
+                "workflow_labels": [self._WORKFLOW_LABEL],
+                **extra_config,
+            }
+        )
         mock_apply_labels.return_value = {
             "created": [],
             "updated": [],
@@ -416,29 +403,26 @@ class TestExecuteDefineLabelsIgnoreLabels:
         assert result == 0
         assert mock_apply_labels.call_args.kwargs["ignore_labels"] == expected_ignore
 
-    @patch("mcp_coder.cli.commands.define_labels.validate_labels_config")
     @patch("mcp_coder.cli.commands.define_labels_sync.LabelsManager")
-    @patch("mcp_coder.cli.commands.define_labels.load_labels_config")
-    @patch("mcp_coder.cli.commands.define_labels.get_labels_config_path")
+    @patch("mcp_coder.cli.commands.define_labels.load_label_catalogue")
     @patch("mcp_coder.cli.commands.define_labels.resolve_project_dir")
     def test_failed_ignore_label_create_returns_one(  # pylint: disable=too-many-positional-arguments
         self,
         mock_resolve_dir: MagicMock,
-        mock_get_config_path: MagicMock,
-        mock_load_config: MagicMock,
+        mock_load_catalogue: MagicMock,
         mock_manager_class: MagicMock,
-        mock_validate_config: MagicMock,
         tmp_path: Path,
     ) -> None:
         """An empty create_label result for an ignore label exits with 1."""
         mock_resolve_dir.return_value = tmp_path
-        mock_get_config_path.return_value = tmp_path / "labels.json"
-        mock_load_config.return_value = {
-            "workflow_labels": [self._WORKFLOW_LABEL],
-            "ignore_labels": [
-                {"name": "wait", "color": "fbca04", "description": "Parked"}
-            ],
-        }
+        mock_load_catalogue.return_value = catalogue_from_config(
+            {
+                "workflow_labels": [self._WORKFLOW_LABEL],
+                "ignore_labels": [
+                    {"name": "wait", "color": "fbca04", "description": "Parked"}
+                ],
+            }
+        )
         mock_manager = MagicMock()
         mock_manager.get_labels.return_value = [
             {"name": "status-01:created", "color": "10b981", "description": "Test"}
@@ -462,23 +446,19 @@ class TestExecuteDefineLabelsIgnoreLabels:
     ) -> None:
         """With the bundled labels.json, a repo lacking Epic gets it created."""
         mock_resolve_dir.return_value = tmp_path
-        config = load_labels_config(get_labels_config_path())
-        existing = [
-            {
-                "name": label["name"],
-                "color": label["color"],
-                "description": label["description"],
-            }
-            for label in [
-                *config["workflow_labels"],
-                *config["ignore_labels"],
-                *config["hub_labels"],
-            ]
-            if label["name"] != "Epic"
+        labels = load_label_catalogue()
+        triples = [
+            *((s.name, s.color, s.description) for s in labels.statuses.values()),
+            *((s.name, s.color, s.description) for s in labels.ignore_labels),
+            *((h.name, h.color, h.description) for h in labels.hub_labels),
         ]
-        epic = next(
-            label for label in config["ignore_labels"] if label["name"] == "Epic"
-        )
+        existing = [
+            {"name": name, "color": color, "description": description}
+            for name, color, description in triples
+            if name != "Epic"
+        ]
+        epic = labels.ignore_label("Epic")
+        assert epic is not None
         mock_manager = MagicMock()
         mock_manager.get_labels.return_value = existing
         mock_manager_class.return_value = mock_manager
@@ -487,7 +467,7 @@ class TestExecuteDefineLabelsIgnoreLabels:
 
         assert result == 0
         mock_manager.create_label.assert_called_once_with(
-            "Epic", "d4c5f9", epic["description"]
+            "Epic", "d4c5f9", epic.description
         )
         mock_manager.update_label.assert_not_called()
         mock_manager.delete_label.assert_not_called()
@@ -529,9 +509,10 @@ class TestExecuteDefineLabelsHubLabels:
         prefix = "mcp_coder.cli.commands.define_labels"
         with (
             patch(f"{prefix}.resolve_project_dir", return_value=tmp_path),
-            patch(f"{prefix}.get_labels_config_path"),
-            patch(f"{prefix}.validate_labels_config"),
-            patch(f"{prefix}.load_labels_config", return_value=config),
+            patch(
+                f"{prefix}.load_label_catalogue",
+                return_value=catalogue_from_config(config),
+            ),
             patch(
                 "mcp_coder.cli.commands.define_labels_sync.LabelsManager",
                 return_value=mock_manager,
@@ -569,3 +550,45 @@ class TestExecuteDefineLabelsHubLabels:
             "Create-only labels: Created=0, Unchanged=0, Differs=1"
             in capsys.readouterr().out
         )
+
+
+class TestExecuteDefineLabelsConfigErrors:
+    """A missing or unparsable labels file keeps its own message and exits with 1."""
+
+    @pytest.mark.parametrize(
+        ("error", "message"),
+        [
+            (
+                FileNotFoundError("bundled labels file"),
+                "Configuration file not found: bundled labels file",
+            ),
+            (
+                json.JSONDecodeError("Expecting value", "", 0),
+                "Invalid JSON in configuration file: Expecting value",
+            ),
+        ],
+        ids=["missing file", "invalid json"],
+    )
+    @patch("mcp_coder.cli.commands.define_labels.apply_labels")
+    @patch("mcp_coder.cli.commands.define_labels.load_label_catalogue")
+    @patch("mcp_coder.cli.commands.define_labels.resolve_project_dir")
+    def test_load_error_message(  # pylint: disable=too-many-positional-arguments
+        self,
+        mock_resolve_dir: MagicMock,
+        mock_load_catalogue: MagicMock,
+        mock_apply_labels: MagicMock,
+        error: Exception,
+        message: str,
+        tmp_path: Path,
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        """The accessor's error becomes the define-labels message."""
+        mock_resolve_dir.return_value = tmp_path
+        mock_load_catalogue.side_effect = error
+
+        with caplog.at_level(logging.ERROR):
+            result = execute_define_labels(_make_namespace(project_dir=str(tmp_path)))
+
+        assert result == 1
+        assert message in caplog.text
+        mock_apply_labels.assert_not_called()

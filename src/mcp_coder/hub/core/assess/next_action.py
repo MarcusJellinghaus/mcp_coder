@@ -39,7 +39,7 @@ from __future__ import annotations
 import math
 from collections.abc import Sequence
 
-from mcp_coder.jenkins_operations.console_log import status_labels
+from mcp_coder.config.label_config import LabelCatalogue, status_labels
 from mcp_coder.mcp_workspace_github import IssueData
 from mcp_coder.workflows.vscodeclaude.assessment_layers import (
     INACTIVE_CONFIRM_SECONDS,
@@ -54,7 +54,6 @@ from mcp_coder.workflows.vscodeclaude.types import (
 
 from ..cycles.base import cycle_repos
 from ..cycles.interactive_launch import InteractiveLaunchCycle
-from ..labels import LabelCatalogue
 from ..memory import RowMemory
 from ..model import (
     AssessContext,

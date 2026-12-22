@@ -4,11 +4,8 @@ from typing import Any
 
 import pytest
 
-from mcp_coder.config.label_config import (
-    get_labels_config_path,
-    load_labels_config,
-    validate_labels_config,
-)
+from mcp_coder.config.label_config import validate_labels_config
+from tests.config.bundled_labels import bundled_labels_config
 
 
 def _label(
@@ -80,7 +77,7 @@ class TestBundledFlow:
 
     def test_every_workflow_label_has_flow(self) -> None:
         """Each workflow label sets flow."""
-        config = load_labels_config(get_labels_config_path())
+        config = bundled_labels_config()
         missing = [
             label["internal_id"]
             for label in config["workflow_labels"]
@@ -90,4 +87,4 @@ class TestBundledFlow:
 
     def test_bundled_config_validates(self) -> None:
         """The bundled flow values pass validation."""
-        validate_labels_config(load_labels_config(get_labels_config_path()))
+        validate_labels_config(bundled_labels_config())

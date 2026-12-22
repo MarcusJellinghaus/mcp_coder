@@ -5,9 +5,8 @@ from typing import Any
 import pytest
 
 from mcp_coder.config.label_config import (
-    get_labels_config_path,
-    get_promotions,
-    load_labels_config,
+    catalogue_from_config,
+    load_label_catalogue,
     validate_labels_config,
 )
 
@@ -87,8 +86,8 @@ class TestValidatePromotions:
         validate_labels_config(config)  # Should not raise
 
 
-class TestGetPromotions:
-    """Tests for get_promotions()."""
+class TestPromotions:
+    """Tests for LabelCatalogue.promotions()."""
 
     def test_returns_tuples_in_list_order(self) -> None:
         """Each label with promotes_to yields (current, to, when_blocked)."""
@@ -98,17 +97,19 @@ class TestGetPromotions:
                 "b": {"promotes_to": "a"},
             }
         )
-        assert get_promotions(config) == [("a", "c", "b"), ("b", "a", None)]
+        assert catalogue_from_config(config).promotions() == (
+            ("a", "c", "b"),
+            ("b", "a", None),
+        )
 
     def test_label_without_promotes_to_is_skipped(self) -> None:
         """Labels without promotes_to produce no entry."""
         config = _promotion_config({"c": {"promotes_to": "b"}})
-        assert get_promotions(config) == [("c", "b", None)]
+        assert catalogue_from_config(config).promotions() == (("c", "b", None),)
 
     def test_bundled_config(self) -> None:
         """The bundled labels.json promotes 01, 01b, 04, 07 and 11q."""
-        config = load_labels_config(get_labels_config_path())
-        assert get_promotions(config) == [
+        assert list(load_label_catalogue().promotions()) == [
             (
                 "status-01:created",
                 "status-02:awaiting-planning",

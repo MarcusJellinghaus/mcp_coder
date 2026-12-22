@@ -105,14 +105,14 @@ class HoldContributor:
         open_count = issue.get("blocked_by_open")
         reasons: list[HoldReason] = []
         for name in ignore_reasons(
-            issue["labels"], has_open_blocker(issue), ctx.labels.ignore_labels
+            issue["labels"], has_open_blocker(issue), ctx.labels
         ):
             if name == BLOCKED_BY_DEPENDENCY:
                 reasons.extend(
                     blocker_holds(open_count or 0, ctx.links.open_blockers.get(key, ()))
                 )
                 continue
-            spec = ctx.labels.ignore_specs.get(name.lower())
+            spec = ctx.labels.ignore_label(name)
             if spec is not None and spec.epic and key in ctx.links.is_parent:
                 continue
             reasons.append(

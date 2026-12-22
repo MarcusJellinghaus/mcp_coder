@@ -1,6 +1,6 @@
 """Publish pipeline: from the engine state to one ``HubSnapshot``.
 
-Pure apart from reading the bundled ``labels.json`` once per publish. Stages:
+Pure apart from using the label catalogue (loaded once per process). Stages:
 Show filter → label catalogue → link index → pre-assess pass (``STATUS_ROWS``)
 → ``AssessContext`` → row selectors → ``assess_row`` → first-seen statuses →
 highlight + render values → PR rows (``OPEN_PRS``, never dimmed) → Show +
@@ -22,6 +22,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from mcp_coder.config.label_config import load_label_catalogue
 from mcp_coder.mcp_workspace_github import IssueData
 from mcp_coder.workflows.vscodeclaude.status import status_rows
 from mcp_coder.workflows.vscodeclaude.types import (
@@ -50,7 +51,6 @@ from .groups import (
     lift_label_groups,
     with_header_attention,
 )
-from .labels import load_label_catalogue
 from .links import LinkIndexBuilder, build_links
 from .model import (
     ISSUE,

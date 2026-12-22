@@ -9,12 +9,12 @@ import platform
 import shutil
 from pathlib import Path
 
+from ...config.label_config import load_label_catalogue
 from ...utils.subprocess_runner import (
     CommandOptions,
     execute_subprocess,
 )
 from ...utils.text_io import write_repo_text
-from .config import get_vscodeclaude_config
 from .templates import (
     GITIGNORE_ENTRY,
     STATUS_FILE_NAME,
@@ -184,8 +184,8 @@ def create_workspace_file(
     """
     # Truncate title if too long
     title_short = issue_title[:30] + "..." if len(issue_title) > 30 else issue_title
-    config = get_vscodeclaude_config(status)
-    stage_short = config["stage_short"] if config else status[:6]
+    block = load_label_catalogue().vscodeclaude(status)
+    stage_short = block.stage_short if block is not None else status[:6]
 
     # Serialize a dict so quotes and backslashes in the title stay valid JSON
     workspace = {

@@ -8,11 +8,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from mcp_coder.config.label_config import (
-    build_label_lookups,
-    get_labels_config_path,
-    load_labels_config,
-)
+from mcp_coder.config.label_config import load_label_catalogue
 from mcp_coder.utils.log_utils import OUTPUT
 from mcp_coder.workflows.create_plan import run_create_plan_workflow
 from tests.github_factories import make_issue_data
@@ -101,9 +97,7 @@ def test_create_plan_output_line_set(
     rc = run_create_plan_workflow(_ISSUE, tmp_path, "claude", update_issue_labels=True)
 
     assert rc == 0
-    names = build_label_lookups(load_labels_config(get_labels_config_path()))[
-        "id_to_name"
-    ]
+    labels = load_label_catalogue()
     steps = [
         "Plan creation step 1/7: Validating prerequisites...",
         "Plan creation step 2/7: Managing branch...",
@@ -117,8 +111,8 @@ def test_create_plan_output_line_set(
     lines = _output_lines(caplog)
     assert lines == [
         *steps,
-        f"Successfully updated issue #{_ISSUE} label: {names['planning']}"
-        f" → {names['plan_review']}",
+        f"Successfully updated issue #{_ISSUE} label: "
+        f"{labels.by_id('planning').name} → {labels.by_id('plan_review').name}",
         "Create plan workflow completed successfully in 1m 5s!",
     ]
     assert [line for line in lines if SECTION_PATTERN.search(line)] == steps

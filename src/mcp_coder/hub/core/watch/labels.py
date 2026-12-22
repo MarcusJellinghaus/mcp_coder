@@ -10,13 +10,12 @@ import re
 from collections.abc import Sequence
 from datetime import datetime
 
-from mcp_coder.jenkins_operations.console_log import status_labels
+from mcp_coder.config.label_config import LabelCatalogue, status_labels
 from mcp_coder.jenkins_operations.label_mismatch import MismatchResult
 from mcp_coder.mcp_workspace_github import IssueData
 
 from ..assess.jenkins_mismatch import LAUNCH_BOT_OFF
 from ..assess.whose_turn import WhoseTurn
-from ..labels import LabelCatalogue
 
 _PR_REASONS = {
     "no_open_pr": "no open PR",
@@ -26,7 +25,7 @@ _PR_REASONS = {
 
 def issue_status(issue: IssueData) -> tuple[str, ...]:
     """Return the issue's status labels, in issue order."""
-    return tuple(status_labels(list(issue["labels"])))
+    return tuple(status_labels(issue["labels"]))
 
 
 def label_text(labels: Sequence[str]) -> str:

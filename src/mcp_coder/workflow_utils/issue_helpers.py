@@ -8,6 +8,7 @@ comment marker, linked branch.
 import logging
 from collections.abc import Iterable
 
+from mcp_coder.config.label_config import LabelCatalogue, status_labels
 from mcp_coder.config.workflow_mapping import (
     BUSY_OF_STEP,
     DISPATCH_OF_STEP,
@@ -54,10 +55,7 @@ def get_issue_status(issue: IssueData) -> str:
     Returns:
         Status label string or empty string if none found
     """
-    for label in issue["labels"]:
-        if label.startswith("status-"):
-            return label
-    return ""
+    return next(iter(status_labels(issue["labels"])), "")
 
 
 def has_open_blocker(issue: IssueData) -> bool:
@@ -75,7 +73,7 @@ def has_open_blocker(issue: IssueData) -> bool:
     return (issue.get("blocked_by_open") or 0) > 0
 
 
-def ignore_reason(issue: IssueData, ignore_labels: Iterable[str]) -> str | None:
+def ignore_reason(issue: IssueData, labels: LabelCatalogue) -> str | None:
     """Return why the issue is ignored, or None if it is not.
 
     A matching ignore label wins over an open native blocker. An issue at an
@@ -83,19 +81,19 @@ def ignore_reason(issue: IssueData, ignore_labels: Iterable[str]) -> str | None:
 
     Args:
         issue: Issue data dict
-        ignore_labels: Configured ignore label names, matched ignoring case
+        labels: Label catalogue; its ignore labels match ignoring case
 
     Returns:
         The matching label as written on the issue, else
         ``BLOCKED_BY_DEPENDENCY`` for an open native blocker (not at an
         analyse-issue status), else None
     """
-    reasons = ignore_reasons(issue["labels"], has_open_blocker(issue), ignore_labels)
+    reasons = ignore_reasons(issue["labels"], has_open_blocker(issue), labels)
     return reasons[0] if reasons else None
 
 
 def ignore_reasons(
-    label_names: Iterable[str], blocked: bool, ignore_labels: Iterable[str]
+    label_names: Iterable[str], blocked: bool, labels: LabelCatalogue
 ) -> list[str]:
     """Return every reason an issue is ignored; empty if it is not.
 
@@ -107,7 +105,7 @@ def ignore_reasons(
     Args:
         label_names: Label names on the issue
         blocked: Whether the issue has an open native blocker
-        ignore_labels: Configured ignore label names, matched ignoring case
+        labels: Label catalogue; its ignore labels match ignoring case
 
     Returns:
         The matching labels as written on the issue, in issue order, then
@@ -115,8 +113,7 @@ def ignore_reasons(
         issue is at an analyse-issue status
     """
     names = list(label_names)
-    ignore = {name.lower() for name in ignore_labels}
-    reasons = [name for name in names if name.lower() in ignore]
+    reasons = list(labels.ignore_labels_on(names))
     if blocked and not any(name in _BLOCKER_EXEMPT for name in names):
         reasons.append(BLOCKED_BY_DEPENDENCY)
     return reasons

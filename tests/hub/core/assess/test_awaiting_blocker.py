@@ -9,11 +9,11 @@ from typing import Any, cast
 
 import pytest
 
+from mcp_coder.config.label_config import LabelCatalogue, catalogue_from_config
 from mcp_coder.hub.core.assess import CONTRIBUTORS
 from mcp_coder.hub.core.assess.awaiting_blocker import AwaitingBlockerContributor
 from mcp_coder.hub.core.assess.base import assess_row
 from mcp_coder.hub.core.assess.next_action import REANALYSIS_WHY
-from mcp_coder.hub.core.labels import LabelCatalogue, catalogue_from_config
 from mcp_coder.hub.core.model import Fact, IssueKey, LinkIndex, PartKey, RowView
 from mcp_coder.hub.core.sources.sessions import (
     SESSIONS,
@@ -46,7 +46,12 @@ def _catalogue() -> LabelCatalogue:
     config = copy.deepcopy(CATALOGUE_CONFIG)
     for entry in config["workflow_labels"]:
         if entry["name"] == S01B:
-            entry["vscodeclaude"] = {"commands": [STEP]}
+            entry["vscodeclaude"] = {
+                "emoji": "x",
+                "display_name": "X",
+                "stage_short": "x",
+                "commands": [STEP],
+            }
     return catalogue_from_config(config)
 
 

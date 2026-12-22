@@ -7,12 +7,12 @@ from typing import Any
 
 import pytest
 
+from mcp_coder.config.label_config import StatusInfo, VSCodeClaude
 from mcp_coder.hub.core.actions import ACTIONS, assign
 from mcp_coder.hub.core.actions.assign import ASSIGN_CONFIRM, ASSIGN_ME, UNASSIGN_ME
 from mcp_coder.hub.core.actions.base import ActionContext
 from mcp_coder.hub.core.actions.refresh_issue import REFRESH_ISSUE
 from mcp_coder.hub.core.assess.interactive_session import SESSION_CELL, SessionCell
-from mcp_coder.hub.core.labels import StatusInfo
 from mcp_coder.hub.core.memory import RowMemory
 from mcp_coder.hub.core.model import CellMap, Fact, HubSnapshot, RowView
 from mcp_coder.hub.core.options import HubOptions
@@ -33,9 +33,18 @@ def _status(eligible: bool = True) -> StatusInfo:
         short="created",
         color="ffffff",
         description="",
-        category=None,
+        category="human_action",
         default=True,
-        session_eligible=eligible,
+        vscodeclaude=(
+            VSCodeClaude(
+                emoji="📝",
+                display_name="CREATED",
+                stage_short="new",
+                commands=("/issue_analyse",),
+            )
+            if eligible
+            else None
+        ),
     )
 
 

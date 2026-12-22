@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-import dataclasses
 from typing import Any
 
 import pytest
 
+from mcp_coder.config.label_config import catalogue_from_config
 from mcp_coder.hub.core.model import (
     AssessContext,
     HubSnapshot,
@@ -36,22 +36,26 @@ from mcp_coder.mcp_workspace_github import IssueData
 from tests.hub.builders import (
     DEFAULT_REPO,
     NOW,
-    make_catalogue,
     make_context,
     make_issue,
     make_registry,
     make_row,
     make_snapshot,
 )
+from tests.hub.catalogue_config import CATALOGUE_CONFIG
 
 S01 = "status-01:created"
 S04 = "status-04:plan-review"
 
 
 def _ctx(**overrides: Any) -> AssessContext:
-    catalogue = dataclasses.replace(
-        make_catalogue(), favourite_labels=frozenset({"favourite"})
-    )
+    pinned = {
+        "name": "Favourite",
+        "color": "fbca04",
+        "description": "d",
+        "pinned": True,
+    }
+    catalogue = catalogue_from_config({**CATALOGUE_CONFIG, "hub_labels": [pinned]})
     return make_context(labels=catalogue, **overrides)
 
 

@@ -5,10 +5,12 @@ Every later contributor reads the resolved status from the draft.
 
 from __future__ import annotations
 
-from mcp_coder.config.label_config import IgnoreLabel
-from mcp_coder.jenkins_operations.console_log import status_labels
+from mcp_coder.config.label_config import (
+    IgnoreLabel,
+    non_status_labels,
+    status_labels,
+)
 
-from ..labels import non_status_labels
 from ..model import AssessContext, Assignment, Attention, CellKey, RowFacts
 from .base import RowDraft
 

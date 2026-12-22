@@ -7,7 +7,11 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from mcp_coder.config.label_config import get_labels_config_path, load_labels_config
+from mcp_coder.config.label_config import (
+    LabelCatalogue,
+    catalogue_from_config,
+    load_label_catalogue,
+)
 from mcp_coder.mcp_workspace_github import (
     GithubException,
     GitHubRateLimitError,
@@ -27,9 +31,9 @@ PARK_LOGGER = "mcp_coder.workflows.coordinator.park"
 
 
 @pytest.fixture
-def labels_config() -> dict[str, Any]:
-    """The bundled labels.json."""
-    return load_labels_config(get_labels_config_path())
+def catalogue() -> LabelCatalogue:
+    """The bundled label catalogue."""
+    return load_label_catalogue()
 
 
 def _without_blocked_by_open(issue: IssueData) -> IssueData:
@@ -43,13 +47,13 @@ class TestIssuesToPark:
     """issues_to_park selects blocked issues at a promotion target."""
 
     def test_blocked_awaiting_planning_is_parked(
-        self, labels_config: dict[str, Any]
+        self, catalogue: LabelCatalogue
     ) -> None:
         issue = make_issue_data(
             number=518, labels=[AWAITING_PLANNING], blocked_by_open=2
         )
 
-        result = issues_to_park([issue], labels_config)
+        result = issues_to_park([issue], catalogue)
 
         assert result == [ParkCandidate(issue, AWAITING_PLANNING, AWAITING_BLOCKER)]
         assert result[0].from_label == AWAITING_PLANNING
@@ -88,63 +92,99 @@ class TestIssuesToPark:
     )
     def test_not_parked(
         self,
-        labels_config: dict[str, Any],
+        catalogue: LabelCatalogue,
         labels: list[str],
         fields: dict[str, Any],
     ) -> None:
         issue = make_issue_data(labels=labels, **fields)
 
-        assert not issues_to_park([issue], labels_config)
+        assert not issues_to_park([issue], catalogue)
 
     def test_blocked_by_open_missing_is_not_parked(
-        self, labels_config: dict[str, Any]
+        self, catalogue: LabelCatalogue
     ) -> None:
         issue = _without_blocked_by_open(make_issue_data(labels=[AWAITING_PLANNING]))
         assert "blocked_by_open" not in issue
 
-        assert not issues_to_park([issue], labels_config)
+        assert not issues_to_park([issue], catalogue)
 
-    def test_keeps_input_order(self, labels_config: dict[str, Any]) -> None:
+    def test_keeps_input_order(self, catalogue: LabelCatalogue) -> None:
         issues = [
             make_issue_data(number=n, labels=[AWAITING_PLANNING], blocked_by_open=1)
             for n in (3, 1, 2)
         ]
 
-        result = issues_to_park(issues, labels_config)
+        result = issues_to_park(issues, catalogue)
 
         assert [c.issue["number"] for c in result] == [3, 1, 2]
+
+
+def _label(name: str, category: str, **extra: Any) -> dict[str, Any]:
+    """A workflow-label entry with internal id ``<name>_id``."""
+    return {
+        "internal_id": f"{name}_id",
+        "name": name,
+        "color": "000000",
+        "description": name,
+        "category": category,
+        **extra,
+    }
 
 
 class TestCustomConfig:
     """The park target comes from the configured promotions."""
 
-    _CONFIG: dict[str, Any] = {
-        "workflow_labels": [
-            {
-                "name": "triaged",
-                "category": "human_action",
-                "promotes_to": "ready",
-                "promotes_to_when_blocked": "on-hold",
-            },
-            {"name": "ready", "category": "bot_pickup"},
-            {"name": "on-hold", "category": "human_action"},
-            {"name": "reviewed", "category": "human_action", "promotes_to": "build"},
-            {"name": "build", "category": "bot_pickup"},
-        ],
-        "ignore_labels": [],
-    }
+    _CATALOGUE = catalogue_from_config(
+        {
+            "workflow_labels": [
+                _label(
+                    "triaged",
+                    "human_action",
+                    default=True,
+                    promotes_to="ready",
+                    promotes_to_when_blocked="on-hold",
+                ),
+                _label("ready", "bot_pickup"),
+                _label("on-hold", "human_action"),
+                _label("reviewed", "human_action", promotes_to="build"),
+                _label("build", "bot_pickup"),
+            ],
+        }
+    )
 
     def test_custom_names_are_honoured(self) -> None:
         issue = make_issue_data(labels=["ready"], blocked_by_open=1)
 
-        result = issues_to_park([issue], self._CONFIG)
+        result = issues_to_park([issue], self._CATALOGUE)
 
         assert result == [ParkCandidate(issue, "ready", "on-hold")]
 
     def test_promotion_without_blocked_target_yields_nothing(self) -> None:
         issue = make_issue_data(labels=["build"], blocked_by_open=1)
 
-        assert not issues_to_park([issue], self._CONFIG)
+        assert not issues_to_park([issue], self._CATALOGUE)
+
+    def test_park_issues_uses_the_catalogue_ids(self) -> None:
+        issue = make_issue_data(number=7, labels=["ready"], blocked_by_open=1)
+        manager = MagicMock()
+        manager.get_available_labels.return_value = [{"name": "on-hold"}]
+        with (
+            patch(
+                "mcp_coder.workflows.coordinator.park.update_workflow_label",
+                return_value=True,
+            ) as update_label,
+            patch("mcp_coder.workflows.coordinator.park.update_issue_labels_in_cache"),
+        ):
+            result = park_issues(
+                "repo",
+                RepoIdentifier.from_full_name("owner/repo"),
+                manager,
+                [ParkCandidate(issue, "ready", "on-hold")],
+                self._CATALOGUE,
+            )
+
+        assert result == [7]
+        assert update_label.call_args.args[1:] == ("ready_id", "on-hold_id")
 
 
 REPO_ID = RepoIdentifier.from_full_name("owner/mcp_coder")
@@ -207,13 +247,13 @@ class TestParkIssues:
         self,
         mocks: _Mocks,
         issue_manager: MagicMock,
-        labels_config: dict[str, Any],
+        catalogue: LabelCatalogue,
         caplog: pytest.LogCaptureFixture,
     ) -> None:
         caplog.set_level(logging.DEBUG)
 
         result = park_issues(
-            "mcp_coder", REPO_ID, issue_manager, [_candidate(518)], labels_config
+            "mcp_coder", REPO_ID, issue_manager, [_candidate(518)], catalogue
         )
 
         assert result == [518]
@@ -239,7 +279,7 @@ class TestParkIssues:
         self,
         mocks: _Mocks,
         issue_manager: MagicMock,
-        labels_config: dict[str, Any],
+        catalogue: LabelCatalogue,
         caplog: pytest.LogCaptureFixture,
     ) -> None:
         caplog.set_level(logging.INFO)
@@ -249,7 +289,7 @@ class TestParkIssues:
             REPO_ID,
             issue_manager,
             [_candidate(518, blocked_by_open=1)],
-            labels_config,
+            catalogue,
         )
 
         assert _park_records(caplog, logging.INFO) == [
@@ -257,9 +297,9 @@ class TestParkIssues:
         ]
 
     def test_empty_candidates(
-        self, mocks: _Mocks, issue_manager: MagicMock, labels_config: dict[str, Any]
+        self, mocks: _Mocks, issue_manager: MagicMock, catalogue: LabelCatalogue
     ) -> None:
-        assert not park_issues("mcp_coder", REPO_ID, issue_manager, [], labels_config)
+        assert not park_issues("mcp_coder", REPO_ID, issue_manager, [], catalogue)
 
         issue_manager.get_available_labels.assert_not_called()
         mocks.update_label.assert_not_called()
@@ -268,14 +308,14 @@ class TestParkIssues:
         self,
         mocks: _Mocks,
         issue_manager: MagicMock,
-        labels_config: dict[str, Any],
+        catalogue: LabelCatalogue,
         caplog: pytest.LogCaptureFixture,
     ) -> None:
         issue_manager.get_available_labels.return_value = AVAILABLE_LABELS[:1]
         caplog.set_level(logging.INFO)
 
         result = park_issues(
-            "mcp_coder", REPO_ID, issue_manager, [_candidate(518)], labels_config
+            "mcp_coder", REPO_ID, issue_manager, [_candidate(518)], catalogue
         )
 
         assert not result
@@ -297,7 +337,7 @@ class TestParkIssues:
         self,
         mocks: _Mocks,
         issue_manager: MagicMock,
-        labels_config: dict[str, Any],
+        catalogue: LabelCatalogue,
         caplog: pytest.LogCaptureFixture,
         error: Exception,
     ) -> None:
@@ -305,7 +345,7 @@ class TestParkIssues:
         caplog.set_level(logging.INFO)
 
         result = park_issues(
-            "mcp_coder", REPO_ID, issue_manager, [_candidate(518)], labels_config
+            "mcp_coder", REPO_ID, issue_manager, [_candidate(518)], catalogue
         )
 
         assert not result
@@ -315,13 +355,13 @@ class TestParkIssues:
         mocks.update_label.assert_not_called()
 
     def test_label_lookup_rate_limit_propagates(
-        self, mocks: _Mocks, issue_manager: MagicMock, labels_config: dict[str, Any]
+        self, mocks: _Mocks, issue_manager: MagicMock, catalogue: LabelCatalogue
     ) -> None:
         issue_manager.get_available_labels.side_effect = GitHubRateLimitError("limited")
 
         with pytest.raises(GitHubRateLimitError):
             park_issues(
-                "mcp_coder", REPO_ID, issue_manager, [_candidate(518)], labels_config
+                "mcp_coder", REPO_ID, issue_manager, [_candidate(518)], catalogue
             )
 
         mocks.update_label.assert_not_called()
@@ -330,7 +370,7 @@ class TestParkIssues:
         self,
         mocks: _Mocks,
         issue_manager: MagicMock,
-        labels_config: dict[str, Any],
+        catalogue: LabelCatalogue,
         caplog: pytest.LogCaptureFixture,
     ) -> None:
         mocks.update_label.side_effect = [False, True]
@@ -341,7 +381,7 @@ class TestParkIssues:
             REPO_ID,
             issue_manager,
             [_candidate(518), _candidate(519)],
-            labels_config,
+            catalogue,
         )
 
         assert result == [519]
@@ -359,14 +399,14 @@ class TestParkIssues:
         self,
         mocks: _Mocks,
         issue_manager: MagicMock,
-        labels_config: dict[str, Any],
+        catalogue: LabelCatalogue,
         caplog: pytest.LogCaptureFixture,
     ) -> None:
         mocks.update_cache.side_effect = RuntimeError("cache broken")
         caplog.set_level(logging.INFO)
 
         result = park_issues(
-            "mcp_coder", REPO_ID, issue_manager, [_candidate(518)], labels_config
+            "mcp_coder", REPO_ID, issue_manager, [_candidate(518)], catalogue
         )
 
         assert result == [518]

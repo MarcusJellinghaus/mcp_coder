@@ -13,6 +13,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from mcp_coder.config.label_config import catalogue_from_config
 from mcp_coder.utils.log_utils import OUTPUT
 from mcp_coder.workflow_utils.failure_handling import (
     WorkflowFailure,
@@ -34,6 +35,7 @@ MOCK_LABELS_CONFIG: dict[str, Any] = {
             "color": "bfdbfe",
             "description": "Code being written",
             "category": "bot_busy",
+            "default": True,
         },
         {
             "internal_id": "code_review",
@@ -47,7 +49,8 @@ MOCK_LABELS_CONFIG: dict[str, Any] = {
             "name": "status-u1:implementing-failed",
             "color": "f87171",
             "description": "Implementation failed",
-            "category": "bot_failed",
+            "category": "human_action",
+            "failure": True,
         },
     ],
     "ignore_labels": [],
@@ -70,7 +73,8 @@ def issue_manager() -> Iterator[MagicMock]:
     manager.project_dir = None
     manager.transition_issue_label.return_value = True
     with patch(
-        f"{LABEL_TRANSITIONS}.load_labels_config", return_value=MOCK_LABELS_CONFIG
+        f"{LABEL_TRANSITIONS}.load_label_catalogue",
+        return_value=catalogue_from_config(MOCK_LABELS_CONFIG),
     ):
         yield manager
 

@@ -6,12 +6,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from mcp_coder.config.label_config import (
-    build_label_lookups,
-    get_epic_label_names,
-    get_labels_config_path,
-    load_labels_config,
-)
+from mcp_coder.config.label_config import load_label_catalogue
 from mcp_coder.mcp_workspace_github import CommentData, IssueData
 from mcp_coder.workflow_utils.runtime import RunContext
 from mcp_coder.workflows.analyse_issue import approval
@@ -26,10 +21,10 @@ ISSUE_NUMBER = 42
 FULL_NAME = "Owner/Repo"
 TRUSTED = frozenset({"alice"})
 
-_CONFIG = load_labels_config(get_labels_config_path())
-ID_TO_NAME = build_label_lookups(_CONFIG)["id_to_name"]
-BUSY_NAME = ID_TO_NAME[BUSY_AUTO_LABEL_ID]
-EPIC_NAME = get_epic_label_names(_CONFIG)[0]
+LABELS = load_label_catalogue()
+BUSY_NAME = LABELS.by_id(BUSY_AUTO_LABEL_ID).name
+CREATED_NAME = LABELS.by_id("created").name
+EPIC_NAME = next(spec.name for spec in LABELS.ignore_labels if spec.epic)
 
 DRAFT_NONE = "## Summary\n\nA thing.\n\n## Open questions\n\nNone.\n"
 DRAFT_QUESTIONS = "## Summary\n\nA thing.\n\n## Open questions\n\n1. Which one?\n"
@@ -122,7 +117,7 @@ def _check(
 ) -> tuple[str | None, str | None]:
     return approval.check_approval(
         run,
-        start=start or _issue(labels=[ID_TO_NAME["created"]]),
+        start=start or _issue(labels=[CREATED_NAME]),
         written=written or _issue(),
         answers=list(ANSWERS),
         last_read_id=None,
@@ -149,7 +144,7 @@ class TestCheckApproval:
         assert label_id == "awaiting_planning"
         assert line == (
             "Approved automatically: status set to "
-            f"`{ID_TO_NAME['awaiting_planning']}`."
+            f"`{LABELS.by_id('awaiting_planning').name}`."
         )
         manager.get_comments_or_raise.assert_called_once_with(ISSUE_NUMBER)
         manager.list_dependencies.assert_not_called()
@@ -168,7 +163,7 @@ class TestCheckApproval:
         assert label_id == "analysed_awaiting_blocker"
         assert line == (
             "Approved automatically: status set to "
-            f"`{ID_TO_NAME['analysed_awaiting_blocker']}`. "
+            f"`{LABELS.by_id('analysed_awaiting_blocker').name}`. "
             "Open blockers: #3, other/repo#5."
         )
         manager.list_dependencies.assert_called_once_with(
@@ -320,8 +315,8 @@ class TestCheckApproval:
         "written",
         [
             _issue(state="closed"),
-            _issue(labels=[ID_TO_NAME["created"]]),
-            _issue(labels=[BUSY_NAME, ID_TO_NAME["created"]]),
+            _issue(labels=[CREATED_NAME]),
+            _issue(labels=[BUSY_NAME, CREATED_NAME]),
         ],
         ids=["closed", "other status", "second status label"],
     )

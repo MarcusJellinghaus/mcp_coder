@@ -7,6 +7,7 @@ hub labels) are only created when missing, never updated or deleted.
 import logging
 from pathlib import Path
 
+from ...config.label_config import is_status_label
 from ...mcp_workspace_github import LabelsManager
 
 logger = logging.getLogger(__name__)
@@ -99,7 +100,7 @@ def calculate_label_changes(
     # Process existing labels: find status-* labels to delete
     # Only delete labels starting with 'status-' that are not in target
     for name in existing_map:
-        if name.startswith("status-") and name not in target_names:
+        if is_status_label(name) and name not in target_names:
             result["deleted"].append(name)
 
     return result

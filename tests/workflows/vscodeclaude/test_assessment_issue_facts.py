@@ -11,6 +11,7 @@ from unittest.mock import patch
 
 import pytest
 
+from mcp_coder.config.label_config import load_label_catalogue
 from mcp_coder.mcp_workspace_github import IssueData
 from mcp_coder.workflows.vscodeclaude.assessment import (
     _issue_facts as _produce_issue_facts,
@@ -64,7 +65,7 @@ class TestIssueFacts:
             make_session(),
             issue,
             github_username="testuser",
-            ignore_labels=set(),
+            labels=load_label_catalogue(),
             cached_for_stale_check={42: issue},
         )
         assert facts.is_closed is True
@@ -79,7 +80,7 @@ class TestIssueFacts:
             make_session(),
             issue,
             github_username="testuser",
-            ignore_labels={"blocked"},
+            labels=load_label_catalogue(),
             cached_for_stale_check={42: issue},
         )
         assert facts.is_blocked is True
@@ -94,7 +95,7 @@ class TestIssueFacts:
             make_session(),
             issue,
             github_username="testuser",
-            ignore_labels=set(),
+            labels=load_label_catalogue(),
             cached_for_stale_check={42: issue},
         )
         assert facts.is_ineligible is True
@@ -109,7 +110,7 @@ class TestIssueFacts:
             make_session(),
             issue,
             github_username="testuser",
-            ignore_labels=set(),
+            labels=load_label_catalogue(),
             cached_for_stale_check={42: issue},
         )
         assert facts.is_unassigned is True
@@ -124,7 +125,7 @@ class TestIssueFacts:
             make_session(),
             issue,
             github_username="testuser",
-            ignore_labels=set(),
+            labels=load_label_catalogue(),
             cached_for_stale_check={42: issue},
         )
         mock_stale.assert_called_once()  # type: ignore[attr-defined]
@@ -139,7 +140,7 @@ class TestIssueFacts:
             make_session(),
             issue,
             github_username="testuser",
-            ignore_labels=set(),
+            labels=load_label_catalogue(),
             cached_for_stale_check={42: issue},
         )
         mock_stale.assert_called_once()  # type: ignore[attr-defined]
@@ -171,7 +172,7 @@ class TestIssueFacts:
             make_session(),
             None,
             github_username="testuser",
-            ignore_labels=set(),
+            labels=load_label_catalogue(),
             cached_for_stale_check=None,
         )
         mock_get_all.assert_called_once()  # type: ignore[attr-defined]
@@ -197,7 +198,7 @@ class TestIssueFacts:
             make_session(),
             None,
             github_username="testuser",
-            ignore_labels=set(),
+            labels=load_label_catalogue(),
             cached_for_stale_check=None,
         )
         assert facts == IssueFacts(
@@ -217,7 +218,7 @@ class TestIssueFacts:
             make_session(),
             issue,
             github_username="testuser",
-            ignore_labels=set(),
+            labels=load_label_catalogue(),
             cached_for_stale_check={42: issue},
         )
         state = assess_issue_state(facts)
@@ -232,7 +233,7 @@ class TestIssueFacts:
             make_session(),
             issue,
             github_username="testuser",
-            ignore_labels=set(),
+            labels=load_label_catalogue(),
             cached_for_stale_check={42: issue},
         )
         state = assess_issue_state(facts)
@@ -269,7 +270,7 @@ class TestIssueFactsBlockers:
             make_session(),
             issue,
             github_username="testuser",
-            ignore_labels={"blocked"},
+            labels=load_label_catalogue(),
             cached_for_stale_check={42: issue},
         )
         assert facts.is_blocked is bool(extra_labels)
@@ -292,7 +293,7 @@ class TestIssueFactsBlockers:
             make_session(),
             issue,
             github_username="testuser",
-            ignore_labels={"blocked"},
+            labels=load_label_catalogue(),
             cached_for_stale_check={42: issue},
         )
         mock_stale.assert_called_once()  # type: ignore[attr-defined]
@@ -315,7 +316,7 @@ class TestIssueFactsBlockers:
             make_session(),
             issue,
             github_username="testuser",
-            ignore_labels={"blocked"},
+            labels=load_label_catalogue(),
             cached_for_stale_check={42: issue},
         )
         assert facts.is_unassigned is True
@@ -347,7 +348,7 @@ class TestCreatedSessionAfterApproval:
             self._created_session(),
             issue,
             github_username="testuser",
-            ignore_labels={"blocked"},
+            labels=load_label_catalogue(),
             cached_for_stale_check={42: issue},
         )
         assert facts.is_ineligible is False
@@ -371,7 +372,7 @@ class TestCreatedSessionAfterApproval:
             self._created_session(),
             issue,
             github_username="testuser",
-            ignore_labels={"blocked"},
+            labels=load_label_catalogue(),
             cached_for_stale_check={42: issue},
         )
         assert facts.is_ineligible is True

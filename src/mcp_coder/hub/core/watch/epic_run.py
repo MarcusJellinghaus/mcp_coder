@@ -10,11 +10,11 @@ from collections import deque
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
+from mcp_coder.config.label_config import BOT_CATEGORIES, LabelCatalogue
 from mcp_coder.mcp_workspace_github import IssueData
 from mcp_coder.workflow_utils.work_order import rank_work, unit_weight
 
 from ..assess.pr_cell import PrCell, shown_flags
-from ..labels import LabelCatalogue
 from ..links import ref_key
 from ..links_work_order import work_graph
 from ..model import IssueKey, LinkIndex
@@ -28,7 +28,6 @@ UNWATCHED_REPO = "repo without a [coordinator.repos.*] section"
 EPIC_REASON = "an epic"
 
 OUTSIDE_BLOCKER = "outside-blocker"
-_BOT_CATEGORIES = frozenset({"bot_pickup", "bot_busy"})
 _COLUMNS = ("#", "entry", "status", "blockers", "PR", "rank", "next", "notes")
 
 _HEADING = re.compile(r"^#{1,6}\s")
@@ -94,15 +93,6 @@ class RunSet:
         return frozenset((*self.members, *configured))
 
 
-def _is_epic(issue: IssueData, labels: LabelCatalogue) -> bool:
-    """Return whether the issue carries an ignore label flagged ``epic``."""
-    for name in issue["labels"]:
-        spec = labels.ignore_specs.get(name.lower())
-        if spec is not None and spec.epic:
-            return True
-    return False
-
-
 def _reason(
     key: IssueKey,
     epic: IssueKey,
@@ -116,7 +106,7 @@ def _reason(
     issue = issues.get(key)
     if issue is None:
         return "", False
-    if _is_epic(issue, labels):
+    if labels.has_epic_label(issue["labels"]):
         return EPIC_REASON, True
     parent = issue.get("parent")
     if parent:
@@ -300,7 +290,7 @@ def _busy(issue: IssueData, labels: LabelCatalogue) -> bool:
     label = _single_status(issue)
     info = labels.status(label) if label is not None else None
     return info is not None and (
-        info.category in _BOT_CATEGORIES or info.internal_id == "pr_created"
+        info.category in BOT_CATEGORIES or info.internal_id == "pr_created"
     )
 
 

@@ -10,9 +10,9 @@ from __future__ import annotations
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
+from mcp_coder.config.label_config import non_status_labels
 from mcp_coder.mcp_workspace_github import IssueData
 
-from ..labels import non_status_labels
 from ..model import RowView
 from ..results import ActionResult
 from ..rows.extra_labels import EXTRA_LABELS_KEY, clean_extra_labels

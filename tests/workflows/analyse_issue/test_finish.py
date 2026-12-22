@@ -8,11 +8,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from mcp_coder.config.label_config import (
-    build_label_lookups,
-    get_labels_config_path,
-    load_labels_config,
-)
+from mcp_coder.config.label_config import load_label_catalogue
 from mcp_coder.mcp_workspace_github import (
     BodyTrust,
     BodyTrustResult,
@@ -40,10 +36,9 @@ ISSUE_NUMBER = 42
 START_BODY = "line one\nline two"
 NEW_BODY = "new one\nnew two"
 
-_LOOKUPS = build_label_lookups(load_labels_config(get_labels_config_path()))
-ID_TO_NAME = _LOOKUPS["id_to_name"]
-BUSY_NAME = ID_TO_NAME[BUSY_LABEL_ID]
-BUSY_AUTO_NAME = ID_TO_NAME[BUSY_AUTO_LABEL_ID]
+LABELS = load_label_catalogue()
+BUSY_NAME = LABELS.by_id(BUSY_LABEL_ID).name
+BUSY_AUTO_NAME = LABELS.by_id(BUSY_AUTO_LABEL_ID).name
 
 
 def _issue(**overrides: Any) -> IssueData:
@@ -134,7 +129,7 @@ class TestWriteBody:
         "fresh",
         [
             _issue(state="closed"),
-            _issue(labels=[ID_TO_NAME["issue_your_turn"]]),
+            _issue(labels=[LABELS.by_id("issue_your_turn").name]),
         ],
         ids=["closed", "other_label"],
     )

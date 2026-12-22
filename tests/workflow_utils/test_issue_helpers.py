@@ -7,9 +7,9 @@ from unittest.mock import Mock
 import pytest
 
 from mcp_coder.config.label_config import (
-    get_ignore_label_names,
-    get_labels_config_path,
-    load_labels_config,
+    LabelCatalogue,
+    catalogue_from_config,
+    load_label_catalogue,
 )
 from mcp_coder.mcp_workspace_github import (
     BranchLookup,
@@ -28,8 +28,18 @@ from mcp_coder.workflow_utils.issue_helpers import (
     lookup_branch_status,
 )
 from tests.github_factories import BLOCKER_CASES, make_issue_data
+from tests.label_data import minimal_labels_config
 
 ISSUE_HELPERS = "mcp_coder.workflow_utils.issue_helpers"
+
+
+def _catalogue(*ignore_names: str) -> LabelCatalogue:
+    """Return a minimal catalogue whose ignore labels are ``ignore_names``."""
+    config = minimal_labels_config()
+    config["ignore_labels"] = [
+        {"name": name, "color": "cccccc", "description": name} for name in ignore_names
+    ]
+    return catalogue_from_config(config)
 
 
 def test_make_issue_data_accepts_blocked_by_open() -> None:
@@ -46,7 +56,7 @@ class TestBlockerHelpers:
         self, extra_labels: list[str], fields: dict[str, Any], reason: str | None
     ) -> None:
         issue = make_issue_data(labels=["status-01:created", *extra_labels], **fields)
-        assert ignore_reason(issue, ["blocked"]) == reason
+        assert ignore_reason(issue, _catalogue("blocked")) == reason
 
     @pytest.mark.parametrize(("extra_labels", "fields", "reason"), BLOCKER_CASES)
     def test_has_open_blocker(
@@ -65,21 +75,16 @@ class TestBlockerHelpers:
         self, label: str, ignore_labels: list[str]
     ) -> None:
         issue = make_issue_data(labels=["status-01:created", label])
-        assert ignore_reason(issue, ignore_labels) == label
-
-    def test_ignore_reason_accepts_set(self) -> None:
-        issue = make_issue_data(labels=["blocked"])
-        assert ignore_reason(issue, {"blocked"}) == "blocked"
+        assert ignore_reason(issue, _catalogue(*ignore_labels)) == label
 
     def test_ignore_reason_empty_labels_native_blocker(self) -> None:
         issue = make_issue_data(labels=["status-01:created"], blocked_by_open=1)
-        assert ignore_reason(issue, []) == BLOCKED_BY_DEPENDENCY
+        assert ignore_reason(issue, _catalogue()) == BLOCKED_BY_DEPENDENCY
 
     def test_bundled_epic_label_holds_issue(self) -> None:
         """The bundled Epic ignore label holds an issue that carries it."""
-        config = load_labels_config(get_labels_config_path())
         issue = make_issue_data(labels=["Epic"])
-        assert ignore_reason(issue, get_ignore_label_names(config)) == "Epic"
+        assert ignore_reason(issue, load_label_catalogue()) == "Epic"
 
 
 class TestIgnoreReasons:
@@ -87,23 +92,25 @@ class TestIgnoreReasons:
 
     def test_keeps_issue_order_and_spelling_blocker_last(self) -> None:
         reasons = ignore_reasons(
-            ["Wait", "bug", "Overview"], True, ["overview", "wait"]
+            ["Wait", "bug", "Overview"], True, _catalogue("overview", "wait")
         )
         assert reasons == ["Wait", "Overview", BLOCKED_BY_DEPENDENCY]
 
     def test_matches_case_insensitively(self) -> None:
-        assert ignore_reasons(["bug", "Overview"], True, ["overview"]) == [
+        assert ignore_reasons(["bug", "Overview"], True, _catalogue("overview")) == [
             "Overview",
             "blocked by dependency",
         ]
-        assert ignore_reasons(["overview"], False, ["OVERVIEW"]) == ["overview"]
+        assert ignore_reasons(["overview"], False, _catalogue("OVERVIEW")) == [
+            "overview"
+        ]
 
     def test_empty_without_match_or_blocker(self) -> None:
-        assert ignore_reasons(["bug"], False, ["overview"]) == []
-        assert ignore_reasons([], False, []) == []
+        assert ignore_reasons(["bug"], False, _catalogue("overview")) == []
+        assert ignore_reasons([], False, _catalogue()) == []
 
     def test_blocker_alone(self) -> None:
-        assert ignore_reasons([], True, []) == [BLOCKED_BY_DEPENDENCY]
+        assert ignore_reasons([], True, _catalogue()) == [BLOCKED_BY_DEPENDENCY]
 
     @pytest.mark.parametrize(
         "status",
@@ -115,16 +122,16 @@ class TestIgnoreReasons:
         ],
     )
     def test_analyse_statuses_exempt_from_blocker(self, status: str) -> None:
-        assert ignore_reasons([status], True, []) == []
+        assert ignore_reasons([status], True, _catalogue()) == []
 
     def test_your_turn_status_not_exempt(self) -> None:
-        assert ignore_reasons(["status-11q:issue-your-turn"], True, []) == [
+        assert ignore_reasons(["status-11q:issue-your-turn"], True, _catalogue()) == [
             BLOCKED_BY_DEPENDENCY
         ]
 
     def test_ignore_label_still_counts_on_exempt_status(self) -> None:
         reasons = ignore_reasons(
-            ["status-11:issue-analysis-bot", "Wait"], True, ["wait"]
+            ["status-11:issue-analysis-bot", "Wait"], True, _catalogue("wait")
         )
         assert reasons == ["Wait"]
 
@@ -132,13 +139,13 @@ class TestIgnoreReasons:
         issue = make_issue_data(
             labels=["status-11:issue-analysis-bot"], blocked_by_open=1
         )
-        assert ignore_reason(issue, []) is None
+        assert ignore_reason(issue, _catalogue()) is None
 
     def test_accepts_generator_label_names(self) -> None:
         names = (name for name in ["status-11:issue-analysis-bot", "Wait"])
-        assert ignore_reasons(names, True, ["wait"]) == ["Wait"]
+        assert ignore_reasons(names, True, _catalogue("wait")) == ["Wait"]
         blocked = (name for name in ["status-01:created", "Wait"])
-        assert ignore_reasons(blocked, True, ["wait"]) == [
+        assert ignore_reasons(blocked, True, _catalogue("wait")) == [
             "Wait",
             BLOCKED_BY_DEPENDENCY,
         ]

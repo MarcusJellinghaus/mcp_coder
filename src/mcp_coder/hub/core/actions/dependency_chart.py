@@ -5,10 +5,10 @@ from __future__ import annotations
 import logging
 from collections.abc import Sequence
 
+from mcp_coder.config.label_config import load_label_catalogue
 from mcp_coder.mcp_workspace_github import IssueManager
 
 from ..dependency_chart import DONE_TITLES, chart_payload
-from ..labels import load_label_catalogue
 from ..model import HubSnapshot, IssueKey, RepoName, RowView
 from ..results import ActionResult
 from .base import Action, ActionContext

@@ -26,6 +26,7 @@ from collections.abc import Callable
 from datetime import datetime, timedelta
 from typing import Literal
 
+from mcp_coder.config.label_config import status_labels
 from mcp_coder.config.workflow_mapping import BUSY_OF_STEP, DISPATCH_OF_STEP
 from mcp_coder.mcp_workspace_github import (
     GitHubRateLimitError,
@@ -91,8 +92,7 @@ def _start_settled(step: str, data: IssueData | None, reads: int) -> bool:
     labels = _labels(data)
     if data is None or BUSY_OF_STEP[step] in labels:
         return True
-    statuses = [label for label in labels if label.startswith("status-")]
-    if any(status != DISPATCH_OF_STEP[step] for status in statuses):
+    if any(status != DISPATCH_OF_STEP[step] for status in status_labels(labels)):
         return True
     return reads > START_RETRIES
 

@@ -8,6 +8,7 @@ from typing import Any
 
 import pytest
 
+from mcp_coder.config.label_config import catalogue_from_config
 from mcp_coder.hub.core.assess import CONTRIBUTORS
 from mcp_coder.hub.core.assess.base import RowDraft, assess_row
 from mcp_coder.hub.core.assess.hold import (
@@ -18,7 +19,6 @@ from mcp_coder.hub.core.assess.hold import (
     issue_ref_text,
     only_blocker_holds,
 )
-from mcp_coder.hub.core.labels import catalogue_from_config
 from mcp_coder.hub.core.links import IssueRef
 from mcp_coder.hub.core.model import (
     AssessContext,

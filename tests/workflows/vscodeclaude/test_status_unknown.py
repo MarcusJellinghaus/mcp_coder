@@ -5,6 +5,7 @@ from unittest.mock import MagicMock, Mock
 
 import pytest
 
+from mcp_coder.config.label_config import load_label_catalogue
 from mcp_coder.mcp_workspace_github import (
     GithubException,
     GitHubRateLimitError,
@@ -94,7 +95,7 @@ class TestUnknownState:
             make_session(),
             None,
             github_username=None,
-            ignore_labels=set(),
+            labels=load_label_catalogue(),
             cached_for_stale_check=None,
         )
 

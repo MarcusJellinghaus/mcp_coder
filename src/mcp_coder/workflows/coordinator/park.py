@@ -9,13 +9,9 @@ This module must not import ``core`` or ``cycle``: ``core`` imports it.
 """
 
 import logging
-from typing import Any, NamedTuple
+from typing import NamedTuple
 
-from ...config.label_config import (
-    build_label_lookups,
-    get_ignore_label_names,
-    get_promotions,
-)
+from ...config.label_config import LabelCatalogue
 from ...mcp_workspace_github import (
     GithubException,
     IssueData,
@@ -39,7 +35,7 @@ class ParkCandidate(NamedTuple):
 
 
 def issues_to_park(
-    issues: list[IssueData], labels_config: dict[str, Any]
+    issues: list[IssueData], labels: LabelCatalogue
 ) -> list[ParkCandidate]:
     """Select the open issues that should be parked.
 
@@ -50,33 +46,22 @@ def issues_to_park(
 
     Args:
         issues: Issues to check
-        labels_config: Loaded label configuration
+        labels: Label catalogue
 
     Returns:
         Park candidates in input order; empty when nothing qualifies.
     """
-    targets = {
-        to: blocked for _, to, blocked in get_promotions(labels_config) if blocked
-    }
-    bot_pickup = {
-        label["name"]
-        for label in labels_config["workflow_labels"]
-        if label["category"] == "bot_pickup"
-    }
-    ignore = get_ignore_label_names(labels_config)
+    targets = {to: blocked for _, to, blocked in labels.promotions() if blocked}
 
     candidates: list[ParkCandidate] = []
     for issue in issues:
         if issue.get("state") != "open":
             continue
-        pickup = set(issue["labels"]) & bot_pickup
-        if len(pickup) != 1:
+        pickup = labels.only_label_in("bot_pickup", issue["labels"])
+        if pickup is None or pickup not in targets:
             continue
-        (label,) = pickup
-        if label not in targets:
-            continue
-        if ignore_reason(issue, ignore) == BLOCKED_BY_DEPENDENCY:
-            candidates.append(ParkCandidate(issue, label, targets[label]))
+        if ignore_reason(issue, labels) == BLOCKED_BY_DEPENDENCY:
+            candidates.append(ParkCandidate(issue, pickup, targets[pickup]))
     return candidates
 
 
@@ -85,7 +70,7 @@ def park_issues(
     repo_identifier: RepoIdentifier,
     issue_manager: IssueManager,
     candidates: list[ParkCandidate],
-    labels_config: dict[str, Any],
+    labels: LabelCatalogue,
 ) -> list[int]:
     """Move each candidate to its blocked target label; return the parked issue numbers.
 
@@ -99,7 +84,7 @@ def park_issues(
         repo_identifier: Repository whose issue cache is patched
         issue_manager: Issue manager of the repository
         candidates: Issues to park, from ``issues_to_park``
-        labels_config: Loaded label configuration
+        labels: Label catalogue
 
     Returns:
         Parked issue numbers in candidate order; empty when nothing was parked.
@@ -129,14 +114,13 @@ def park_issues(
         )
         return []
 
-    name_to_id = build_label_lookups(labels_config)["name_to_id"]
     parked: list[int] = []
     for candidate in candidates:
         number = candidate.issue["number"]
         if not update_workflow_label(
             issue_manager,
-            name_to_id[candidate.from_label],
-            name_to_id[candidate.to_label],
+            labels.statuses[candidate.from_label].internal_id,
+            labels.statuses[candidate.to_label].internal_id,
             validated_issue_number=number,
             log_level=logging.DEBUG,
         ):

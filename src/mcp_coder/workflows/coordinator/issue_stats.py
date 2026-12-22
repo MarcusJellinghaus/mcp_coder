@@ -6,13 +6,8 @@ repository, grouped by workflow status labels and categories.
 
 import logging
 from pathlib import Path
-from typing import Any
 
-from ...config.label_config import (
-    get_ignore_label_names,
-    get_labels_config_path,
-    load_labels_config,
-)
+from ...config.label_config import LabelCatalogue, load_label_catalogue
 from ...mcp_workspace_git import get_repository_identifier
 from ...mcp_workspace_github import IssueData, IssueManager
 from ...workflow_utils.issue_helpers import BLOCKED_BY_DEPENDENCY, ignore_reason
@@ -46,29 +41,29 @@ def validate_issue_labels(
 
 
 def filter_ignored_issues(
-    issues: list[IssueData], ignore_labels: list[str]
+    issues: list[IssueData], labels: LabelCatalogue
 ) -> list[IssueData]:
     """Filter out issues with an ignored label or an open native blocker.
 
     Args:
         issues: List of IssueData dictionaries
-        ignore_labels: List of label names to ignore, compared ignoring case
+        labels: Label catalogue; its ignore labels match ignoring case
 
     Returns:
         Filtered list of issues without any ignored label and without an
         open native blocker
     """
-    return [issue for issue in issues if ignore_reason(issue, ignore_labels) is None]
+    return [issue for issue in issues if ignore_reason(issue, labels) is None]
 
 
 def group_issues_by_category(
-    issues: list[IssueData], labels_config: dict[str, Any]
+    issues: list[IssueData], labels: LabelCatalogue
 ) -> dict[str, dict[str, list[IssueData]]]:
     """Group issues by category and status label.
 
     Args:
         issues: List of IssueData dictionaries
-        labels_config: Label configuration from JSON
+        labels: Label catalogue
 
     Returns:
         Dict structure:
@@ -85,15 +80,7 @@ def group_issues_by_category(
             }
         }
     """
-    # Build lookup maps
-    label_to_category: dict[str, str] = {}
-    valid_status_labels: set[str] = set()
-
-    for label in labels_config["workflow_labels"]:
-        label_name = label["name"]
-        label_category = label["category"]
-        label_to_category[label_name] = label_category
-        valid_status_labels.add(label_name)
+    valid_status_labels = set(labels.statuses)
 
     # Initialize result structure
     result: dict[str, dict[str, list[IssueData]]] = {
@@ -104,10 +91,8 @@ def group_issues_by_category(
     }
 
     # Initialize empty lists for each label
-    for label in labels_config["workflow_labels"]:
-        category = label["category"]
-        label_name = label["name"]
-        result[category][label_name] = []
+    for info in labels.statuses.values():
+        result[info.category][info.name] = []
 
     # Process each issue
     for issue in issues:
@@ -115,17 +100,12 @@ def group_issues_by_category(
 
         if not is_valid:
             result["errors"][error_type].append(issue)
-        else:
-            # Find the single valid status label
-            status_label = None
-            for label in issue["labels"]:
-                if label in valid_status_labels:
-                    status_label = label
-                    break
-
-            if status_label:
-                category = label_to_category[status_label]
-                result[category][status_label].append(issue)
+            continue
+        # The single valid status label
+        status_label = next(
+            label for label in issue["labels"] if label in valid_status_labels
+        )
+        result[labels.statuses[status_label].category][status_label].append(issue)
 
     return result
 
@@ -165,7 +145,7 @@ def format_issue_line(
 
 def display_statistics(
     grouped_issues: dict[str, dict[str, list[IssueData]]],
-    labels_config: dict[str, Any],
+    labels: LabelCatalogue,
     repo_url: str,
     filter_category: str = "all",
     show_details: bool = False,
@@ -174,7 +154,7 @@ def display_statistics(
 
     Args:
         grouped_issues: Output from group_issues_by_category()
-        labels_config: Label configuration for display order
+        labels: Label catalogue; its file order is the display order
         repo_url: Repository URL for issue links
         filter_category: 'all', 'human', or 'bot'
         show_details: If True, show individual issues with links
@@ -201,13 +181,12 @@ def display_statistics(
 
         # Get labels for this category in order
         category_labels = [
-            label
-            for label in labels_config["workflow_labels"]
-            if label["category"] == category_key
+            info.name
+            for info in labels.statuses.values()
+            if info.category == category_key
         ]
 
-        for label_config in category_labels:
-            label_name = label_config["name"]
+        for label_name in category_labels:
             issues_list = grouped_issues[category_key].get(label_name, [])
             count = len(issues_list)
 
@@ -285,13 +264,8 @@ def run_issue_stats(
     repo_url = identifier.https_url
     logger.info(f"Repository URL: {repo_url}")
 
-    # Load labels configuration
-    config_path = get_labels_config_path()
-    labels_config = load_labels_config(config_path)
-    logger.debug(f"Loaded labels config from: {config_path}")
-
-    # Get ignore-label names from config (if present)
-    ignore_labels = get_ignore_label_names(labels_config)
+    labels = load_label_catalogue()
+    ignore_labels = [spec.name for spec in labels.ignore_labels]
 
     # Create IssueManager and fetch open issues
     issue_manager = IssueManager(project_dir)
@@ -299,9 +273,9 @@ def run_issue_stats(
     logger.info(f"Fetched {len(issues)} open issues")
 
     # Filter ignored issues
-    filtered_issues = filter_ignored_issues(issues, ignore_labels)
+    filtered_issues = filter_ignored_issues(issues, labels)
     native = sum(
-        ignore_reason(issue, ignore_labels) == BLOCKED_BY_DEPENDENCY for issue in issues
+        ignore_reason(issue, labels) == BLOCKED_BY_DEPENDENCY for issue in issues
     )
     if ignore_labels or native:
         labelled = len(issues) - len(filtered_issues) - native
@@ -312,12 +286,12 @@ def run_issue_stats(
         )
 
     # Group issues by category
-    grouped_issues = group_issues_by_category(filtered_issues, labels_config)
+    grouped_issues = group_issues_by_category(filtered_issues, labels)
 
     # Display statistics with filter and details args
     display_statistics(
         grouped_issues=grouped_issues,
-        labels_config=labels_config,
+        labels=labels,
         repo_url=repo_url,
         filter_category=filter_category,
         show_details=show_details,

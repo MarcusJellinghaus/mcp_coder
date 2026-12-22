@@ -21,9 +21,10 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from mcp_coder.config.label_config import load_label_catalogue
+
 from ..core.assess.attention import LEVELS
 from ..core.columns.jenkins import FAILED_BG, RUNNING_BG, SUCCESS_BG, WAITING_BG
-from ..core.labels import load_label_catalogue
 from ..core.legend import SYMBOLS, actor_text, statuses_in_flow_order
 from ..core.model import Attention
 from .keep_alive import keep_until_finished
@@ -168,7 +169,7 @@ def _statuses_html(dark: bool) -> str:
             + "</tr>"
         )
     rows.append('<tr><td colspan="5"><b>Ignore labels</b></td></tr>')
-    for spec in catalogue.ignore_specs.values():
+    for spec in catalogue.ignore_labels:
         rows.append(
             "<tr>"
             + _chip_cell(spec.color)

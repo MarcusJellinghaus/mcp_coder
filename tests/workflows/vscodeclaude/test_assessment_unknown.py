@@ -11,6 +11,7 @@ from unittest.mock import MagicMock, Mock, patch
 
 import pytest
 
+from mcp_coder.config.label_config import catalogue_from_config
 from mcp_coder.mcp_workspace_github import IssueData
 from mcp_coder.workflows.vscodeclaude.assessment import build_assessments
 from mcp_coder.workflows.vscodeclaude.assessment_layers import (
@@ -18,6 +19,7 @@ from mcp_coder.workflows.vscodeclaude.assessment_layers import (
     decide,
 )
 from mcp_coder.workflows.vscodeclaude.types import SessionAction
+from tests.label_data import minimal_labels_config
 from tests.workflows.vscodeclaude.conftest import (
     NO_FLIP,
     make_active,
@@ -33,7 +35,8 @@ from tests.workflows.vscodeclaude.conftest import (
 _SNAP = "mcp_coder.workflows.vscodeclaude.assessment.capture_detection_snapshot"
 _GATHER = "mcp_coder.workflows.vscodeclaude.assessment.gather_signals"
 _GIT_STATUS = "mcp_coder.workflows.vscodeclaude.assessment.get_folder_git_state"
-_IGNORE = "mcp_coder.workflows.vscodeclaude.assessment.get_ignore_labels"
+_IGNORE = "mcp_coder.workflows.vscodeclaude.assessment.load_label_catalogue"
+_NO_IGNORE = catalogue_from_config({**minimal_labels_config(), "ignore_labels": []})
 _USERNAME = "mcp_coder.workflows.vscodeclaude.assessment.get_github_username"
 _FETCH = "mcp_coder.workflows.vscodeclaude.assessment._fetch_issue_individually"
 _STATUS_ISSUE_MANAGER = "mcp_coder.workflows.vscodeclaude.status.IssueManager"
@@ -141,7 +144,7 @@ class TestDecideUnknownFacts:
 @patch(_GATHER)
 @patch(_SNAP)
 @patch(_USERNAME, return_value="testuser")
-@patch(_IGNORE, return_value=set())
+@patch(_IGNORE, return_value=_NO_IGNORE)
 class TestBuildAssessmentsFetchMissing:
     """``fetch_missing=False``: a cache miss gives unknown facts, no GitHub calls."""
 
@@ -215,7 +218,7 @@ class TestBuildAssessmentsFetchMissing:
 @patch(_GATHER)
 @patch(_SNAP)
 @patch(_USERNAME, return_value="testuser")
-@patch(_IGNORE, return_value=set())
+@patch(_IGNORE, return_value=_NO_IGNORE)
 def test_decision_log_level_debug_hides_info_lines(
     mock_ignore: object,
     mock_username: object,

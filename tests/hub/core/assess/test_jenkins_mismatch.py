@@ -7,6 +7,7 @@ from collections.abc import Mapping
 from datetime import datetime, timedelta
 from typing import Any
 
+from mcp_coder.config.label_config import load_label_catalogue
 from mcp_coder.hub.core.assess import CONTRIBUTORS
 from mcp_coder.hub.core.assess.base import RowDraft, assess_row
 from mcp_coder.hub.core.assess.jenkins_mismatch import (
@@ -17,7 +18,6 @@ from mcp_coder.hub.core.assess.jenkins_mismatch import (
     waiting_on_job,
 )
 from mcp_coder.hub.core.assess.status import StatusContributor
-from mcp_coder.hub.core.labels import load_label_catalogue
 from mcp_coder.hub.core.memory import RowMemory
 from mcp_coder.hub.core.model import Attention, CellMap, Fact, PartKey, RowFacts
 from mcp_coder.hub.core.repos import RepoRegistry

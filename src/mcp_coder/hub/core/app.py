@@ -13,6 +13,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from mcp_coder.config.label_config import load_label_catalogue
 from mcp_coder.jenkins_operations.log_cache import LogCache, open_log_cache
 from mcp_coder.mcp_workspace_github import IssueData
 
@@ -30,7 +31,6 @@ from . import (
     sources,
 )
 from . import view_modes as view_modes_module
-from .actions.labels import workflow_label_names
 from .engine import HubEngine, RegistryProvider
 from .favourite_entries import LOCAL_FAVOURITES_KEY
 from .model import HubSnapshot, IssueKey
@@ -227,7 +227,7 @@ def pr_created_filter() -> Callable[[IssueKey, IssueData], bool]:
 
     The label name is read from the labels config once, here.
     """
-    name = workflow_label_names()["pr_created"]
+    name = load_label_catalogue().by_id("pr_created").name
 
     def select(key: IssueKey, issue: IssueData) -> bool:
         del key

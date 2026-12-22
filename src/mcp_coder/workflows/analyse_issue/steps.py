@@ -12,11 +12,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TypeVar
 
-from mcp_coder.config.label_config import (
-    build_label_lookups,
-    get_labels_config_path,
-    load_labels_config,
-)
+from mcp_coder.config.label_config import load_label_catalogue
 from mcp_coder.mcp_workspace_git import (
     get_current_branch_name,
     get_latest_commit_sha,
@@ -177,10 +173,10 @@ def claim_issue(
         logger.error("Issue #%d is not open", issue_number)
         return None
 
-    name_to_id = build_label_lookups(load_labels_config(get_labels_config_path()))[
-        "name_to_id"
+    labels = load_label_catalogue()
+    status_ids = [
+        info.internal_id for name in issue["labels"] if (info := labels.status(name))
     ]
-    status_ids = [name_to_id[name] for name in issue["labels"] if name in name_to_id]
     if len(status_ids) != 1 or status_ids[0] not in ACCEPTED_LABEL_IDS:
         logger.error(
             "Issue #%d does not have exactly one status label the analysis starts from",

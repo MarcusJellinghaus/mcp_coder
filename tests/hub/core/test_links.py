@@ -8,10 +8,10 @@ from typing import cast
 
 import pytest
 
+from mcp_coder.config.label_config import LabelCatalogue, catalogue_from_config
 from mcp_coder.hub.core.assess.base import RowDraft
 from mcp_coder.hub.core.assess.epic import EpicContributor
 from mcp_coder.hub.core.assess.priority import PriorityContributor
-from mcp_coder.hub.core.labels import LabelCatalogue
 from mcp_coder.hub.core.links import (
     LINK_INDEX_BUILDERS,
     IssueRef,
@@ -32,8 +32,9 @@ from tests.hub.builders import (
 )
 from tests.hub.builders import make_linked_issue as issue
 from tests.hub.builders import make_ref as ref
+from tests.label_data import minimal_labels_config
 
-CATALOGUE = LabelCatalogue(statuses={}, default_status=None)
+CATALOGUE = catalogue_from_config(minimal_labels_config())
 REGISTRY = RepoRegistry()
 ISSUES: Mapping[IssueKey, IssueData] = {
     ("owner/repo", 1): cast(IssueData, {"number": 1}),

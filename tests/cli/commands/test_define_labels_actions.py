@@ -1,7 +1,6 @@
 """Tests for GitHub Action workflow generation in define_labels_actions.
 
 Tests cover:
-- build_promotions() function
 - generate_label_new_issues_yml() function
 - generate_approve_command_yml() function
 - generate_analyse_command_yml() function
@@ -18,17 +17,15 @@ import pytest
 import yaml
 
 from mcp_coder.cli.commands.define_labels_actions import (
-    build_promotions,
     generate_analyse_command_yml,
     generate_approve_command_yml,
     generate_label_new_issues_yml,
     write_github_actions,
 )
 from mcp_coder.config.label_config import (
-    build_label_lookups,
-    get_ignore_status_label_names,
-    get_labels_config_path,
-    load_labels_config,
+    LabelCatalogue,
+    catalogue_from_config,
+    load_label_catalogue,
 )
 from mcp_coder.workflows.analyse_issue.definition import (
     COMMAND_SOURCE_LABEL_IDS,
@@ -102,93 +99,19 @@ def _generated_workflows() -> dict[str, str]:
     }
 
 
+def _bundled_ignore_status() -> list[str]:
+    """Return the bundled ignore labels with ``ignore_status``, in file order."""
+    return [s.name for s in load_label_catalogue().ignore_labels if s.ignore_status]
+
+
 def _bundled_analyse_yml() -> str:
     """Return the analyse workflow generated from the bundled labels config."""
-    config = load_labels_config(get_labels_config_path())
-    id_to_name = build_label_lookups(config)["id_to_name"]
+    labels = load_label_catalogue()
     return generate_analyse_command_yml(
-        [id_to_name[i] for i in COMMAND_SOURCE_LABEL_IDS],
-        {cmd: id_to_name[i] for cmd, i in COMMAND_TARGET_LABEL_IDS.items()},
-        get_ignore_status_label_names(config),
+        [labels.by_id(i).name for i in COMMAND_SOURCE_LABEL_IDS],
+        {cmd: labels.by_id(i).name for cmd, i in COMMAND_TARGET_LABEL_IDS.items()},
+        _bundled_ignore_status(),
     )
-
-
-class TestBuildPromotions:
-    """Test build_promotions() function."""
-
-    def test_builds_from_promotes_to_fields(self) -> None:
-        """Extracts (current, target, None) tuples from promotes_to fields."""
-        config: dict[str, Any] = {
-            "workflow_labels": [
-                {
-                    "name": "status-01:created",
-                    "promotes_to": "status-02:awaiting-planning",
-                },
-                {"name": "status-02:awaiting-planning"},
-                {"name": "status-03:planning"},
-                {
-                    "name": "status-04:plan-review",
-                    "promotes_to": "status-05:plan-ready",
-                },
-                {"name": "status-05:plan-ready"},
-                {"name": "status-06:implementing"},
-                {"name": "status-07:code-review", "promotes_to": "status-08:ready-pr"},
-                {"name": "status-08:ready-pr"},
-            ]
-        }
-        result = build_promotions(config)
-        assert result == [
-            ("status-01:created", "status-02:awaiting-planning", None),
-            ("status-04:plan-review", "status-05:plan-ready", None),
-            ("status-07:code-review", "status-08:ready-pr", None),
-        ]
-
-    def test_target_listed_before_source(self) -> None:
-        """The target is read from the field, not from list order."""
-        config: dict[str, Any] = {
-            "workflow_labels": [
-                {"name": "status-02:awaiting-planning"},
-                {
-                    "name": "status-01:created",
-                    "promotes_to": "status-02:awaiting-planning",
-                },
-            ]
-        }
-        result = build_promotions(config)
-        assert result == [("status-01:created", "status-02:awaiting-planning", None)]
-
-    def test_carries_blocked_target(self) -> None:
-        """promotes_to_when_blocked is the third tuple element."""
-        config: dict[str, Any] = {
-            "workflow_labels": [
-                {
-                    "name": "status-01:created",
-                    "promotes_to": "status-02:awaiting-planning",
-                    "promotes_to_when_blocked": "status-01b:analysed-awaiting-blocker",
-                },
-                {"name": "status-01b:analysed-awaiting-blocker"},
-                {"name": "status-02:awaiting-planning"},
-            ]
-        }
-        result = build_promotions(config)
-        assert result == [
-            (
-                "status-01:created",
-                "status-02:awaiting-planning",
-                "status-01b:analysed-awaiting-blocker",
-            )
-        ]
-
-    def test_empty_when_no_promotes_to(self) -> None:
-        """Returns empty list when no label has promotes_to."""
-        config: dict[str, Any] = {
-            "workflow_labels": [
-                {"name": "status-01:created"},
-                {"name": "status-02:awaiting-planning"},
-            ]
-        }
-        result = build_promotions(config)
-        assert result == []
 
 
 class TestGenerateLabelNewIssuesYml:
@@ -496,18 +419,30 @@ class TestGeneratedWorkflowHardening:
 class TestWriteGithubActions:
     """Test write_github_actions() function."""
 
-    def _make_config(self) -> dict[str, Any]:
-        """Build a minimal config with a default label that has promotes_to."""
-        return {
-            "workflow_labels": [
-                {
-                    "name": "status-01:created",
-                    "default": True,
-                    "promotes_to": "status-02:awaiting-planning",
-                },
-                {"name": "status-02:awaiting-planning"},
-            ]
-        }
+    def _make_config(self) -> LabelCatalogue:
+        """Build a minimal catalogue with a default label that has promotes_to."""
+        return catalogue_from_config(
+            {
+                "workflow_labels": [
+                    {
+                        "internal_id": "created",
+                        "name": "status-01:created",
+                        "color": "10b981",
+                        "description": "Fresh issue",
+                        "category": "human_action",
+                        "default": True,
+                        "promotes_to": "status-02:awaiting-planning",
+                    },
+                    {
+                        "internal_id": "awaiting_planning",
+                        "name": "status-02:awaiting-planning",
+                        "color": "6ee7b7",
+                        "description": "Ready for the planning bot",
+                        "category": "bot_pickup",
+                    },
+                ]
+            }
+        )
 
     def test_writes_two_files(self, tmp_path: Path) -> None:
         """Writes label-new-issues.yml and approve-command.yml."""
@@ -564,12 +499,11 @@ class TestWriteGithubActions:
 
     def test_approve_embeds_bundled_ignore_status_names(self, tmp_path: Path) -> None:
         """The approve workflow embeds the bundled ignore_status names."""
-        config = load_labels_config(get_labels_config_path())
-        write_github_actions(tmp_path, config)
+        write_github_actions(tmp_path, load_label_catalogue())
         content = (
             tmp_path / ".github" / "workflows" / "approve-command.yml"
         ).read_text(encoding="utf-8")
-        names = [n.lower() for n in get_ignore_status_label_names(config)]
+        names = [n.lower() for n in _bundled_ignore_status()]
         assert names
         assert f"const ignoreStatus = {json.dumps(names)};" in _script(content)
 
@@ -586,12 +520,12 @@ class TestWriteGithubActionsIssueConversation:
     """write_github_actions() writes analyse-command.yml only with the flag."""
 
     @pytest.fixture
-    def config(self) -> dict[str, Any]:
-        """Return the bundled labels config."""
-        return load_labels_config(get_labels_config_path())
+    def config(self) -> LabelCatalogue:
+        """Return the bundled label catalogue."""
+        return load_label_catalogue()
 
     def test_default_has_no_analyse_file(
-        self, tmp_path: Path, config: dict[str, Any]
+        self, tmp_path: Path, config: LabelCatalogue
     ) -> None:
         """Without the flag only the two base workflows are written."""
         result = write_github_actions(tmp_path, config)
@@ -601,7 +535,7 @@ class TestWriteGithubActionsIssueConversation:
         assert not (tmp_path / ".github" / "workflows" / "analyse-command.yml").exists()
 
     def test_flag_writes_analyse_file(
-        self, tmp_path: Path, config: dict[str, Any]
+        self, tmp_path: Path, config: LabelCatalogue
     ) -> None:
         """With the flag the analyse workflow uses the bundled label names."""
         result = write_github_actions(tmp_path, config, issue_conversation=True)
@@ -628,7 +562,7 @@ class TestWriteGithubActionsIssueConversation:
     def test_flag_off_leaves_existing_file(
         self,
         tmp_path: Path,
-        config: dict[str, Any],
+        config: LabelCatalogue,
         caplog: pytest.LogCaptureFixture,
     ) -> None:
         """Flag off and the file present: file unchanged, one note logged."""
@@ -646,7 +580,7 @@ class TestWriteGithubActionsIssueConversation:
         assert len(notes) == 1
         assert "issue_conversation is not on" in notes[0].getMessage()
 
-    def test_dry_run_with_flag(self, tmp_path: Path, config: dict[str, Any]) -> None:
+    def test_dry_run_with_flag(self, tmp_path: Path, config: LabelCatalogue) -> None:
         """Dry run with the flag lists the analyse path and writes nothing."""
         result = write_github_actions(
             tmp_path, config, dry_run=True, issue_conversation=True
@@ -663,8 +597,7 @@ class TestGeneratedWorkflowsConsistency:
     @pytest.fixture
     def generated(self, tmp_path: Path) -> dict[str, str]:
         """Generate workflows from the repo's labels config into tmp_path."""
-        config = load_labels_config(get_labels_config_path())
-        write_github_actions(tmp_path, config)
+        write_github_actions(tmp_path, load_label_catalogue())
         workflows_dir = tmp_path / ".github" / "workflows"
         return {
             name: (workflows_dir / name).read_text(encoding="utf-8")

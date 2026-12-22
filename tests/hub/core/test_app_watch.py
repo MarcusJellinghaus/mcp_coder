@@ -11,11 +11,7 @@ from typing import Any
 
 import pytest
 
-from mcp_coder.config.label_config import (
-    build_label_lookups,
-    get_labels_config_path,
-    load_labels_config,
-)
+from mcp_coder.config.label_config import load_label_catalogue
 from mcp_coder.hub.core import app, sources
 from mcp_coder.hub.core.app import (
     WatchScope,
@@ -231,13 +227,11 @@ def test_build_watch_engine_passes_quiet_after_and_log_cache(
 
 
 def test_pr_created_filter() -> None:
-    names = build_label_lookups(load_labels_config(get_labels_config_path()))[
-        "id_to_name"
-    ]
+    labels = load_label_catalogue()
     select = pr_created_filter()
 
-    created = make_issue(1, labels=[names["pr_created"]])
-    other = make_issue(2, labels=[names["created"]])
+    created = make_issue(1, labels=[labels.by_id("pr_created").name])
+    other = make_issue(2, labels=[labels.by_id("created").name])
 
     assert select(KEY, created) is True
     assert select(("owner/repo", 2), other) is False

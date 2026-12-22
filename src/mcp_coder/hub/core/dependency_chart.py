@@ -11,7 +11,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Literal
 
-from mcp_coder.jenkins_operations.console_log import status_labels
+from mcp_coder.config.label_config import LabelCatalogue, StatusInfo, status_labels
 from mcp_coder.mcp_workspace_github import IssueData
 from mcp_coder.workflow_utils.issue_helpers import has_open_blocker, ignore_reasons
 from mcp_coder.workflow_utils.work_order import rank_work, unit_weight
@@ -20,7 +20,6 @@ from .assess.awaiting_blocker import AWAITING_BLOCKER_ID
 from .assess.epic import progress_text
 from .assess.hold import short_ref
 from .groups import GROUPER
-from .labels import LabelCatalogue, StatusInfo
 from .links_work_order import work_graph
 from .model import (
     Attention,
@@ -197,7 +196,7 @@ def _row_state(  # pylint: disable=too-many-arguments,too-many-positional-argume
         held = (
             bool(blockers)
             or has_open_blocker(issue)
-            or bool(ignore_reasons(issue["labels"], False, catalogue.ignore_labels))
+            or bool(ignore_reasons(issue["labels"], False, catalogue))
         )
         state = _state(attention, status, held, bool(issue["assignees"]))
     reason = ""

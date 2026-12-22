@@ -8,11 +8,11 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
+from mcp_coder.config.label_config import LabelCatalogue
 from mcp_coder.jenkins_operations.log_cache import LogCache
 from mcp_coder.jenkins_operations.models import BuildInfo
 
 from ..assess.whose_turn import WHOSE_TURN, WhoseTurn
-from ..labels import LabelCatalogue
 from ..model import HubSnapshot, IssueKey, RowView
 from ..repos import RepoName, RepoRegistry
 from ..sources.issue_cache import SOURCE_NAME as ISSUE_CACHE

@@ -13,6 +13,7 @@ from typing import Any, cast
 
 import pytest
 
+from mcp_coder.config.label_config import LabelCatalogue, catalogue_from_config
 from mcp_coder.mcp_workspace_github import IssueData
 from mcp_coder.workflows.coordinator.issue_stats import (
     display_statistics,
@@ -23,6 +24,16 @@ from mcp_coder.workflows.coordinator.issue_stats import (
     validate_issue_labels,
 )
 from tests.github_factories import BLOCKER_CASES, make_issue_data
+from tests.label_data import minimal_labels_config
+
+
+def _catalogue(*ignore_names: str) -> LabelCatalogue:
+    """Return a minimal catalogue whose ignore labels are ``ignore_names``."""
+    config = minimal_labels_config()
+    config["ignore_labels"] = [
+        {"name": name, "color": "cccccc", "description": name} for name in ignore_names
+    ]
+    return catalogue_from_config(config)
 
 
 # Test fixtures
@@ -32,6 +43,12 @@ def test_labels_config(tmp_path: Path) -> dict[str, Any]:
     config_path = Path(__file__).parent.parent / "config" / "test_labels.json"
     with open(config_path, encoding="utf-8") as f:
         return cast(dict[str, Any], json.load(f))
+
+
+@pytest.fixture
+def test_catalogue(test_labels_config: dict[str, Any]) -> LabelCatalogue:
+    """The catalogue of the test labels configuration."""
+    return catalogue_from_config(test_labels_config)
 
 
 @pytest.fixture
@@ -109,22 +126,6 @@ def sample_issues() -> list[IssueData]:
     ]
 
 
-# Configuration Tests
-def test_load_labels_config_valid(test_labels_config: dict[str, Any]) -> None:
-    """Test loading valid labels configuration."""
-    assert "workflow_labels" in test_labels_config
-    assert isinstance(test_labels_config["workflow_labels"], list)
-    assert len(test_labels_config["workflow_labels"]) == 5
-
-
-def test_load_labels_config_with_ignore_labels(
-    test_labels_config: dict[str, Any],
-) -> None:
-    """Test loading configuration with ignore_labels field."""
-    assert "ignore_labels" in test_labels_config
-    assert isinstance(test_labels_config["ignore_labels"], list)
-
-
 # Validation Tests
 def test_validate_issue_labels_single_valid(sample_issue: IssueData) -> None:
     """Test validation with single valid status label."""
@@ -167,7 +168,7 @@ def test_validate_issue_labels_multiple_status() -> None:
 # Filtering Tests
 def test_filter_ignored_issues_no_ignore_list(sample_issues: list[IssueData]) -> None:
     """Test filtering with empty ignore list returns all issues."""
-    filtered = filter_ignored_issues(sample_issues, [])
+    filtered = filter_ignored_issues(sample_issues, _catalogue())
     assert len(filtered) == len(sample_issues)
     assert filtered == sample_issues
 
@@ -177,7 +178,7 @@ def test_filter_ignored_issues_with_ignored_labels(
 ) -> None:
     """Test filtering with ignored labels."""
     # Filter out issues with 'bug' label
-    filtered = filter_ignored_issues(sample_issues, ["bug"])
+    filtered = filter_ignored_issues(sample_issues, _catalogue("bug"))
     # Issues 1 and 5 have 'bug' label, so should be filtered out
     assert len(filtered) == 4
     assert all(issue["number"] not in [1, 5] for issue in filtered)
@@ -202,17 +203,17 @@ def test_filter_ignored_issues_labels_with_spaces() -> None:
             updated_at="2024-01-02T00:00:00",
         ),
     ]
-    filtered = filter_ignored_issues(issues, ["on hold"])
+    filtered = filter_ignored_issues(issues, _catalogue("on hold"))
     assert len(filtered) == 1
     assert filtered[0]["number"] == 2
 
 
 # Grouping Tests
 def test_group_issues_by_category_empty_list(
-    test_labels_config: dict[str, Any],
+    test_catalogue: LabelCatalogue,
 ) -> None:
     """Test grouping with empty issue list."""
-    grouped = group_issues_by_category([], test_labels_config)
+    grouped = group_issues_by_category([], test_catalogue)
 
     # Check structure exists
     assert "human_action" in grouped
@@ -226,12 +227,12 @@ def test_group_issues_by_category_empty_list(
 
 
 def test_group_issues_by_category_all_valid(
-    sample_issues: list[IssueData], test_labels_config: dict[str, Any]
+    sample_issues: list[IssueData], test_catalogue: LabelCatalogue
 ) -> None:
     """Test grouping with all valid issues."""
     # Use only valid issues (exclude #5 and #6)
     valid_issues = [issue for issue in sample_issues if issue["number"] in [1, 2, 3, 4]]
-    grouped = group_issues_by_category(valid_issues, test_labels_config)
+    grouped = group_issues_by_category(valid_issues, test_catalogue)
 
     # Check human_action category
     assert len(grouped["human_action"]["status-01:created"]) == 1
@@ -253,10 +254,10 @@ def test_group_issues_by_category_all_valid(
 
 
 def test_group_issues_by_category_with_errors(
-    sample_issues: list[IssueData], test_labels_config: dict[str, Any]
+    sample_issues: list[IssueData], test_catalogue: LabelCatalogue
 ) -> None:
     """Test grouping with validation errors."""
-    grouped = group_issues_by_category(sample_issues, test_labels_config)
+    grouped = group_issues_by_category(sample_issues, test_catalogue)
 
     # Check error categories
     assert len(grouped["errors"]["no_status"]) == 1
@@ -267,7 +268,7 @@ def test_group_issues_by_category_with_errors(
 
 
 def test_group_issues_by_category_zero_counts_included(
-    test_labels_config: dict[str, Any],
+    test_catalogue: LabelCatalogue,
 ) -> None:
     """Test that labels with zero issues are included in the structure."""
     # Create only one issue
@@ -281,7 +282,7 @@ def test_group_issues_by_category_zero_counts_included(
         )
     ]
 
-    grouped = group_issues_by_category(issues, test_labels_config)
+    grouped = group_issues_by_category(issues, test_catalogue)
 
     # All labels should exist in structure, even with zero counts
     assert "status-01:created" in grouped["human_action"]
@@ -355,15 +356,15 @@ def test_truncate_title_exact_length() -> None:
 # Display Tests
 def test_display_statistics_summary_mode(
     sample_issues: list[IssueData],
-    test_labels_config: dict[str, Any],
+    test_catalogue: LabelCatalogue,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     """Test display_statistics in summary mode (no details)."""
-    grouped = group_issues_by_category(sample_issues, test_labels_config)
+    grouped = group_issues_by_category(sample_issues, test_catalogue)
     repo_url = "https://github.com/owner/repo"
 
     display_statistics(
-        grouped, test_labels_config, repo_url, filter_category="all", show_details=False
+        grouped, test_catalogue, repo_url, filter_category="all", show_details=False
     )
 
     captured = capsys.readouterr()
@@ -392,15 +393,15 @@ def test_display_statistics_summary_mode(
 
 def test_display_statistics_details_mode_with_errors(
     sample_issues: list[IssueData],
-    test_labels_config: dict[str, Any],
+    test_catalogue: LabelCatalogue,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     """Test display_statistics in details mode with validation errors."""
-    grouped = group_issues_by_category(sample_issues, test_labels_config)
+    grouped = group_issues_by_category(sample_issues, test_catalogue)
     repo_url = "https://github.com/owner/repo"
 
     display_statistics(
-        grouped, test_labels_config, repo_url, filter_category="all", show_details=True
+        grouped, test_catalogue, repo_url, filter_category="all", show_details=True
     )
 
     captured = capsys.readouterr()
@@ -423,16 +424,16 @@ def test_display_statistics_details_mode_with_errors(
 
 def test_display_statistics_filter_human(
     sample_issues: list[IssueData],
-    test_labels_config: dict[str, Any],
+    test_catalogue: LabelCatalogue,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     """Test display_statistics with human filter."""
-    grouped = group_issues_by_category(sample_issues, test_labels_config)
+    grouped = group_issues_by_category(sample_issues, test_catalogue)
     repo_url = "https://github.com/owner/repo"
 
     display_statistics(
         grouped,
-        test_labels_config,
+        test_catalogue,
         repo_url,
         filter_category="human",
         show_details=False,
@@ -452,15 +453,15 @@ def test_display_statistics_filter_human(
 
 def test_display_statistics_filter_bot(
     sample_issues: list[IssueData],
-    test_labels_config: dict[str, Any],
+    test_catalogue: LabelCatalogue,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     """Test display_statistics with bot filter."""
-    grouped = group_issues_by_category(sample_issues, test_labels_config)
+    grouped = group_issues_by_category(sample_issues, test_catalogue)
     repo_url = "https://github.com/owner/repo"
 
     display_statistics(
-        grouped, test_labels_config, repo_url, filter_category="bot", show_details=False
+        grouped, test_catalogue, repo_url, filter_category="bot", show_details=False
     )
 
     captured = capsys.readouterr()
@@ -514,7 +515,7 @@ def test_ignore_labels_integration_with_filtering() -> None:
     ignore_labels_from_cli = ["wontfix", "on hold"]
 
     # Apply filtering (simulating what main() does)
-    filtered_issues = filter_ignored_issues(issues, ignore_labels_from_cli)
+    filtered_issues = filter_ignored_issues(issues, _catalogue(*ignore_labels_from_cli))
 
     # Verify only the active issue remains
     assert len(filtered_issues) == 1
@@ -546,11 +547,11 @@ def test_ignore_labels_with_labels_containing_special_characters() -> None:
     ]
 
     # Test filtering with labels containing special characters
-    filtered = filter_ignored_issues(issues, ["type:bug-fix"])
+    filtered = filter_ignored_issues(issues, _catalogue("type:bug-fix"))
     assert len(filtered) == 1
     assert filtered[0]["number"] == 2
 
-    filtered = filter_ignored_issues(issues, ["priority: low"])
+    filtered = filter_ignored_issues(issues, _catalogue("priority: low"))
     assert len(filtered) == 1
     assert filtered[0]["number"] == 1
 
@@ -562,7 +563,7 @@ def test_filter_ignored_issues_matches_ignoring_case() -> None:
         make_issue_data(number=2, labels=["status-01:created"]),
     ]
 
-    filtered = filter_ignored_issues(issues, ["blocked"])
+    filtered = filter_ignored_issues(issues, _catalogue("blocked"))
 
     assert [issue["number"] for issue in filtered] == [2]
 
@@ -574,7 +575,7 @@ def test_filter_ignored_issues_drops_ignore_label_or_open_native_blocker(
     """An issue with an ignore label or an open native blocker is dropped."""
     issue = make_issue_data(labels=["status-01:created", *extra_labels], **fields)
 
-    filtered = filter_ignored_issues([issue], ["blocked"])
+    filtered = filter_ignored_issues([issue], _catalogue("blocked"))
 
     assert filtered == ([] if reason is not None else [issue])
 
@@ -584,4 +585,4 @@ def test_filter_ignored_issues_drops_native_blocker_with_empty_label_list() -> N
     native_blocked = make_issue_data(labels=["status-01:created"], blocked_by_open=1)
     free = make_issue_data(number=2, labels=["status-01:created"])
 
-    assert filter_ignored_issues([native_blocked, free], []) == [free]
+    assert filter_ignored_issues([native_blocked, free], _catalogue()) == [free]

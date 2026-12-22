@@ -14,33 +14,6 @@ from tests.github_factories import make_issue_data
 CHECKS = "mcp_coder.workflows.pr_health.checks"
 REPO_CONFIG = {"repo_url": "https://github.com/owner/repo"}
 
-MOCK_CI_LABELS_CONFIG: dict[str, Any] = {
-    "workflow_labels": [
-        {
-            "internal_id": "pr_created",
-            "name": "status-10:pr-created",
-            "color": "8b5cf6",
-            "description": "Pull request created, awaiting approval/merge",
-            "category": "human_action",
-        },
-        {
-            "internal_id": "merge_conflict",
-            "name": "status-71:merge-conflict",
-            "color": "fda4af",
-            "description": "PR is no longer cleanly mergeable against its base",
-            "category": "bot_pickup",
-        },
-        {
-            "internal_id": "failing_ci",
-            "name": "status-81:failing-ci",
-            "color": "f87171",
-            "description": "PR's latest CI run failed",
-            "category": "bot_pickup",
-        },
-    ],
-    "ignore_labels": [],
-}
-
 
 def _make_pr_issue(number: int, labels: list[str] | None = None) -> IssueData:
     return make_issue_data(
@@ -101,14 +74,12 @@ def _patch_env(
     issue_manager: MagicMock,
     branch_cache: MagicMock,
     pr_cache: MagicMock,
-    labels_config: dict[str, Any] | None = None,
 ) -> MagicMock:
-    """Patch the managers, the PR and branch caches and config lookups.
+    """Patch the managers and the PR and branch caches; labels are the shipped ones.
 
     Returns:
         The ``get_trusted_commenters`` mock (returns an empty allowlist).
     """
-    config = MOCK_CI_LABELS_CONFIG if labels_config is None else labels_config
     get_trusted = MagicMock(return_value=frozenset())
     monkeypatch.setattr(f"{CHECKS}.get_trusted_commenters", get_trusted)
     monkeypatch.setattr(f"{CHECKS}.IssueManager", lambda **kw: issue_manager)
@@ -120,10 +91,6 @@ def _patch_env(
     branch_cache_cls = MagicMock()
     branch_cache_cls.load.return_value = branch_cache
     monkeypatch.setattr(f"{CHECKS}.BranchLookupCache", branch_cache_cls)
-    monkeypatch.setattr(
-        "mcp_coder.workflow_utils.label_transitions.load_labels_config",
-        lambda *a, **k: config,
-    )
     return get_trusted
 
 
@@ -152,6 +119,23 @@ def _run(issue: IssueData) -> None:
 
 class TestCheckPrHealth:
     """Tests for check_pr_health() orchestration."""
+
+    def test_broken_label_file_warns_and_skips(
+        self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """A label file that fails to load skips the repo with one warning."""
+        issue_manager, _, _ = _setup(monkeypatch)
+
+        def _broken() -> None:
+            raise ValueError("broken rule")
+
+        monkeypatch.setattr(f"{CHECKS}.load_label_catalogue", _broken)
+
+        result = check_pr_health("test-repo", REPO_CONFIG, [_make_pr_issue(999)])
+
+        assert result == {}
+        issue_manager.transition_issue_label.assert_not_called()
+        assert "PR-health: skipping repo test-repo: broken rule" in caplog.text
 
     def test_dirty_pr_transitions_to_merge_conflict(
         self, monkeypatch: pytest.MonkeyPatch

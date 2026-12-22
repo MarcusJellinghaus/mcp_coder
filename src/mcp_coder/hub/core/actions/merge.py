@@ -24,6 +24,7 @@ from datetime import UTC, datetime
 from types import MappingProxyType
 from typing import NamedTuple, cast
 
+from mcp_coder.config.label_config import load_label_catalogue
 from mcp_coder.mcp_workspace_github import (
     GithubException,
     IssueData,
@@ -53,7 +54,6 @@ from ..rate_budget import utc_now
 from ..results import ActionResult
 from ..sources.pr_health import SOURCE_NAME
 from .base import Action, ActionContext
-from .labels import workflow_label_names
 
 logger = logging.getLogger(__name__)
 
@@ -295,8 +295,8 @@ def _run(  # pylint: disable=too-many-locals
     ):
         return ActionResult(ok=False, message="nothing to merge")
     key = row.key
-    names = workflow_label_names()
-    candidates = {names[i]: i for i in _MERGEABLE_STATUSES if i in names}
+    labels = load_label_catalogue()
+    candidates = {labels.by_id(i).name: i for i in _MERGEABLE_STATUSES}
     old = next((label for label in issue["labels"] if label in candidates), None)
     from_label_id = candidates[old] if old is not None else row.status.internal_id
     written = False
@@ -345,18 +345,18 @@ def _run(  # pylint: disable=too-many-locals
         return ActionResult(
             ok=merged, message=message, refresh=_REFRESH_PR_HEALTH, force=force
         )
-    new = names[outcome.label_id]
+    new = labels.by_id(outcome.label_id).name
     # No status label in the snapshot: swap from the label the write started
     # from; the cache patch adds ``new`` even when that label is absent.
-    cache_old = old if old is not None else names.get(from_label_id, "")
+    cache_old = old if old is not None else labels.by_id(from_label_id).name
     update_issue_labels_in_cache(
         RepoIdentifier.from_full_name(ref.full_name), key[1], cache_old, new
     )
     read_at = utc_now()
-    labels = [new if label == old else label for label in issue["labels"]]
-    if new not in labels:
-        labels.append(new)
-    replacement = cast(IssueData, {**issue, "labels": labels})
+    issue_labels = [new if label == old else label for label in issue["labels"]]
+    if new not in issue_labels:
+        issue_labels.append(new)
+    replacement = cast(IssueData, {**issue, "labels": issue_labels})
     return ActionResult(
         ok=merged,
         message=message,

@@ -22,6 +22,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import cast
 
+from mcp_coder.config.label_config import load_label_catalogue
 from mcp_coder.mcp_workspace_github import (
     GitHubRateLimitError,
     IssueData,
@@ -46,7 +47,6 @@ from ..rate_budget import utc_now
 from ..results import ActionResult
 from ..sources.pr_health import SOURCE_NAME
 from .base import Action, ActionContext
-from .labels import workflow_label_names
 
 logger = logging.getLogger(__name__)
 
@@ -127,7 +127,7 @@ def _confirm(target: _Target) -> Callable[[RowView | None], str | None]:
     def confirm(row: RowView | None) -> str | None:
         if row is None:
             return None
-        name = workflow_label_names()[target.internal_id]
+        name = load_label_catalogue().by_id(target.internal_id).name
         text = f"Change #{row.key[1]} from {PR_CREATED_LABEL} to {name}? {target.tail}"
         cell = row.cells.get(PR_CELL)
         if target.bot and cell is not None and not cell.bot_on:

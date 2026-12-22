@@ -11,9 +11,9 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
+from mcp_coder.config.label_config import non_status_labels
 from mcp_coder.mcp_workspace_github import IssueData
 
-from ..labels import non_status_labels
 from ..model import AssessContext, IssueKey, RowFacts
 from .base import RowSelector
 

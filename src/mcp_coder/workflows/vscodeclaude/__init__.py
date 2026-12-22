@@ -89,7 +89,6 @@ from .issues import (
     _filter_eligible_vscodeclaude_issues,
     get_cached_eligible_vscodeclaude_issues,
     get_eligible_vscodeclaude_issues,
-    get_human_action_labels,
 )
 
 # Session launch
@@ -239,7 +238,6 @@ __all__ = [
     # Intervention
     "run_intervention",
     # Issue filtering
-    "get_human_action_labels",
     "get_eligible_vscodeclaude_issues",
     "get_cached_eligible_vscodeclaude_issues",
     "_filter_eligible_vscodeclaude_issues",

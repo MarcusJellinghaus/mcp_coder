@@ -12,6 +12,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
 
+from ..config.label_config import status_labels
 from .executor import BUILD_NAME, SECTION_END_MARKER, SECTION_START_MARKER
 
 # Matches the line update_workflow_label logs on success and the line
@@ -364,18 +365,6 @@ class IssueRead:
     dependency_blocked: bool = False  # an open native "blocked by" issue
     # When the issue cache was last refreshed (timezone-aware UTC), None when unknown.
     read_at: datetime | None = None
-
-
-def status_labels(names: list[str]) -> list[str]:
-    """Return the workflow status labels among an issue's labels.
-
-    Args:
-        names: Label names on the issue
-
-    Returns:
-        The names starting with "status-", in the given order
-    """
-    return [name for name in names if name.startswith("status-")]
 
 
 def current_status(

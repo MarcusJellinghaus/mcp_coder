@@ -9,6 +9,7 @@ from unittest.mock import patch
 
 import pytest
 
+from mcp_coder.config.label_config import load_label_catalogue
 from mcp_coder.workflow_utils.issue_helpers import BLOCKED_BY_DEPENDENCY
 from mcp_coder.workflows.vscodeclaude.assessment import _issue_facts
 from mcp_coder.workflows.vscodeclaude.assessment_layers import (
@@ -170,7 +171,7 @@ def test_issue_data_to_decision(
         make_session(),
         issue,
         github_username="testuser",
-        ignore_labels={"blocked"},
+        labels=load_label_catalogue(),
         cached_for_stale_check={42: issue},
     )
     decision = decide(

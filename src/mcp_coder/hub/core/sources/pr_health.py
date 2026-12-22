@@ -39,11 +39,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Literal
 
-from mcp_coder.config.label_config import (
-    build_label_lookups,
-    get_labels_config_path,
-    load_labels_config,
-)
+from mcp_coder.config.label_config import LabelCatalogue, load_label_catalogue
 from mcp_coder.mcp_workspace_github import (
     BranchLookupCache,
     IssueBranchManager,
@@ -225,7 +221,7 @@ class _Run:  # pylint: disable=too-many-instance-attributes
 
     ctx: PollContext
     now: datetime
-    names: dict[str, str]
+    labels: LabelCatalogue
     trusted: frozenset[str]
     mode: UnlinkedMode
     me: str | None
@@ -296,9 +292,7 @@ class PrHealthSource:
             GitHubRateLimitError: A GitHub call hit a rate limit.
         """  # noqa: DOC502 - raised via raise_if_rate_limited
         now = self._clock()
-        names = build_label_lookups(load_labels_config(get_labels_config_path()))[
-            "id_to_name"
-        ]
+        labels = load_label_catalogue()
         parents = ctx.snapshot.links.is_parent
         keys = self._keys() if self._keys else displayed_issue_keys(ctx.snapshot)
         selected: dict[IssueKey, IssueData] = {}
@@ -334,7 +328,7 @@ class PrHealthSource:
             mode = "none"
         favourites = frozenset(local_favourite_keys(ctx.settings, ctx.repos))
         run = _Run(
-            ctx, now, names, frozenset(), mode, me, favourites, frozenset(selected)
+            ctx, now, labels, frozenset(), mode, me, favourites, frozenset(selected)
         )
         listed = {ref for ref in ctx.repos.refs if self._needs_list(ref, run)}
         work = [ref for ref in ctx.repos.refs if ref in due or ref in listed]
@@ -482,8 +476,8 @@ class PrHealthSource:
                     branch_cache=branch_cache,
                     pr_cache=caches.pr_cache,
                     trusted=run.trusted,
-                    review_label_name=run.names["pr_review_comments"],
-                    created_label_name=run.names["pr_created"],
+                    review_label_name=run.labels.by_id("pr_review_comments").name,
+                    created_label_name=run.labels.by_id("pr_created").name,
                     first_hit_only=False,
                     log_level=logging.INFO,
                 )

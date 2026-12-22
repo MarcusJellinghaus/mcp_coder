@@ -33,11 +33,7 @@ from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 
-from mcp_coder.config.label_config import (
-    get_ignore_label_names,
-    get_labels_config_path,
-    load_labels_config,
-)
+from mcp_coder.config.label_config import load_label_catalogue, status_labels
 from mcp_coder.config.workflow_mapping import (
     ISSUE_ANALYSIS_DISPATCH_LABELS,
     WORKFLOW_MAPPING,
@@ -118,9 +114,7 @@ def bot_signature(
     return frozenset(
         (
             key,
-            frozenset(
-                label for label in issue["labels"] if label.startswith("status-")
-            ),
+            frozenset(status_labels(issue["labels"])),
             has_open_blocker(issue),
         )
         for key, issue in _covered(issues, covered)
@@ -323,19 +317,19 @@ class LaunchBotCycle:
                 )
             )
         ]
-        ignore: list[str] = []
         if pickup:
             try:
-                ignore = get_ignore_label_names(
-                    load_labels_config(get_labels_config_path())
-                )
+                labels = load_label_catalogue()
             except ValueError as exc:
                 logger.debug("waiting rule skipped: labels config: %s", exc)
                 return False
+            pickup = [
+                (key, issue)
+                for key, issue in pickup
+                if ignore_reason(issue, labels) is None
+            ]
         self._pickup_since = {
-            key: self._pickup_since.get(key, now)
-            for key, issue in pickup
-            if ignore_reason(issue, ignore) is None
+            key: self._pickup_since.get(key, now) for key, _issue in pickup
         }
         return True
 
@@ -448,7 +442,10 @@ class LaunchBotCycle:
                     raise
             finally:
                 # The coordinator has patched its cache for every collected record.
-                issues = _apply_records(records, ctx)
+                try:
+                    issues = _apply_records(records, ctx)
+                except ValueError as exc:  # a broken labels file
+                    summary = BotSummary("failed", detail=str(exc))
         summary = replace(summary, skipped=skipped)
         self._log_outcome(summary)
         return _result(summary, rate_limit, issues)

@@ -162,7 +162,7 @@ def _statuses_section(html: str) -> str:
 
 @pytest.mark.parametrize("dark", [False, True])
 def test_statuses_section_lists_every_label_in_flow_order(dark: bool) -> None:
-    from mcp_coder.hub.core.labels import load_label_catalogue
+    from mcp_coder.config.label_config import load_label_catalogue
     from mcp_coder.hub.core.legend import actor_text, statuses_in_flow_order
     from mcp_coder.hub.ui.legend import legend_html
 
@@ -178,7 +178,7 @@ def test_statuses_section_lists_every_label_in_flow_order(dark: bool) -> None:
         assert html_escape(info.description) in row, info.name
         if actor_text(info):
             assert html_escape(actor_text(info)) in row, info.name
-    for spec in catalogue.ignore_specs.values():
+    for spec in catalogue.ignore_labels:
         assert f"<code>{html_escape(spec.name)}</code>" in section, spec.name
         assert html_escape(spec.description) in section, spec.name
 

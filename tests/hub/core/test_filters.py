@@ -7,6 +7,7 @@ import itertools
 
 import pytest
 
+from mcp_coder.config.label_config import Category, StatusInfo
 from mcp_coder.hub.core.columns.basic import REPO_COLUMN
 from mcp_coder.hub.core.filters import (
     Filters,
@@ -14,7 +15,6 @@ from mcp_coder.hub.core.filters import (
     count_hidden_by_show,
     distinct_values,
 )
-from mcp_coder.hub.core.labels import Category, StatusInfo
 from mcp_coder.hub.core.model import Assignment, Attention, RepoName
 from mcp_coder.hub.core.settings import Settings
 from tests.hub.builders import make_catalogue, make_row

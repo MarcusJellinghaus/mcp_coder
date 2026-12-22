@@ -6,6 +6,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import NamedTuple
 
+from ...config.label_config import load_label_catalogue
 from ...mcp_workspace_git import checkout_branch, fetch_remote, pull
 from ...mcp_workspace_github import (
     BranchLookupCache,
@@ -24,7 +25,6 @@ from ...workflow_utils.issue_helpers import (
 from ...workflow_utils.rate_limit import raise_if_rate_limited
 from .config import _get_configured_repos
 from .issues import (
-    get_ignore_labels,
     is_status_eligible_for_session,
     status_requires_linked_branch,
 )
@@ -277,8 +277,7 @@ def restart_closed_sessions(  # noqa: C901  # complexity baseline, #1893
     configured_repos = _get_configured_repos()
     logger.debug("Configured repos from config: %s", configured_repos)
 
-    # Load ignore labels once for all sessions
-    ignore_labels = get_ignore_labels()
+    labels = load_label_catalogue()
 
     # One run-scoped branch cache per repo, loaded on first use and saved once
     # at the end, so a rate limit in one repo keeps the others' lookups.
@@ -411,7 +410,7 @@ def restart_closed_sessions(  # noqa: C901  # complexity baseline, #1893
                     continue
 
                 # Check if issue has an ignore label (blocked/wait) or an open native blocker
-                blocked_reason = ignore_reason(issue, ignore_labels)
+                blocked_reason = ignore_reason(issue, labels)
                 if blocked_reason:
                     logger.info(
                         "Skipping blocked session for issue #%d (%s)",

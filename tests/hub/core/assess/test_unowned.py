@@ -8,6 +8,7 @@ from dataclasses import dataclass
 
 import pytest
 
+from mcp_coder.config.label_config import LabelCatalogue, catalogue_from_config
 from mcp_coder.hub.core.assess import CONTRIBUTORS
 from mcp_coder.hub.core.assess.base import assess_row
 from mcp_coder.hub.core.assess.unowned import (
@@ -15,7 +16,6 @@ from mcp_coder.hub.core.assess.unowned import (
     YOUR_TURN_UNOWNED_REASON,
     UnownedContributor,
 )
-from mcp_coder.hub.core.labels import LabelCatalogue, catalogue_from_config
 from mcp_coder.hub.core.model import Attention, IssueKey, LinkIndex, RowView
 from tests.hub.builders import DEFAULT_REPO, make_context, make_issue, make_row_facts
 from tests.hub.catalogue_config import CATALOGUE_CONFIG
@@ -36,7 +36,12 @@ def _catalogue() -> LabelCatalogue:
     config = copy.deepcopy(CATALOGUE_CONFIG)
     for entry in config["workflow_labels"]:
         if entry["name"] == S01B:
-            entry["vscodeclaude"] = {"commands": ["/x"]}
+            entry["vscodeclaude"] = {
+                "emoji": "x",
+                "display_name": "X",
+                "stage_short": "x",
+                "commands": ["/x"],
+            }
     config["workflow_labels"].extend(
         [
             {
@@ -45,7 +50,12 @@ def _catalogue() -> LabelCatalogue:
                 "color": "aaaaaa",
                 "description": "Code review",
                 "category": "human_action",
-                "vscodeclaude": {"commands": ["/x"]},
+                "vscodeclaude": {
+                    "emoji": "x",
+                    "display_name": "X",
+                    "stage_short": "x",
+                    "commands": ["/x"],
+                },
             },
             {
                 "internal_id": "pr_review_comments",
@@ -54,7 +64,12 @@ def _catalogue() -> LabelCatalogue:
                 "description": "PR review comments",
                 "category": "human_action",
                 "attention": "red",
-                "vscodeclaude": {"commands": ["/x"]},
+                "vscodeclaude": {
+                    "emoji": "x",
+                    "display_name": "X",
+                    "stage_short": "x",
+                    "commands": ["/x"],
+                },
             },
             {
                 "internal_id": "pr_created",
@@ -69,7 +84,11 @@ def _catalogue() -> LabelCatalogue:
                 "color": "34d399",
                 "description": "Issue analysed: the author's turn",
                 "category": "human_action",
-                "vscodeclaude": {"emoji": "🙋"},
+                "vscodeclaude": {
+                    "emoji": "🙋",
+                    "display_name": "ISSUE YOUR TURN",
+                    "stage_short": "turn",
+                },
             },
         ]
     )

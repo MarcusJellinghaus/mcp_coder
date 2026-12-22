@@ -10,12 +10,12 @@ from typing import Any, cast
 
 import pytest
 
+from mcp_coder.config.label_config import LabelCatalogue, load_label_catalogue
 from mcp_coder.hub.core import publish
 from mcp_coder.hub.core.assess import CONTRIBUTORS
 from mcp_coder.hub.core.assess.base import RowContributor, RowDraft
 from mcp_coder.hub.core.columns.basic import REPO_COLUMN
 from mcp_coder.hub.core.groups import GROUPER, FlatGrouper
-from mcp_coder.hub.core.labels import LabelCatalogue, load_label_catalogue
 from mcp_coder.hub.core.links import LINK_INDEX_BUILDERS, LinkIndexBuilder
 from mcp_coder.hub.core.memory import RowMemory
 from mcp_coder.hub.core.model import (

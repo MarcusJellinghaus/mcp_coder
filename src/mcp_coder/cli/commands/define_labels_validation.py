@@ -8,7 +8,7 @@ import logging
 from datetime import UTC, datetime
 from typing import Any, TypedDict
 
-from ...config.label_config import build_label_lookups
+from ...config.label_config import LabelCatalogue
 from ...mcp_workspace_github import IssueData, IssueEventType, IssueManager
 
 logger = logging.getLogger(__name__)
@@ -152,7 +152,7 @@ def check_stale_bot_process(
 
 def validate_issues(
     issues: list[IssueData],
-    labels_config: dict[str, Any],
+    labels: LabelCatalogue,
     issue_manager: IssueManager,
     dry_run: bool = False,  # pylint: disable=unused-argument
 ) -> ValidationResults:
@@ -167,22 +167,14 @@ def validate_issues(
 
     Args:
         issues: List of IssueData from repository
-        labels_config: Full labels configuration with workflow_labels
+        labels: The label catalogue
         issue_manager: IssueManager instance for API calls
         dry_run: Accepted for API consistency (staleness checks always run)
 
     Returns:
         ValidationResults with errors, warnings, ok lists
     """
-    # Build label lookups
-    label_lookups = build_label_lookups(labels_config)
-    workflow_label_names = label_lookups["all_names"]
-    name_to_category = label_lookups["name_to_category"]
-
-    # Build name_to_timeout lookup from config
-    name_to_timeout: dict[str, int | None] = {}
-    for label in labels_config["workflow_labels"]:
-        name_to_timeout[label["name"]] = label.get("stale_timeout_minutes")
+    workflow_label_names = set(labels.statuses)
 
     # Initialize results
     results: ValidationResults = {
@@ -201,11 +193,11 @@ def validate_issues(
         elif count == 1:
             # Single status label - check if bot_busy and potentially stale
             label_name = found_labels[0]
-            category = name_to_category.get(label_name)
+            info = labels.status(label_name)
 
-            if category == "bot_busy":
+            if info is not None and info.category == "bot_busy":
                 # Check staleness (runs in dry-run too for complete report)
-                timeout = name_to_timeout.get(label_name)
+                timeout = info.stale_timeout_minutes
                 is_stale, elapsed = check_stale_bot_process(
                     issue, label_name, timeout, issue_manager
                 )

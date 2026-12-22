@@ -13,8 +13,10 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from mcp_coder.config.label_config import catalogue_from_config
 from mcp_coder.mcp_workspace_github import IssueData
 from tests.github_factories import make_issue_data
+from tests.label_data import minimal_labels_config
 
 ISSUE_STATS_LOGIC = "mcp_coder.workflows.coordinator.issue_stats"
 
@@ -114,32 +116,13 @@ class TestExecuteCoordinatorIssueStats:
 
     @pytest.fixture
     def test_labels_config(self) -> dict[str, Any]:
-        """Create a test labels configuration."""
-        return {
-            "workflow_labels": [
-                {
-                    "name": "status-01:created",
-                    "category": "human_action",
-                    "internal_id": "created",
-                },
-                {
-                    "name": "status-04:plan-review",
-                    "category": "human_action",
-                    "internal_id": "plan_review",
-                },
-                {
-                    "name": "status-02:awaiting-planning",
-                    "category": "bot_pickup",
-                    "internal_id": "awaiting_planning",
-                },
-                {
-                    "name": "status-06:implementing",
-                    "category": "bot_busy",
-                    "internal_id": "implementing",
-                },
-            ],
-            "ignore_labels": [{"name": "on hold"}, {"name": "wontfix"}],
-        }
+        """The minimal labels configuration with ignore labels 'on hold', 'wontfix'."""
+        config = minimal_labels_config()
+        config["ignore_labels"] = [
+            {"name": name, "color": "cccccc", "description": name}
+            for name in ("on hold", "wontfix")
+        ]
+        return config
 
     def test_returns_zero_on_success(
         self, tmp_path: Path, test_labels_config: dict[str, Any]
@@ -165,11 +148,9 @@ class TestExecuteCoordinatorIssueStats:
                 "mcp_coder.workflows.coordinator.issue_stats.get_repository_identifier"
             ) as mock_get_id,
             patch(
-                "mcp_coder.workflows.coordinator.issue_stats.get_labels_config_path"
-            ) as mock_config_path,
-            patch(
-                "mcp_coder.workflows.coordinator.issue_stats.load_labels_config"
-            ) as mock_load_config,
+                f"{ISSUE_STATS_LOGIC}.load_label_catalogue",
+                lambda: catalogue_from_config(test_labels_config),
+            ),
             patch(
                 "mcp_coder.workflows.coordinator.issue_stats.IssueManager"
             ) as mock_issue_manager,
@@ -177,8 +158,6 @@ class TestExecuteCoordinatorIssueStats:
             mock_get_id.return_value = MagicMock(
                 https_url="https://github.com/owner/repo"
             )
-            mock_config_path.return_value = Path("/fake/labels.json")
-            mock_load_config.return_value = test_labels_config
             mock_issue_manager.return_value.list_issues.return_value = []
 
             result = execute_coordinator_issue_stats(args)
@@ -225,11 +204,9 @@ class TestExecuteCoordinatorIssueStats:
                 "mcp_coder.workflows.coordinator.issue_stats.get_repository_identifier"
             ) as mock_get_id,
             patch(
-                "mcp_coder.workflows.coordinator.issue_stats.get_labels_config_path"
-            ) as mock_config_path,
-            patch(
-                "mcp_coder.workflows.coordinator.issue_stats.load_labels_config"
-            ) as mock_load_config,
+                f"{ISSUE_STATS_LOGIC}.load_label_catalogue",
+                lambda: catalogue_from_config(test_labels_config),
+            ),
             patch(
                 "mcp_coder.workflows.coordinator.issue_stats.IssueManager"
             ) as mock_issue_manager,
@@ -240,8 +217,6 @@ class TestExecuteCoordinatorIssueStats:
             mock_get_id.return_value = MagicMock(
                 https_url="https://github.com/owner/repo"
             )
-            mock_config_path.return_value = Path("/fake/labels.json")
-            mock_load_config.return_value = test_labels_config
             mock_issue_manager.return_value.list_issues.return_value = []
 
             execute_coordinator_issue_stats(args)
@@ -274,11 +249,9 @@ class TestExecuteCoordinatorIssueStats:
                 "mcp_coder.workflows.coordinator.issue_stats.get_repository_identifier"
             ) as mock_get_id,
             patch(
-                "mcp_coder.workflows.coordinator.issue_stats.get_labels_config_path"
-            ) as mock_config_path,
-            patch(
-                "mcp_coder.workflows.coordinator.issue_stats.load_labels_config"
-            ) as mock_load_config,
+                f"{ISSUE_STATS_LOGIC}.load_label_catalogue",
+                lambda: catalogue_from_config(test_labels_config),
+            ),
             patch(
                 "mcp_coder.workflows.coordinator.issue_stats.IssueManager"
             ) as mock_issue_manager,
@@ -289,8 +262,6 @@ class TestExecuteCoordinatorIssueStats:
             mock_get_id.return_value = MagicMock(
                 https_url="https://github.com/owner/repo"
             )
-            mock_config_path.return_value = Path("/fake/labels.json")
-            mock_load_config.return_value = test_labels_config
             mock_issue_manager.return_value.list_issues.return_value = []
 
             execute_coordinator_issue_stats(args)
@@ -313,19 +284,18 @@ class TestExecuteCoordinatorIssueStats:
         args = argparse.Namespace(
             project_dir=str(tmp_path), filter="all", details=False
         )
-
         with (
             patch(f"{ISSUE_STATS_LOGIC}.get_repository_identifier") as mock_get_id,
-            patch(f"{ISSUE_STATS_LOGIC}.get_labels_config_path") as mock_config_path,
-            patch(f"{ISSUE_STATS_LOGIC}.load_labels_config") as mock_load_config,
+            patch(
+                f"{ISSUE_STATS_LOGIC}.load_label_catalogue",
+                lambda: catalogue_from_config(labels_config),
+            ),
             patch(f"{ISSUE_STATS_LOGIC}.IssueManager") as mock_issue_manager,
             patch(f"{ISSUE_STATS_LOGIC}.display_statistics"),
         ):
             mock_get_id.return_value = MagicMock(
                 https_url="https://github.com/owner/repo"
             )
-            mock_config_path.return_value = Path("/fake/labels.json")
-            mock_load_config.return_value = labels_config
             mock_issue_manager.return_value.list_issues.return_value = issues
 
             return execute_coordinator_issue_stats(args)

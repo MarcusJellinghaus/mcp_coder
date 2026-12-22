@@ -6,10 +6,10 @@ from collections.abc import Sequence
 from dataclasses import replace
 from typing import Any
 
+from mcp_coder.config.label_config import catalogue_from_config
 from mcp_coder.hub.core.assess.base import assess_row
 from mcp_coder.hub.core.assess.pr_cell import PR_CELL, PrCell, PrCellContributor
 from mcp_coder.hub.core.assess.status import StatusContributor
-from mcp_coder.hub.core.labels import catalogue_from_config
 from mcp_coder.hub.core.memory import RowMemory
 from mcp_coder.hub.core.model import AssessContext, Fact, RowFacts, RowView
 from mcp_coder.hub.core.sources.pr_health import PR
@@ -45,7 +45,7 @@ def label_entry(internal_id: str, name: str, category: str) -> dict[str, Any]:
 
 CONFIG: dict[str, Any] = {
     "workflow_labels": [
-        label_entry("created", S01, "human_action"),
+        {**label_entry("created", S01, "human_action"), "default": True},
         label_entry("code_review", S07, "human_action"),
         label_entry("pr_created", S10, "human_action"),
         label_entry("merge_conflict", S71, "bot_pickup"),

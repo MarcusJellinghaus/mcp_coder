@@ -11,10 +11,10 @@ from datetime import datetime
 from enum import IntEnum
 from typing import Any, Generic, Literal, TypeVar, cast
 
+from mcp_coder.config.label_config import Category, LabelCatalogue, StatusInfo
 from mcp_coder.mcp_workspace_github import IssueData
 from mcp_coder.workflows.vscodeclaude.types import StatusRow
 
-from .labels import Category, LabelCatalogue, StatusInfo
 from .memory import RowMemory
 from .options import HubOptions
 from .repos import RepoName, RepoRef, RepoRegistry

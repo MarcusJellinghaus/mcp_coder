@@ -8,7 +8,6 @@ from mcp_coder.mcp_workspace_github import OpenPullRequest
 from tests.workflows.pr_health._review_comments_helpers import (
     AFTER_WATERMARK,
     BEFORE_WATERMARK,
-    MOCK_REVIEW_LABELS_CONFIG,
     WATERMARK_EVENTS,
     _comment,
     _empty_pr_feedback,
@@ -115,10 +114,6 @@ class TestUntrustedFeedbackWarning:
     ) -> None:
         """A trusted item escalates; no untrusted-feedback line is logged."""
         issue_manager, _, pr_cache = _setup(monkeypatch)
-        monkeypatch.setattr(
-            "mcp_coder.workflow_utils.label_transitions.load_labels_config",
-            lambda *a, **k: MOCK_REVIEW_LABELS_CONFIG,
-        )
         pr_cache.feedback.return_value = _empty_pr_feedback(
             unresolved_threads=[_thread("stranger", "NONE")],
             conversation_comments=[_comment(AFTER_WATERMARK)],

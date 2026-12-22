@@ -60,7 +60,7 @@ class AwaitingBlockerContributor:
         ):
             return
         if issue.get("blocked_by_open") != 0 or ignore_reasons(
-            issue["labels"], False, ctx.labels.ignore_labels
+            issue["labels"], False, ctx.labels
         ):
             return
         if draft.assignment == "me":

@@ -8,11 +8,11 @@ from typing import Any
 
 import pytest
 
+from mcp_coder.config.label_config import catalogue_from_config
 from mcp_coder.hub.core.assess.attention import AttentionContributor
 from mcp_coder.hub.core.assess.base import RowContributor, RowDraft, assess_row
 from mcp_coder.hub.core.assess.pr_cell import PrCellContributor
 from mcp_coder.hub.core.assess.status import NO_STATUS_REASON, StatusContributor
-from mcp_coder.hub.core.labels import catalogue_from_config
 from mcp_coder.hub.core.model import (
     AssessContext,
     Attention,
@@ -59,6 +59,7 @@ def _label(
 def _config(code_review: str | None = None) -> dict[str, Any]:
     return {
         "workflow_labels": [
+            {**_label("created", "status-01:created", "human_action"), "default": True},
             _label("code_review", S07, "human_action", code_review),
             _label("pr_created", S10, "human_action"),
             _label("merge_conflict", S71, "bot_pickup", "yellow"),

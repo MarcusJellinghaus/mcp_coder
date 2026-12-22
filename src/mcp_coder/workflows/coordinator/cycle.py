@@ -10,12 +10,12 @@ import threading
 from time import sleep  # module-level name so tests patch cycle.sleep only
 from typing import Literal, NamedTuple
 
+from mcp_coder.config.label_config import load_label_catalogue, status_labels
 from mcp_coder.config.workflow_mapping import (
     ISSUE_ANALYSIS_DISPATCH_LABELS,
     WORKFLOW_MAPPING,
 )
 
-from ...config.label_config import get_labels_config_path, load_labels_config
 from ...jenkins_operations.client import JenkinsClient
 from ...jenkins_operations.executor import find_waiting_build
 from ...mcp_workspace_github import (
@@ -123,15 +123,13 @@ def _log_multiple_status_labels(repo_name: str, issues: list[IssueData]) -> None
     for issue in issues:
         if issue.get("state") != "open":
             continue
-        status_labels = [
-            label for label in issue["labels"] if label.startswith("status-")
-        ]
-        if len(status_labels) > 1:
+        statuses = status_labels(issue["labels"])
+        if len(statuses) > 1:
             logger.error(
                 "%s #%d has multiple status labels: %s",
                 repo_name,
                 issue["number"],
-                ", ".join(status_labels),
+                ", ".join(statuses),
             )
 
 
@@ -282,7 +280,7 @@ def _collect_work(
     job_urls: dict[str, str] = {}  # configured path -> job URL
     job_paths: dict[str, str] = {}  # job URL -> first configured path
     checked: set[str] = set()
-    labels_config = load_labels_config(get_labels_config_path())
+    labels = load_label_catalogue()
     for index, repo_name in enumerate(repo_names):
         # Load and validate repo config
         repo_config = load_repo_config(repo_name)
@@ -346,7 +344,7 @@ def _collect_work(
             # Only with a working cache; errors here must not trigger the fallback.
             # Label check first, so a rate limit in PR-health cannot swallow it.
             _log_multiple_status_labels(repo_name, all_issues)
-            to_park = issues_to_park(all_issues, labels_config)
+            to_park = issues_to_park(all_issues, labels)
             if escalated := check_pr_health(repo_name, validated_config, all_issues):
                 eligible_issues = _filter_eligible_issues(
                     _apply_escalations(all_issues, escalated)
@@ -365,7 +363,7 @@ def _collect_work(
         )
 
         for number in park_issues(
-            repo_name, repo_identifier, issue_manager, to_park, labels_config
+            repo_name, repo_identifier, issue_manager, to_park, labels
         ):
             if records is not None:
                 records.append(

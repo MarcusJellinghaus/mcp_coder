@@ -11,6 +11,7 @@ from typing import Any
 
 import pytest
 
+from mcp_coder.config.label_config import LabelCatalogue
 from mcp_coder.hub.core import publish
 from mcp_coder.hub.core.assess.base import RowDraft
 from mcp_coder.hub.core.footer.base import FooterSegment
@@ -18,7 +19,6 @@ from mcp_coder.hub.core.footer.basic import LAST_FETCH
 from mcp_coder.hub.core.footer.launch_bot import LAUNCH_BOT_SEGMENT
 from mcp_coder.hub.core.footer.sessions import SESSIONS_SEGMENT
 from mcp_coder.hub.core.groups import FlatGrouper
-from mcp_coder.hub.core.labels import LabelCatalogue
 from mcp_coder.hub.core.launch_notices import log_launch_changes
 from mcp_coder.hub.core.model import (
     AssessContext,
