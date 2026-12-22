@@ -547,7 +547,72 @@ def run_dispatch_cycle(
         )
 
 
-def _run_cycle(  # noqa: C901  # complexity baseline, #1891
+def _workflow_label(issue: IssueData) -> str | None:
+    """Return the issue's first label that is a key of WORKFLOW_MAPPING, or None."""
+    for label in issue["labels"]:
+        if label in WORKFLOW_MAPPING:
+            return label
+    return None
+
+
+def _dispatch_one(
+    issue: IssueData,
+    repo: _Repo,
+    current_label: str,
+    jenkins_client: JenkinsClient,
+    log_level: str,
+    records: list[DispatchRecord] | None,
+) -> DispatchResult | None:
+    """Dispatch one issue, record it and update the label cache.
+
+    A rate limit in the dispatch or the cache update propagates.
+
+    Returns:
+        The DispatchResult, or None when the dispatch raised (logged).
+    """
+    workflow_config = WORKFLOW_MAPPING[current_label]
+    try:
+        result = dispatch_workflow(
+            issue=issue,
+            workflow_name=workflow_config["workflow"],
+            repo_config=repo.config,
+            repo_name=repo.name,
+            jenkins_client=jenkins_client,
+            issue_manager=repo.issue_manager,
+            branch_manager=repo.branch_manager,
+            log_level=log_level,
+        )
+        if records is not None:
+            records.append(
+                DispatchRecord(
+                    "dispatch", repo.repo_identifier.full_name, issue["number"], result
+                )
+            )
+        if result is DispatchResult.STARTED_LABEL_RATE_LIMITED:
+            # Job started, label swap hit a rate limit: no cache update
+            return result
+
+        # Update cache with new labels immediately after the dispatch
+        try:
+            update_issue_labels_in_cache(
+                repo.repo_identifier,
+                issue_number=issue["number"],
+                old_label=current_label,
+                new_label=workflow_config["next_label"],
+            )
+        except Exception as cache_error:  # pylint: disable=broad-exception-caught  # TODO: narrow per sub-workflow error types
+            raise_if_rate_limited(cache_error)
+            logger.warning(
+                f"Cache update failed for issue #{issue['number']}: {cache_error}"
+            )
+        return result
+    except Exception as e:  # pylint: disable=broad-exception-caught  # TODO: narrow per sub-workflow error types
+        raise_if_rate_limited(e)
+        logger.error(f"Failed processing issue #{issue['number']}: {e}")
+        return None
+
+
+def _run_cycle(
     repo_names: list[str],
     jenkins_client: JenkinsClient,
     *,
@@ -594,14 +659,8 @@ def _run_cycle(  # noqa: C901  # complexity baseline, #1891
             if repo.job_url in blocked:
                 continue
 
-            # Find current bot_pickup label to determine workflow
-            current_label = None
-            for label in issue["labels"]:
-                if label in WORKFLOW_MAPPING:
-                    current_label = label
-                    break
-
-            if not current_label:
+            current_label = _workflow_label(issue)
+            if current_label is None:
                 logger.error(
                     f"Issue #{issue['number']} has no workflow label, skipping"
                 )
@@ -633,60 +692,18 @@ def _run_cycle(  # noqa: C901  # complexity baseline, #1891
                 skipped.setdefault(repo.name, []).append((issue["number"], trust))
                 continue
 
-            workflow_config = WORKFLOW_MAPPING[current_label]
-            workflow_name = workflow_config["workflow"]
-
-            try:
-                result = dispatch_workflow(
-                    issue=issue,
-                    workflow_name=workflow_name,
-                    repo_config=repo.config,
-                    repo_name=repo.name,
-                    jenkins_client=jenkins_client,
-                    issue_manager=repo.issue_manager,
-                    branch_manager=repo.branch_manager,
-                    log_level=log_level,
-                )
-                if records is not None:
-                    records.append(
-                        DispatchRecord(
-                            "dispatch",
-                            repo.repo_identifier.full_name,
-                            issue["number"],
-                            result,
-                        )
-                    )
-                if result is DispatchResult.STARTED_LABEL_RATE_LIMITED:
-                    # Job started, label swap hit a rate limit
-                    failed = True
-                    pending = repo
-                    break
-                if result is DispatchResult.STARTED:
-                    pending = repo
-                    started += 1
-
-                # Update cache with new labels immediately after successful dispatch
-                try:
-                    update_issue_labels_in_cache(
-                        repo.repo_identifier,
-                        issue_number=issue["number"],
-                        old_label=current_label,
-                        new_label=workflow_config["next_label"],
-                    )
-                except Exception as cache_error:  # pylint: disable=broad-exception-caught  # TODO: narrow per sub-workflow error types
-                    raise_if_rate_limited(cache_error)
-                    logger.warning(
-                        f"Cache update failed for issue #{issue['number']}: {cache_error}"
-                    )
-
-            except Exception as e:  # pylint: disable=broad-exception-caught  # TODO: narrow per sub-workflow error types
-                raise_if_rate_limited(e)
-                # Fail-fast: log error and stop dispatching. A job may have
-                # started before the error, so the delay is held below.
-                logger.error(f"Failed processing issue #{issue['number']}: {e}")
+            result = _dispatch_one(
+                issue, repo, current_label, jenkins_client, log_level, records
+            )
+            if result is None or result is DispatchResult.STARTED_LABEL_RATE_LIMITED:
+                # Fail-fast: a raised dispatch or a rate-limited label swap.
+                # A job may have started, so the delay is held below.
                 failed = True
                 pending = repo
                 break
+            if result is DispatchResult.STARTED:
+                pending = repo
+                started += 1
     finally:
         _log_skipped_issues(skipped)
 
