@@ -5,7 +5,6 @@ from __future__ import annotations
 import asyncio
 import queue
 import threading
-import time
 from collections.abc import Iterator
 from datetime import datetime
 from typing import Any
@@ -16,6 +15,7 @@ from mcp_coder.llm.types import LLM_RESPONSE_VERSION, LLMResponseDict, StreamEve
 from ._config_diagnostics import dialed_url
 from ._preflight import _ollama_preflight
 from ._setup import _create_chat_model, _handle_provider_error
+from ._turn_clock import TurnClock
 from .approval_bridge import ApprovalBridge
 
 # Agent streaming timeout constants (seconds)
@@ -183,34 +183,11 @@ def _ask_agent_stream(  # noqa: C901  # complexity baseline, #1892
     thread_started = False
     attached = False
 
-    # A pending approval suspends both timeouts as a timestamped *window*, not as
-    # keepalive events: the overall cap is checked inside the consumer loop after
-    # `q.get()` returns, so keepalives would arm it rather than reset it, and they
-    # would also reach the session .jsonl and the replay path.
-    start = time.monotonic()
-    paused = 0.0
-    pause_began: float | None = None
-    pause_epoch = 0
-
-    def _sync_pause() -> None:
-        """Open or close the pending window from the bridge's count."""
-        nonlocal paused, pause_began, pause_epoch
-        waiting = approval_bridge is not None and approval_bridge.pending() > 0
-        now = time.monotonic()
-        if waiting and pause_began is None:
-            pause_began = now
-        elif not waiting and pause_began is not None:
-            paused += now - pause_began  # real wall time, not `timeout` units
-            pause_began = None
-            # ... and the inactivity budget of any wait this window overlapped
-            # is void (see the `queue.Empty` branch).
-            pause_epoch += 1
-
-    def _elapsed() -> float:
-        """Return the turn's elapsed time with every human pause deducted."""
-        now = time.monotonic()
-        open_window = now - pause_began if pause_began is not None else 0.0
-        return (now - start) - paused - open_window
+    # Pending approvals pause both timeouts; see `TurnClock`.
+    clock = TurnClock(
+        _AGENT_OVERALL_TIMEOUT,
+        approval_bridge.pending if approval_bridge is not None else None,
+    )
 
     try:
         # First statement in the try: everything below can fail, and the engine
@@ -260,27 +237,21 @@ def _ask_agent_stream(  # noqa: C901  # complexity baseline, #1892
         thread_started = True
 
         while True:
-            epoch_at_wait_start = pause_epoch  # snapshot BEFORE the wait
+            clock.begin_wait()
             try:
                 event = q.get(timeout=timeout)
             except queue.Empty as exc:
-                _sync_pause()
-                # Re-wait on a still-open pause, and equally on one that opened
-                # and closed inside this wait: `q.get` gives every call a fresh
-                # `timeout`, so a pause overlapping the wait would otherwise eat
-                # the whole budget and trip the inactivity error moments after
-                # the user approved. Only a wait with no pause at all may raise.
-                if pause_began is not None or pause_epoch != epoch_at_wait_start:
+                if not clock.inactivity_expired():
                     continue
                 cancel.set()
                 raise TimeoutError(
                     f"LLM inactivity timeout (langchain): no response for {timeout}s. "
                     "Connection closed. You can retry, or use --timeout to increase the limit."
                 ) from exc
-            _sync_pause()  # sampled before the yield blocks on the UI
+            clock.sync_pause()  # sampled before the yield blocks on the UI
             if event is None:
                 break
-            if _elapsed() > _AGENT_OVERALL_TIMEOUT:
+            if clock.overall_exceeded():
                 cancel.set()
                 raise TimeoutError(
                     f"Agent execution exceeded {_AGENT_OVERALL_TIMEOUT}s overall timeout"
