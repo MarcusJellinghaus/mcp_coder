@@ -124,9 +124,9 @@ See [step_14.md](./steps/step_14.md)
 ### Step 15: Docs name the model, not the old helpers
 See [step_15.md](./steps/step_15.md)
 
-- [ ] Implementation (docs)
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (docs)
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ## Pull Request
 

@@ -205,7 +205,7 @@ Sessions can be in different states, shown in the `status` command:
 
 #### Branch rules
 
-Sessions open for labels with category `human_action` in `labels.json` (`get_human_action_labels()` in `workflows/vscodeclaude/issues.py`); see [Issue Selection](#issue-selection).
+Sessions open for labels with category `human_action` in `labels.json` (`StatusInfo.category` from `load_label_catalogue()`, `config/label_config.py`); see [Issue Selection](#issue-selection).
 
 Branch handling:
 - status-01:created: Use linked branch if exists, fall back to 'main' if not

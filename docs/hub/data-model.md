@@ -73,7 +73,7 @@ classDiagram
 |---|---|---|---|---|
 | 0 | Stores | GitHub, Jenkins, files on disk | external, mcp-workspace caches, `jenkins_operations`, `workflows/vscodeclaude` | Read only through sources; written only through actions and cycles (§5.1). |
 | 1 | Raw facts | `Fact[T]` per part per issue; `HubSnapshot.issues` | `hub/core/sources/*` | Read-only, typed per part (below), no interpretation beyond parsing. |
-| 1b | Reference data | repo registry, label catalogue, `me` (`get_authenticated_username()`, cached per process via `_cached_login`, verified), settings | `hub/core/repos.py`, `hub/core/labels.py`, `hub/core/settings.py` | Reference data is loaded once per publish: the label catalogue before the link-index builders, the registry rebuilt on a config.toml mtime change, settings on change. `me` is a global fact of the `issue_cache` source (`ME`; `None` until known). All in `AssessContext`. |
+| 1b | Reference data | repo registry, label catalogue, `me` (`get_authenticated_username()`, cached per process via `_cached_login`, verified), settings | `hub/core/repos.py`, `config/label_config.py`, `hub/core/settings.py` | Reference data is loaded once per publish: the label catalogue (read from disk once per process) before the link-index builders, the registry rebuilt on a config.toml mtime change, settings on change. `me` is a global fact of the `issue_cache` source (`ME`; `None` until known). All in `AssessContext`. |
 | 1c | Row memory | `RowMemory` per issue (below) | `hub/core/memory.py` | Written only by the engine; read by contributors through `AssessContext`. |
 | 2a | Cross-row facts | `LinkIndex`: open-issue graph, inverted blocking, parents, components, epics, next-in-epic, next-to-pick | `hub/core/links.py` (H1a: type and pipeline slot, empty graph; F5: graph) | Pure function of layer 1 + 1b over all cached issues of the shown repos, computed **before** the row selectors. |
 | 2b | Per-row facts | resolved status, holds, PR flags, mismatch, attention, next action, priority, tasks | `hub/core/assess/*` contributors | Pure; one contributor per concern; attention = max; reasons append. |
@@ -241,7 +241,7 @@ Polled per shown repo: incremental (default 70 s, D-08), full (`cache_refresh_mi
 
 ### 4.3 Status
 
-**Label spec** (`labels.json` `workflow_labels[]`, one bundled file; `load_labels_config` re-reads it on every call (verified), so the hub's label catalogue (`load_label_catalogue()`, `hub/core/labels.py`) loads it once per publish, off the per-row path). Fields the hub reads:
+**Label spec** (`labels.json` `workflow_labels[]`, one bundled file, loaded once per process by `load_label_catalogue()` in `config/label_config.py`, the only reader of the file; a file that breaks a rule fails to load with `ValueError`). Fields the hub reads:
 
 | Field | Type | Used by |
 |---|---|---|
@@ -257,7 +257,7 @@ Polled per shown repo: incremental (default 70 s, D-08), full (`cache_refresh_mi
 
 | Field | Type | Derivation | Shown as | Req |
 |---|---|---|---|---|
-| `status_labels` | `tuple[str, ...]` | `pending_label` if set, else `[n for n in labels if n.startswith("status-")]` (rule of `jenkins_operations/console_log.py::status_labels`) | Status tooltip when 2+ | R-47 |
+| `status_labels` | `tuple[str, ...]` | `pending_label` if set, else `[n for n in labels if n.startswith("status-")]` (rule of `config/label_config.py::status_labels`) | Status tooltip when 2+ | R-47 |
 | `status` | `StatusInfo \| None` | the single entry of `status_labels` found in `labels.json`; `None` when none, several or unknown — the latter two add a dark red reason | Status column; double-click → `refresh_issue` (F7) | R-11, R-51 |
 | `short` | `str` (`"01"`, `"17f-tasks"`) | `name.split(":")[0].removeprefix("status-")` | Status prefix | R-11 |
 | `category` | label `category` or `None` | — | Show bot / human | R-02 |
