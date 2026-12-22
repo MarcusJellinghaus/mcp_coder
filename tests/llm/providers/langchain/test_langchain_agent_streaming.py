@@ -344,6 +344,67 @@ class TestRunAgentStream:
         done_events = [e for e in result if e["type"] == "done"]
         assert len(done_events) == 1
 
+    async def test_terminal_event_without_messages_stores_no_history(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """A root on_chain_end without messages logs a warning and stores nothing."""
+        from langchain_core.messages import AIMessage
+
+        ai_msg = AIMessage(
+            content="",
+            usage_metadata={
+                "input_tokens": 5,
+                "output_tokens": 3,
+                "total_tokens": 8,
+            },
+        )
+        events: list[dict[str, object]] = [
+            {
+                "event": "on_chain_start",
+                "run_id": "root",
+                "name": "LangGraph",
+                "data": {"input": {}},
+            },
+            {
+                "event": "on_chat_model_end",
+                "data": {"output": ai_msg},
+                "run_id": "r1",
+                "name": "model",
+            },
+            {
+                "event": "on_chain_end",
+                "run_id": "root",
+                "name": "LangGraph",
+                "data": {"output": {"other": 1}},
+            },
+        ]
+        store_mock = MagicMock()
+        with (
+            caplog.at_level("WARNING"),
+            _patch_run_agent_stream(events, store_mock=store_mock),
+        ):
+            from mcp_coder.llm.providers.langchain.agent import run_agent_stream
+
+            result = [
+                e
+                async for e in run_agent_stream(
+                    question="Hi",
+                    chat_model=MagicMock(),
+                    messages=[],
+                    mcp_config_path="/tmp/mcp.json",
+                    session_id="s-no-messages",
+                )
+            ]
+        assert "Terminal graph event carried no 'messages'" in caplog.text
+        store_mock.assert_not_called()
+        done = result[-1]
+        assert done["type"] == "done"
+        assert done["stats"] == {"usage": done["usage"]}
+        usage = done["usage"]
+        assert isinstance(usage, dict)
+        assert usage["input_tokens"] == 5
+        assert usage["output_tokens"] == 3
+
     async def test_error_propagation(self) -> None:
         """Errors from astream_events propagate as error event + exception."""
 

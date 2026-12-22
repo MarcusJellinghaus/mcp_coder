@@ -14,12 +14,10 @@ import logging
 import threading
 from typing import TYPE_CHECKING, Any, cast
 
-from mcp_coder.llm.types import UsageInfo
-
+from ._agent_events import EventTranslator
 from ._mcp_tools import _load_mcp_server_config, discover_tools
 from ._messages import assemble_messages, serialize_messages, text_parts
 from ._product import BASE_EXTRA
-from ._usage import _extract_usage, _sum_usage
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator
@@ -278,7 +276,7 @@ async def run_agent(
     return await asyncio.wait_for(_drain(), timeout=float(timeout))
 
 
-async def run_agent_stream(  # noqa: C901  # complexity baseline, #1892
+async def run_agent_stream(
     question: str,
     chat_model: BaseChatModel,
     messages: list[dict[str, Any]],
@@ -342,16 +340,7 @@ async def run_agent_stream(  # noqa: C901  # complexity baseline, #1892
 
     input_messages = assemble_messages(system_messages, messages, question)
 
-    # `accumulated_text` no longer feeds history reconstruction, but it is the
-    # `result` fallback when no terminal graph event is captured. Without it
-    # that branch would emit `result: ""`, and the non-stream agent path (which
-    # drains this generator and reads `final_text` off that key) would return an
-    # empty answer instead of merely skipping storage.
-    accumulated_text = ""
-    accumulated_usage: UsageInfo = {}
-    root_run_id: str | None = None
-    terminal_event_seen = False
-    final_messages: list[Any] | None = None
+    translator = EventTranslator()
 
     try:
         async for event in agent.astream_events(
@@ -364,94 +353,9 @@ async def run_agent_stream(  # noqa: C901  # complexity baseline, #1892
 
             yield {"type": "raw_line", "line": json.dumps(event, default=str)}
 
-            event_kind = event.get("event", "")
-
-            if event_kind == "on_chat_model_stream":
-                chunk = event.get("data", {}).get("chunk")
-                for text in text_parts(chunk.content if chunk else ""):
-                    # The agent stream never emits empty deltas.
-                    if text:
-                        accumulated_text += text
-                        yield {"type": "text_delta", "text": text}
-
-            elif event_kind == "on_tool_start":
-                run_id = event.get("run_id", "")
-                input_data = event.get("data", {}).get("input", {})
-                name = event.get("name", "")
-                yield {
-                    "type": "tool_use_start",
-                    "name": name,
-                    "args": input_data,
-                    "tool_call_id": run_id,
-                    "tool_run_id": run_id,
-                }
-
-            elif event_kind == "on_chat_model_end":
-                output_msg = event.get("data", {}).get("output")
-                if output_msg is not None:
-                    msg_usage = _extract_usage(output_msg)
-                    if msg_usage:
-                        accumulated_usage = _sum_usage(accumulated_usage, msg_usage)
-
-            elif event_kind == "on_tool_end":
-                output = event.get("data", {}).get("output", "")
-                run_id = event.get("run_id", "")
-                name = event.get("name", "")
-                tool_call_id = getattr(output, "tool_call_id", None) or run_id
-
-                # Cascading content extraction from ToolMessage
-                result_text: str | None = None
-                if hasattr(output, "artifact") and isinstance(output.artifact, dict):
-                    sc = output.artifact.get("structured_content")
-                    if sc is not None:
-                        result_text = json.dumps(sc)
-                if result_text is None and hasattr(output, "content"):
-                    if isinstance(output.content, list):
-                        result_text = "\n".join(
-                            b["text"]
-                            for b in output.content
-                            if isinstance(b, dict) and b.get("type") == "text"
-                        )
-                    elif isinstance(output.content, str):
-                        result_text = output.content
-                if result_text is None:
-                    result_text = str(output)
-
-                # A ToolMessage with status == "error" signals a failed tool.
-                # Surface tool errors via is_error so the stream continues
-                # rather than aborting the turn.
-                is_error = getattr(output, "status", None) == "error"
-
-                yield {
-                    "type": "tool_result",
-                    "name": name,
-                    "output": result_text,
-                    "tool_call_id": tool_call_id,
-                    "tool_run_id": run_id,
-                    "is_error": is_error,
-                }
-
-            elif event_kind == "on_chain_start":
-                if root_run_id is None:
-                    # The first on_chain_start is the outermost graph run.
-                    root_run_id = event.get("run_id")
-
-            elif (
-                event_kind == "on_chain_end"
-                and root_run_id is not None
-                and event.get("run_id") == root_run_id
-            ):
-                # Matching by root run_id rather than by event name:
-                # astream_events emits one on_chain_end per node/sub-chain, and
-                # the names are version-specific LangGraph internals.
-                terminal_event_seen = True
-                chain_output = event.get("data", {}).get("output")
-                if isinstance(chain_output, dict) and "messages" in chain_output:
-                    final_messages = list(chain_output["messages"])
-                else:
-                    logger.warning(
-                        "Terminal graph event carried no 'messages'; history not stored"
-                    )
+            # An async generator cannot `yield from`.
+            for out in translator.translate(event):
+                yield out
 
     except Exception as exc:
         if _is_node_cancelled(exc):
@@ -462,12 +366,16 @@ async def run_agent_stream(  # noqa: C901  # complexity baseline, #1892
         yield {"type": "error", "message": str(exc)}
         raise
 
+    final_messages = translator.final_messages
+    accumulated_usage = translator.usage
     if final_messages is None:
         # Cancelled, or no terminal graph event: there is no clean final
         # message list, so persist nothing and leave prior history untouched.
         # The streamed answer text still survives on `result`.
-        if not terminal_event_seen and not (cancel_event and cancel_event.is_set()):
-            # Not a cancel, and the malformed-output warning above did not fire
+        if not translator.terminal_seen and not (
+            cancel_event and cancel_event.is_set()
+        ):
+            # Not a cancel, and the translator's malformed-output warning did not fire
             # either: no on_chain_end ever matched the root run_id. Losing the
             # turn silently would look like an agent that forgets everything,
             # so make it visible.
@@ -487,7 +395,7 @@ async def run_agent_stream(  # noqa: C901  # complexity baseline, #1892
             "type": "done",
             "usage": accumulated_usage,
             "messages": [],
-            "result": accumulated_text,
+            "result": translator.text,
             "stats": {"usage": accumulated_usage},
         }
         # The id is only handed back when it is actually resumable. A brand-new
