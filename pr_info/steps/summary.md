@@ -66,7 +66,7 @@ Modified:
 | `.github/workflows/ci.yml` | 2 |
 | `src/mcp_coder/cli/commands/init.py` | 3 |
 | `tests/cli/commands/test_init_deploy_skills.py` | 3 |
-| `docs/cli-details.md` | 3 |
+| `docs/cli-details.md` | 1 (`gh-tool epic-run-hook` section), 3 (`init` sentence) |
 | `.claude/skills/epic_run/SKILL.md` | 4 |
 | `.claude/skills/epic_run/watch_list_mode.md` | 4 (only if it names anything mcp_coder-only that is not qualified; see step 4) |
 | `docs/repository-setup/agent-permissions.md` | 5 |
@@ -80,7 +80,7 @@ Modified:
 ## Steps
 
 1. Add the `gh-tool epic-run-hook` command (logic moved from the script; tests moved; one
-   subprocess test; registry; help test; CLI reference).
+   subprocess test; registry; help test; CLI reference and CLI details).
 2. Point the agent's hook at the command; delete the script; adapt `test_repo_agents.py`;
    CI `WATCH_LIST`.
 3. `init` deploys both files: remove `MCP_CODER_ONLY` and its tests; fix `cli-details.md`.

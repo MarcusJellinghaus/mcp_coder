@@ -17,7 +17,7 @@ Read `pr_info/steps/summary.md` first.
   `tests/cli/commands/test_epic_run_hook.py` (use `move_file`, keeps history); then delete
   `tests/tools/hooks/` (only `__init__.py` is left).
 - Modified: `src/mcp_coder/cli/registry.py`, `tests/cli/test_help.py`, `docs/cli-reference.md`,
-  `vulture_whitelist.py`: add `_.configure_epic_run_hook` next to the other `configure_*`
+  `docs/cli-details.md`, `vulture_whitelist.py`: add `_.configure_epic_run_hook` next to the other `configure_*`
   registry targets (around line 862, after `_.configure_merge_pr`). The registry reaches
   it only through a string.
 
@@ -77,6 +77,20 @@ def configure_epic_run_hook(parser: argparse.ArgumentParser) -> None: ...
   `--flag` that the command does not have (`tests/docs/test_cli_reference.py` checks flags
   per section; `--repo` would fail — write "the `merge-pr` forms with and without a repo
   option" or link to the patterns instead).
+- End the section with a link to the details:
+  `[Details](cli-details.md#gh-tool-epic-run-hook)`.
+
+`docs/cli-details.md`:
+
+- New section `## gh-tool epic-run-hook` at the end of the file, a few lines:
+  - stdout holds only the decision JSON (the agent's hook reads it), so the command must log
+    nothing to stdout;
+  - it runs through the installed mcp-coder on `PATH`, also in the mcp_coder checkout: a
+    change applies only after the tool env is updated;
+  - an mcp-coder too old to know the command exits 2 with `invalid choice`, which blocks the
+    call (never an allow); exit 1 / 127 (incomplete install, command missing) is a
+    non-blocking error, so normal permission handling applies.
+- Do not touch the `init` section here (step 3).
 
 ## ALGORITHM (`execute_epic_run_hook`, unchanged from `main()`)
 
