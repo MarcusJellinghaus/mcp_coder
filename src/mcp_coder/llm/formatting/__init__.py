@@ -1,6 +1,6 @@
 """Response formatting utilities."""
 
-from .formatters import print_stream_event
+from .formatters import StreamPrinter, make_stream_printer
 from .render_actions import (
     ErrorMessage,
     RenderAction,
@@ -13,7 +13,8 @@ from .stream_renderer import StreamEventRenderer
 
 __all__ = [
     # Formatters
-    "print_stream_event",
+    "StreamPrinter",
+    "make_stream_printer",
     # Renderer
     "StreamEventRenderer",
     "RenderAction",
