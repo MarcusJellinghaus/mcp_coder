@@ -8,6 +8,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from mcp_coder.llm.providers.langchain._exceptions import LLMMCPLaunchError
 from mcp_coder.llm.providers.langchain.mcp_manager import MCPManager, MCPServerStatus
 
 
@@ -151,6 +152,27 @@ class TestMCPManagerTools:
                 assert call_count == 2
         finally:
             manager.close()
+
+    def test_launch_failure_raises_launch_error_and_retries(self) -> None:
+        """A server that fails to launch raises LLMMCPLaunchError; the next call retries."""
+        broken_client = _build_mock_client({"server1": []})
+        broken_client.session = MagicMock(side_effect=FileNotFoundError("missing"))
+        client_patch, convert_patch, _, ok_client = _patch_client_and_convert(
+            {"server1": [_make_mock_tool("tool_a")]}
+        )
+
+        with client_patch as client_cls, convert_patch:
+            client_cls.side_effect = [broken_client, ok_client]
+            manager = MCPManager({"server1": {"command": "/no/such/binary"}})
+            try:
+                with pytest.raises(LLMMCPLaunchError, match="server1"):
+                    manager.tools()
+
+                result = manager.tools()
+                assert len(result) == 1
+                assert client_cls.call_count == 2
+            finally:
+                manager.close()
 
     def test_empty_server_config(self) -> None:
         """Empty config returns empty tools list."""

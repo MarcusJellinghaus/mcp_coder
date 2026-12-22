@@ -16,12 +16,7 @@ from typing import TYPE_CHECKING, Any, cast
 
 from mcp_coder.llm.types import UsageInfo
 
-from ._exceptions import LLMMCPLaunchError
-from ._mcp_tools import (
-    _convert_server_tools,
-    _format_launch_error,
-    _load_mcp_server_config,
-)
+from ._mcp_tools import _load_mcp_server_config, discover_tools
 from ._messages import assemble_messages, serialize_messages, text_parts
 from ._product import BASE_EXTRA
 from ._usage import _extract_usage, _sum_usage
@@ -333,35 +328,15 @@ async def run_agent_stream(  # noqa: C901  # complexity baseline, #1892
             langgraph wraps the node's ``CancelledError`` in a
             ``NodeCancelledError``; it is unwrapped back to a
             ``CancelledError`` so callers see a cancel, not a failed turn.
-    """
+    """  # noqa: DOC502 - LLMMCPLaunchError propagates from discover_tools.
     from langgraph.prebuilt import create_react_agent
 
     if tools is not None:
         all_tools = tools
     else:
-        from langchain_mcp_adapters.client import MultiServerMCPClient
-
         server_config = _load_mcp_server_config(mcp_config_path, env_vars)
-
-        # Load tools with schema sanitization.
-        # We cannot use MultiServerMCPClient.get_tools() directly because it
-        # passes raw MCP schemas to StructuredTool, which fails on properties
-        # without a 'type' field (e.g. FastMCP Any-typed params).
-        client = MultiServerMCPClient(cast(Any, server_config))
-        all_tools = []
-        for server_name, connection in client.connections.items():
-            try:
-                async with client.session(server_name) as session:
-                    raw_tools = await session.list_tools()
-                    all_tools.extend(
-                        _convert_server_tools(raw_tools.tools, connection, server_name)
-                    )
-            except (FileNotFoundError, PermissionError) as exc:
-                raise LLMMCPLaunchError(
-                    _format_launch_error(
-                        server_name, server_config[server_name].get("command"), exc
-                    )
-                ) from exc
+        servers = await discover_tools(server_config)
+        all_tools = [lc for _name, pairs in servers for _raw, lc in pairs]
 
     agent = create_react_agent(chat_model, all_tools)
 

@@ -1,10 +1,9 @@
 """MCP server configuration and tool-building helpers for the LangChain provider.
 
-Turns an ``.mcp.json`` file into a ``MultiServerMCPClient`` server mapping
-(with ``${VAR}`` substitution) and turns raw MCP tools into LangChain tools
-(with schema sanitization). Extracted from ``agent.py`` to keep that module
-under the file-size gate; ``agent.py`` re-exports these names, so existing
-``agent.<helper>`` imports and patch targets keep working.
+Loads an ``.mcp.json`` file into a ``MultiServerMCPClient`` server mapping
+(with ``${VAR}`` substitution), converts raw MCP tools into LangChain tools
+(with schema sanitization), and discovers the tools of every configured
+server for ``run_agent_stream`` and ``MCPManager``.
 """
 
 from __future__ import annotations
@@ -13,11 +12,16 @@ import copy
 import json
 import logging
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from mcp_coder.utils.env_placeholders import resolve_placeholders
 
+from ._exceptions import LLMMCPLaunchError
+
 logger = logging.getLogger(__name__)
+
+ServerTools = tuple[str, list[tuple[Any, Any]]]
+"""``(server_name, [(raw_tool, lc_tool), ...])`` for one MCP server."""
 
 _KNOWN_FIELDS = {"command", "args", "env", "transport"}
 # Claude Code / VS Code fields with no MultiServerMCPClient equivalent;
@@ -178,9 +182,8 @@ def _convert_server_tools(
 ) -> list[Any]:
     """Convert one server's raw MCP tools to LangChain tools.
 
-    Single home for the ``sanitize -> model_copy -> convert`` inner loop shared
-    by ``run_agent_stream`` (else-branch) and
-    ``MCPManager._connect_and_discover``. Optional ``tool_interceptors`` are
+    Single home for the ``sanitize -> model_copy -> convert`` inner loop; its
+    caller is :func:`discover_tools`. Optional ``tool_interceptors`` are
     forwarded verbatim to ``convert_mcp_tool_to_langchain_tool`` (the injection
     point for host-side permission enforcement, issue I2.3).
 
@@ -216,3 +219,50 @@ def _convert_server_tools(
             )
         )
     return lc_tools
+
+
+async def discover_tools(
+    server_config: dict[str, dict[str, object]],
+    tool_interceptors: list[Any] | None = None,
+) -> list[ServerTools]:
+    """Connect to every configured MCP server and convert its tools.
+
+    No canonical-name metadata is stamped here: only ``MCPManager`` stamps
+    ``mcp_canonical_name``, from the raw tool of each returned pair.
+
+    Args:
+        server_config: Mapping of server names to their configuration, as
+            returned by ``_load_mcp_server_config``.
+        tool_interceptors: Optional call-level interceptors forwarded to
+            ``_convert_server_tools``.
+
+    Returns:
+        One ``(server_name, [(raw_tool, lc_tool), ...])`` entry per server,
+        in server order; each server's pairs are in tool order.
+
+    Raises:
+        LLMMCPLaunchError: If a server's executable is missing or not permitted.
+    """
+    from langchain_mcp_adapters.client import MultiServerMCPClient
+
+    # Load tools with schema sanitization.
+    # We cannot use MultiServerMCPClient.get_tools() directly because it
+    # passes raw MCP schemas to StructuredTool, which fails on properties
+    # without a 'type' field (e.g. FastMCP Any-typed params).
+    client = MultiServerMCPClient(cast(Any, server_config))
+    servers: list[ServerTools] = []
+    for server_name, connection in client.connections.items():
+        try:
+            async with client.session(server_name) as session:
+                raw_tools = (await session.list_tools()).tools
+                lc_tools = _convert_server_tools(
+                    raw_tools, connection, server_name, tool_interceptors
+                )
+        except (FileNotFoundError, PermissionError) as exc:
+            raise LLMMCPLaunchError(
+                _format_launch_error(
+                    server_name, server_config[server_name].get("command"), exc
+                )
+            ) from exc
+        servers.append((server_name, list(zip(raw_tools, lc_tools, strict=True))))
+    return servers
