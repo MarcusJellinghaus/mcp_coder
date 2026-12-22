@@ -21,8 +21,9 @@ outside `src/mcp_coder/config/`. If it finds a hit, write one line naming the fi
 ## WHERE
 
 - `config/label_config.py`:
-  - delete `LabelLookups`, `build_label_lookups`, `get_label_attention`, `get_favourite_label_names`,
-    `get_labels_config_path`, `load_labels_config`, and any other raw helper left without a caller;
+  - delete `LabelLookups`, `build_label_lookups`, `get_label_attention`,
+    `get_labels_config_path`, `load_labels_config`, and any other raw helper left without a caller
+    (`get_favourite_label_names` is already gone in step 10);
   - add private `_read_labels_file(source: Path | Traversable) -> dict[str, Any]` (body of today's
     `load_labels_config`); `load_label_catalogue` calls it with `resources.files("mcp_coder.config") / "labels.json"`;
   - module docstring: describe the model, the accessor and the builder (drop the `load_labels_config` example).
@@ -82,6 +83,9 @@ Violations: `list[str]`.
 - `tests/config/test_label_config*.py`, `test_label_config_bundled.py`: replace `load_labels_config(path)` /
   `get_labels_config_path()` with `_read_labels_file(path)` (allowed in `tests/config`) or `load_label_catalogue()`;
   keep the missing-file (`FileNotFoundError`) and invalid-JSON (`json.JSONDecodeError`) cases.
+- `tests/config/test_hub_labels.py` (not matched by the `test_label_config*.py` glob): its
+  `load_labels_config(get_labels_config_path())` read of the shipped file becomes `load_label_catalogue()`
+  or `_read_labels_file(...)`.
 - `tests/docs/test_workflow_matrix.py` as above.
 - Full unit suite once at the end of this step.
 - Slow / integration tests: none.

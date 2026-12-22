@@ -18,8 +18,9 @@ messages for a missing file and for invalid JSON.
 - `cli/commands/define_labels.py` — `execute_define_labels` (lines ~161-249).
 - `cli/commands/define_labels_actions.py` — delete `build_promotions`; `write_github_actions`.
 - `cli/commands/define_labels_validation.py` — `validate_issues`.
-- `config/label_config.py` — delete `get_promotions`, `get_ignore_status_label_names` and
-  `get_ignore_label_specs` (last users gone).
+- `config/label_config.py` — delete `get_promotions`, `get_ignore_status_label_names`,
+  `get_ignore_label_specs` and `get_favourite_label_names` (last src users gone; the builder no longer
+  calls `get_favourite_label_names` once `favourite_labels` is derived from `hub_labels`).
 
 ## WHAT
 
@@ -89,8 +90,11 @@ The `(name, color, description)` tuples passed to `apply_labels` are unchanged i
 - `tests/hub/core/rows/test_favourites.py:52`: `dataclasses.replace(make_catalogue(), favourite_labels=...)`
   fails once `favourite_labels` is a property; build the catalogue from config data with a pinned hub label
   (`hub_labels`) instead.
-- `tests/config/test_hub_labels.py`, `test_label_config_promotions.py`, `test_label_config_ignore.py`:
-  move assertions on the deleted helpers to the model.
+- `tests/config/test_hub_labels.py`: `get_favourite_label_names(config)` assertions become
+  `catalogue_from_config(config).favourite_labels` (casefolded) or `hub_labels` names (configured spelling, file order).
+- `tests/config/test_label_config_promotions.py`: `get_promotions` assertions move to `promotions()`.
+- `tests/config/test_label_config_ignore.py`: its remaining `get_ignore_label_specs` /
+  `get_ignore_status_label_names` assertions move to `ignore_labels` (the other helpers moved in step 4).
 - `tests/cli/commands/test_define_labels.py`, `test_define_labels_actions.py`,
   `test_define_labels_analyse_auto.py`, `test_define_labels_config.py`, `test_define_labels_execute.py`,
   `test_define_labels_flag.py`, `test_define_labels_summary.py`, `test_define_labels_sync.py`,
@@ -98,5 +102,8 @@ The `(name, color, description)` tuples passed to `apply_labels` are unchanged i
   `catalogue_from_config(...)`; patches of `load_labels_config` / `get_labels_config_path` become
   `define_labels.load_label_catalogue`. Keep the two error-message tests: the patched accessor raises
   `FileNotFoundError` / `json.JSONDecodeError` and the messages stay as today.
-- `tests/config/test_issue_approve_skill_table.py`: if it uses `get_promotions`, use `load_label_catalogue().promotions()`.
+- `tests/config/test_issue_approve_skill_table.py`: `get_promotions(...)` → `load_label_catalogue().promotions()`;
+  `get_ignore_status_label_names(...)` → `[s.name for s in labels.ignore_labels if s.ignore_status]`;
+  `load_labels_config(get_labels_config_path())` → `load_label_catalogue()`. The raw loads only feed the two
+  helpers deleted here, so all three change in this step; update the module docstring that names the helpers.
 - Slow / integration tests: none (GitHub calls stay mocked).

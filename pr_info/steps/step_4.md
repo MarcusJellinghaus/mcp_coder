@@ -40,6 +40,9 @@ its label matching comes from the model. Every caller passes the catalogue inste
     `assessment.py` and `session_restart.py` replace their `ignore_labels` set with
     `load_label_catalogue()` and `get_matching_ignore_label(...)` with
     `next(iter(catalogue.ignore_labels_on(issue["labels"])), None)`.
+    In `assessment.py`, the caller (line ~100) binds `labels = load_label_catalogue()` once and passes it on;
+    `_issue_facts` (line ~425) takes `labels: LabelCatalogue` in place of `ignore_labels: set[str]`
+    (keyword-only, same position) and does not load the catalogue itself.
   - `workflows/analyse_issue/approval.py:261,271` — epic part only:
     `is_epic=load_label_catalogue().has_epic_label(written["labels"])` (the rest of the module changes in step 5).
 - Modules that still read raw config for other things (coordinator, vscodeclaude) call
@@ -108,6 +111,14 @@ ignore_reasons(names, blocked, labels):
   `test_assessment_*.py`, `test_cleanup_outcomes.py`, `test_rate_limit_reraise.py`,
   `tests/workflows/analyse_issue/test_approval_check.py`. Patches of `get_ignore_label_names` /
   `get_ignore_labels` become patches of `load_label_catalogue` in the consuming module.
+- Direct `_issue_facts(..., ignore_labels=...)` calls in `tests/workflows/vscodeclaude/test_assessment_issue_facts.py`,
+  `test_assessment_hold.py` and `tests/workflows/vscodeclaude/test_status_unknown.py:97`: pass
+  `labels=load_label_catalogue()` (the shipped file has `blocked`) or
+  `labels=catalogue_from_config(minimal_labels_config())` instead of the set.
+- `tests/config/test_label_config_ignore.py`: it imports `get_ignore_label_names`, `ignore_labels_by_name` and
+  `get_epic_label_names`, all deleted here. Move their assertions to the model: names in file order →
+  `[s.name for s in catalogue.ignore_labels]`; lower-cased lookup → `catalogue.ignore_label(name)`; epic names →
+  `catalogue.has_epic_label(...)`. Its `get_ignore_label_specs` / `get_ignore_status_label_names` tests stay until step 10.
 - `tests/hub/test_awaiting_blocker_loop.py`: it calls `_filter_eligible_vscodeclaude_issues([issue], "me")`
   and reads `load_labels_config(get_labels_config_path())`. Check it still passes with the eligibility filter's
   ignore matching from the shipped catalogue; its `issues_to_park` calls change in step 7.
