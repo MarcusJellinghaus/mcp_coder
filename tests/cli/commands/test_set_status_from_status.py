@@ -6,28 +6,12 @@ Split from test_set_status.py to keep file sizes under the 750-line limit.
 import argparse
 import logging
 from pathlib import Path
-from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
 
 from mcp_coder.cli.commands.set_status import execute_set_status
 from tests.github_factories import make_issue_data
-
-
-@pytest.fixture
-def full_labels_config(labels_config_path: Path) -> dict[str, Any]:
-    """Load labels configuration from actual config file.
-
-    Args:
-        labels_config_path: Path to labels.json from conftest fixture
-
-    Returns:
-        Dict with 'workflow_labels' matching the structure from config/labels.json
-    """
-    from mcp_coder.config.label_config import load_labels_config
-
-    return load_labels_config(labels_config_path)
 
 
 @pytest.fixture
@@ -71,18 +55,13 @@ class TestFromStatusFlag:
 
     @patch("mcp_coder.cli.commands.set_status.is_working_directory_clean")
     @patch("mcp_coder.cli.commands.set_status.IssueManager")
-    @patch("mcp_coder.cli.commands.set_status.load_labels_config")
-    @patch("mcp_coder.cli.commands.set_status.get_labels_config_path")
     @patch("mcp_coder.cli.commands.set_status.resolve_project_dir")
     def test_from_status_matching_updates_label(
         self,
         mock_resolve_dir: MagicMock,
-        mock_get_config_path: MagicMock,
-        mock_load_config: MagicMock,
         mock_issue_manager_class: MagicMock,
         mock_is_working_directory_clean: MagicMock,
         tmp_path: Path,
-        full_labels_config: dict[str, Any],
         mock_issue_manager: MagicMock,
         caplog: pytest.LogCaptureFixture,
     ) -> None:
@@ -90,8 +69,6 @@ class TestFromStatusFlag:
         project_dir = tmp_path / "project"
         project_dir.mkdir()
         mock_resolve_dir.return_value = project_dir
-        mock_get_config_path.return_value = project_dir / "config" / "labels.json"
-        mock_load_config.return_value = full_labels_config
         mock_issue_manager_class.return_value = mock_issue_manager
         mock_is_working_directory_clean.return_value = True
 
@@ -123,18 +100,13 @@ class TestFromStatusFlag:
 
     @patch("mcp_coder.cli.commands.set_status.is_working_directory_clean")
     @patch("mcp_coder.cli.commands.set_status.IssueManager")
-    @patch("mcp_coder.cli.commands.set_status.load_labels_config")
-    @patch("mcp_coder.cli.commands.set_status.get_labels_config_path")
     @patch("mcp_coder.cli.commands.set_status.resolve_project_dir")
     def test_from_status_mismatch_skips_with_message(
         self,
         mock_resolve_dir: MagicMock,
-        mock_get_config_path: MagicMock,
-        mock_load_config: MagicMock,
         mock_issue_manager_class: MagicMock,
         mock_is_working_directory_clean: MagicMock,
         tmp_path: Path,
-        full_labels_config: dict[str, Any],
         mock_issue_manager: MagicMock,
         caplog: pytest.LogCaptureFixture,
     ) -> None:
@@ -142,8 +114,6 @@ class TestFromStatusFlag:
         project_dir = tmp_path / "project"
         project_dir.mkdir()
         mock_resolve_dir.return_value = project_dir
-        mock_get_config_path.return_value = project_dir / "config" / "labels.json"
-        mock_load_config.return_value = full_labels_config
         mock_issue_manager_class.return_value = mock_issue_manager
         mock_is_working_directory_clean.return_value = True
 
@@ -176,18 +146,13 @@ class TestFromStatusFlag:
 
     @patch("mcp_coder.cli.commands.set_status.is_working_directory_clean")
     @patch("mcp_coder.cli.commands.set_status.IssueManager")
-    @patch("mcp_coder.cli.commands.set_status.load_labels_config")
-    @patch("mcp_coder.cli.commands.set_status.get_labels_config_path")
     @patch("mcp_coder.cli.commands.set_status.resolve_project_dir")
     def test_from_status_no_current_label_skips(
         self,
         mock_resolve_dir: MagicMock,
-        mock_get_config_path: MagicMock,
-        mock_load_config: MagicMock,
         mock_issue_manager_class: MagicMock,
         mock_is_working_directory_clean: MagicMock,
         tmp_path: Path,
-        full_labels_config: dict[str, Any],
         mock_issue_manager: MagicMock,
         caplog: pytest.LogCaptureFixture,
     ) -> None:
@@ -195,8 +160,6 @@ class TestFromStatusFlag:
         project_dir = tmp_path / "project"
         project_dir.mkdir()
         mock_resolve_dir.return_value = project_dir
-        mock_get_config_path.return_value = project_dir / "config" / "labels.json"
-        mock_load_config.return_value = full_labels_config
         mock_issue_manager_class.return_value = mock_issue_manager
         mock_is_working_directory_clean.return_value = True
 
@@ -227,25 +190,18 @@ class TestFromStatusFlag:
         assert "'<none>'" in caplog.text
 
     @patch("mcp_coder.cli.commands.set_status.is_working_directory_clean")
-    @patch("mcp_coder.cli.commands.set_status.load_labels_config")
-    @patch("mcp_coder.cli.commands.set_status.get_labels_config_path")
     @patch("mcp_coder.cli.commands.set_status.resolve_project_dir")
     def test_from_status_invalid_value_returns_error(
         self,
         mock_resolve_dir: MagicMock,
-        mock_get_config_path: MagicMock,
-        mock_load_config: MagicMock,
         mock_is_working_directory_clean: MagicMock,
         tmp_path: Path,
-        full_labels_config: dict[str, Any],
         caplog: pytest.LogCaptureFixture,
     ) -> None:
         """--from-status value not in labels.json -> exit 1."""
         project_dir = tmp_path / "project"
         project_dir.mkdir()
         mock_resolve_dir.return_value = project_dir
-        mock_get_config_path.return_value = project_dir / "config" / "labels.json"
-        mock_load_config.return_value = full_labels_config
         mock_is_working_directory_clean.return_value = True
 
         args = argparse.Namespace(
@@ -264,18 +220,13 @@ class TestFromStatusFlag:
 
     @patch("mcp_coder.cli.commands.set_status.is_working_directory_clean")
     @patch("mcp_coder.cli.commands.set_status.IssueManager")
-    @patch("mcp_coder.cli.commands.set_status.load_labels_config")
-    @patch("mcp_coder.cli.commands.set_status.get_labels_config_path")
     @patch("mcp_coder.cli.commands.set_status.resolve_project_dir")
     def test_from_status_combined_with_force_and_issue(
         self,
         mock_resolve_dir: MagicMock,
-        mock_get_config_path: MagicMock,
-        mock_load_config: MagicMock,
         mock_issue_manager_class: MagicMock,
         mock_is_working_directory_clean: MagicMock,
         tmp_path: Path,
-        full_labels_config: dict[str, Any],
         mock_issue_manager: MagicMock,
         caplog: pytest.LogCaptureFixture,
     ) -> None:
@@ -283,8 +234,6 @@ class TestFromStatusFlag:
         project_dir = tmp_path / "project"
         project_dir.mkdir()
         mock_resolve_dir.return_value = project_dir
-        mock_get_config_path.return_value = project_dir / "config" / "labels.json"
-        mock_load_config.return_value = full_labels_config
         mock_issue_manager_class.return_value = mock_issue_manager
 
         # Issue currently has matching label
@@ -317,18 +266,13 @@ class TestFromStatusFlag:
 
     @patch("mcp_coder.cli.commands.set_status.is_working_directory_clean")
     @patch("mcp_coder.cli.commands.set_status.IssueManager")
-    @patch("mcp_coder.cli.commands.set_status.load_labels_config")
-    @patch("mcp_coder.cli.commands.set_status.get_labels_config_path")
     @patch("mcp_coder.cli.commands.set_status.resolve_project_dir")
     def test_from_status_no_extra_api_call(
         self,
         mock_resolve_dir: MagicMock,
-        mock_get_config_path: MagicMock,
-        mock_load_config: MagicMock,
         mock_issue_manager_class: MagicMock,
         mock_is_working_directory_clean: MagicMock,
         tmp_path: Path,
-        full_labels_config: dict[str, Any],
         mock_issue_manager: MagicMock,
         caplog: pytest.LogCaptureFixture,
     ) -> None:
@@ -336,8 +280,6 @@ class TestFromStatusFlag:
         project_dir = tmp_path / "project"
         project_dir.mkdir()
         mock_resolve_dir.return_value = project_dir
-        mock_get_config_path.return_value = project_dir / "config" / "labels.json"
-        mock_load_config.return_value = full_labels_config
         mock_issue_manager_class.return_value = mock_issue_manager
         mock_is_working_directory_clean.return_value = True
 
@@ -356,18 +298,13 @@ class TestFromStatusFlag:
 
     @patch("mcp_coder.cli.commands.set_status.is_working_directory_clean")
     @patch("mcp_coder.cli.commands.set_status.IssueManager")
-    @patch("mcp_coder.cli.commands.set_status.load_labels_config")
-    @patch("mcp_coder.cli.commands.set_status.get_labels_config_path")
     @patch("mcp_coder.cli.commands.set_status.resolve_project_dir")
     def test_skip_does_not_log_updated_message(
         self,
         mock_resolve_dir: MagicMock,
-        mock_get_config_path: MagicMock,
-        mock_load_config: MagicMock,
         mock_issue_manager_class: MagicMock,
         mock_is_working_directory_clean: MagicMock,
         tmp_path: Path,
-        full_labels_config: dict[str, Any],
         mock_issue_manager: MagicMock,
         caplog: pytest.LogCaptureFixture,
     ) -> None:
@@ -375,8 +312,6 @@ class TestFromStatusFlag:
         project_dir = tmp_path / "project"
         project_dir.mkdir()
         mock_resolve_dir.return_value = project_dir
-        mock_get_config_path.return_value = project_dir / "config" / "labels.json"
-        mock_load_config.return_value = full_labels_config
         mock_issue_manager_class.return_value = mock_issue_manager
         mock_is_working_directory_clean.return_value = True
 
@@ -427,18 +362,13 @@ class TestFromStatusFlag:
 
     @patch("mcp_coder.cli.commands.set_status.is_working_directory_clean")
     @patch("mcp_coder.cli.commands.set_status.IssueManager")
-    @patch("mcp_coder.cli.commands.set_status.load_labels_config")
-    @patch("mcp_coder.cli.commands.set_status.get_labels_config_path")
     @patch("mcp_coder.cli.commands.set_status.resolve_project_dir")
     def test_from_status_force_dirty_wd_mismatch_skips_silently(
         self,
         mock_resolve_dir: MagicMock,
-        mock_get_config_path: MagicMock,
-        mock_load_config: MagicMock,
         mock_issue_manager_class: MagicMock,
         mock_is_working_directory_clean: MagicMock,
         tmp_path: Path,
-        full_labels_config: dict[str, Any],
         mock_issue_manager: MagicMock,
         caplog: pytest.LogCaptureFixture,
     ) -> None:
@@ -446,8 +376,6 @@ class TestFromStatusFlag:
         project_dir = tmp_path / "project"
         project_dir.mkdir()
         mock_resolve_dir.return_value = project_dir
-        mock_get_config_path.return_value = project_dir / "config" / "labels.json"
-        mock_load_config.return_value = full_labels_config
         mock_issue_manager_class.return_value = mock_issue_manager
         mock_is_working_directory_clean.return_value = False  # Dirty wd
 

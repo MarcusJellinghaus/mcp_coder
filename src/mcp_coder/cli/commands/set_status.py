@@ -7,7 +7,6 @@ label on GitHub issues through the workflow system.
 import argparse
 import logging
 from pathlib import Path
-from typing import Any
 
 from mcp_coder.mcp_workspace_git import (
     extract_issue_number_from_branch,
@@ -15,10 +14,7 @@ from mcp_coder.mcp_workspace_git import (
     is_working_directory_clean,
 )
 
-from ...config.label_config import (
-    get_labels_config_path,
-    load_labels_config,
-)
+from ...config.label_config import LabelCatalogue, load_label_catalogue
 from ...constants import DEFAULT_IGNORED_BUILD_ARTIFACTS
 from ...mcp_workspace_github import IssueManager
 from ...utils.log_utils import OUTPUT
@@ -30,26 +26,25 @@ logger = logging.getLogger(__name__)
 
 
 def validate_status_label(
-    label: str, labels_config: dict[str, Any]
+    label: str, labels: LabelCatalogue
 ) -> tuple[bool, str | None]:
     """Check if label is a valid status label.
 
     Args:
         label: Label name to validate
-        labels_config: Loaded labels config dict with 'workflow_labels' key.
+        labels: Label catalogue whose statuses are the valid labels.
 
     Returns:
         Tuple of (is_valid, error_message)
         - (True, None) if valid
         - (False, error_message) if invalid
     """
-    valid_labels = {lbl["name"] for lbl in labels_config["workflow_labels"]}
-    if label in valid_labels:
+    if label in labels.statuses:
         return True, None
 
     # Build error message with available labels table
     error_msg = (
-        f"'{label}' is not a valid status label.\n{format_status_labels(labels_config)}"
+        f"'{label}' is not a valid status label.\n{format_status_labels(labels)}"
     )
     return False, error_msg
 
@@ -205,8 +200,7 @@ def execute_set_status(args: argparse.Namespace) -> int:
 
         # No-args: print available labels and exit
         if args.status_label is None:
-            labels_config = load_labels_config(get_labels_config_path())
-            print(format_status_labels(labels_config))
+            print(format_status_labels(load_label_catalogue()))
             return 0
 
         # Step 1: Resolve project directory
@@ -228,17 +222,16 @@ def execute_set_status(args: argparse.Namespace) -> int:
                 return 1
 
         # Step 2: Load and validate label
-        config_path = get_labels_config_path()
-        labels_config = load_labels_config(config_path)
-        status_labels = {lbl["name"] for lbl in labels_config["workflow_labels"]}
-        is_valid, error_msg = validate_status_label(args.status_label, labels_config)
+        labels = load_label_catalogue()
+        all_status_names = set(labels.statuses)
+        is_valid, error_msg = validate_status_label(args.status_label, labels)
         if not is_valid:
             logger.error("%s", error_msg)
             return 1
 
         # Validate --from-status against labels.json
         if args.from_status is not None:
-            is_valid, error_msg = validate_status_label(args.from_status, labels_config)
+            is_valid, error_msg = validate_status_label(args.from_status, labels)
             if not is_valid:
                 logger.error("%s", error_msg)
                 return 1
@@ -255,7 +248,7 @@ def execute_set_status(args: argparse.Namespace) -> int:
             manager,
             issue_number,
             args.status_label,
-            status_labels,
+            all_status_names,
             from_status=args.from_status,
         )
         if not success:

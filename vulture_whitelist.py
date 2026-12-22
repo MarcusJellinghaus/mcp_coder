@@ -376,7 +376,6 @@ _.session_temp_dir
 _.reset_logging
 _.reset_workflow_context
 _.cleanup_test_artifacts
-_.mock_labels_config
 _.git_repo_with_files
 _.verify_git_state
 _.mock_zip_content
