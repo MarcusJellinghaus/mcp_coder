@@ -19,7 +19,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Literal
 
-from mcp_coder.jenkins_operations.console_log import status_labels
+from mcp_coder.config.label_config import status_labels
 from mcp_coder.workflow_utils.issue_helpers import has_open_blocker, ignore_reasons
 from mcp_coder.workflows.pr_health.assess import PrHealth
 

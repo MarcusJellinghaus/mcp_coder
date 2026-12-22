@@ -6,7 +6,7 @@ Leaf module: imports nothing from ``hub.core``.
 from __future__ import annotations
 
 import logging
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from typing import Any, Literal, cast
 
@@ -20,7 +20,6 @@ from mcp_coder.config.label_config import (
     load_labels_config,
 )
 from mcp_coder.config.workflow_mapping import STEP_OF_LABEL
-from mcp_coder.jenkins_operations.console_log import status_labels
 
 logger = logging.getLogger(__name__)
 
@@ -90,16 +89,6 @@ class LabelCatalogue:
 def short_name(name: str) -> str:
     """Return the status prefix, e.g. ``"01"`` for ``status-01:created``."""
     return name.split(":")[0].removeprefix("status-")
-
-
-def non_status_labels(names: Sequence[str]) -> tuple[str, ...]:
-    """Return the labels that are not workflow (``status-*``) labels, in order.
-
-    One definition for the Labels column, the label groups, the extra-labels
-    selector and the Label groups… checklist.
-    """
-    status = set(status_labels(list(names)))
-    return tuple(name for name in names if name not in status)
 
 
 def _attention(value: object) -> AttentionLevel | None:

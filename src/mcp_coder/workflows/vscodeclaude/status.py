@@ -5,6 +5,7 @@ from pathlib import Path
 
 from tabulate import tabulate
 
+from ...config.label_config import status_labels
 from ...mcp_workspace_git import (
     get_working_tree_status,
     git_branch,
@@ -77,10 +78,7 @@ def get_issue_current_status(
     if cached_issues is not None and issue_number in cached_issues:
         issue = cached_issues[issue_number]
         is_open = issue["state"] == "open"
-        for label in issue["labels"]:
-            if label.startswith("status-"):
-                return label, is_open
-        return None, is_open
+        return next(iter(status_labels(issue["labels"])), None), is_open
 
     # Fallback to API call
     if issue_manager is None:
@@ -98,10 +96,7 @@ def get_issue_current_status(
         return None, None
 
     is_open = issue["state"] == "open"
-    for label in issue["labels"]:
-        if label.startswith("status-"):
-            return label, is_open
-    return None, is_open
+    return next(iter(status_labels(issue["labels"])), None), is_open
 
 
 def is_issue_closed(

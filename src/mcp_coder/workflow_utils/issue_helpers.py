@@ -8,6 +8,7 @@ comment marker, linked branch.
 import logging
 from collections.abc import Iterable
 
+from mcp_coder.config.label_config import status_labels
 from mcp_coder.config.workflow_mapping import (
     BUSY_OF_STEP,
     DISPATCH_OF_STEP,
@@ -54,10 +55,7 @@ def get_issue_status(issue: IssueData) -> str:
     Returns:
         Status label string or empty string if none found
     """
-    for label in issue["labels"]:
-        if label.startswith("status-"):
-            return label
-    return ""
+    return next(iter(status_labels(issue["labels"])), "")
 
 
 def has_open_blocker(issue: IssueData) -> bool:

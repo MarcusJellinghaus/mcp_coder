@@ -37,6 +37,7 @@ from mcp_coder.config.label_config import (
     get_ignore_label_names,
     get_labels_config_path,
     load_labels_config,
+    status_labels,
 )
 from mcp_coder.config.workflow_mapping import (
     ISSUE_ANALYSIS_DISPATCH_LABELS,
@@ -118,9 +119,7 @@ def bot_signature(
     return frozenset(
         (
             key,
-            frozenset(
-                label for label in issue["labels"] if label.startswith("status-")
-            ),
+            frozenset(status_labels(issue["labels"])),
             has_open_blocker(issue),
         )
         for key, issue in _covered(issues, covered)

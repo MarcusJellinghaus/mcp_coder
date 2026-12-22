@@ -18,7 +18,11 @@ from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from typing import Literal
 
-from mcp_coder.config.label_config import get_labels_config_path, load_labels_config
+from mcp_coder.config.label_config import (
+    get_labels_config_path,
+    is_status_label,
+    load_labels_config,
+)
 from mcp_coder.config.workflow_mapping import BUSY_OF_STEP
 from mcp_coder.jenkins_operations.diagnostics import job_path_from_build_url
 from mcp_coder.jenkins_operations.models import BuildInfo
@@ -28,7 +32,6 @@ from mcp_coder.workflow_utils.failure_handling import (
     parse_failure_comment,
 )
 
-STATUS_PREFIX = "status-"
 STATUS_PAIR_WINDOW_SECONDS = 5
 
 BUILD_START_TOLERANCE = timedelta(minutes=2)
@@ -265,7 +268,7 @@ def _status_events(timed: Sequence[_TimedEvent], event: str) -> list[_TimedEvent
     return [
         (at, item)
         for at, item in timed
-        if item["event"] == event and (item["label"] or "").startswith(STATUS_PREFIX)
+        if item["event"] == event and is_status_label(item["label"] or "")
     ]
 
 

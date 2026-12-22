@@ -10,6 +10,7 @@ import threading
 from time import sleep  # module-level name so tests patch cycle.sleep only
 from typing import Literal, NamedTuple
 
+from mcp_coder.config.label_config import status_labels
 from mcp_coder.config.workflow_mapping import (
     ISSUE_ANALYSIS_DISPATCH_LABELS,
     WORKFLOW_MAPPING,
@@ -123,15 +124,13 @@ def _log_multiple_status_labels(repo_name: str, issues: list[IssueData]) -> None
     for issue in issues:
         if issue.get("state") != "open":
             continue
-        status_labels = [
-            label for label in issue["labels"] if label.startswith("status-")
-        ]
-        if len(status_labels) > 1:
+        statuses = status_labels(issue["labels"])
+        if len(statuses) > 1:
             logger.error(
                 "%s #%d has multiple status labels: %s",
                 repo_name,
                 issue["number"],
-                ", ".join(status_labels),
+                ", ".join(statuses),
             )
 
 

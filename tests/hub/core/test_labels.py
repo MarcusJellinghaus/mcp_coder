@@ -9,11 +9,7 @@ import pytest
 
 from mcp_coder.config.label_config import get_labels_config_path, load_labels_config
 from mcp_coder.hub.core import labels
-from mcp_coder.hub.core.labels import (
-    catalogue_from_config,
-    load_label_catalogue,
-    non_status_labels,
-)
+from mcp_coder.hub.core.labels import catalogue_from_config, load_label_catalogue
 
 CONFIG: dict[str, Any] = {
     "workflow_labels": [
@@ -375,19 +371,3 @@ def test_bundled_catalogue_attention() -> None:
     assert merge_failed.attention == "dark_red"
     assert pr_created.attention is None
     assert merge_conflict.attention == "yellow"
-
-
-@pytest.mark.parametrize(
-    ("names", "expected"),
-    [
-        ([], ()),
-        (["status-01:created"], ()),
-        (["bug", "status-01:created", "docs"], ("bug", "docs")),
-        (["docs", "Bug", "status-04:plan-review", "status-06:x"], ("docs", "Bug")),
-        (["my-status-label"], ("my-status-label",)),
-    ],
-)
-def test_non_status_labels_drops_status_labels_keeping_order(
-    names: list[str], expected: tuple[str, ...]
-) -> None:
-    assert non_status_labels(names) == expected

@@ -11,6 +11,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from ...config.label_config import status_labels
 from ...mcp_workspace_github import (
     IssueData,
     IssueManager,
@@ -461,7 +462,7 @@ def _issue_facts(
     is_unassigned = False
     blocked_label: str | None = None
     dependency_blocked = False
-    status_labels: list[str] = []
+    statuses: list[str] = []
 
     if issue is not None:
         # Issue is closed?
@@ -473,9 +474,9 @@ def _issue_facts(
         # natively blocked session that is stale or unassigned is still deleted.
         dependency_blocked = has_open_blocker(issue)
         # Current status eligible for a session?
-        status_labels = [lbl for lbl in issue["labels"] if lbl.startswith("status-")]
-        if status_labels:
-            current_status = status_labels[0]
+        statuses = status_labels(issue["labels"])
+        if statuses:
+            current_status = statuses[0]
             is_ineligible = not is_status_eligible_for_session(current_status)
             # Assignment only matters for open, eligible statuses — if the issue
             # is closed, blocked, or ineligible, assignment is irrelevant.
@@ -501,8 +502,8 @@ def _issue_facts(
 
     # Stale target for the reason string, derived exactly as cleanup.py does.
     stale_target: str | None = None
-    if stale_cache is not None and status_labels:
-        stale_target = status_labels[0]
+    if stale_cache is not None and statuses:
+        stale_target = statuses[0]
 
     return IssueFacts(
         is_closed=is_closed,

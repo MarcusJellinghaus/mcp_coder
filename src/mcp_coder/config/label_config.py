@@ -9,6 +9,7 @@ Workflow labels always come from the bundled ``mcp_coder/config/labels.json``:
 """
 
 import json
+from collections.abc import Iterable
 from dataclasses import dataclass
 from importlib import resources
 from importlib.resources.abc import Traversable
@@ -16,6 +17,27 @@ from pathlib import Path
 from typing import Any, TypedDict
 
 ATTENTION_LEVELS: tuple[str, ...] = ("yellow", "red", "dark_red")
+
+_STATUS_PREFIX = "status-"
+
+
+def is_status_label(name: str) -> bool:
+    """Return whether ``name`` is a workflow label by its ``status-`` prefix.
+
+    A prefix check, case-sensitive; it does not ask whether the label is
+    defined in ``labels.json``.
+    """
+    return name.startswith(_STATUS_PREFIX)
+
+
+def status_labels(names: Iterable[str]) -> list[str]:
+    """Return the ``status-*`` labels of ``names``, in order."""
+    return [name for name in names if is_status_label(name)]
+
+
+def non_status_labels(names: Iterable[str]) -> tuple[str, ...]:
+    """Return the labels that are not ``status-*`` labels, in order."""
+    return tuple(name for name in names if not is_status_label(name))
 
 
 class LabelLookups(TypedDict):

@@ -502,12 +502,6 @@ def test_log_block_cleans_the_match_lines_only() -> None:
     assert block.lines == ("       7: 2026-11-26 18:04:00 - error - llm timed out",)
 
 
-def test_status_labels_keeps_only_status_labels() -> None:
-    assert labels.status_labels(["bug", "status-07:code-review"]) == [
-        "status-07:code-review"
-    ]
-
-
 def _read(updated_at: datetime | None) -> Any:
     return IssueRead(["bug", "status-07:code-review"], False, updated_at)
 

@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
+from mcp_coder.config.label_config import status_labels
 from mcp_coder.mcp_workspace_git import (
     extract_issue_number_from_branch,
     get_current_branch_name,
@@ -56,10 +57,7 @@ _EMPTY = BranchInfo(
 
 
 def _pick_status_label(labels: list[str]) -> str | None:
-    for name in labels:
-        if name.startswith("status-"):
-            return name
-    return None
+    return next(iter(status_labels(labels)), None)
 
 
 def get_branch_info(project_dir: Path) -> BranchInfo:
