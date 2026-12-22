@@ -44,3 +44,29 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-22
+
+**Findings**:
+
+pr_info/steps/step_4.md:17 — medium — Step 4 deletes `get_ignore_label_names`, `ignore_labels_by_name` and `get_epic_label_names`, but its TESTS item (line 94ff) does not list `tests/config/test_label_config_ignore.py`, which imports all three (lines 11–16). That file is only updated in step 10, so step 4 ends with an import error and the checks are not green. Add it to step 4's TESTS and move its assertions to `ignore_label` / `has_epic_label` / `ignore_labels`.
+pr_info/steps/step_4.md:40 — medium — "`assessment.py` … replace their `ignore_labels` set with `load_label_catalogue()`" does not give the new signature of `_issue_facts(..., ignore_labels: set[str], ...)` (assessment.py:425). Tests call it directly with `ignore_labels=set()` / `{"blocked"}`. The TESTS globs (line 108) cover `test_assessment_issue_facts.py` and `test_assessment_hold.py` but miss `tests/workflows/vscodeclaude/test_status_unknown.py:97`. State whether `_issue_facts` takes `labels: LabelCatalogue` or loads the catalogue itself, and list `test_status_unknown.py`.
+pr_info/steps/step_10.md:22 — medium — In step 10, `favourite_labels` becomes a property derived from `hub_labels`, which removes the last src user of `get_favourite_label_names`. Step 10 still keeps it, and step 13 deletes it. Step 10's TESTS asks to "move assertions on the deleted helpers" in `tests/config/test_hub_labels.py`, but that helper is not deleted in step 10. Step 13's TESTS glob `test_label_config*.py` does not match `test_hub_labels.py`, so step 13 breaks it (imports `get_favourite_label_names`, `load_labels_config`, `get_labels_config_path`). Fix: delete `get_favourite_label_names` in step 10 with the other helpers, or list `test_hub_labels.py` in step 13's TESTS.
+pr_info/steps/step_10.md:95 — low — `tests/config/test_issue_approve_skill_table.py` is listed with "if it uses `get_promotions`". It does use it, and it also uses `get_ignore_status_label_names` (deleted in this step) and `load_labels_config(get_labels_config_path())` (deleted in step 13). Name all three replacements: `promotions()`, `[s.name for s in ignore_labels if s.ignore_status]`, `load_label_catalogue()`.
+
+**Decisions**:
+
+tasks
+
+- pr_info/steps/step_4.md TESTS item (~line 94ff): add `tests/config/test_label_config_ignore.py`, which imports `get_ignore_label_names`, `ignore_labels_by_name` and `get_epic_label_names`. Step 4 deletes all three, so the file must be updated in step 4, not step 10. Move its assertions to `ignore_label` / `has_epic_label` / `ignore_labels`, and remove the matching item from step 10.
+- pr_info/steps/step_4.md (~line 40): state the new signature of `_issue_facts` (assessment.py:425). Either it takes `labels: LabelCatalogue` in place of `ignore_labels: set[str]`, or it loads the catalogue itself; pick one. Then add `tests/workflows/vscodeclaude/test_status_unknown.py:97`, which calls `_issue_facts(..., ignore_labels=...)` directly, to the TESTS item (~line 108).
+- pr_info/steps/step_10.md (~line 22) and step_13.md: delete `get_favourite_label_names` in step 10 together with the other helpers that lose their last src user, and update `tests/config/test_hub_labels.py` in step 10's TESTS. Also add `tests/config/test_hub_labels.py` to step 13's TESTS, because it imports `load_labels_config` / `get_labels_config_path`, and step 13's `test_label_config*.py` glob does not match it.
+- pr_info/steps/step_10.md (~line 95): list `tests/config/test_issue_approve_skill_table.py` without the 'if it uses' condition. Name all three replacements: `get_promotions` -> `promotions()`, `get_ignore_status_label_names` -> `[s.name for s in ignore_labels if s.ignore_status]`, and `load_labels_config(get_labels_config_path())` -> `load_label_catalogue()`. If the last one only breaks in step 13, add it to step 13's TESTS instead.
+
+**Changes**:
+
+applied
+applied
+applied
+applied
+applied
