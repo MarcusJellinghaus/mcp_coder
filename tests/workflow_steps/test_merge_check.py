@@ -1,16 +1,21 @@
 """Tests for the merge check and merge attempt shared by all merge callers."""
 
 import logging
+from collections.abc import Iterator
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 from requests.exceptions import RetryError
 
 from mcp_coder.mcp_workspace_github import GithubException, GitHubRateLimitError
+from mcp_coder.workflow_steps.merge_alerts import AlertGateResult
 from mcp_coder.workflow_steps.merge_check import (
+    MergeCheck,
     check_ci_on_sha,
+    check_merge,
     find_single_pr,
     is_real_green,
     pr_head_sha,
@@ -304,3 +309,172 @@ class TestSquashMerge:
             attempt = squash_merge(_PROJECT, _pr(), _SHA)  # type: ignore[arg-type]
 
         assert attempt.kind == expected_kind
+
+
+_RESET = datetime(2026, 1, 1, tzinfo=UTC)
+
+
+class _Calls:
+    """Patched collaborators of check_merge."""
+
+    def __init__(
+        self, ci: MagicMock, gate: MagicMock, poll: MagicMock, head: MagicMock
+    ) -> None:
+        self.ci = ci
+        self.gate = gate
+        self.poll = poll
+        self.head = head
+
+
+@pytest.fixture(name="calls")
+def _calls_fixture() -> Iterator[_Calls]:
+    """Patch the four collaborators with a ready-path default."""
+    feedback = _feedback()
+    with (
+        patch(f"{_MODULE}.check_ci_on_sha", return_value="green") as ci,
+        patch(
+            f"{_MODULE}.run_alert_gate",
+            return_value=AlertGateResult("clear", None, feedback),  # type: ignore[arg-type]
+        ) as gate,
+        patch(f"{_MODULE}.poll_mergeable_state", return_value="clean") as poll,
+        patch(f"{_MODULE}.pr_head_sha", return_value=_SHA) as head,
+    ):
+        yield _Calls(ci, gate, poll, head)
+
+
+class TestCheckMerge:
+    """The shared merge check: CI, alert gate, mergeable state, head check."""
+
+    def test_ready_carries_feedback_and_state(self, calls: _Calls) -> None:
+        check = check_merge(_PROJECT, _BRANCH, 7, _SHA, judge_mergeable=True)
+
+        assert check == MergeCheck(
+            feedback=calls.gate.return_value.feedback, mergeable_state="clean"
+        )
+        assert check.ready
+        calls.gate.assert_called_once_with(_PROJECT, 7, _SHA)
+        calls.poll.assert_called_once_with(_PROJECT, _BRANCH)
+        calls.head.assert_called_once_with(_PROJECT, _BRANCH)
+
+    def test_no_wait_ci_skips_ci_poll(self, calls: _Calls) -> None:
+        check = check_merge(_PROJECT, _BRANCH, 7, _SHA)
+
+        assert check.ready
+        calls.ci.assert_not_called()
+
+    def test_wait_ci_green_polls_ci(self, calls: _Calls) -> None:
+        check = check_merge(_PROJECT, _BRANCH, 7, _SHA, wait_ci=True)
+
+        assert check.ready
+        calls.ci.assert_called_once_with(_PROJECT, _BRANCH, _SHA)
+
+    @pytest.mark.parametrize(
+        ("verdict", "reason"),
+        [
+            pytest.param("failed", "ci_failed", id="failed"),
+            pytest.param("soft", "ci_not_green", id="soft"),
+        ],
+    )
+    def test_ci_not_green_stops_before_gate(
+        self, calls: _Calls, verdict: str, reason: str
+    ) -> None:
+        calls.ci.return_value = verdict
+
+        check = check_merge(_PROJECT, _BRANCH, 7, _SHA, wait_ci=True)
+
+        assert check == MergeCheck(reason)  # type: ignore[arg-type]
+        assert not check.ready
+        calls.gate.assert_not_called()
+
+    def test_sha_none_after_ci_is_pr_changed(self, calls: _Calls) -> None:
+        check = check_merge(_PROJECT, _BRANCH, 7, None, wait_ci=True)
+
+        assert check == MergeCheck("pr_changed")
+        calls.ci.assert_called_once_with(_PROJECT, _BRANCH, None)
+        calls.gate.assert_not_called()
+
+    @pytest.mark.parametrize(
+        ("verdict", "reason"),
+        [
+            pytest.param("check_failed", "alert_check_failed", id="check_failed"),
+            pytest.param("alerts", "alerts_open", id="alerts"),
+            pytest.param("rate_limited", "rate_limited", id="rate_limited"),
+        ],
+    )
+    def test_alert_verdict_maps_to_reason(
+        self, calls: _Calls, verdict: str, reason: str
+    ) -> None:
+        feedback = _feedback(threads=[THREAD])
+        calls.gate.return_value = AlertGateResult(
+            verdict,  # type: ignore[arg-type]
+            "why",
+            feedback,  # type: ignore[arg-type]
+            rate_limit_reset=_RESET,
+        )
+
+        check = check_merge(_PROJECT, _BRANCH, 7, _SHA, judge_mergeable=True)
+
+        assert check == MergeCheck(
+            reason,  # type: ignore[arg-type]
+            detail="why",
+            feedback=feedback,  # type: ignore[arg-type]
+            rate_limit_reset=_RESET,
+        )
+        calls.poll.assert_not_called()
+        calls.head.assert_not_called()
+
+    def test_no_judge_mergeable_skips_poll(self, calls: _Calls) -> None:
+        check = check_merge(_PROJECT, _BRANCH, 7, _SHA)
+
+        assert check.ready
+        assert check.mergeable_state is None
+        calls.poll.assert_not_called()
+
+    @pytest.mark.parametrize(
+        ("state", "reason"),
+        [
+            pytest.param("dirty", "dirty", id="dirty"),
+            pytest.param("behind", "behind", id="behind"),
+            pytest.param("blocked", "not_mergeable", id="blocked"),
+            pytest.param(None, "not_mergeable", id="unknown"),
+        ],
+    )
+    def test_mergeable_state_not_ready(
+        self, calls: _Calls, state: str | None, reason: str
+    ) -> None:
+        calls.poll.return_value = state
+
+        check = check_merge(_PROJECT, _BRANCH, 7, _SHA, judge_mergeable=True)
+
+        assert check == MergeCheck(
+            reason,  # type: ignore[arg-type]
+            feedback=calls.gate.return_value.feedback,
+            mergeable_state=state,
+        )
+        calls.head.assert_not_called()
+
+    def test_head_moved_after_gate_is_pr_changed(self, calls: _Calls) -> None:
+        calls.head.return_value = _OTHER_SHA
+
+        check = check_merge(_PROJECT, _BRANCH, 7, _SHA, judge_mergeable=True)
+
+        assert check == MergeCheck(
+            "pr_changed",
+            feedback=calls.gate.return_value.feedback,
+            mergeable_state="clean",
+        )
+
+    @pytest.mark.parametrize(
+        "exc",
+        [
+            pytest.param(GitHubRateLimitError("limit"), id="rate_limit"),
+            pytest.param(
+                GithubException(401, {"message": "bad creds"}, None), id="auth_401"
+            ),
+        ],
+    )
+    def test_gate_exception_propagates(self, calls: _Calls, exc: Exception) -> None:
+        calls.gate.side_effect = exc
+
+        with pytest.raises(type(exc)):
+            check_merge(_PROJECT, _BRANCH, 7, _SHA)

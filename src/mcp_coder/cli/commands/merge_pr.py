@@ -17,25 +17,29 @@ from pathlib import Path
 from ...mcp_workspace_git import list_remote_branches
 from ...mcp_workspace_github import PullRequestData, PullRequestManager
 from ...utils.repo_config import resolve_repo_url
-from ...workflow_steps.merge_alerts import run_alert_gate
 from ...workflow_steps.merge_check import (
     READY_STATES,
-    check_ci_on_sha,
-    pr_head_sha,
+    MergeCheck,
+    MergeReason,
+    check_merge,
     review_block,
     squash_merge,
 )
-from ...workflow_steps.rebase import poll_mergeable_state
 from ...workflow_utils.github_target import Target, manager_kwargs
 from ...workflows.utils import resolve_project_dir
 from ..shared_args import add_project_dir_arg
 
 logger = logging.getLogger(__name__)
 
-_REVIEW_TOKENS = {
+_TOKENS: dict[MergeReason, str] = {
     "threads": "threads",
     "changes_requested": "changes-requested",
     "review_read_failed": "review-read-failed",
+    "ci_failed": "ci-failed",
+    "ci_not_green": "ci-not-green",
+    "alerts_open": "alerts",
+    "alert_check_failed": "alerts-unavailable",
+    "pr_changed": "head-moved",
 }
 
 
@@ -113,9 +117,45 @@ def _mergeable_token(state: str | None) -> str | None:
     return f"not-mergeable:{state}"
 
 
-def _decide(  # pylint: disable=too-many-return-statements
-    target: Target, issue_number: int
-) -> str:
+def _check_token(check: MergeCheck, number: int, sha: str) -> str | None:
+    """Map the shared merge check to a refusal token.
+
+    The review state is judged on the check's feedback when the check is
+    ready or found the head moved, so open threads refuse as ``threads``
+    ahead of ``head-moved``.
+
+    Args:
+        check: Result of ``check_merge``.
+        number: PR number, for the log line.
+        sha: The PR head SHA that was checked, for the log lines.
+
+    Returns:
+        None when the PR may be merged, else the refusal token.
+
+    Raises:
+        RuntimeError: On a rate limit reported by the alert gate.
+    """
+    reason = check.reason
+    if reason == "rate_limited":
+        raise RuntimeError("GitHub rate limit hit while reading code-scanning alerts")
+    if reason in ("dirty", "behind", "not_mergeable"):
+        return _mergeable_token(check.mergeable_state)
+    if reason in (None, "pr_changed") and check.feedback is not None:
+        block = review_block(check.feedback)
+        if block is not None:
+            return _TOKENS[block]
+    if reason is None:
+        return None
+    if reason == "ci_not_green":
+        logger.warning("No passed CI run on %s", sha)
+    elif reason == "alert_check_failed":
+        logger.warning("Alert check failed: %s", check.detail)
+    elif reason == "pr_changed":
+        logger.warning("PR #%d head moved away from %s", number, sha)
+    return _TOKENS[reason]
+
+
+def _decide(target: Target, issue_number: int) -> str:
     """Run the showstopper checks in order and merge when none blocks.
 
     Args:
@@ -146,37 +186,12 @@ def _decide(  # pylint: disable=too-many-return-statements
         PullRequestManager(**manager_kwargs(target)).get_pr_feedback(number)
     )
     if block is not None:
-        return f"refused: {_REVIEW_TOKENS[block]}"
+        return f"refused: {_TOKENS[block]}"
 
-    verdict = check_ci_on_sha(target, branch, sha)
-    if verdict == "failed":
-        return "refused: ci-failed"
-    if verdict == "soft":
-        logger.warning("No passed CI run on %s", sha)
-        return "refused: ci-not-green"
-
-    gate = run_alert_gate(target, number, sha)
-    if gate.verdict == "rate_limited":
-        raise RuntimeError("GitHub rate limit hit while reading code-scanning alerts")
-    if gate.verdict == "check_failed":
-        logger.warning("Alert check failed: %s", gate.detail)
-        return "refused: alerts-unavailable"
-    if gate.verdict == "alerts":
-        return "refused: alerts"
-
-    token = _mergeable_token(poll_mergeable_state(target, branch))
+    check = check_merge(target, branch, number, sha, wait_ci=True, judge_mergeable=True)
+    token = _check_token(check, number, sha)
     if token is not None:
         return f"refused: {token}"
-
-    # The gate always reads feedback before a "clear" verdict.
-    assert gate.feedback is not None  # noqa: S101  # nosec B101
-    block = review_block(gate.feedback)
-    if block is not None:
-        return f"refused: {_REVIEW_TOKENS[block]}"
-
-    if pr_head_sha(target, branch) != sha:
-        logger.warning("PR #%d head moved away from %s", number, sha)
-        return "refused: head-moved"
 
     attempt = squash_merge(target, pr, sha)
     result = attempt.result

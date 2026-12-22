@@ -17,6 +17,7 @@ from mcp_coder.workflow_steps.merge_alerts import AlertGateResult
 from mcp_coder.workflow_steps.merge_check import AttemptKind, MergeAttempt
 
 _MODULE = "mcp_coder.cli.commands.merge_pr"
+_CHECK_MODULE = "mcp_coder.workflow_steps.merge_check"
 _PROJECT = Path("/test/project")
 _URL = "https://github.com/o/r"
 _SHA = "a" * 40
@@ -149,13 +150,13 @@ def _mocks() -> Iterator[Mocks]:
             return_value=_remote("123-feature", "main"),
         ) as remote,
         patch(f"{_MODULE}.PullRequestManager", return_value=pr_manager) as pr_cls,
-        patch(f"{_MODULE}.check_ci_on_sha", return_value="green") as check_ci,
+        patch(f"{_CHECK_MODULE}.check_ci_on_sha", return_value="green") as check_ci,
         patch(
-            f"{_MODULE}.run_alert_gate",
+            f"{_CHECK_MODULE}.run_alert_gate",
             return_value=AlertGateResult("clear", feedback=_feedback()),  # type: ignore[arg-type]
         ) as gate,
-        patch(f"{_MODULE}.poll_mergeable_state", return_value="clean") as poll,
-        patch(f"{_MODULE}.pr_head_sha", return_value=_SHA) as head_sha,
+        patch(f"{_CHECK_MODULE}.poll_mergeable_state", return_value="clean") as poll,
+        patch(f"{_CHECK_MODULE}.pr_head_sha", return_value=_SHA) as head_sha,
         patch(f"{_MODULE}.squash_merge", return_value=_attempt()) as merge,
     ):
         yield Mocks(

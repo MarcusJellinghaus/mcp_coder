@@ -8,6 +8,7 @@ comments. Callers map them to their own outcomes.
 
 import logging
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Literal
 
 from mcp_coder.mcp_workspace_github import (
@@ -20,6 +21,8 @@ from mcp_coder.mcp_workspace_github import (
 )
 from mcp_coder.utils.log_utils import OUTPUT
 from mcp_coder.workflow_steps.ci_polling import _poll_for_ci_completion
+from mcp_coder.workflow_steps.merge_alerts import run_alert_gate
+from mcp_coder.workflow_steps.rebase import poll_mergeable_state
 from mcp_coder.workflow_utils.github_target import Target, manager_kwargs
 from mcp_coder.workflow_utils.rate_limit import as_rate_limit
 
@@ -30,8 +33,10 @@ __all__ = [
     "AttemptKind",
     "CiVerdict",
     "MergeAttempt",
+    "MergeCheck",
     "MergeReason",
     "check_ci_on_sha",
+    "check_merge",
     "find_single_pr",
     "is_real_green",
     "pr_head_sha",
@@ -50,11 +55,46 @@ MergeReason = Literal[
     "threads",
     "changes_requested",
     "review_read_failed",
+    "ci_failed",
+    "ci_not_green",
+    "not_mergeable",
 ]
 CiVerdict = Literal["green", "failed", "soft"]
 AttemptKind = Literal["merged", "pr_changed", "rate_limited", "refused", "error"]
 
 READY_STATES: frozenset[str] = frozenset({"clean", "has_hooks"})
+
+_ALERT_REASONS: dict[str, MergeReason] = {
+    "check_failed": "alert_check_failed",
+    "alerts": "alerts_open",
+    "rate_limited": "rate_limited",
+}
+_STATE_REASONS: dict[str, MergeReason] = {"dirty": "dirty", "behind": "behind"}
+
+
+@dataclass(frozen=True)
+class MergeCheck:
+    """Result of check_merge: ready (reason None) or why not.
+
+    Attributes:
+        reason: Why the PR may not be merged; None when it is ready.
+        detail: Why the alert check failed, for ``alert_check_failed``.
+        feedback: The ``get_pr_feedback`` result the alert gate read.
+        mergeable_state: The polled mergeable_state, when it was judged.
+        rate_limit_reset: When the GitHub rate limit resets, for a
+            ``rate_limited`` verdict of the alert gate.
+    """
+
+    reason: MergeReason | None = None
+    detail: str | None = None
+    feedback: PRFeedback | None = None
+    mergeable_state: str | None = None
+    rate_limit_reset: datetime | None = None
+
+    @property
+    def ready(self) -> bool:
+        """True when no check blocks the merge."""
+        return self.reason is None
 
 
 @dataclass(frozen=True)
@@ -179,6 +219,59 @@ def review_block(feedback: PRFeedback) -> MergeReason | None:
     if feedback["changes_requested"]:
         return "changes_requested"
     return None
+
+
+def check_merge(
+    target: Target,
+    branch: str,
+    number: int,
+    sha: str | None,
+    *,
+    wait_ci: bool = False,
+    judge_mergeable: bool = False,
+) -> MergeCheck:
+    """Run the merge checks on one PR and SHA; logs nothing of its own.
+
+    Order: CI wait (only ``wait_ci``), alert gate, mergeable state (only
+    ``judge_mergeable``), head re-read. The first check that blocks ends it.
+
+    Args:
+        target: Project directory or GitHub repo URL.
+        branch: Head branch of the PR.
+        number: PR number.
+        sha: Commit the PR head must be at; None when it is unknown.
+        wait_ci: Wait for CI and require a passed run on ``sha``.
+        judge_mergeable: Poll mergeable_state and require a ready state.
+
+    Returns:
+        The check result: ``reason`` None when ready, else why not.
+    """
+    if wait_ci:
+        verdict = check_ci_on_sha(target, branch, sha)
+        if verdict != "green":
+            return MergeCheck("ci_failed" if verdict == "failed" else "ci_not_green")
+    if sha is None:
+        return MergeCheck("pr_changed")
+    gate = run_alert_gate(target, number, sha)
+    if gate.verdict != "clear":
+        return MergeCheck(
+            _ALERT_REASONS[gate.verdict],
+            gate.detail,
+            gate.feedback,
+            rate_limit_reset=gate.rate_limit_reset,
+        )
+    state: str | None = None
+    if judge_mergeable:
+        state = poll_mergeable_state(target, branch)
+        if state not in READY_STATES:
+            return MergeCheck(
+                _STATE_REASONS.get(state or "", "not_mergeable"),
+                feedback=gate.feedback,
+                mergeable_state=state,
+            )
+    if pr_head_sha(target, branch) != sha:
+        return MergeCheck("pr_changed", feedback=gate.feedback, mergeable_state=state)
+    return MergeCheck(feedback=gate.feedback, mergeable_state=state)
 
 
 def _attempt_kind(result: MergeResult) -> AttemptKind:
