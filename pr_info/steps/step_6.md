@@ -105,7 +105,11 @@ dicts (same keys and values).
   - root `on_chain_end` with `messages` → `final_messages`, `terminal_seen`
   - `on_chain_end` of a child `run_id` → ignored
   - root `on_chain_end` without `messages` → `terminal_seen` True, `final_messages` None
-  - `translate` is lazy: the first delta is produced before a failing later block raises
+  - `translate` is lazy: the chunk content is a content iterable that raises after
+    yielding its first item (a `list` subclass whose `__iter__` yields
+    `{"type": "text", "text": "a"}` and then raises `RuntimeError`, so `text_parts`
+    accepts it). Consume `translate` item by item; assert the first `text_delta`
+    (`"a"`) was produced before the `RuntimeError` is raised.
 - The end-to-end tests (`test_approval_*`, `test_langchain_agent_stream_history.py`,
   `test_langchain_agent_streaming*.py`) stay unchanged and must pass.
 - Slow or integration tests: none.

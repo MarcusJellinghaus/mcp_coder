@@ -64,6 +64,16 @@ The same `dict[str, Any]` as today, with the same key order.
   an `openai` and an `ollama` config (with `_check_package_installed` and the `_models`
   probes patched), run it against the unchanged code first. If it fails there, write one
   line to `pr_info/.blocked.txt` and stop.
+  - The `openai` case uses a config and a monkeypatched environment that produce all
+    three advisory rows: no `base_url` in the config (under `openai` an explicit
+    `base_url` suppresses the redirect row), a redirect variable such as
+    `OPENAI_BASE_URL` set to a URL whose shape triggers `base_url_shape` (the shape is
+    checked on the resolved target) and that produces `base_url_redirect`, and an
+    API-key variable that overrides the config `api_key` (`api_key_override`). The test
+    asserts that the three rows are present and in this order.
+  - Both cases `monkeypatch.delenv(..., raising=False)` every redirect and API-key
+    variable they do not set (e.g. `OLLAMA_HOST`, `OPENAI_BASE_URL` and the provider
+    API-key variables), so the result does not depend on the CI environment.
 - Slow or integration tests: none.
 
 ## Done when

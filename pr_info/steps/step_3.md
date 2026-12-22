@@ -11,7 +11,7 @@
 
 - `src/mcp_coder/llm/providers/langchain/_messages.py` — new `text_parts`
 - `src/mcp_coder/llm/providers/langchain/_text.py` — `_ask_text`, `_ask_text_stream`
-- `tests/llm/providers/langchain/test_text_parts.py` (new)
+- `tests/llm/providers/langchain/test_langchain_messages.py` — `text_parts` unit tests
 - `tests/llm/providers/langchain/test_langchain_streaming.py` — new tests for the
   streaming path; put the `_ask_text` tests next to the existing `_ask_text` tests (find
   them with a search for `_ask_text(`)
@@ -19,17 +19,19 @@
 ## WHAT
 
 ```python
-def text_parts(content: object) -> list[str]:
-    """Return the text of a message content, one entry per text part.
+def text_parts(content: object) -> Iterator[str]:
+    """Yield the text of a message content, one entry per text part.
 
-    A string is returned whole, even when empty. A list gives its non-empty text
+    A string is yielded whole, even when empty. A list yields its non-empty text
     blocks and bare strings in order, as langchain's own ``.text`` does; other
-    block types (thinking, tool_use, ...) are left out.
+    block types (thinking, tool_use, ...) are left out. A generator, so a caller
+    that streams the parts has sent the earlier ones before a later block fails.
     """
 ```
 
-`_messages.py` keeps importing nothing from its own package. `text_parts` imports
-nothing at all.
+`_messages.py` keeps importing nothing from its own package; the only new import is
+`Iterator` from `collections.abc`. Callers that need the whole text use
+`"".join(text_parts(...))`.
 
 ## HOW
 
@@ -45,17 +47,18 @@ nothing at all.
 ## ALGORITHM (text_parts)
 
 ```
-if isinstance(content, str): return [content]
-parts = []
-for item in content (if list, else return []):
-    text = item if str else item["text"] if dict with type == "text" else ""
-    if text: parts.append(str(text))
-return parts
+if isinstance(content, str): yield content; return
+if not isinstance(content, list): return
+for item in content:
+    text = item if str else item.get("text", "") if dict with type == "text" else ""
+    if text: yield str(text)
 ```
+
+A text block with no `text` key is skipped, as today, and never raises `KeyError`.
 
 ## DATA
 
-`list[str]`. Examples:
+`Iterator[str]`. Examples (shown as `list(text_parts(...))`):
 - `"Hi"` → `["Hi"]`, `""` → `[""]`
 - `[{"type": "text", "text": "Hi"}]` → `["Hi"]`
 - `["Hello ", {"type": "text", "text": "world"}]` → `["Hello ", "world"]`
@@ -64,8 +67,10 @@ return parts
 
 ## TESTS
 
-- `tests/llm/providers/langchain/test_text_parts.py` (new): the examples above, plus a
-  text block with empty `text` being skipped.
+- `tests/llm/providers/langchain/test_langchain_messages.py` (existing test file of
+  `_messages.py`), new tests: the examples above (compared as `list(text_parts(...))`),
+  plus a text block with empty `text` and a text block with no `text` key, both
+  skipped.
 - **Failing first** (run before the fix: they must fail; if any passes before the fix,
   write one line to `pr_info/.blocked.txt` and stop):
   - `_ask_text` with `ai_msg.content = [{"type": "text", "text": "Hi"}]` → `text == "Hi"`

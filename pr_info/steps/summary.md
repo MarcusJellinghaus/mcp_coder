@@ -50,12 +50,14 @@ make_stream_printer(<unknown>)  -> TextPrinter
 
 ### Text extraction: one helper
 
-`_messages.text_parts(content) -> list[str]` (the module still imports nothing from its
-package):
+`_messages.text_parts(content) -> Iterator[str]`, a generator (the module still imports
+nothing from its package):
 
-- a `str` comes back as `[content]`, even when it is empty;
-- a list gives its non-empty text blocks and bare strings, in order; other block types
-  (thinking, tool_use) are left out.
+- a `str` is yielded whole, even when it is empty;
+- a list yields its non-empty text blocks and bare strings, in order; other block types
+  (thinking, tool_use) and text blocks without `text` are left out.
+- callers that need the whole text use `"".join(text_parts(...))`; the agent stream
+  iterates it, so earlier parts are sent before a later block fails.
 
 Its users are `_ask_text`, `_ask_text_stream`, `_summarize_messages` and the agent
 stream's `on_chat_model_stream` branch. The tool output text in `on_tool_end` keeps its
@@ -127,7 +129,6 @@ _ask_agent_stream(...)                      # sync generator, signature unchange
 | `src/mcp_coder/llm/providers/langchain/_agent_events.py` | 6 |
 | `src/mcp_coder/llm/providers/langchain/_turn_clock.py` | 7 |
 | `src/mcp_coder/llm/providers/langchain/_thread_stream.py` | 8 |
-| `tests/llm/providers/langchain/test_text_parts.py` | 3 |
 | `tests/llm/providers/langchain/test_discover_tools.py` | 5 |
 | `tests/llm/providers/langchain/test_agent_events.py` | 6 |
 | `tests/llm/providers/langchain/test_turn_clock.py` | 7 |
@@ -155,6 +156,7 @@ _ask_agent_stream(...)                      # sync generator, signature unchange
 | `docs/architecture/architecture.md` (langchain module list) | 6, 7, 8 |
 | `tests/llm/formatting/test_formatters.py` | 1, 2 |
 | `tests/cli/commands/test_prompt_streaming.py` (docstring mentions the old name) | 1 |
+| `tests/llm/providers/langchain/test_langchain_messages.py` (`text_parts` tests) | 3 |
 | `tests/llm/providers/langchain/test_langchain_streaming.py` | 3 |
 | `tests/llm/providers/langchain/test_langchain_agent.py` | 4 |
 | `tests/llm/providers/langchain/test_tool_build_helper.py` | 5 |
