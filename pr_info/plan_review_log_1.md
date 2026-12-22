@@ -54,3 +54,18 @@ applied
 applied
 applied
 applied
+
+## Round 3 — 2026-12-22
+
+**Findings**:
+
+`pr_info/steps/step_6.md:66` — medium — The hub tests fake `find_single_pr`, `check_merge` and `squash_merge`, so two of the cases moved from `test_merge_repo_url.py` cannot be written as stated: "managers get the repo URL" and "green path merges with `commit_title`". No manager is built and no merge call is made under those fakes. State that these cases assert that the faked functions get `repo_url` and the PR. The `commit_title` check is already in `TestSquashMerge`.
+`pr_info/steps/step_7.md:72` — medium — The `TestWaitForCodeScanning` cases that check only the gate's verdict are to be rewritten as `check_merge` cases in `test_merge_check.py`. They depend on fixtures that exist only in `test_merge_alerts.py` (`mocks`, `_feedback`, `_run`, the poll constants), and they test the wait in `merge_alerts`. The simpler fix is to call `run_alert_gate` directly and keep them in `test_merge_alerts.py`, next to `TestRunAlertGate`. That avoids copying the fixtures and matches the module they test.
+
+**Decisions**:
+
+dismiss
+
+**Changes**:
+
+dismiss
