@@ -12,8 +12,39 @@ when langchain is not installed.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from itertools import dropwhile
 from typing import Any, cast
+
+
+def text_parts(content: object) -> Iterator[str]:
+    """Yield the text of a message content, one entry per text part.
+
+    A string is yielded whole, even when empty. A list yields its non-empty text
+    blocks and bare strings in order, as langchain's own ``.text`` does; other
+    block types (thinking, tool_use, ...) are left out. A generator, so a caller
+    that streams the parts has sent the earlier ones before a later block fails.
+
+    Args:
+        content: A message's ``content``: a string or a list of blocks.
+
+    Yields:
+        The text parts, in order.
+    """
+    if isinstance(content, str):
+        yield content
+        return
+    if not isinstance(content, list):
+        return
+    for item in content:
+        if isinstance(item, str):
+            text: object = item
+        elif isinstance(item, dict) and item.get("type") == "text":
+            text = item.get("text", "")
+        else:
+            text = ""
+        if text:
+            yield str(text)
 
 
 def assemble_messages(

@@ -16,6 +16,7 @@ import pytest
 _PROVIDER_MOD = "mcp_coder.llm.providers.langchain"
 _MODELS_MOD = f"{_PROVIDER_MOD}._models"
 _AGENT_MODE = f"{_PROVIDER_MOD}._agent_mode"
+_THREAD_STREAM = f"{_PROVIDER_MOD}._thread_stream"
 
 
 def _make_config(backend: str = "ollama", model: str = "foo") -> dict[str, str | None]:
@@ -167,7 +168,7 @@ class TestAskAgentStreamOllamaPreflight:
             patch(f"{_PROVIDER_MOD}.agent.run_agent_stream"),
             patch(f"{_AGENT_MODE}._create_chat_model", return_value=MagicMock()),
             patch(f"{_AGENT_MODE}.load_langchain_history", return_value=[]),
-            patch(f"{_AGENT_MODE}.threading.Thread", mock_thread_cls),
+            patch(f"{_THREAD_STREAM}.threading.Thread", mock_thread_cls),
         ):
             from mcp_coder.llm.providers.langchain._agent_mode import _ask_agent_stream
 

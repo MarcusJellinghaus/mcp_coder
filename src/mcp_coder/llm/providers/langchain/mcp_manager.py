@@ -10,11 +10,9 @@ import asyncio
 import logging
 import threading
 from dataclasses import dataclass
-from typing import Any, cast
+from typing import Any
 
-from mcp_coder.llm.providers.langchain._mcp_tools import (  # noqa: PLC2701
-    _convert_server_tools,
-)
+from mcp_coder.llm.providers.langchain._mcp_tools import discover_tools
 
 logger = logging.getLogger(__name__)
 
@@ -46,7 +44,6 @@ class MCPManager:
         self._server_config = server_config
         self._tool_interceptors = tool_interceptors
         self._cached_tools: list[Any] | None = None
-        self._client: Any | None = None
         self._tool_counts: dict[str, int] = {}
 
         # Create a dedicated event loop on a daemon thread
@@ -92,7 +89,6 @@ class MCPManager:
         except Exception:
             # Clear so next call retries
             self._cached_tools = None
-            self._client = None
             raise
 
         return self._cached_tools
@@ -102,35 +98,27 @@ class MCPManager:
 
         Returns:
             List of discovered LangChain-compatible tools from all servers.
-        """
-        from langchain_mcp_adapters.client import MultiServerMCPClient
 
-        client = MultiServerMCPClient(cast(Any, self._server_config))
-        self._client = client
+        Raises:
+            LLMMCPLaunchError: If a server's executable is missing or not
+                permitted.
+        """  # noqa: DOC502 - raised by discover_tools
+        servers = await discover_tools(self._server_config, self._tool_interceptors)
         all_tools: list[Any] = []
         tool_counts: dict[str, int] = {}
 
-        for server_name, connection in client.connections.items():
-            async with client.session(server_name) as session:
-                raw_tools = await session.list_tools()
-                lc_tools = _convert_server_tools(
-                    raw_tools.tools,
-                    connection,
-                    server_name,
-                    self._tool_interceptors,
-                )
-                # Re-apply canonical-name stamping from the raw MCP tool name
-                # (NOT lc_tool.name) so the stamp stays identical to the
-                # interceptor's f"mcp__{server}__{request.name}" reconstruction.
-                # Order is preserved by the helper, so zip pairs each returned
-                # lc_tool with its source raw tool.
-                for raw_tool, lc_tool in zip(raw_tools.tools, lc_tools, strict=True):
-                    lc_tool.metadata = {
-                        **(lc_tool.metadata or {}),
-                        "mcp_canonical_name": f"mcp__{server_name}__{raw_tool.name}",
-                    }
-                    all_tools.append(lc_tool)
-            tool_counts[server_name] = len(lc_tools)
+        for server_name, pairs in servers:
+            # Stamp the canonical name from the raw MCP tool name (NOT
+            # lc_tool.name) so the stamp stays identical to the interceptor's
+            # f"mcp__{server}__{request.name}" reconstruction. Each pair holds
+            # an lc_tool with its source raw tool.
+            for raw_tool, lc_tool in pairs:
+                lc_tool.metadata = {
+                    **(lc_tool.metadata or {}),
+                    "mcp_canonical_name": f"mcp__{server_name}__{raw_tool.name}",
+                }
+                all_tools.append(lc_tool)
+            tool_counts[server_name] = len(pairs)
 
         self._tool_counts = tool_counts
         return all_tools
@@ -148,17 +136,7 @@ class MCPManager:
         ]
 
     def close(self) -> None:
-        """Shut down MCP servers, stop event loop, join thread."""
-        if self._client is not None:
-            try:
-                future = asyncio.run_coroutine_threadsafe(
-                    self._client.__aexit__(None, None, None), self._loop
-                )
-                future.result(timeout=5)
-            except Exception:  # noqa: BLE001
-                logger.debug("Error closing MCP client", exc_info=True)
-            self._client = None
-
+        """Stop the event loop and join its thread."""
         # Check the thread, not ``loop.is_running()``: right after __init__ the
         # thread may not have entered run_forever() yet. A stop queued before
         # that runs on the loop's first iteration, so the thread still exits.

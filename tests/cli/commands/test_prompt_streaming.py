@@ -1,7 +1,7 @@
 """Integration tests for streaming output in the prompt command.
 
 Tests the streaming paths (text, ndjson, json-raw) in execute_prompt(),
-verifying events flow through ResponseAssembler and print_stream_event.
+verifying events flow through ResponseAssembler and the stream printer.
 """
 
 import argparse

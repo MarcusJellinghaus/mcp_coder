@@ -16,7 +16,7 @@ from mcp_coder.llm.types import LLM_RESPONSE_VERSION, LLMResponseDict, StreamEve
 
 from ._config_diagnostics import dialed_url
 from ._errors_404 import _format_404_hint, _is_404_error
-from ._messages import assemble_messages, serialize_messages
+from ._messages import assemble_messages, serialize_messages, text_parts
 from ._setup import _create_chat_model, _handle_provider_error
 from ._usage import _extract_usage
 
@@ -58,7 +58,7 @@ def _ask_text(
             raise ValueError(_format_404_hint(config)) from exc
         raise
 
-    text = ai_msg.content if isinstance(ai_msg.content, str) else str(ai_msg.content)
+    text = "".join(text_parts(ai_msg.content))
 
     raw: dict[str, object] = {
         "backend": backend,
@@ -91,7 +91,7 @@ def _ask_text_stream(
 
     Yields:
         raw_line events for each chunk (JSON serialization),
-        text_delta events for each chunk, then done event.
+        text_delta events for each text part of a chunk, then done event.
 
     Raises:
         ValueError: If the model is not found (404/NOT_FOUND in error).
@@ -121,11 +121,9 @@ def _ask_text_stream(
                 chunk.model_dump() if hasattr(chunk, "model_dump") else chunk.dict()
             )
             yield {"type": "raw_line", "line": json.dumps(chunk_dict)}
-            content = (
-                chunk.content if isinstance(chunk.content, str) else str(chunk.content)
-            )
-            yield {"type": "text_delta", "text": content}
-            all_text_parts.append(content)
+            for part in text_parts(chunk.content):
+                yield {"type": "text_delta", "text": part}
+                all_text_parts.append(part)
 
         # Store history with the complete AI response
         full_text = "".join(all_text_parts)

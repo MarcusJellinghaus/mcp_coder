@@ -7,6 +7,7 @@ import pytest
 
 _MOD_LC = "mcp_coder.llm.providers.langchain"
 _AGENT_MODE = f"{_MOD_LC}._agent_mode"
+_THREAD_STREAM = f"{_MOD_LC}._thread_stream"
 _MOD_AGENT = "mcp_coder.llm.providers.langchain.agent"
 
 
@@ -35,8 +36,8 @@ class TestAgentStreamInactivityTimeout:
             patch(f"{_AGENT_MODE}.load_langchain_history", return_value=[]),
             patch(f"{_AGENT_MODE}._create_chat_model", return_value=mock_model),
             patch(f"{_MOD_AGENT}._check_agent_dependencies"),
-            patch(f"{_AGENT_MODE}.queue.Queue", return_value=empty_queue),
-            patch(f"{_AGENT_MODE}.threading.Thread") as mock_thread_cls,
+            patch(f"{_THREAD_STREAM}.queue.Queue", return_value=empty_queue),
+            patch(f"{_THREAD_STREAM}.threading.Thread") as mock_thread_cls,
         ):
             # Make the thread start() a no-op (no async agent runs)
             mock_thread = MagicMock()

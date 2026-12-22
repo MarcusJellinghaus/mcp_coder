@@ -108,7 +108,7 @@ class ApprovalEngine:
 
     * :meth:`attach` / :meth:`detach` rebind ``_pending``, ``_emit``, ``_loop``
       (and ``_cancelled``, on ``attach``) from the **consumer thread** —
-      ``_ask_agent_stream``'s body and its ``finally``. ``detach()`` runs
+      ``stream_in_thread``'s body and its ``finally``. ``detach()`` runs
       *before* ``thread.join(timeout=5)``, i.e. deliberately **while the agent
       loop is still live**: cancelling the pending futures is precisely what
       lets that join succeed. So ``detach()`` can race an interceptor coroutine

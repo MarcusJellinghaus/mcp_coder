@@ -256,7 +256,144 @@ def _check_model_listed(model: str | None, listing: dict[str, Any]) -> dict[str,
     }
 
 
-def check_provider(  # noqa: C901  # complexity baseline, #1892
+def _package_rows(backend: str | None) -> dict[str, Any]:
+    """``langchain_core`` and ``backend_package`` rows, with install hints.
+
+    Args:
+        backend: The configured backend, or None.
+
+    Returns:
+        The two package rows, ``langchain_core`` first.
+    """
+    rows: dict[str, Any] = {}
+
+    # An unknown or misspelt backend has no extra of its own -> base extra.
+    extra = BACKEND_EXTRAS.get(backend or "", BASE_EXTRA)
+
+    # langchain-core package check
+    lc_core_installed = _check_package_installed("langchain_core")
+    rows["langchain_core"] = {
+        "ok": lc_core_installed,
+        "value": "installed" if lc_core_installed else "not installed",
+    }
+    if not lc_core_installed:
+        rows["langchain_core"]["install_hint"] = f'pip install "{extra}"'
+
+    # Backend package check
+    backend_pkg = _BACKEND_PACKAGES.get(backend or "")
+    if backend_pkg:
+        pkg_installed = _check_package_installed(backend_pkg)
+        # Format package name with hyphens for display
+        display_name = backend_pkg.replace("_", "-")
+        rows["backend_package"] = {
+            "ok": pkg_installed,
+            "value": (
+                f"{display_name} installed"
+                if pkg_installed
+                else f"{display_name} not installed"
+            ),
+        }
+        if not pkg_installed:
+            rows["backend_package"]["install_hint"] = f'pip install "{extra}"'
+    else:
+        rows["backend_package"] = {
+            "ok": False,
+            "value": "no backend configured",
+        }
+    return rows
+
+
+def _override_rows(
+    config: Mapping[str, str | None],
+    target: ResolvedTarget,
+    key_source: str | None,
+    key_overridden: bool,
+) -> dict[str, Any]:
+    """Advisory rows: ``base_url_shape``, ``base_url_redirect``, ``api_key_override``.
+
+    Every row is exit-neutral (``ok`` is ``True`` or ``None``) and appears only
+    when it applies.
+
+    Args:
+        config: The ``[llm.langchain]`` configuration being checked.
+        target: The run's single :func:`resolve_target` result.
+        key_source: Provenance of the resolved API key, or None.
+        key_overridden: True when an env var beat a configured ``api_key``.
+
+    Returns:
+        The applicable advisory rows, in the order listed above.
+    """
+    rows: dict[str, Any] = {}
+    backend = config.get("backend")
+
+    # Base-URL-shape heuristic over the *resolved* target, reusing the run's
+    # single resolve_target() probe — advisory only, never contributes to
+    # overall_ok. The gate stays at openai: /v1 is an OpenAI/relay convention,
+    # and a correct ollama host has no /v1 at all. An OLLAMA_HOST redirect is
+    # surfaced by the row below.
+    if backend == "openai":
+        shape = _check_base_url_shape(target, config.get("api_version"))
+        if shape is not None:
+            rows["base_url_shape"] = shape
+
+    # Exit-neutral flags: something outside config.toml won. The redirect row
+    # is keyed on the variable that actually *produced* the dialed URL, not on
+    # "some redirect variable is exported", and is suppressed when config
+    # already implied that URL — nothing was redirected in that case.
+    cfg_base = config.get("base_url")
+    env_var = redirect_env_in_effect(config, target.url)
+    if env_var and not (cfg_base and _targets_match(cfg_base, target.url)):
+        # "overrides" only when config.toml actually named a target. Under
+        # openai it never has: an explicit base_url always wins there, so the
+        # row only fires with nothing to override. ollama is the real override
+        # case — OLLAMA_HOST outranks a configured base_url.
+        if cfg_base:
+            redirect = f"{env_var} overrides config.toml — requests go to {target.url}"
+        else:
+            redirect = (
+                f"{env_var} is set — requests go to {target.url} "
+                "(no base_url in config.toml)"
+            )
+        rows["base_url_redirect"] = {"ok": None, "value": redirect}
+    # Built from the api-key resolution, never from env_var above: that is a
+    # base-URL variable and is None in most runs.
+    if key_overridden:
+        rows["api_key_override"] = {
+            "ok": None,
+            "value": (
+                f"{key_source} overrides {CONFIG_SECTION} api_key in config.toml"
+            ),
+        }
+    return rows
+
+
+def _ollama_rows(
+    model: str | None, api_key: str | None, base_url: str | None
+) -> dict[str, Any]:
+    """``ollama_daemon`` and, with a model, ``ollama_tools_capability``.
+
+    Args:
+        model: The configured model name, or None.
+        api_key: The resolved API key, or None.
+        base_url: The configured ``base_url``, or None.
+
+    Returns:
+        The Ollama probe rows, ``ollama_daemon`` first.
+    """
+    # Ollama-specific daemon reachability probe
+    from . import _models
+
+    rows: dict[str, Any] = {
+        "ollama_daemon": _models._check_ollama_daemon(api_key, base_url)
+    }
+    if model:
+        rows["ollama_tools_capability"] = _models.check_ollama_tool_capability(
+            model, api_key, base_url
+        )
+    return rows
+
+
+def check_provider(
     config: Mapping[str, str | None], check_models: bool = False
 ) -> dict[str, Any]:
     """Check a LangChain provider configuration, its packages and its probes.
@@ -336,89 +473,10 @@ def check_provider(  # noqa: C901  # complexity baseline, #1892
         api_key_overridden=key_overridden,
     )
 
-    # An unknown or misspelt backend has no extra of its own -> base extra.
-    extra = BACKEND_EXTRAS.get(backend or "", BASE_EXTRA)
-
-    # langchain-core package check
-    lc_core_installed = _check_package_installed("langchain_core")
-    result["langchain_core"] = {
-        "ok": lc_core_installed,
-        "value": "installed" if lc_core_installed else "not installed",
-    }
-    if not lc_core_installed:
-        result["langchain_core"]["install_hint"] = f'pip install "{extra}"'
-
-    # Backend package check
-    backend_pkg = _BACKEND_PACKAGES.get(backend or "")
-    if backend_pkg:
-        pkg_installed = _check_package_installed(backend_pkg)
-        # Format package name with hyphens for display
-        display_name = backend_pkg.replace("_", "-")
-        result["backend_package"] = {
-            "ok": pkg_installed,
-            "value": (
-                f"{display_name} installed"
-                if pkg_installed
-                else f"{display_name} not installed"
-            ),
-        }
-        if not pkg_installed:
-            result["backend_package"]["install_hint"] = f'pip install "{extra}"'
-    else:
-        result["backend_package"] = {
-            "ok": False,
-            "value": "no backend configured",
-        }
-
-    # Base-URL-shape heuristic over the *resolved* target, reusing the probe
-    # above — advisory only, never contributes to overall_ok. The gate stays at
-    # openai: /v1 is an OpenAI/relay convention, and a correct ollama host has
-    # no /v1 at all. An OLLAMA_HOST redirect is surfaced by the row below.
-    if backend == "openai":
-        shape = _check_base_url_shape(target, config.get("api_version"))
-        if shape is not None:
-            result["base_url_shape"] = shape
-
-    # Exit-neutral flags: something outside config.toml won. The redirect row
-    # is keyed on the variable that actually *produced* the dialed URL, not on
-    # "some redirect variable is exported", and is suppressed when config
-    # already implied that URL — nothing was redirected in that case.
-    cfg_base = config.get("base_url")
-    env_var = redirect_env_in_effect(config, target.url)
-    if env_var and not (cfg_base and _targets_match(cfg_base, target.url)):
-        # "overrides" only when config.toml actually named a target. Under
-        # openai it never has: an explicit base_url always wins there, so the
-        # row only fires with nothing to override. ollama is the real override
-        # case — OLLAMA_HOST outranks a configured base_url.
-        if cfg_base:
-            redirect = f"{env_var} overrides config.toml — requests go to {target.url}"
-        else:
-            redirect = (
-                f"{env_var} is set — requests go to {target.url} "
-                "(no base_url in config.toml)"
-            )
-        result["base_url_redirect"] = {"ok": None, "value": redirect}
-    # Built from the api-key resolution, never from env_var above: that is a
-    # base-URL variable and is None in most runs.
-    if key_overridden:
-        result["api_key_override"] = {
-            "ok": None,
-            "value": (
-                f"{key_source} overrides {CONFIG_SECTION} api_key in config.toml"
-            ),
-        }
-
-    # Ollama-specific daemon reachability probe
+    result.update(_package_rows(backend))
+    result.update(_override_rows(config, target, key_source, key_overridden))
     if backend == "ollama":
-        from . import _models
-
-        result["ollama_daemon"] = _models._check_ollama_daemon(
-            api_key, config.get("base_url")
-        )
-        if model:
-            result["ollama_tools_capability"] = _models.check_ollama_tool_capability(
-                model, api_key, config.get("base_url")
-            )
+        result.update(_ollama_rows(model, api_key, config.get("base_url")))
 
     # Check models (optional). The cross-check rides on the listing rather
     # than making a second network call, and is exit-neutral by construction

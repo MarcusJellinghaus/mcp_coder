@@ -420,6 +420,44 @@ class TestAskTextAuthError:
         assert "OpenAI" in str(exc_info.value)
 
 
+class TestAskTextBlockContent:
+    """_ask_text returns plain text when the model answers with content blocks."""
+
+    def test_block_content_returns_plain_text(self) -> None:
+        """Text and raw response hold the text; history keeps the native blocks."""
+        blocks = [{"type": "text", "text": "Hi"}]
+        mock_model = MagicMock()
+        mock_ai_msg = MagicMock()
+        mock_ai_msg.content = blocks
+        mock_ai_msg.model_dump.return_value = {"type": "ai", "content": blocks}
+        mock_model.invoke.return_value = mock_ai_msg
+        store_mock = MagicMock()
+        config: dict[str, str | None] = {
+            "provider": "langchain",
+            "backend": "openai",
+            "model": "gpt-4o",
+            "api_key": None,
+            "base_url": None,
+            "api_version": None,
+        }
+
+        with (
+            patch(f"{_ENTRY}._load_langchain_config", return_value=config),
+            patch(f"{_TEXT}.load_langchain_history", return_value=[]),
+            patch(f"{_TEXT}.store_langchain_history", store_mock),
+            patch(f"{_TEXT}._create_chat_model", return_value=mock_model),
+        ):
+            from mcp_coder.llm.providers.langchain import ask_langchain
+
+            result = ask_langchain("question")
+
+        assert result["text"] == "Hi"
+        assert result["raw_response"]["response_content"] == "Hi"
+        stored = store_mock.call_args[0][1]
+        assert stored[-1]["type"] == "ai"
+        assert stored[-1]["data"]["content"] == blocks
+
+
 # ---------------------------------------------------------------------------
 # _ask_agent connection/auth error tests
 # ---------------------------------------------------------------------------

@@ -26,9 +26,9 @@ _PATCH_CONVERT_TOOL = "langchain_mcp_adapters.tools.convert_mcp_tool_to_langchai
 _PATCH_CREATE_AGENT = "langgraph.prebuilt.create_react_agent"
 _PATCH_FROM_DICT = "langchain_core.messages.messages_from_dict"
 _PATCH_STORE_HISTORY = "mcp_coder.llm.storage.session_storage.store_langchain_history"
-_HELPER_IN_AGENT = "mcp_coder.llm.providers.langchain.agent._convert_server_tools"
+_HELPER_IN_AGENT = "mcp_coder.llm.providers.langchain._mcp_tools._convert_server_tools"
 _HELPER_IN_MANAGER = (
-    "mcp_coder.llm.providers.langchain.mcp_manager._convert_server_tools"
+    "mcp_coder.llm.providers.langchain._mcp_tools._convert_server_tools"
 )
 
 
@@ -259,9 +259,9 @@ class TestRunAgentStreamInlineLoader:
                 pass
 
         mock_helper.assert_called_once()
-        # No interceptors forwarded: neither a 4th positional nor a kwarg.
+        # No interceptors forwarded: the 4th positional is None, and no kwarg.
         assert "tool_interceptors" not in mock_helper.call_args.kwargs
-        assert len(mock_helper.call_args.args) == 3
+        assert mock_helper.call_args.args[3] is None
 
     @pytest.mark.asyncio
     async def test_run_agent_stream_skips_inline_loader_when_tools_provided(

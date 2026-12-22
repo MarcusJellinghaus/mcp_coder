@@ -3,14 +3,29 @@
 import argparse
 import io
 import json
+import re
 from collections.abc import Iterator
 from unittest.mock import Mock, patch
 
 import pytest
 
 from mcp_coder.cli.commands.prompt import execute_prompt
-from mcp_coder.llm.formatting.formatters import print_stream_event
+from mcp_coder.llm.formatting.formatters import (
+    RenderedPrinter,
+    TextPrinter,
+    make_stream_printer,
+)
 from mcp_coder.llm.types import StreamEvent
+
+
+def _print(
+    event: StreamEvent,
+    output_format: str,
+    file: io.StringIO | None = None,
+    err_file: io.StringIO | None = None,
+) -> None:
+    """Print one event with a fresh printer for the given format."""
+    make_stream_printer(output_format, file, err_file).print(event)
 
 
 def _make_stream_events(events: list[StreamEvent]) -> Iterator[StreamEvent]:
@@ -277,7 +292,7 @@ class TestStreamFormatComparison:
 
 
 class TestRenderedStreamFormat:
-    """Tests for rendered output format in print_stream_event()."""
+    """Tests for the rendered output format of make_stream_printer()."""
 
     @pytest.mark.parametrize(
         "event,expected_output,use_stderr",
@@ -308,7 +323,7 @@ class TestRenderedStreamFormat:
         """Non-tool events: text_delta, error, done."""
         out = io.StringIO()
         err = io.StringIO()
-        print_stream_event(event, output_format="rendered", file=out, err_file=err)
+        _print(event, output_format="rendered", file=out, err_file=err)
         if use_stderr:
             assert expected_output in err.getvalue()
             assert out.getvalue() == ""
@@ -318,7 +333,7 @@ class TestRenderedStreamFormat:
     def test_inline_params(self) -> None:
         """Tool with short args renders inline header + separator."""
         buf = io.StringIO()
-        print_stream_event(
+        _print(
             {
                 "type": "tool_use_start",
                 "name": "mcp__mcp-workspace__read_file",
@@ -339,7 +354,7 @@ class TestRenderedStreamFormat:
         # 50-char values (repr form) with 3 args easily exceed 100 chars inline.
         val = "x" * 50
         buf = io.StringIO()
-        print_stream_event(
+        _print(
             {
                 "type": "tool_use_start",
                 "name": "mcp__mcp-workspace__edit_file",
@@ -376,7 +391,7 @@ class TestRenderedStreamFormat:
             pytest.param(
                 "\n".join(f"line {i}" for i in range(20)),
                 [f"\u2502  line {i}" for i in range(10)],
-                "\u2514 done (20 lines, truncated to 16)",
+                "\u2514 done (20 lines, truncated)",
                 id="long_result_truncated",
             ),
             pytest.param(
@@ -395,7 +410,7 @@ class TestRenderedStreamFormat:
     ) -> None:
         """Result rendering: short, long (truncated), empty."""
         buf = io.StringIO()
-        print_stream_event(
+        _print(
             {"type": "tool_result", "output": output_str},
             output_format="rendered",
             file=buf,
@@ -412,7 +427,7 @@ class TestRenderedStreamFormat:
         """JSON dict result expands keys with indented multiline strings."""
         data = json.dumps({"success": True, "diff": "@@ -1 @@\n-foo\n+bar"})
         buf = io.StringIO()
-        print_stream_event(
+        _print(
             {"type": "tool_result", "output": data},
             output_format="rendered",
             file=buf,
@@ -426,7 +441,7 @@ class TestRenderedStreamFormat:
     def test_blank_line_after_footer(self) -> None:
         """Output ends with blank line after └ done."""
         buf = io.StringIO()
-        print_stream_event(
+        _print(
             {"type": "tool_result", "output": "ok"},
             output_format="rendered",
             file=buf,
@@ -435,24 +450,46 @@ class TestRenderedStreamFormat:
         # Should end with └ done\n\n (footer + blank line)
         assert output.endswith("\n\n")
 
+    def test_error_result_footer(self) -> None:
+        """A failed tool prints the error footer, not the done footer."""
+        buf = io.StringIO()
+        _print(
+            {"type": "tool_result", "output": "boom", "is_error": True},
+            output_format="rendered",
+            file=buf,
+        )
+        output = buf.getvalue()
+        assert "└ error" in output
+        assert "└ done" not in output
 
-class TestPrintStreamEvent:
-    """Tests for print_stream_event() function."""
+    def test_paired_result_footer_has_duration(self) -> None:
+        """A result paired with its tool start reports line count and duration."""
+        buf = io.StringIO()
+        printer = make_stream_printer("rendered", buf, io.StringIO())
+        printer.print(
+            {"type": "tool_use_start", "name": "read_file", "args": {"path": "a"}}
+        )
+        printer.print({"type": "tool_result", "name": "read_file", "output": "ok"})
+        assert re.search(r"└ done \(1 line, \d+ms\)", buf.getvalue())
 
-    def test_print_stream_event_text_delta(self) -> None:
+
+class TestStreamPrinters:
+    """Tests for the printers returned by make_stream_printer()."""
+
+    def test_text_delta(self) -> None:
         """text_delta prints text with no newline."""
         buf = io.StringIO()
-        print_stream_event(
+        _print(
             {"type": "text_delta", "text": "Hello"},
             output_format="text",
             file=buf,
         )
         assert buf.getvalue() == "Hello"
 
-    def test_print_stream_event_tool_use_bordered(self) -> None:
+    def test_tool_use_bordered(self) -> None:
         """tool_use_start prints bordered header."""
         buf = io.StringIO()
-        print_stream_event(
+        _print(
             {"type": "tool_use_start", "name": "read_file", "args": {"path": "x.py"}},
             output_format="text",
             file=buf,
@@ -462,10 +499,10 @@ class TestPrintStreamEvent:
         assert "read_file" in output
         assert "──" in output
 
-    def test_print_stream_event_tool_result_bordered(self) -> None:
+    def test_tool_result_bordered(self) -> None:
         """tool_result prints result + border close."""
         buf = io.StringIO()
-        print_stream_event(
+        _print(
             {"type": "tool_result", "name": "read_file", "output": "file content"},
             output_format="text",
             file=buf,
@@ -474,11 +511,11 @@ class TestPrintStreamEvent:
         assert "file content" in output
         assert "─" in output
 
-    def test_print_stream_event_error_to_stderr(self) -> None:
+    def test_error_to_stderr(self) -> None:
         """error event goes to stderr."""
         out = io.StringIO()
         err = io.StringIO()
-        print_stream_event(
+        _print(
             {"type": "error", "message": "Something failed"},
             output_format="text",
             file=out,
@@ -487,20 +524,20 @@ class TestPrintStreamEvent:
         assert out.getvalue() == ""
         assert "Something failed" in err.getvalue()
 
-    def test_print_stream_event_done_newline(self) -> None:
+    def test_done_newline(self) -> None:
         """done event prints a final newline."""
         buf = io.StringIO()
-        print_stream_event(
+        _print(
             {"type": "done", "usage": {}},
             output_format="text",
             file=buf,
         )
         assert buf.getvalue() == "\n"
 
-    def test_print_stream_event_ndjson_text(self) -> None:
+    def test_ndjson_text(self) -> None:
         """ndjson format outputs JSON line with Claude schema."""
         buf = io.StringIO()
-        print_stream_event(
+        _print(
             {"type": "text_delta", "text": "Hello"},
             output_format="ndjson",
             file=buf,
@@ -514,10 +551,10 @@ class TestPrintStreamEvent:
         assert content[0]["type"] == "text"
         assert content[0]["text"] == "Hello"
 
-    def test_print_stream_event_ndjson_tool_use(self) -> None:
+    def test_ndjson_tool_use(self) -> None:
         """ndjson format maps tool_use_start to assistant message with tool_use."""
         buf = io.StringIO()
-        print_stream_event(
+        _print(
             {"type": "tool_use_start", "name": "sleep", "args": {"seconds": 2}},
             output_format="ndjson",
             file=buf,
@@ -529,10 +566,10 @@ class TestPrintStreamEvent:
         assert content[0]["name"] == "sleep"
         assert content[0]["input"] == {"seconds": 2}
 
-    def test_print_stream_event_ndjson_done(self) -> None:
+    def test_ndjson_done(self) -> None:
         """ndjson format maps done to result message."""
         buf = io.StringIO()
-        print_stream_event(
+        _print(
             {"type": "done", "session_id": "abc", "usage": {"input_tokens": 10}},
             output_format="ndjson",
             file=buf,
@@ -542,22 +579,65 @@ class TestPrintStreamEvent:
         assert parsed["session_id"] == "abc"
         assert parsed["usage"]["input_tokens"] == 10
 
-    def test_print_stream_event_json_raw(self) -> None:
+    def test_json_raw(self) -> None:
         """json-raw format prints raw_line content as-is."""
         buf = io.StringIO()
-        print_stream_event(
+        _print(
             {"type": "raw_line", "line": '{"type":"assistant","message":{}}'},
             output_format="json-raw",
             file=buf,
         )
         assert buf.getvalue().strip() == '{"type":"assistant","message":{}}'
 
-    def test_print_stream_event_json_raw_ignores_non_raw_line(self) -> None:
+    def test_rendered_unknown_event_prints_nothing(self) -> None:
+        """rendered prints nothing for an event the renderer does not know."""
+        out = io.StringIO()
+        err = io.StringIO()
+        _print(
+            {"type": "raw_line", "line": "x"},
+            output_format="rendered",
+            file=out,
+            err_file=err,
+        )
+        assert out.getvalue() == ""
+        assert err.getvalue() == ""
+
+    def test_text_tool_use_non_dict_args(self) -> None:
+        """text prints an empty argument list when args is not a dict."""
+        buf = io.StringIO()
+        _print(
+            {"type": "tool_use_start", "name": "name", "args": "oops"},
+            output_format="text",
+            file=buf,
+        )
+        assert buf.getvalue() == "\n── tool: name() ──\n"
+
+    def test_json_raw_ignores_non_raw_line(self) -> None:
         """json-raw format ignores events that are not raw_line."""
         buf = io.StringIO()
-        print_stream_event(
+        _print(
             {"type": "text_delta", "text": "Hello"},
             output_format="json-raw",
             file=buf,
         )
         assert buf.getvalue() == ""
+
+    def test_rendered_pending_tool_not_printed_on_done(self) -> None:
+        """A tool still pending at done is not printed as cancelled."""
+        out = io.StringIO()
+        err = io.StringIO()
+        printer = make_stream_printer("rendered", out, err)
+        assert isinstance(printer, RenderedPrinter)
+        printer.print({"type": "tool_use_start", "name": "read_file", "args": {}})
+        before_done = out.getvalue()
+        printer.print({"type": "done", "usage": {}})
+        assert out.getvalue() == before_done + "\n"
+        assert err.getvalue() == ""
+
+    def test_unknown_format_prints_as_text(self) -> None:
+        """An unknown output format falls back to the text printer."""
+        buf = io.StringIO()
+        printer = make_stream_printer("no-such-format", buf)
+        assert isinstance(printer, TextPrinter)
+        printer.print({"type": "text_delta", "text": "Hello"})
+        assert buf.getvalue() == "Hello"

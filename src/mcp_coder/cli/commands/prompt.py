@@ -8,7 +8,7 @@ from typing import Any
 
 from ...llm.env import prepare_llm_environment
 from ...llm.error_summary import summarize_exception
-from ...llm.formatting.formatters import print_stream_event
+from ...llm.formatting.formatters import make_stream_printer
 from ...llm.interface import prompt_llm, prompt_llm_stream
 from ...llm.mlflow_conversation_logger import mlflow_conversation, utc_timestamp
 from ...llm.storage import (
@@ -121,9 +121,10 @@ def _run_streaming(
     assembler = ResponseAssembler(provider)
     # The stream runs before mlflow_conversation, so record the start here
     started_at = utc_timestamp()
+    printer = make_stream_printer(output_format)
     for event in prompt_llm_stream(args.prompt, branch_name=branch_name, **llm_kwargs):
         assembler.add(event)
-        print_stream_event(event, output_format)
+        printer.print(event)
 
     llm_response = assembler.result()
 

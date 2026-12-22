@@ -26,7 +26,7 @@ class ApprovalBridge(Protocol):
     """Per-turn lifecycle of the approval engine, as the provider sees it.
 
     The provider owns the turn, so it owns the lifecycle: it binds the sink at
-    the top of ``_ask_agent_stream`` and unbinds it in the same ``try``'s
+    the top of ``stream_in_thread`` and unbinds it in the same ``try``'s
     ``finally``. It never resolves an approval — that is the UI's side of the
     engine, which this Protocol deliberately does not expose.
     """

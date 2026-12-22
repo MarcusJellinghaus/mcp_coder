@@ -189,6 +189,47 @@ class TestAskLangchainStreamAgentReal:
                 list(ask_langchain_stream("Hi", mcp_config="/tmp/mcp.json"))
 
 
+class TestAskLangchainStreamAgentNodeCancelled:
+    """A langgraph ``NodeCancelledError`` is a hard cancel, not a failed turn."""
+
+    def test_node_cancelled_is_not_an_error(self) -> None:
+        """The event before the cancel is yielded; nothing is raised or reported."""
+        from tests.llm.providers.langchain.approval_harness import (
+            require_real_langchain,
+        )
+
+        require_real_langchain("langgraph")
+        import langgraph.errors
+
+        node_cancelled = getattr(langgraph.errors, "NodeCancelledError", None)
+        if node_cancelled is None:
+            pytest.skip("langgraph.errors has no NodeCancelledError")
+
+        async def _cancelled_stream(
+            **kwargs: object,
+        ) -> AsyncIterator[dict[str, object]]:
+            yield {"type": "text_delta", "text": "before"}
+            raise node_cancelled("node cancelled")
+
+        with (
+            patch(f"{_ENTRY}._load_langchain_config", return_value=_make_config()),
+            patch(f"{_AGENT_MODE}.load_langchain_history", return_value=[]),
+            patch(f"{_AGENT_MODE}._create_chat_model", return_value=MagicMock()),
+            patch(f"{_MOD_LC}.agent._check_agent_dependencies"),
+            patch(
+                f"{_MOD_LC}.agent.run_agent_stream",
+                side_effect=_cancelled_stream,
+            ),
+            patch(f"{_AGENT_MODE}._handle_provider_error") as mock_handle,
+        ):
+            from mcp_coder.llm.providers.langchain import ask_langchain_stream
+
+            events = list(ask_langchain_stream("Hi", mcp_config="/tmp/mcp.json"))
+
+        assert events == [{"type": "text_delta", "text": "before"}]
+        mock_handle.assert_not_called()
+
+
 class TestAskLangchainStreamAgentAuthError:
     """Auth errors from agent thread are transformed to LLMAuthError."""
 
