@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 import pytest
 
+from mcp_coder.config.label_config import catalogue_from_config
 from mcp_coder.jenkins_operations.models import BuildInfo
 from mcp_coder.mcp_workspace_github import CommentData, EventData
 from mcp_coder.services.issue_timeline.timeline import (
@@ -34,6 +35,7 @@ from mcp_coder.workflow_utils.failure_handling import (
     FailureComment,
     build_failure_comment,
 )
+from tests.label_data import minimal_labels_config
 
 T0 = datetime(2026, 1, 1, 10, 0, 0, tzinfo=UTC)
 
@@ -283,6 +285,17 @@ def _periods(rows: tuple[object, ...]) -> list[Period]:
 )
 def test_label_category(label: str | None, expected: str | None) -> None:
     assert label_category(label) == expected
+
+
+def test_label_category_reads_the_label_catalogue() -> None:
+    """The category comes from the catalogue ``load_label_catalogue`` returns."""
+    catalogue = catalogue_from_config(minimal_labels_config())
+    with patch(
+        "mcp_coder.services.issue_timeline.timeline.load_label_catalogue",
+        return_value=catalogue,
+    ):
+        assert label_category("status-01:created") == "human_action"
+        assert label_category(P06) is None
 
 
 def test_build_timeline_periods_durations_and_roles() -> None:

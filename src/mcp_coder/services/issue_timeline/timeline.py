@@ -7,7 +7,7 @@ the issue's builds and its comments into periods with roles, durations, child
 builds and child comments, and merges in the opened / merged / closed events of
 the issue's closing PRs. A workflow failure comment goes under the build its
 ``Build`` field names; other comments go into the period they were written in.
-The only file read is the bundled ``labels.json``, cached in-process.
+Label categories come from the label catalogue.
 """
 
 from __future__ import annotations
@@ -19,9 +19,9 @@ from datetime import UTC, datetime, timedelta
 from typing import Literal
 
 from mcp_coder.config.label_config import (
-    get_labels_config_path,
+    Category,
     is_status_label,
-    load_labels_config,
+    load_label_catalogue,
 )
 from mcp_coder.config.workflow_mapping import BUSY_OF_STEP
 from mcp_coder.jenkins_operations.diagnostics import job_path_from_build_url
@@ -190,26 +190,12 @@ class IssueTimeline:
         }
 
 
-@functools.cache
-def _categories() -> dict[str, str]:
-    """Read the categories of the bundled labels.json.
-
-    Returns:
-        Status label name -> category, for the labels that have one.
-    """
-    config = load_labels_config(get_labels_config_path())
-    return {
-        item["name"]: item["category"]
-        for item in config["workflow_labels"]
-        if "category" in item
-    }
-
-
-def label_category(label: str | None) -> str | None:
-    """Return the ``labels.json`` category of ``label``; ``None`` when unknown."""
+def label_category(label: str | None) -> Category | None:
+    """Return the label's category; None for no label or an unknown one."""
     if label is None:
         return None
-    return _categories().get(label)
+    info = load_label_catalogue().status(label)
+    return info.category if info is not None else None
 
 
 def _role(from_label: str | None, to_label: str | None) -> Role:
