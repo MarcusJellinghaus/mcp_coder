@@ -55,9 +55,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 6: Hub merge actions on the shared check and attempt; shared comment-field builders — [step_6.md](./steps/step_6.md)
 
-- [ ] Implementation (tests + production code)
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code)
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 7: Bot `run_auto_merge` for a project directory only; 409 and head-check decisions; part 2 docs — [step_7.md](./steps/step_7.md)
 

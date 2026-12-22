@@ -2,11 +2,11 @@
 
 ``applies`` reads the row only (status, ``PR_CELL``, staleness, hold,
 ``SESSION_CELL.no_launch``); the repo's ``auto_merge`` is not read. ``run``
-calls the bot's checkout-free merge chain with the PR's verified head SHA, so
-the same head SHA guard and code-scanning alert gate apply. Only ``merged`` /
-``merge_failed`` write a label (and, for ``merge_failed``, a comment); every
-not-merged outcome is ``ok=False`` with a fixed reason text the status bar
-shows.
+runs the shared merge check and merge attempt (``merge_check``) at the PR's
+verified head SHA: the same head SHA guard and code-scanning alert gate as the
+bot, but no rebase and no checkout. Only ``merged`` / ``merge_failed`` write a
+label (and, for ``merge_failed``, a comment); every not-merged result is
+``ok=False`` with a fixed reason text the status bar shows.
 
 ``merge_pr`` (``MERGE_PR``) merges a PR row without an issue through the same
 chain: menu only, same-repo PRs only, and it writes no label, no comment and no
@@ -19,17 +19,31 @@ from __future__ import annotations
 import dataclasses
 import logging
 from collections.abc import Mapping
-from datetime import UTC
+from datetime import UTC, datetime
 from types import MappingProxyType
-from typing import cast
+from typing import NamedTuple, cast
 
 from mcp_coder.mcp_workspace_github import (
+    GithubException,
     IssueData,
     RepoIdentifier,
     update_issue_labels_in_cache,
 )
-from mcp_coder.workflow_steps.merge import MergeOutcome, run_auto_merge
+from mcp_coder.workflow_steps.merge import (
+    MergeOutcome,
+    auth_failed_fields,
+    merge_failed_fields,
+)
+from mcp_coder.workflow_steps.merge_check import (
+    MergeReason,
+    check_merge,
+    find_single_pr,
+    squash_merge,
+)
 from mcp_coder.workflow_steps.merge_finish import finish_merge_outcome
+from mcp_coder.workflow_steps.rebase import poll_mergeable_state
+from mcp_coder.workflow_utils.failure_handling import CommentField, exception_summary
+from mcp_coder.workflow_utils.rate_limit import as_rate_limit, log_rate_limit_stop
 
 from ..assess.interactive_session import SESSION_CELL
 from ..assess.pr_cell import PR_CELL, PR_NO_LAUNCH, PR_SAME_REPO
@@ -44,9 +58,6 @@ logger = logging.getLogger(__name__)
 
 _MERGEABLE_STATUSES = frozenset({"pr_created", "merge_failed"})
 """Statuses (internal ids) whose row may offer Merge."""
-
-_WRITTEN_LABELS = frozenset({"merged", "merge_failed"})
-"""Outcomes whose label (and comment) the finish core writes."""
 
 _REFRESH_PR_HEALTH: Mapping[str, bool] = MappingProxyType({SOURCE_NAME: False})
 """Refresh the PR health at once after any merge attempt that called GitHub."""
@@ -98,11 +109,115 @@ def _confirm(row: RowView | None) -> str | None:
     )
 
 
-def _message(outcome: MergeOutcome) -> str:
-    """Return the status-bar text of a not-merged outcome."""
-    reason = outcome.reason
+class _HubMerge(NamedTuple):
+    """Result of the hub's merge chain; reason None means merged."""
+
+    reason: MergeReason | None
+    fields: tuple[CommentField, ...] = ()
+    rate_limit_reset: datetime | None = None
+
+
+def _merge_chain(  # pylint: disable=too-many-return-statements
+    repo_url: str, branch: str, sha: str
+) -> _HubMerge:
+    """Check and squash-merge the branch's PR at ``sha``; never rebases.
+
+    Logs why a merge was skipped or failed. A rate limit and a 401/403
+    ``GithubException`` are mapped to a result; any other exception propagates.
+
+    Args:
+        repo_url: GitHub repo URL.
+        branch: Head branch of the PR.
+        sha: The PR head SHA the hub verified.
+
+    Returns:
+        The reason (None when merged), the ``merge_failed`` comment fields and
+        the rate-limit reset.
+    """
+    extra: tuple[CommentField, ...] = (("Branch", f"{branch} @ {sha[:7]}"),)
+    try:
+        pr = find_single_pr(repo_url, branch)
+        if pr is None:
+            return _HubMerge("pr_changed")
+        if pr["head_sha"] != sha:
+            logger.warning(
+                "Auto-merge skipped: PR head no longer matches verified %s", sha
+            )
+            return _HubMerge("pr_changed")
+        extra += (("PR", f"#{pr['number']}"),)
+        check = check_merge(repo_url, branch, pr["number"], sha)
+        if not check.ready:
+            if check.reason == "pr_changed":
+                logger.warning(
+                    "Auto-merge skipped: PR head no longer matches verified %s", sha
+                )
+            elif check.reason == "alert_check_failed":
+                logger.warning(
+                    "Auto-merge alert check failed: %s", check.detail or "unknown"
+                )
+            return _HubMerge(check.reason, rate_limit_reset=check.rate_limit_reset)
+        attempt = squash_merge(repo_url, pr, sha)
+        if attempt.kind == "merged":
+            return _HubMerge(None)
+        if attempt.kind == "pr_changed":
+            logger.warning("Auto-merge skipped: PR changed (409)")
+            return _HubMerge("pr_changed")
+        if attempt.kind == "rate_limited":
+            logger.warning("Auto-merge stopped: GitHub returned 429")
+            return _HubMerge("rate_limited")
+        result = attempt.result
+        state = (
+            poll_mergeable_state(repo_url, branch)
+            if attempt.kind == "refused"
+            else None
+        )
+        if state in ("dirty", "behind"):
+            logger.warning("Auto-merge skipped: PR is %s", state)
+            return _HubMerge("dirty" if state == "dirty" else "behind")
+        logger.warning(
+            "Auto-merge failed: %s (outcome=%s, status=%s, mergeable_state=%s)",
+            result["message"],
+            result["outcome"],
+            result["status"],
+            state,
+        )
+        return _HubMerge("merge_failed", merge_failed_fields(result, state) + extra)
+    except Exception as exc:
+        rate_limit = as_rate_limit(exc)
+        if rate_limit is not None:
+            log_rate_limit_stop(rate_limit)
+            return _HubMerge("rate_limited", rate_limit_reset=rate_limit.reset_at)
+        if isinstance(exc, GithubException) and exc.status in (401, 403):
+            logger.warning("Auto-merge failed: %s", exception_summary(exc))
+            return _HubMerge("merge_failed", auth_failed_fields(exc) + extra)
+        raise
+
+
+def _label_outcome(merge: _HubMerge) -> MergeOutcome | None:
+    """Return the outcome whose label (and comment) the issue row writes.
+
+    Returns:
+        ``merged`` or ``merge_failed``; None for a result that writes nothing.
+    """
+    if merge.reason is None:
+        return MergeOutcome("merged")
+    if merge.reason == "merge_failed":
+        return MergeOutcome("merge_failed", merge.fields, reason="merge_failed")
+    return None
+
+
+def _result_name(merge: _HubMerge) -> str:
+    """Return ``merged``, ``merge_failed`` or ``not_merged`` for the info log."""
+    if merge.reason is None:
+        return "merged"
+    return "merge_failed" if merge.reason == "merge_failed" else "not_merged"
+
+
+def _message(merge: _HubMerge) -> str:
+    """Return the status-bar text of a not-merged result."""
+    reason = merge.reason
     if reason == "rate_limited":
-        reset = outcome.rate_limit_reset
+        reset = merge.rate_limit_reset
         if reset is None:
             return "GitHub rate limit, reset unknown — not merged"
         utc = reset.replace(tzinfo=UTC) if reset.tzinfo is None else reset
@@ -111,7 +226,7 @@ def _message(outcome: MergeOutcome) -> str:
         )
     if reason is not None and reason in _REASON_TEXT:
         return _REASON_TEXT[reason]
-    error = dict(outcome.comment_fields).get("Error")
+    error = dict(merge.fields).get("Error")
     return f"merge failed: {error or 'see log'}"
 
 
@@ -174,8 +289,9 @@ def _run(  # pylint: disable=too-many-locals
     from_label_id = candidates[old] if old is not None else row.status.internal_id
     written = False
     try:
-        outcome = run_auto_merge(ref.repo_url, cell.branch, verified_sha=cell.head_sha)
-        if outcome.label_id in _WRITTEN_LABELS:
+        merge = _merge_chain(ref.repo_url, cell.branch, cell.head_sha)
+        outcome = _label_outcome(merge)
+        if outcome is not None:
             _, written = finish_merge_outcome(
                 ref.repo_url,
                 outcome,
@@ -200,20 +316,20 @@ def _run(  # pylint: disable=too-many-locals
         key[1],
         cell.number,
         cell.head_sha,
-        outcome.label_id,
-        outcome.reason,
+        _result_name(merge),
+        merge.reason,
     )
-    merged = outcome.label_id == "merged"
-    message = f"merged PR #{cell.number}" if merged else _message(outcome)
+    merged = merge.reason is None
+    message = f"merged PR #{cell.number}" if merged else _message(merge)
     force = _force_repo_prs(ctx, key[0]) if merged else {}
-    if outcome.label_id in _WRITTEN_LABELS and ref.update_issue_labels and not written:
+    if outcome is not None and ref.update_issue_labels and not written:
         return ActionResult(
             ok=False,
             message=f"{message} — label update failed",
             refresh=_REFRESH_PR_HEALTH,
             force=force,
         )
-    if not written:
+    if outcome is None or not written:
         return ActionResult(
             ok=merged, message=message, refresh=_REFRESH_PR_HEALTH, force=force
         )
@@ -284,7 +400,7 @@ def _run_pr(ctx: ActionContext, row: RowView | None) -> ActionResult:
         return ActionResult(ok=False, message="nothing to merge")
     force = {SOURCE_NAME: frozenset({row.key})}
     try:
-        outcome = run_auto_merge(ref.repo_url, cell.branch, verified_sha=cell.head_sha)
+        merge = _merge_chain(ref.repo_url, cell.branch, cell.head_sha)
     except Exception as exc:  # pylint: disable=broad-exception-caught
         logger.warning(
             "Hub merge: PR #%d of %s at %s failed: %s",
@@ -304,13 +420,13 @@ def _run_pr(ctx: ActionContext, row: RowView | None) -> ActionResult:
         row.key[1],
         row.key[0],
         cell.head_sha,
-        outcome.label_id,
-        outcome.reason,
+        _result_name(merge),
+        merge.reason,
     )
-    merged = outcome.label_id == "merged"
+    merged = merge.reason is None
     return ActionResult(
         ok=merged,
-        message=f"merged PR #{row.key[1]}" if merged else _message(outcome),
+        message=f"merged PR #{row.key[1]}" if merged else _message(merge),
         refresh=_REFRESH_PR_HEALTH,
         force=force,
     )

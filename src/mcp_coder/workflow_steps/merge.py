@@ -47,6 +47,8 @@ logger = logging.getLogger(__name__)
 
 __all__ = [
     "MergeOutcome",
+    "auth_failed_fields",
+    "merge_failed_fields",
     "resolve_merge_issue_number",
     "run_auto_merge",
 ]
@@ -108,6 +110,49 @@ def resolve_merge_issue_number(project_dir: Path, branch: str) -> int | None:
     return number
 
 
+def merge_failed_fields(
+    result: MergeResult,
+    state: str | None = None,
+    rebase: RebaseOutcome | None = None,
+) -> tuple[CommentField, ...]:
+    """Build the ``merge_failed`` comment fields of a refused or failed merge.
+
+    Args:
+        result: The last merge attempt.
+        state: The PR's mergeable_state, when it was polled.
+        rebase: The failed rebase, if one was attempted.
+
+    Returns:
+        Stage, Error, Merge outcome, HTTP status and Mergeable state; after a
+        failed rebase also Reason and Base, plus Next step for a moved branch.
+    """
+    status = result["status"]
+    fields: list[CommentField] = [
+        ("Stage", "Auto-merge"),
+        ("Error", result["message"]),
+        ("Merge outcome", result["outcome"]),
+        ("HTTP status", str(status) if status is not None else None),
+        ("Mergeable state", state),
+    ]
+    if rebase is not None:
+        fields += [("Reason", comment_reason(rebase)), ("Base", rebase.base_branch)]
+        if rebase.reason == "branch_moved":
+            fields.append(("Next step", BRANCH_MOVED_NEXT_STEP))
+    return tuple(fields)
+
+
+def auth_failed_fields(exc: Exception) -> tuple[CommentField, ...]:
+    """Build the ``merge_failed`` comment fields of a 401/403 from GitHub.
+
+    Args:
+        exc: The ``GithubException`` GitHub raised.
+
+    Returns:
+        Stage and Error.
+    """
+    return (("Stage", "Auto-merge"), ("Error", exception_summary(exc)))
+
+
 def _failed(
     result: MergeResult,
     state: str | None = None,
@@ -128,27 +173,18 @@ def _failed(
     Returns:
         MergeOutcome with label ``merge_failed`` and its comment fields.
     """
-    status = result["status"]
-    fields: list[CommentField] = [
-        ("Stage", "Auto-merge"),
-        ("Error", result["message"]),
-        ("Merge outcome", result["outcome"]),
-        ("HTTP status", str(status) if status is not None else None),
-        ("Mergeable state", state),
-    ]
-    if rebase is not None:
-        fields += [("Reason", comment_reason(rebase)), ("Base", rebase.base_branch)]
-        if rebase.reason == "branch_moved":
-            fields.append(("Next step", BRANCH_MOVED_NEXT_STEP))
-    fields += extra
     logger.warning(
         "Auto-merge failed: %s (outcome=%s, status=%s, mergeable_state=%s)",
         result["message"],
         result["outcome"],
-        status,
+        result["status"],
         state,
     )
-    return MergeOutcome("merge_failed", tuple(fields), reason=reason)
+    return MergeOutcome(
+        "merge_failed",
+        merge_failed_fields(result, state, rebase) + extra,
+        reason=reason,
+    )
 
 
 def _conflict_fields(rebase: RebaseOutcome) -> tuple[CommentField, ...]:
@@ -332,9 +368,7 @@ def run_auto_merge(  # pylint: disable=too-many-return-statements  # noqa: C901 
         if status_code in (401, 403):
             logger.warning("Auto-merge failed: %s", exception_summary(exc))
             return MergeOutcome(
-                "merge_failed",
-                (("Stage", "Auto-merge"), ("Error", exception_summary(exc))) + extra,
-                reason="merge_failed",
+                "merge_failed", auth_failed_fields(exc) + extra, reason="merge_failed"
             )
         raise
     # Unreachable: attempt 2 always returns; kept for type checkers.

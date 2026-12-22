@@ -895,6 +895,10 @@ _.handoffs_done
 _.fixture_scripted
 _.fixture_make_harness
 
+# tests/hub/core/actions/test_merge_chain.py - fixture registered via
+# @pytest.fixture(name="github"), injected by pytest.
+_.fixture_github
+
 # tests/workflows/analyse_issue - fixtures registered via
 # @pytest.fixture(name=...), injected by pytest.
 _.steps_fixture
