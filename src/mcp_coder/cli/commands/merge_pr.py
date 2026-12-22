@@ -120,9 +120,8 @@ def _mergeable_token(state: str | None) -> str | None:
 def _check_token(check: MergeCheck, number: int, sha: str) -> str | None:
     """Map the shared merge check to a refusal token.
 
-    The review state is judged on the check's feedback when the check is
-    ready or found the head moved, so open threads refuse as ``threads``
-    ahead of ``head-moved``.
+    The check judges the review state before the head re-read, so open
+    threads refuse as ``threads`` ahead of ``head-moved``.
 
     Args:
         check: Result of ``check_merge``.
@@ -140,10 +139,6 @@ def _check_token(check: MergeCheck, number: int, sha: str) -> str | None:
         raise RuntimeError("GitHub rate limit hit while reading code-scanning alerts")
     if reason in ("dirty", "behind", "not_mergeable"):
         return _mergeable_token(check.mergeable_state)
-    if reason in (None, "pr_changed") and check.feedback is not None:
-        block = review_block(check.feedback)
-        if block is not None:
-            return _TOKENS[block]
     if reason is None:
         return None
     if reason == "ci_not_green":
@@ -168,7 +163,8 @@ def _decide(target: Target, issue_number: int) -> str:
 
     Raises:
         RuntimeError: On a rate limit reported by the alert gate or the merge
-            call (HTTP 429).
+            call (HTTP 429). A rate limit raised by a GitHub call, also one in
+            the review read, propagates as is.
     """
     found = _find_pr(target, issue_number)
     if isinstance(found, str):

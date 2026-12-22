@@ -267,11 +267,22 @@ def _state(state: str | None) -> Callable[[Mocks], None]:
     return mutate
 
 
-def _second_read_threads(m: Mocks) -> None:
-    m.gate.return_value = AlertGateResult(
-        "clear",
-        feedback=_feedback(threads=[THREAD]),  # type: ignore[arg-type]
-    )
+def _second_read(**kwargs: Any) -> Callable[[Mocks], None]:
+    def mutate(m: Mocks) -> None:
+        m.gate.return_value = AlertGateResult(
+            "clear",
+            feedback=_feedback(**kwargs),  # type: ignore[arg-type]
+        )
+
+    return mutate
+
+
+_second_read_threads = _second_read(threads=[THREAD])
+
+
+def _second_read_threads_head_moved(m: Mocks) -> None:
+    _second_read_threads(m)
+    m.head_sha.return_value = _OTHER_SHA
 
 
 def _head_moved(m: Mocks) -> None:
@@ -324,6 +335,24 @@ def _merge(
             _state(None), "not-mergeable:unknown", False, id="not-mergeable-unknown"
         ),
         pytest.param(_second_read_threads, "threads", False, id="second-read-threads"),
+        pytest.param(
+            _second_read(changes_requested=[CHANGES]),
+            "changes-requested",
+            False,
+            id="second-read-changes-requested",
+        ),
+        pytest.param(
+            _second_read(unavailable={"threads": _github_error(500)}),
+            "review-read-failed",
+            False,
+            id="second-read-review-read-failed",
+        ),
+        pytest.param(
+            _second_read_threads_head_moved,
+            "threads",
+            False,
+            id="second-read-threads-head-moved",
+        ),
         pytest.param(_head_moved, "head-moved", False, id="head-moved-recheck"),
         pytest.param(
             _merge("pr_changed", "refused", 409),
@@ -404,6 +433,14 @@ def _gate_raises(m: Mocks) -> None:
         pytest.param(_auth_error, id="auth-401"),
         pytest.param(_rate_limit_in("threads"), id="rate-limit-threads"),
         pytest.param(_rate_limit_in("comments"), id="rate-limit-comments"),
+        pytest.param(
+            _second_read(unavailable={"threads": RetryError("retries exhausted")}),
+            id="second-read-rate-limit-threads",
+        ),
+        pytest.param(
+            _second_read(unavailable={"comments": RetryError("retries exhausted")}),
+            id="second-read-rate-limit-comments",
+        ),
         pytest.param(_gate_rate_limited, id="gate-rate-limited"),
         pytest.param(_gate_raises, id="gate-raises"),
         pytest.param(_merge("rate_limited", "error", 429), id="merge-429"),

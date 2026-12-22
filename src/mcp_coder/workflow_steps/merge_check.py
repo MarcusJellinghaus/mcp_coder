@@ -23,6 +23,7 @@ from mcp_coder.utils.log_utils import OUTPUT
 from mcp_coder.workflow_steps.ci_polling import _poll_for_ci_completion
 from mcp_coder.workflow_steps.merge_alerts import run_alert_gate
 from mcp_coder.workflow_steps.rebase import poll_mergeable_state
+from mcp_coder.workflow_utils.failure_handling import exception_summary
 from mcp_coder.workflow_utils.github_target import Target, manager_kwargs
 from mcp_coder.workflow_utils.rate_limit import as_rate_limit
 
@@ -78,7 +79,8 @@ class MergeCheck:
 
     Attributes:
         reason: Why the PR may not be merged; None when it is ready.
-        detail: Why the alert check failed, for ``alert_check_failed``.
+        detail: Why the alert check failed, for ``alert_check_failed``; why
+            the review threads could not be read, for ``review_read_failed``.
         feedback: The ``get_pr_feedback`` result the alert gate read.
         mergeable_state: The polled mergeable_state, when it was judged.
         rate_limit_reset: When the GitHub rate limit resets, for a
@@ -233,7 +235,9 @@ def check_merge(
     """Run the merge checks on one PR and SHA; logs nothing of its own.
 
     Order: CI wait (only ``wait_ci``), alert gate, mergeable state (only
-    ``judge_mergeable``), head re-read. The first check that blocks ends it.
+    ``judge_mergeable``), review state of the feedback the gate read (always),
+    head re-read. The first check that blocks ends it. A rate limit in the
+    review read and any rate limit or 401/403 raised by GitHub propagate.
 
     Args:
         target: Project directory or GitHub repo URL.
@@ -245,7 +249,11 @@ def check_merge(
 
     Returns:
         The check result: ``reason`` None when ready, else why not.
-    """
+
+    Raises:
+        GitHubRateLimitError: If the review threads or comments read hit a
+            rate limit (from :func:`review_block`).
+    """  # noqa: DOC502 - raised by review_block
     if wait_ci:
         verdict = check_ci_on_sha(target, branch, sha)
         if verdict != "green":
@@ -269,6 +277,18 @@ def check_merge(
                 feedback=gate.feedback,
                 mergeable_state=state,
             )
+    # A clear gate always read the feedback.
+    assert gate.feedback is not None  # noqa: S101  # nosec B101
+    review = review_block(gate.feedback)
+    if review == "review_read_failed":
+        return MergeCheck(
+            review,
+            exception_summary(gate.feedback["unavailable"]["threads"]),
+            gate.feedback,
+            state,
+        )
+    if review is not None:
+        return MergeCheck(review, feedback=gate.feedback, mergeable_state=state)
     if pr_head_sha(target, branch) != sha:
         return MergeCheck("pr_changed", feedback=gate.feedback, mergeable_state=state)
     return MergeCheck(feedback=gate.feedback, mergeable_state=state)

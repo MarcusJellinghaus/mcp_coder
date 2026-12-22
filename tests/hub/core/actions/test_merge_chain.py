@@ -29,6 +29,8 @@ BRANCH = "123-feature"
 SHA = "a" * 40
 NEW_SHA = "b" * 40
 RESET = datetime(2026, 1, 2, 3, 4, 5, tzinfo=UTC)
+THREAD = {"path": "a.py", "line": 1, "author": "rev", "body": "fix"}
+CHANGES = {"author": "rev", "body": "no", "submitted_at": None}
 
 
 def _pr(head_sha: str | None = SHA) -> dict[str, Any]:
@@ -271,6 +273,72 @@ class TestMergeChainOnGitHub:
         assert merge_action._label_outcome(merge) is None
         github.pr_manager.merge_pull_request.assert_not_called()
         github.assert_no_local_calls()
+
+    @pytest.mark.parametrize(
+        ("feedback", "reason", "message"),
+        [
+            pytest.param(
+                {"unresolved_threads": [THREAD]},
+                "threads",
+                "open review threads — not merged",
+                id="threads",
+            ),
+            pytest.param(
+                {"changes_requested": [CHANGES]},
+                "changes_requested",
+                "changes requested — not merged",
+                id="changes-requested",
+            ),
+            pytest.param(
+                {"unavailable": {"threads": _github_error(500)}},
+                "review_read_failed",
+                "review state could not be read: ",
+                id="review-read-failed",
+            ),
+        ],
+    )
+    def test_review_state_writes_nothing(
+        self, github: GitHub, feedback: dict[str, Any], reason: str, message: str
+    ) -> None:
+        github.pr_manager.get_pr_feedback.return_value = {**_feedback(), **feedback}
+
+        merge = _run()
+
+        assert merge.reason == reason
+        assert merge_action._message(merge).startswith(message)
+        assert merge_action._message(merge).endswith(" — not merged")
+        assert merge.fields == ()
+        assert merge_action._label_outcome(merge) is None
+        github.pr_manager.merge_pull_request.assert_not_called()
+        github.assert_no_local_calls()
+
+    def test_review_read_failed_names_the_error(self, github: GitHub) -> None:
+        github.pr_manager.get_pr_feedback.return_value = {
+            **_feedback(),
+            "unavailable": {"threads": _github_error(500)},
+        }
+
+        merge = _run()
+
+        assert merge.detail is not None and "500" in merge.detail
+        assert merge.detail in merge_action._message(merge)
+
+    @pytest.mark.parametrize("section", ["threads", "comments"])
+    def test_rate_limit_in_review_read(self, github: GitHub, section: str) -> None:
+        github.pr_manager.get_pr_feedback.return_value = {
+            **_feedback(),
+            "unavailable": {section: GitHubRateLimitError("x", reset_at=RESET)},
+        }
+
+        merge = _run()
+
+        assert merge.reason == "rate_limited"
+        assert (
+            merge_action._message(merge)
+            == "GitHub rate limit, resets at 03:04 UTC — not merged"
+        )
+        assert merge_action._label_outcome(merge) is None
+        github.pr_manager.merge_pull_request.assert_not_called()
 
 
 # --------------------------------------------------- scripted check and attempt

@@ -195,6 +195,41 @@ def test_banner_without_fields_falls_back(mocks: _Mocks) -> None:
     assert failure.message == "merge_failed"
 
 
+_REVIEW_FIELDS = (("Stage", "Auto-merge review check"), ("Error", "status 500"))
+
+
+def test_failed_flag_on_pr_created_fails_the_run(mocks: _Mocks) -> None:
+    outcome = MergeOutcome(
+        "pr_created", _REVIEW_FIELDS, reason="review_read_failed", failed=True
+    )
+
+    assert _finish(outcome) == 1
+
+    failure = _banner_failure(mocks)
+    assert failure.category == "pr_created"
+    assert failure.stage == "Auto-merge review check"
+    assert failure.message == "status 500"
+    mocks.apply_final_label.assert_called_once_with(
+        Path("/fake"), "fixing_ci", "pr_created", 42
+    )
+    mocks.build_failure_comment.assert_called_once_with(
+        Path("/fake"), title="Auto-merge", kind="Failed", fields=_REVIEW_FIELDS
+    )
+    mocks.post_issue_comment.assert_called_once_with(Path("/fake"), 42, "comment body")
+
+
+def test_core_failed_flag_sets_rc(mocks: _Mocks) -> None:
+    outcome = MergeOutcome("pr_created", _REVIEW_FIELDS, failed=True)
+
+    assert _finish_core(outcome) == (1, True)
+
+
+def test_pr_created_without_flag_exits_0_without_banner(mocks: _Mocks) -> None:
+    assert _finish(MergeOutcome("pr_created", reason="threads")) == 0
+
+    mocks.log_failure_banner.assert_not_called()
+
+
 def test_banner_fires_without_label_update(mocks: _Mocks) -> None:
     _finish(MergeOutcome("merge_failed", _FIELDS), update_issue_labels=False)
 

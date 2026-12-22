@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import Any, cast
 
 import pytest
@@ -19,11 +20,12 @@ from mcp_coder.hub.core.assess.pr_cell import (
 from mcp_coder.hub.core.model import CellMap, RowView
 from mcp_coder.hub.core.options import HubOptions
 from mcp_coder.hub.core.settings import Settings
-from mcp_coder.mcp_workspace_github import MergeResult
+from mcp_coder.mcp_workspace_github import GitHubRateLimitError, MergeResult
 from mcp_coder.workflow_steps.merge_check import MergeAttempt, MergeCheck
 from tests.hub.builders import DEFAULT_REPO, make_registry, make_row, make_snapshot
 
 SHA = "0123456789abcdef0123456789abcdef01234567"
+RESET = datetime(2026, 1, 1, 13, 45, tzinfo=UTC)
 KEY = (DEFAULT_REPO, 7)
 REPO_URL = "https://github.com/owner/repo"
 
@@ -102,7 +104,7 @@ class _FakeMerge:
     """Scripted merge check and attempt patched into the action module."""
 
     def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        self.check = MergeCheck()
+        self.check: MergeCheck | Exception = MergeCheck()
         self.attempt: MergeAttempt | Exception = MergeAttempt(
             "merged", _result("merged", 200)
         )
@@ -129,8 +131,10 @@ class _FakeMerge:
         return PR_DATA
 
     def check_merge(self, *args: Any, **kwargs: Any) -> MergeCheck:
-        """Record the call; return the scripted check."""
+        """Record the call; return or raise the scripted check."""
         self.calls.append(("check_merge", args, kwargs))
+        if isinstance(self.check, Exception):
+            raise self.check
         return self.check
 
     def squash_merge(self, *args: Any) -> MergeAttempt:
@@ -228,6 +232,34 @@ def test_run_merged(fake: _FakeMerge) -> None:
             MergeCheck("pr_changed"), None, None, "PR changed — not merged", id="pr"
         ),
         pytest.param(
+            MergeCheck("threads"),
+            None,
+            None,
+            "open review threads — not merged",
+            id="threads",
+        ),
+        pytest.param(
+            MergeCheck("changes_requested"),
+            None,
+            None,
+            "changes requested — not merged",
+            id="changes-requested",
+        ),
+        pytest.param(
+            MergeCheck("review_read_failed", "status 500"),
+            None,
+            None,
+            "review state could not be read: status 500 — not merged",
+            id="review-read-failed",
+        ),
+        pytest.param(
+            GitHubRateLimitError("limit", reset_at=RESET),
+            None,
+            None,
+            "GitHub rate limit, resets at 13:45 UTC — not merged",
+            id="review-rate-limit-raised",
+        ),
+        pytest.param(
             None,
             MergeAttempt("refused", _result("refused", 405)),
             "dirty",
@@ -245,7 +277,7 @@ def test_run_merged(fake: _FakeMerge) -> None:
 )
 def test_run_not_merged(
     fake: _FakeMerge,
-    check: MergeCheck | None,
+    check: MergeCheck | Exception | None,
     attempt: MergeAttempt | None,
     state: str | None,
     message: str,

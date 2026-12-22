@@ -23,8 +23,6 @@ logger = logging.getLogger(__name__)
 
 __all__ = ["auto_merge_after_fix", "finish_auto_merge", "finish_merge_outcome"]
 
-_EXIT_1_LABELS = frozenset({"pr_merge_conflict", "merge_failed"})
-
 
 def finish_merge_outcome(
     target: Target,
@@ -49,8 +47,9 @@ def finish_merge_outcome(
         post_issue_comments: Whether to post the failure comment.
 
     Returns:
-        ``rc``: 1 when the label write failed or the outcome is
-        ``pr_merge_conflict`` / ``merge_failed``, otherwise 0;
+        ``rc``: 1 when the label write failed or the outcome's
+        :attr:`~MergeOutcome.exit_failure` is set (by default for
+        ``pr_merge_conflict`` / ``merge_failed``), otherwise 0;
         ``label_written``: True only when the label write succeeded.
     """
     rc = 0
@@ -72,7 +71,7 @@ def finish_merge_outcome(
         )
         post_issue_comment(target, issue_number, body)
     logger.log(OUTPUT, "Auto-merge outcome: %s", outcome.label_id)
-    return rc or (1 if outcome.label_id in _EXIT_1_LABELS else 0), label_written
+    return rc or (1 if outcome.exit_failure else 0), label_written
 
 
 def finish_auto_merge(
@@ -86,10 +85,12 @@ def finish_auto_merge(
 ) -> int:
     """Apply the outcome's label, post its failure comment, map the exit code.
 
-    For ``pr_merge_conflict`` / ``merge_failed`` the WORKFLOW FAILED banner is
-    logged first, before the label write and regardless of the label and
-    comment settings. The label is written before the comment; the comment is
-    best-effort.
+    For an outcome with :attr:`~MergeOutcome.exit_failure` set (by default
+    ``pr_merge_conflict`` / ``merge_failed``; also ``pr_created`` for an
+    unreadable review state) the WORKFLOW FAILED banner is logged first, with
+    the outcome's label as category, before the label write and regardless of
+    the label and comment settings. The label is written before the comment;
+    the comment is best-effort.
 
     Args:
         project_dir: Path to the project directory.
@@ -101,10 +102,10 @@ def finish_auto_merge(
         post_issue_comments: Whether to post the failure comment.
 
     Returns:
-        1 when the label write failed or the outcome is ``pr_merge_conflict``
-        / ``merge_failed``; otherwise 0.
+        1 when the label write failed or the outcome's ``exit_failure`` is
+        set; otherwise 0.
     """
-    if outcome.label_id in _EXIT_1_LABELS:
+    if outcome.exit_failure:
         fields = dict(outcome.comment_fields)
         log_failure_banner(
             WorkflowFailure(

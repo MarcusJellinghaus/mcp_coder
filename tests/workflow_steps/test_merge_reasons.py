@@ -1,5 +1,6 @@
 """Tests for MergeOutcome.reason and rate_limit_reset at every outcome site."""
 
+import logging
 from collections.abc import Iterator
 from datetime import UTC, datetime
 from pathlib import Path
@@ -9,6 +10,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from mcp_coder.mcp_workspace_github import GithubException, GitHubRateLimitError
+from mcp_coder.utils.log_utils import OUTPUT
 from mcp_coder.workflow_steps.merge import MergeOutcome, run_auto_merge
 from mcp_coder.workflow_steps.merge_alerts import AlertGateResult
 from mcp_coder.workflow_steps.rebase import RebaseOutcome
@@ -22,6 +24,8 @@ _BRANCH = "123-feature"
 _SHA = "a" * 40
 _NEW_SHA = "b" * 40
 _RESET = datetime(2026, 1, 2, 3, 4, 5, tzinfo=UTC)
+THREAD = {"path": "a.py", "line": 1, "author": "rev", "body": "fix"}
+CHANGES = {"author": "rev", "body": "no", "submitted_at": None}
 
 
 def _pr(head_sha: str | None = _SHA) -> dict[str, Any]:
@@ -285,8 +289,116 @@ class TestAlertGateReasons:
         assert dict(outcome.comment_fields)["Error"] == "alerts unavailable: 500"
 
 
+class TestReviewReasons:
+    """The review rule inside the check maps to the bot's label and reason."""
+
+    @pytest.fixture(name="gate")
+    def _gate(self, pr_manager: MagicMock) -> Iterator[MagicMock]:
+        with patch(f"{_CHECK}.run_alert_gate") as gate:
+            yield gate
+
+    @pytest.mark.parametrize(
+        ("feedback", "reason", "line"),
+        [
+            pytest.param(
+                {**_feedback(), "unresolved_threads": [THREAD]},
+                "threads",
+                "Auto-merge: PR #7 has unresolved review threads — not merging",
+                id="threads",
+            ),
+            pytest.param(
+                {**_feedback(), "changes_requested": [CHANGES]},
+                "changes_requested",
+                "Auto-merge: PR #7 has a changes-requested review — not merging",
+                id="changes_requested",
+            ),
+        ],
+    )
+    def test_open_review_is_pr_created(
+        self,
+        pr_manager: MagicMock,
+        gate: MagicMock,
+        caplog: pytest.LogCaptureFixture,
+        feedback: dict[str, Any],
+        reason: str,
+        line: str,
+    ) -> None:
+        gate.return_value = AlertGateResult("clear", feedback=feedback)  # type: ignore[arg-type]
+
+        with caplog.at_level(logging.DEBUG):
+            outcome = run_auto_merge(_PROJECT, _BRANCH, verified_sha=_SHA)
+
+        assert outcome == MergeOutcome("pr_created")
+        assert outcome.reason == reason
+        assert not outcome.exit_failure
+        pr_manager.merge_pull_request.assert_not_called()
+        output = [
+            (r.name, r.getMessage()) for r in caplog.records if r.levelno == OUTPUT
+        ]
+        assert output.count((_MODULE, line)) == 1
+        assert [msg for _, msg in output].count(line) == 1
+
+    def test_unreadable_threads_is_review_read_failed(
+        self, pr_manager: MagicMock, gate: MagicMock
+    ) -> None:
+        gate.return_value = AlertGateResult(
+            "clear",
+            feedback=_feedback(unavailable={"threads": _github_error(500)}),  # type: ignore[arg-type]
+        )
+
+        outcome = run_auto_merge(_PROJECT, _BRANCH, verified_sha=_SHA)
+
+        assert outcome.label_id == "pr_created"
+        assert outcome.reason == "review_read_failed"
+        assert outcome.failed is True
+        assert outcome.exit_failure
+        fields = dict(outcome.comment_fields)
+        assert list(fields) == ["Stage", "Error"]
+        assert fields["Stage"] == "Auto-merge review check"
+        assert fields["Error"] is not None and "500" in fields["Error"]
+        pr_manager.merge_pull_request.assert_not_called()
+
+    @pytest.mark.parametrize("section", ["threads", "comments"])
+    def test_rate_limit_in_review_read(
+        self, pr_manager: MagicMock, gate: MagicMock, section: str
+    ) -> None:
+        gate.return_value = AlertGateResult(
+            "clear",
+            feedback=_feedback(  # type: ignore[arg-type]
+                unavailable={section: GitHubRateLimitError("x", reset_at=_RESET)}
+            ),
+        )
+
+        outcome = run_auto_merge(_PROJECT, _BRANCH, verified_sha=_SHA)
+
+        assert outcome.label_id == "pr_created"
+        assert outcome.reason == "rate_limited"
+        assert outcome.rate_limit_reset == _RESET
+        pr_manager.merge_pull_request.assert_not_called()
+
+
 def test_reason_and_reset_are_excluded_from_equality() -> None:
     assert MergeOutcome("pr_created", reason="pr_changed") == MergeOutcome("pr_created")
     assert MergeOutcome(
         "pr_created", reason="rate_limited", rate_limit_reset=_RESET
     ) == MergeOutcome("pr_created")
+    assert MergeOutcome("pr_created", failed=True) == MergeOutcome("pr_created")
+
+
+@pytest.mark.parametrize(
+    ("outcome", "expected"),
+    [
+        pytest.param(MergeOutcome("merge_failed"), True, id="merge_failed"),
+        pytest.param(MergeOutcome("pr_merge_conflict"), True, id="pr_merge_conflict"),
+        pytest.param(MergeOutcome("pr_created"), False, id="pr_created"),
+        pytest.param(MergeOutcome("merged"), False, id="merged"),
+        pytest.param(
+            MergeOutcome("pr_created", failed=True), True, id="pr_created_failed"
+        ),
+        pytest.param(
+            MergeOutcome("merge_failed", failed=False), False, id="flag_overrides"
+        ),
+    ],
+)
+def test_exit_failure(outcome: MergeOutcome, expected: bool) -> None:
+    assert outcome.exit_failure is expected

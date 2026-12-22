@@ -11,6 +11,7 @@ import pytest
 from requests.exceptions import RetryError
 
 from mcp_coder.mcp_workspace_github import GithubException, GitHubRateLimitError
+from mcp_coder.utils.log_utils import OUTPUT
 from mcp_coder.workflow_steps.constants import CI_POLL_INTERVAL_SECONDS
 from mcp_coder.workflow_steps.merge_alerts import AlertGateResult
 from mcp_coder.workflow_steps.merge_check import (
@@ -466,6 +467,84 @@ class TestCheckMerge:
         )
 
     @pytest.mark.parametrize(
+        ("feedback", "reason"),
+        [
+            pytest.param(_feedback(threads=[THREAD]), "threads", id="threads"),
+            pytest.param(
+                _feedback(changes_requested=[CHANGES]),
+                "changes_requested",
+                id="changes_requested",
+            ),
+        ],
+    )
+    def test_review_blocks(
+        self, calls: _Calls, feedback: dict[str, Any], reason: str
+    ) -> None:
+        calls.gate.return_value = AlertGateResult("clear", None, feedback)  # type: ignore[arg-type]
+
+        check = check_merge(_PROJECT, _BRANCH, 7, _SHA, judge_mergeable=True)
+
+        assert check == MergeCheck(
+            reason,  # type: ignore[arg-type]
+            feedback=feedback,  # type: ignore[arg-type]
+            mergeable_state="clean",
+        )
+        calls.head.assert_not_called()
+
+    def test_unreadable_threads_is_review_read_failed(self, calls: _Calls) -> None:
+        feedback = _feedback(
+            unavailable={"threads": GithubException(500, {"message": "x"}, None)}
+        )
+        calls.gate.return_value = AlertGateResult("clear", None, feedback)  # type: ignore[arg-type]
+
+        check = check_merge(_PROJECT, _BRANCH, 7, _SHA)
+
+        assert check.reason == "review_read_failed"
+        assert check.detail is not None and "500" in check.detail
+        assert check.feedback is feedback
+        calls.head.assert_not_called()
+
+    @pytest.mark.parametrize("section", ["threads", "comments"])
+    def test_review_rate_limit_raises(self, calls: _Calls, section: str) -> None:
+        feedback = _feedback(unavailable={section: RetryError("retries exhausted")})
+        calls.gate.return_value = AlertGateResult("clear", None, feedback)  # type: ignore[arg-type]
+
+        with pytest.raises(GitHubRateLimitError):
+            check_merge(_PROJECT, _BRANCH, 7, _SHA)
+
+        calls.head.assert_not_called()
+
+    def test_review_blocks_before_head_check(self, calls: _Calls) -> None:
+        feedback = _feedback(threads=[THREAD])
+        calls.gate.return_value = AlertGateResult("clear", None, feedback)  # type: ignore[arg-type]
+        calls.head.return_value = _OTHER_SHA
+
+        check = check_merge(_PROJECT, _BRANCH, 7, _SHA)
+
+        assert check.reason == "threads"
+        calls.head.assert_not_called()
+
+    def test_mergeable_state_wins_over_review(self, calls: _Calls) -> None:
+        feedback = _feedback(threads=[THREAD])
+        calls.gate.return_value = AlertGateResult("clear", None, feedback)  # type: ignore[arg-type]
+        calls.poll.return_value = "dirty"
+
+        check = check_merge(_PROJECT, _BRANCH, 7, _SHA, judge_mergeable=True)
+
+        assert check.reason == "dirty"
+
+    def test_review_block_logs_no_output_line(
+        self, calls: _Calls, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        feedback = _feedback(threads=[THREAD])
+        calls.gate.return_value = AlertGateResult("clear", None, feedback)  # type: ignore[arg-type]
+
+        with caplog.at_level(logging.DEBUG):
+            check_merge(_PROJECT, _BRANCH, 7, _SHA)
+
+        assert not [r for r in caplog.records if r.levelno == OUTPUT]
+
+    @pytest.mark.parametrize(
         "exc",
         [
             pytest.param(GitHubRateLimitError("limit"), id="rate_limit"),
@@ -568,15 +647,21 @@ class TestCheckMergeRealGate:
             for record in caplog.records
         )
 
-    @pytest.mark.parametrize("section", ["threads", "comments"])
-    def test_other_unavailable_sections_are_ready(
-        self, real_gate: _GateMocks, section: str
+    @pytest.mark.parametrize(
+        ("section", "reason"),
+        [
+            pytest.param("threads", "review_read_failed", id="threads"),
+            pytest.param("comments", None, id="comments"),
+        ],
+    )
+    def test_other_unavailable_section(
+        self, real_gate: _GateMocks, section: str, reason: str | None
     ) -> None:
         real_gate.pr_manager.get_pr_feedback.return_value = _feedback(
             unavailable={section: RuntimeError("boom")}
         )
 
-        assert check_merge(_PROJECT, _BRANCH, 7, _SHA).ready
+        assert check_merge(_PROJECT, _BRANCH, 7, _SHA).reason == reason
 
     @pytest.mark.parametrize(
         ("exc", "status_text"),

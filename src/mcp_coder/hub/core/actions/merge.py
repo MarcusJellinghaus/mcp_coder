@@ -3,10 +3,11 @@
 ``applies`` reads the row only (status, ``PR_CELL``, staleness, hold,
 ``SESSION_CELL.no_launch``); the repo's ``auto_merge`` is not read. ``run``
 runs the shared merge check and merge attempt (``merge_check``) at the PR's
-verified head SHA: the same head SHA guard and code-scanning alert gate as the
-bot, but no rebase and no checkout. Only ``merged`` / ``merge_failed`` write a
-label (and, for ``merge_failed``, a comment); every not-merged result is
-``ok=False`` with a fixed reason text the status bar shows.
+verified head SHA: the same head SHA guard, code-scanning alert gate and review
+rule (no unresolved thread, no standing changes-requested review, a readable
+review state) as the bot, but no rebase and no checkout. Only ``merged`` /
+``merge_failed`` write a label (and, for ``merge_failed``, a comment); every
+not-merged result is ``ok=False`` with a reason text the status bar shows.
 
 ``merge_pr`` (``MERGE_PR``) merges a PR row without an issue through the same
 chain: menu only, same-repo PRs only, and it writes no label, no comment and no
@@ -69,6 +70,8 @@ _REASON_TEXT: Mapping[str, str] = MappingProxyType(
         "alert_check_failed": "code-scanning alert check failed — not merged",
         "dirty": "PR has merge conflicts — not merged",
         "behind": "PR is behind its base — not merged",
+        "threads": "open review threads — not merged",
+        "changes_requested": "changes requested — not merged",
     }
 )
 
@@ -110,11 +113,16 @@ def _confirm(row: RowView | None) -> str | None:
 
 
 class _HubMerge(NamedTuple):
-    """Result of the hub's merge chain; reason None means merged."""
+    """Result of the hub's merge chain; reason None means merged.
+
+    ``detail`` is why the review state could not be read, for
+    ``review_read_failed``.
+    """
 
     reason: MergeReason | None
     fields: tuple[CommentField, ...] = ()
     rate_limit_reset: datetime | None = None
+    detail: str | None = None
 
 
 def _merge_chain(  # pylint: disable=too-many-return-statements
@@ -155,6 +163,8 @@ def _merge_chain(  # pylint: disable=too-many-return-statements
                 logger.warning(
                     "Auto-merge alert check failed: %s", check.detail or "unknown"
                 )
+            elif check.reason == "review_read_failed":
+                return _HubMerge("review_read_failed", detail=check.detail)
             return _HubMerge(check.reason, rate_limit_reset=check.rate_limit_reset)
         attempt = squash_merge(repo_url, pr, sha)
         if attempt.kind == "merged":
@@ -224,6 +234,8 @@ def _message(merge: _HubMerge) -> str:
         return (
             f"GitHub rate limit, resets at {utc.astimezone(UTC):%H:%M} UTC — not merged"
         )
+    if reason == "review_read_failed":
+        return f"review state could not be read: {merge.detail} — not merged"
     if reason is not None and reason in _REASON_TEXT:
         return _REASON_TEXT[reason]
     error = dict(merge.fields).get("Error")

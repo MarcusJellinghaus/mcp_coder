@@ -115,6 +115,8 @@ def test_fix_ci_output_line_set(
         "unavailable": {},
         "alerts": [],
         "skipped": {},
+        "unresolved_threads": [],
+        "changes_requested": [],
     }
     pr_manager.return_value.merge_pull_request.return_value = {
         "outcome": "merged",

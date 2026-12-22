@@ -2,11 +2,11 @@
 
 Squash-merges a branch's PR once the shared merge check in
 :mod:`mcp_coder.workflow_steps.merge_check` passes (CI really green on the
-HEAD commit, alert gate clear, PR head unchanged), with one mechanical
-rebase + retry when GitHub reports the PR ``dirty`` or ``behind``. Maps the
-neutral check and attempt results to the label the issue ends on and the
-failure comment fields. LLM-free; shared by create-pr, fix-ci and
-fix-conflict.
+HEAD commit, alert gate clear, no open review, PR head unchanged), with one
+mechanical rebase + retry when GitHub reports the PR ``dirty`` or ``behind``.
+Maps the neutral check and attempt results to the label the issue ends on,
+the failure comment fields and the exit flag. LLM-free; shared by create-pr,
+fix-ci and fix-conflict.
 """
 
 import logging
@@ -56,25 +56,41 @@ __all__ = [
 ]
 
 
+_EXIT_1_LABELS = frozenset({"pr_merge_conflict", "merge_failed"})
+"""Labels whose outcome fails the run unless ``MergeOutcome.failed`` says otherwise."""
+
+
 @dataclass(frozen=True)
 class MergeOutcome:
     """Final label of an auto-merge attempt plus comment fields for 74 / 99f.
 
     Attributes:
         label_id: Internal id of the label the issue should end on.
-        comment_fields: Fields for the failure comment; non-empty only for
-            ``merge_failed`` and ``pr_merge_conflict``.
+        comment_fields: Fields for the failure comment; non-empty for
+            ``merge_failed``, ``pr_merge_conflict`` and for ``pr_created``
+            with reason ``review_read_failed``.
         reason: Why the PR was not merged; None for ``merged`` and for the
             outcomes only the bot path produces (``failing_ci``, soft-pass
             ``pr_created``, ``pr_merge_conflict``). Excluded from equality.
         rate_limit_reset: When the GitHub rate limit resets, if known, for
             ``reason == "rate_limited"``. Excluded from equality.
+        failed: Explicit exit flag; None leaves it to the label (see
+            :attr:`exit_failure`). True for an unreadable review state, which
+            keeps ``pr_created`` but fails the run. Excluded from equality.
     """
 
     label_id: str
     comment_fields: tuple[CommentField, ...] = ()
     reason: MergeReason | None = field(default=None, compare=False)
     rate_limit_reset: datetime | None = field(default=None, compare=False)
+    failed: bool | None = field(default=None, compare=False)
+
+    @property
+    def exit_failure(self) -> bool:
+        """The explicit flag when set, else whether the label is an exit-1 label."""
+        if self.failed is not None:
+            return self.failed
+        return self.label_id in _EXIT_1_LABELS
 
 
 @log_phase("issue_resolution")
@@ -201,16 +217,18 @@ def _conflict_fields(rebase: RebaseOutcome) -> tuple[CommentField, ...]:
     )
 
 
-def _check_outcome(check: MergeCheck, sha: str | None) -> MergeOutcome:
+def _check_outcome(check: MergeCheck, number: int, sha: str | None) -> MergeOutcome:
     """Map a merge check that blocks the merge to the bot's outcome.
 
     Args:
         check: The blocking check result.
+        number: PR number, for the review log lines.
         sha: Commit the check ran on.
 
     Returns:
         ``failing_ci`` for failed CI; ``merge_failed`` for a failed alert
-        check; ``pr_created`` otherwise, with the check's reason.
+        check; ``pr_created`` otherwise, with the check's reason, plus the
+        comment fields and ``failed=True`` for an unreadable review state.
     """
     if check.reason == "ci_failed":
         logger.log(OUTPUT, "Auto-merge: CI failed on %s", sha)
@@ -226,7 +244,26 @@ def _check_outcome(check: MergeCheck, sha: str | None) -> MergeOutcome:
             (("Stage", "Auto-merge alert check"), ("Error", detail)),
             reason="alert_check_failed",
         )
-    if check.reason == "pr_changed":
+    if check.reason == "threads":
+        logger.log(
+            OUTPUT,
+            "Auto-merge: PR #%d has unresolved review threads — not merging",
+            number,
+        )
+    elif check.reason == "changes_requested":
+        logger.log(
+            OUTPUT,
+            "Auto-merge: PR #%d has a changes-requested review — not merging",
+            number,
+        )
+    elif check.reason == "review_read_failed":
+        return MergeOutcome(
+            "pr_created",
+            (("Stage", "Auto-merge review check"), ("Error", check.detail)),
+            reason="review_read_failed",
+            failed=True,
+        )
+    elif check.reason == "pr_changed":
         logger.warning("Auto-merge skipped: PR head no longer matches verified %s", sha)
     return MergeOutcome(
         "pr_created", reason=check.reason, rate_limit_reset=check.rate_limit_reset
@@ -303,7 +340,7 @@ def _merge_with_rebase(
             sha = get_latest_commit_sha(project_dir)
         check = check_merge(project_dir, branch, pr["number"], sha, wait_ci=wait_ci)
         if not check.ready or sha is None:
-            return _check_outcome(check, sha)
+            return _check_outcome(check, pr["number"], sha)
         merge = squash_merge(project_dir, pr, sha)
         if merge.kind != "refused" or rebased:
             return _attempt_outcome(merge)
@@ -331,11 +368,17 @@ def run_auto_merge(
     """Squash-merge the branch's PR once the shared merge check passes.
 
     Each attempt runs :func:`check_merge` (CI wait when no SHA is verified,
-    alert gate, head check) and then the squash merge. A refused merge on a
-    ``dirty`` / ``behind`` PR is rebased once and retried on the new HEAD.
+    alert gate, review state, head check) and then the squash merge. A refused
+    merge on a ``dirty`` / ``behind`` PR is rebased once and retried on the
+    new HEAD.
 
-    A GitHub rate limit or a 401/403 ``GithubException`` is mapped to an
-    outcome; any other exception propagates to the caller.
+    An unresolved review thread or a standing changes-requested review ends
+    on ``pr_created`` (exit 0, no comment); an unreadable review state ends on
+    ``pr_created`` with a failure comment and ``failed=True`` (exit 1).
+
+    A GitHub rate limit (also one in the review read) or a 401/403
+    ``GithubException`` is mapped to an outcome; any other exception
+    propagates to the caller.
 
     Args:
         project_dir: Path to the project directory.
