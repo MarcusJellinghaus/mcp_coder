@@ -860,6 +860,7 @@ _.configure_fix_conflict, _.configure_fix_ci, _.configure_coordinator
 _.configure_check_branch_status, _.configure_check_file_size
 _.configure_get_base_branch, _.configure_define_labels, _.configure_issue_stats
 _.configure_checkout_issue_branch, _.configure_set_status, _.configure_merge_pr
+_.configure_epic_run_hook
 _.configure_compact_diff, _.configure_config_get, _.configure_issue_timeline
 _.configure_vscodeclaude_launch, _.configure_vscodeclaude_status
 _.execute_watch, _.validate_watch, _.configure_watch

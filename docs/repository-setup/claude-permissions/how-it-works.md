@@ -130,7 +130,7 @@ Per tool call, against the merged pool (§2), first match wins:
 | Own allow list | none in frontmatter |
 | Parent `allow` rules | inherited by built-in subagents and custom agents (custom: tested) |
 | Frontmatter `hooks:` `PreToolUse` | fire only for that agent; `allow` runs a non-allow-listed tool (`git_branch`, `github_issue_set_status`) with no prompt and no bypass; exit 2 + stderr blocks, the reason reaches the agent (tested) |
-| Hook command | inline one-liner works without a script and without a `shell:` key (Git Bash); a script hook `"${CLAUDE_PROJECT_DIR}/.venv/Scripts/python.exe" "<script>"` works too (tested). YAML: [agent-permissions.md](../agent-permissions.md#the-allow-hook) |
+| Hook command | inline one-liner works without a script and without a `shell:` key (Git Bash); a script hook `"${CLAUDE_PROJECT_DIR}/.venv/Scripts/python.exe" "<script>"` works too (tested). `epic-run-operator` uses the command hook `mcp-coder gh-tool epic-run-hook`. YAML: [agent-permissions.md](../agent-permissions.md#the-allow-hook) |
 | Hooks not run | **frontmatter hooks are skipped in untrusted folders and under `-p`** (docs) → the hook's tools prompt (interactive) or are denied (`-p`) |
 | `skills:` | preloads model-invocable skills' text, not their tools — `tools:` must list them; a user-only skill is silently not preloaded (tested) |
 | Agent file changes | new file picked up mid-session after 0.5–2 min; edits only after a restart (tested) |

@@ -295,12 +295,12 @@ class TestDeploySkills:
         assert skipped == 0
 
 
-class TestMcpCoderOnlyExclusions:
-    """mcp-coder-only files are never deployed."""
+class TestSourceFiles:
+    """Tests for `_source_files` and the deploy of every source file."""
 
     @staticmethod
     def _make_source(base: Path) -> Path:
-        """Create a source dir with mcp-coder-only files next to generic ones."""
+        """Create a source dir with the epic_run files next to generic ones."""
         files_to_write = (
             "agents/epic-run-operator.md",
             "agents/other.md",
@@ -315,36 +315,25 @@ class TestMcpCoderOnlyExclusions:
             path.write_text(f"content of {rel}")
         return base
 
-    def test_excluded_files_not_deployed(self, tmp_path: Path) -> None:
-        """epic-run-operator and skills/epic_run/ stay out; neighbours deploy."""
+    def test_deploys_epic_run_files(self, tmp_path: Path) -> None:
+        """epic-run-operator and skills/epic_run/ deploy like every other file."""
         source = self._make_source(tmp_path / "source")
         project = tmp_path / "project"
         project.mkdir()
 
-        _deploy_skills(source, project)
-
-        target = project / ".claude"
-        assert not (target / "agents" / "epic-run-operator.md").exists()
-        assert not (target / "skills" / "epic_run").exists()
-        assert (target / "agents" / "other.md").exists()
-        assert (target / "skills" / "epic_runner" / "SKILL.md").exists()
-        assert (target / "knowledge_base" / "kb.md").exists()
-
-    def test_excluded_files_not_counted(self, tmp_path: Path) -> None:
-        """Excluded files count as neither added nor skipped."""
-        source = self._make_source(tmp_path / "source")
-        project = tmp_path / "project"
-        existing = project / ".claude" / "agents" / "epic-run-operator.md"
-        existing.parent.mkdir(parents=True)
-        existing.write_text("old operator")
-
         added, skipped = _deploy_skills(source, project)
 
-        assert (added, skipped) == (3, 0)
-        assert existing.read_text() == "old operator"
+        assert (added, skipped) == (6, 0)
+        target = project / ".claude"
+        for rel in (
+            "agents/epic-run-operator.md",
+            "skills/epic_run/SKILL.md",
+            "skills/epic_run/watch_list_mode.md",
+        ):
+            assert (target / rel).read_text() == f"content of {rel}"
 
-    def test_source_files_sorted_and_filtered(self, tmp_path: Path) -> None:
-        """_source_files returns sorted relative paths without excluded files."""
+    def test_source_files_sorted_without_python(self, tmp_path: Path) -> None:
+        """_source_files returns every file, sorted, without python.md."""
         source = self._make_source(tmp_path / "source")
         (source / "knowledge_base" / "python.md").write_text("python")
 
@@ -352,9 +341,12 @@ class TestMcpCoderOnlyExclusions:
 
         assert result == sorted(
             [
+                Path("agents/epic-run-operator.md"),
                 Path("agents/other.md"),
-                Path("knowledge_base/kb.md"),
+                Path("skills/epic_run/SKILL.md"),
+                Path("skills/epic_run/watch_list_mode.md"),
                 Path("skills/epic_runner/SKILL.md"),
+                Path("knowledge_base/kb.md"),
             ]
         )
 
@@ -481,8 +473,8 @@ class TestUpdateSkills:
         assert result["skills/old/SKILL.md"] == "not in source"
         assert extra.read_bytes() == b"x"
 
-    def test_excluded_file_not_in_source(self, tmp_path: Path) -> None:
-        """A target copy of an mcp-coder-only file is reported and left alone."""
+    def test_epic_run_file_overwritten(self, tmp_path: Path) -> None:
+        """A deployed `skills/epic_run/` file is refreshed like any other."""
         source = self._make_source(tmp_path / "source")
         self._write(source / "skills" / "epic_run" / "SKILL.md", b"new epic run\n")
         project = tmp_path / "project"
@@ -493,8 +485,8 @@ class TestUpdateSkills:
 
         result = _update_skills(source, project, skip_python=False, dry_run=False)
 
-        assert result["skills/epic_run/SKILL.md"] == "not in source"
-        assert dest.read_bytes() == b"old epic run\n"
+        assert result["skills/epic_run/SKILL.md"] == "overwritten"
+        assert dest.read_bytes() == b"new epic run\n"
 
     def test_skip_python_ignores_python_md(self, tmp_path: Path) -> None:
         """With skip_python, python.md is neither updated nor reported."""

@@ -1,4 +1,4 @@
-"""PreToolUse allow hook of the epic-run-operator agent.
+"""gh-tool epic-run-hook: PreToolUse allow hook of the epic-run-operator agent.
 
 Allows the agent's MCP write tools and exactly one Bash command, in one of
 three shapes:
@@ -21,11 +21,14 @@ allowed tools are never blocked. Every decision is a JSON object on stdout
 with exit 0, never exit 2.
 
 Claude Code passes the tool call as JSON on stdin; a decision is a JSON
-object on stdout. Stdlib only, so the hook runs in any Python.
+object on stdout. The agent's frontmatter hook runs this as
+``mcp-coder gh-tool epic-run-hook``, so stdout must hold only the decision
+JSON.
 """
 
 from __future__ import annotations
 
+import argparse
 import json
 import re
 import sys
@@ -116,12 +119,16 @@ def decide(payload: object) -> dict[str, object] | None:
     return DENY
 
 
-def main() -> int:
+def execute_epic_run_hook(args: argparse.Namespace) -> int:
     """Read the hook payload from stdin and print the decision, if any.
+
+    Args:
+        args: Parsed arguments; the command takes none.
 
     Returns:
         Always 0: a deny is a JSON decision on stdout, not exit 2.
     """
+    del args
     try:
         payload = json.loads(sys.stdin.buffer.read().decode("utf-8"))
     except (UnicodeDecodeError, ValueError):
@@ -132,5 +139,9 @@ def main() -> int:
     return 0
 
 
-if __name__ == "__main__":
-    sys.exit(main())
+def configure_epic_run_hook(parser: argparse.ArgumentParser) -> None:
+    """Describe the gh-tool epic-run-hook command; it takes no arguments."""
+    parser.description = (
+        "Read a Claude Code PreToolUse payload on stdin and print an allow or "
+        "deny decision as JSON, or nothing. Always exits 0."
+    )

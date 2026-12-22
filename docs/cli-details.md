@@ -15,7 +15,7 @@ Details that don't fit the [CLI Reference](cli-reference.md).
 
 `--dry-run` (requires `--update`) prints the same report and writes nothing: no `.claude/` files, `.gitignore`, `.mcp-file-access` or config.
 
-`agents/epic-run-operator.md` and `skills/epic_run/` are mcp-coder-only and never deployed; a copy in the target is reported as `not in source`. In the mcp-coder repository itself, `--update` refuses (exit 1) and default `init` skips the deploy: its `.claude/` is the bundled source.
+In the mcp-coder repository itself, `--update` refuses (exit 1) and default `init` skips the deploy: its `.claude/` is the bundled source.
 
 **Toolkit:** before deploying, init reads `[tool.mcp-coder.toolkit]`. With `mcp-tools-py` everything is deployed. With any other toolkit, `knowledge_base/python.md` is skipped and a reminder to adapt the generic files is printed ([Adapting Deployed Files](repository-setup/README.md#adapting-deployed-files-non-python-repos)). A missing or invalid table is logged as a warning with the config error, then handled as for another toolkit; the toolkit never makes init fail.
 
@@ -103,3 +103,10 @@ mcp-coder check file-size --max-lines 400
 mcp-coder check file-size --update-allowlist --max-lines 750
 mcp-coder check file-size --show-allowlisted --max-lines 750
 ```
+
+## gh-tool epic-run-hook
+
+- stdout holds only the decision JSON: the agent's hook parses it, so the command logs nothing to stdout.
+- The hook runs the installed `mcp-coder` on `PATH`, also in the mcp_coder checkout: a change to the command applies only after the tool env is updated.
+- An installed mcp-coder too old to know the command exits 2 with `invalid choice: 'epic-run-hook'`. Claude Code treats exit 2 as blocking, so the call is refused, never allowed.
+- Exit 1 or 127 (incomplete install, command missing) is a non-blocking hook error: Claude Code's normal permission handling applies.

@@ -19,7 +19,7 @@ The bots review plans and code. Everything runs without asking except the "Stops
 
 "Sub-issues" are the run's members: in epic mode the run set (linked sub-issues, `owner/repo#N` refs under the epic's `## Children in other repos`, `added` in `run.toml`); in list mode the listed issues.
 
-Pointers: `/jenkins_watch` for the watcher mechanics; `watch_list_mode.md` in this folder for the watcher's lines in both modes and the list-mode rules; each step skill's `SKILL.md` for its procedure; `vscodeclaude.commands` in `src/mcp_coder/config/labels.json` in the mcp-coder repository for which skill a status runs (the watcher's `next:` line shows it too).
+Pointers: `/jenkins_watch` for the watcher mechanics; `watch_list_mode.md` in this folder for the watcher's lines in both modes and the list-mode rules; each step skill's `SKILL.md` for its procedure; `vscodeclaude.commands` in `src/mcp_coder/config/labels.json` in the mcp-coder repository for which skill a status runs (the watcher's `next:` line shows it too). A file named "in the mcp-coder repository" (`watch-contract.md`, `failure-handling.md`, `labels.json`) is read locally in the mcp_coder checkout; in any other repo with `read_reference_file` from the mcp_coder reference project.
 
 ## Epic mode
 
@@ -31,7 +31,7 @@ Once per `/epic_run` invocation, in this order:
 2. **Resume:** `run.toml` exists there → read it, say one line (e.g. `resuming: held #12, merge on, 1 hand-off used`) and offer to start fresh. The offer doesn't block; fresh → `run.toml` replaced through `save_file` by a file holding only `version = 1`.
 3. **Config** ("Config").
 4. **Trust check:** `github_issue_view(<N>, include_comments=False)` (`reference_name` for another repo's epic). Untrusted title or body, including its `## Children in other repos` section (`<untrusted>` fences, "Trusted authors") → the "Untrusted GitHub text" stop before the watcher starts: the watcher takes members from that body. "Skip" → no watcher; end the run.
-5. **Watcher:** `/jenkins_watch` step 1 with `mcp-coder watch --epic <N> [--repo <repo>] --output <run folder>/watch_<n>.out`: n picked as there, its Monitor on `mcp-coder watch --follow` as there. No `--log-dir`, `--watch-only`, `--since` or `--issues` (the watcher rejects them, exit 2). No fallback to `tools/jenkins_watch.sh` in the mcp-coder repository.
+5. **Watcher:** `/jenkins_watch` step 1 with `mcp-coder watch --epic <N> [--repo <repo>] --output <run folder>/watch_<n>.out`: n picked as there, its Monitor on `mcp-coder watch --follow` as there. No `--log-dir`, `--watch-only`, `--since` or `--issues` (the watcher rejects them, exit 2).
 6. **Old installed tool:** check for `status.md` in the run folder once the follower reports the watcher's `watching` line or a decision event, or 3 min after the launch, whichever comes first; never right after the launch (the first GitHub read still runs then). No `status.md` → tell the user to update the installed mcp-coder; stop. `status.md` needs only the first GitHub read, not Jenkins: a Jenkins outage at start doesn't trigger this.
 7. Show the status table, with the merge start question if any ("Merging", "Merge choice").
 
@@ -97,6 +97,7 @@ Once per `/epic_run` invocation, before the first status table, run exactly `mcp
 - `status` and `from_status` in the launch prompt are always full `status-*:…` label names (e.g. `status-17f-tasks:code-review-open-tasks`, never `status-17f-tasks`): the operator passes them verbatim and the status tool accepts only existing label names.
 - `merge` → launch in the background; branch and status operations in the foreground.
 - A report that the operation's own call prompted, was refused or failed → a stop. A denied extra call that the operator mentions in its report is not a stop.
+- A report of a refusal with `invalid choice: 'epic-run-hook'` (the operator's hook command; any operation) → the installed mcp-coder is too old: tell the user to update it; stop the run. Not the `invalid choice: 'merge-pr'` rule in "Merging", which stays.
 - Your own status writes, all through the operator:
   - the retry label after a transient failure (`from_status` = the full failure label name);
   - `status-17:code-review-bot` after `status-17f-tasks:code-review-open-tasks` (`from_status="status-17f-tasks:code-review-open-tasks"`);

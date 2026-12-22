@@ -1,36 +1,16 @@
-"""Unit tests for tools/hooks/epic_run_operator_allow.py.
-
-The script is loaded by file path: ``tools/hooks/`` is not a package.
-"""
+"""Unit tests for the gh-tool epic-run-hook command."""
 
 from __future__ import annotations
 
-import importlib.util
+import argparse
 import io
 import json
 import sys
-from pathlib import Path
-from types import ModuleType
 
 import pytest
 
-_HOOK_PY = (
-    Path(__file__).resolve().parents[3]
-    / "tools"
-    / "hooks"
-    / "epic_run_operator_allow.py"
-)
-
-
-def _load() -> ModuleType:
-    spec = importlib.util.spec_from_file_location("epic_run_operator_allow", _HOOK_PY)
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-hook = _load()
+from mcp_coder.cli.commands import epic_run_hook as hook
+from mcp_coder.utils.subprocess_runner import CommandOptions, execute_subprocess
 
 _BARE = "mcp-coder gh-tool merge-pr 12"
 _MERGE_PR = f"{_BARE} > .scratch/merge_pr_12.log 2>&1"
@@ -176,7 +156,7 @@ def _run_main(
     raw: bytes, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> tuple[int, str]:
     monkeypatch.setattr(sys, "stdin", io.TextIOWrapper(io.BytesIO(raw)))
-    code = hook.main()
+    code = hook.execute_epic_run_hook(argparse.Namespace())
     return code, capsys.readouterr().out
 
 
@@ -207,3 +187,18 @@ def test_main_unreadable_input_prints_nothing(
     code, out = _run_main(raw, monkeypatch, capsys)
     assert code == 0
     assert out == ""
+
+
+def test_cli_stdout_holds_only_the_decision() -> None:
+    """The agent's hook parses stdout as JSON, so the CLI must print nothing else."""
+    # Either variable makes the CLI write a log file.
+    result = execute_subprocess(
+        [sys.executable, "-m", "mcp_coder", "gh-tool", "epic-run-hook"],
+        CommandOptions(
+            timeout_seconds=120,
+            input_data=json.dumps(_bash(_MERGE_PR)),
+            env_remove=["BUILD_URL", "MCP_CODER_PROJECT_DIR"],
+        ),
+    )
+    assert result.return_code == 0, result.stderr
+    assert json.loads(result.stdout) == hook.ALLOW
