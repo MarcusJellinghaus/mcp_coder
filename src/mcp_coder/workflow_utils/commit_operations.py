@@ -95,62 +95,58 @@ def strip_claude_footers(message: str) -> str:
     return "\n".join(out)
 
 
-def generate_commit_message_with_llm(  # pylint: disable=too-many-statements  # noqa: C901  # complexity baseline, #1891
-    project_dir: Path,
-    provider: str = "claude",
-    mcp_config: str | None = None,
-    settings_file: str | None = None,
-) -> tuple[bool, str, str | None]:
-    """Generate commit message using LLM. Returns (success, message, error).
-
-    Args:
-        project_dir: Path to the project directory
-        provider: LLM provider (e.g., 'claude')
-        mcp_config: Optional path to an MCP configuration file; forwarded to
-            prompt_llm so the call runs scoped (--mcp-config/--strict-mcp-config)
-        settings_file: Optional path to a Claude settings file; forwarded to prompt_llm
+def _stage_changes(project_dir: Path) -> str | None:
+    """Stage all changes in the repository.
 
     Returns:
-        Tuple of (success, commit_message, error_message)
+        The error message, or None when staging succeeded
     """
-    logger.debug("Generating commit message with LLM for %s", project_dir)
-
-    # Prepare environment variables for LLM
-    env_vars = prepare_llm_environment(project_dir)
-
-    # Step 1: Stage all changes
     logger.debug("Staging all changes in repository")
     try:
         if not stage_all_changes(project_dir):
             error_msg = f"Failed to stage changes in repository at {project_dir}. Check if you have write permissions and the repository is in a valid state."
             logger.error(error_msg)
-            return False, "", error_msg
+            return error_msg
     except Exception as e:  # pylint: disable=broad-exception-caught  # TODO: narrow exception type
         error_msg = f"Error staging changes: {str(e)}. Ensure the git repository is accessible and not corrupted."
         logger.error("Git staging operation failed: %s", e, exc_info=True)
-        return False, "", error_msg
+        return error_msg
+    return None
 
-    # Step 2: Get git diff
+
+def _read_staged_diff(project_dir: Path) -> tuple[str | None, str | None]:
+    """Read the diff of the staged changes.
+
+    Returns:
+        Tuple of (diff, None), or (None, error_message) when it is missing or empty
+    """
     logger.debug("Retrieving git diff for staged changes")
     try:
         git_diff = get_git_diff_for_commit(project_dir)
         if git_diff is None:
             error_msg = f"Failed to retrieve git diff from repository at {project_dir}. The repository may be in an invalid state."
             logger.error(error_msg)
-            return False, "", error_msg
+            return None, error_msg
 
         if not git_diff.strip():
             error_msg = "No changes to commit. Ensure you have modified, added, or deleted files before running commit."
             logger.warning(error_msg)
-            return False, "", error_msg
+            return None, error_msg
 
         logger.debug("Git diff retrieved successfully, %d characters", len(git_diff))
+        return git_diff, None
     except Exception as e:  # pylint: disable=broad-exception-caught  # TODO: narrow exception type
         error_msg = f"Error retrieving git diff: {str(e)}. Check if git is properly installed and the repository is accessible."
         logger.error("Git diff operation failed: %s", e, exc_info=True)
-        return False, "", error_msg
+        return None, error_msg
 
-    # Step 3: Load commit prompt template
+
+def _load_commit_prompt() -> tuple[str | None, str | None]:
+    """Load the commit message prompt template.
+
+    Returns:
+        Tuple of (prompt, None), or (None, error_message) when loading failed
+    """
     logger.debug("Loading commit message generation prompt")
     try:
         base_prompt = get_prompt(
@@ -159,16 +155,33 @@ def generate_commit_message_with_llm(  # pylint: disable=too-many-statements  # 
         logger.debug(
             "Commit prompt loaded successfully, %d characters", len(base_prompt)
         )
+        return base_prompt, None
     except FileNotFoundError as e:
         error_msg = f"Commit prompt template not found: {str(e)}. The prompts.md file may be missing or corrupted."
         logger.error("Prompt file not found: %s", e, exc_info=True)
-        return False, "", error_msg
+        return None, error_msg
     except Exception as e:  # pylint: disable=broad-exception-caught  # TODO: narrow exception type
         error_msg = f"Failed to load commit prompt template: {str(e)}. Check if the prompts.md file is readable and properly formatted."
         logger.error("Prompt loading failed: %s", e, exc_info=True)
-        return False, "", error_msg
+        return None, error_msg
 
-    # Step 4: Prepare and send LLM request
+
+def _request_commit_message(
+    project_dir: Path,
+    base_prompt: str,
+    git_diff: str,
+    *,
+    provider: str,
+    env_vars: dict[str, str],
+    mcp_config: str | None,
+    settings_file: str | None,
+) -> tuple[str | None, str | None]:
+    """Send the prompt and the diff to the LLM.
+
+    Returns:
+        Tuple of (response_text, None), or (None, error_message) when the call
+        failed or the response was empty
+    """
     logger.debug("Preparing LLM request with git diff")
     try:
         # Combine prompt with git diff
@@ -198,21 +211,29 @@ def generate_commit_message_with_llm(  # pylint: disable=too-many-statements  # 
         if not response or not response.strip():
             error_msg = "LLM returned empty or null response. The AI service may be unavailable or overloaded. Try again in a moment."
             logger.error(error_msg)
-            return False, "", error_msg
+            return None, error_msg
 
         logger.debug("LLM response received successfully, %d characters", len(response))
+        return response, None
 
     except ClaudeAPIError as e:
         # Clean error message from ClaudeAPIError - no stack trace needed
         error_msg = str(e)
         logger.error("Claude API error: %s", error_msg)
-        return False, "", error_msg
+        return None, error_msg
     except Exception as e:  # pylint: disable=broad-exception-caught  # TODO: narrow exception type
         error_msg = f"LLM communication failed: {str(e)}. Check your internet connection and API credentials. If the error persists, the AI service may be temporarily unavailable."
         logger.error("LLM request failed: %s", e, exc_info=True)
-        return False, "", error_msg
+        return None, error_msg
 
-    # Step 5: Parse and validate LLM response
+
+def _validate_commit_message(response: str) -> tuple[str | None, str | None]:
+    """Parse the LLM response into a commit message and validate it.
+
+    Returns:
+        Tuple of (commit_message, None), or (None, error_message) when the
+        message is empty or invalid
+    """
     logger.debug("Parsing LLM response into commit message")
     try:
         commit_message, _ = parse_llm_commit_response(response)
@@ -223,7 +244,7 @@ def generate_commit_message_with_llm(  # pylint: disable=too-many-statements  # 
         if not commit_message or not commit_message.strip():
             error_msg = "LLM generated an empty commit message. The AI may not have understood the changes. Try modifying your changes or running the command again."
             logger.error(error_msg)
-            return False, "", error_msg
+            return None, error_msg
 
         # Basic validation of commit message format
         lines = commit_message.split("\n")  # Don't strip the whole message first
@@ -239,15 +260,68 @@ def generate_commit_message_with_llm(  # pylint: disable=too-many-statements  # 
         if not first_line:
             error_msg = "LLM generated a commit message with empty first line. This is invalid for git commits."
             logger.error(error_msg)
-            return False, "", error_msg
+            return None, error_msg
 
         logger.debug("Successfully generated commit message: %s", first_line)
-        return True, commit_message, None
+        return commit_message, None
 
     except Exception as e:  # pylint: disable=broad-exception-caught  # TODO: narrow exception type
         error_msg = f"Error parsing LLM response: {str(e)}. The AI response may be in an unexpected format."
         logger.error("Response parsing failed: %s", e, exc_info=True)
-        return False, "", error_msg
+        return None, error_msg
+
+
+def generate_commit_message_with_llm(
+    project_dir: Path,
+    provider: str = "claude",
+    mcp_config: str | None = None,
+    settings_file: str | None = None,
+) -> tuple[bool, str, str | None]:
+    """Generate commit message using LLM. Returns (success, message, error).
+
+    Args:
+        project_dir: Path to the project directory
+        provider: LLM provider (e.g., 'claude')
+        mcp_config: Optional path to an MCP configuration file; forwarded to
+            prompt_llm so the call runs scoped (--mcp-config/--strict-mcp-config)
+        settings_file: Optional path to a Claude settings file; forwarded to prompt_llm
+
+    Returns:
+        Tuple of (success, commit_message, error_message)
+    """
+    logger.debug("Generating commit message with LLM for %s", project_dir)
+
+    # Prepare environment variables for LLM
+    env_vars = prepare_llm_environment(project_dir)
+
+    error = _stage_changes(project_dir)
+    if error is not None:
+        return False, "", error
+
+    git_diff, error = _read_staged_diff(project_dir)
+    if git_diff is None:
+        return False, "", error
+
+    base_prompt, error = _load_commit_prompt()
+    if base_prompt is None:
+        return False, "", error
+
+    response, error = _request_commit_message(
+        project_dir,
+        base_prompt,
+        git_diff,
+        provider=provider,
+        env_vars=env_vars,
+        mcp_config=mcp_config,
+        settings_file=settings_file,
+    )
+    if response is None:
+        return False, "", error
+
+    commit_message, error = _validate_commit_message(response)
+    if commit_message is None:
+        return False, "", error
+    return True, commit_message, None
 
 
 def parse_llm_commit_response(response: str | None) -> tuple[str, str | None]:
