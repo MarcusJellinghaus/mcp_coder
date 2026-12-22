@@ -401,3 +401,32 @@ def test_bundled_catalogue_attention() -> None:
     assert merge_failed.attention == "dark_red"
     assert pr_created.attention is None
     assert merge_conflict.attention == "yellow"
+
+
+def test_by_id_returns_the_status() -> None:
+    info = catalogue_from_config(CONFIG).by_id("implementing")
+    assert info.name == "status-06:implementing"
+
+
+def test_by_id_unknown_raises_key_error() -> None:
+    with pytest.raises(KeyError, match="no_such_id"):
+        catalogue_from_config(CONFIG).by_id("no_such_id")
+
+
+def test_promotes_to_read_from_config() -> None:
+    config = minimal_labels_config()
+    config["workflow_labels"][0]["promotes_to"] = "status-02:awaiting-planning"
+    config["workflow_labels"][0]["promotes_to_when_blocked"] = "status-03:planning"
+    catalogue = catalogue_from_config(config)
+    created = catalogue.statuses["status-01:created"]
+    assert created.promotes_to == "status-02:awaiting-planning"
+    assert created.promotes_to_when_blocked == "status-03:planning"
+    planning = catalogue.statuses["status-03:planning"]
+    assert planning.promotes_to is None
+    assert planning.promotes_to_when_blocked is None
+
+
+def test_bundled_catalogue_promotions_of_created() -> None:
+    created = load_label_catalogue().statuses["status-01:created"]
+    assert created.promotes_to == "status-02:awaiting-planning"
+    assert created.promotes_to_when_blocked == "status-01b:analysed-awaiting-blocker"

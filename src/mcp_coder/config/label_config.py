@@ -515,6 +515,10 @@ class StatusInfo:
     bots_follow_up: bool = False
     # labels.json vscodeclaude.commands, in file order
     commands: tuple[str, ...] = ()
+    # labels.json "promotes_to": label name /approve moves to; None when unset
+    promotes_to: str | None = None
+    # labels.json "promotes_to_when_blocked": /approve target while a blocker is open
+    promotes_to_when_blocked: str | None = None
 
 
 @dataclass(frozen=True)
@@ -537,6 +541,17 @@ class LabelCatalogue:
     def status(self, name: str) -> StatusInfo | None:
         """Return the workflow label with this name; ``None`` if unknown."""
         return self.statuses.get(name)
+
+    def by_id(self, internal_id: str) -> StatusInfo:
+        """Return the workflow label with this internal id.
+
+        Raises:
+            KeyError: If no workflow label has ``internal_id``.
+        """
+        for info in self.statuses.values():
+            if info.internal_id == internal_id:
+                return info
+        raise KeyError(internal_id)
 
     def ignore_label(self, name: str) -> IgnoreLabel | None:
         """Return the ignore label matching ``name``, ignoring case (``lower()``).
@@ -602,6 +617,8 @@ def _status_info(entry: Mapping[str, Any]) -> StatusInfo:
         flow=entry.get("flow"),
         bots_follow_up=entry.get("bots_follow_up", False),
         commands=tuple(commands),
+        promotes_to=entry.get("promotes_to"),
+        promotes_to_when_blocked=entry.get("promotes_to_when_blocked"),
     )
 
 

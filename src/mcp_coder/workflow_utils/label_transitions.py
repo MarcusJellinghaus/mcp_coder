@@ -8,11 +8,7 @@ import logging
 import time
 from pathlib import Path
 
-from mcp_coder.config.label_config import (
-    build_label_lookups,
-    get_labels_config_path,
-    load_labels_config,
-)
+from mcp_coder.config.label_config import load_label_catalogue
 from mcp_coder.mcp_workspace_git import (
     extract_issue_number_from_branch,
     get_current_branch_name,
@@ -48,7 +44,7 @@ def update_workflow_label(
 ) -> bool:
     """Workflow state machine transition.
 
-    Reads labels.json via label_config, resolves internal_ids to label names,
+    Reads the label catalogue, resolves internal_ids to label names,
     then delegates to issue_manager.transition_issue_label().
 
     Non-blocking except for rate limits, which raise ``GitHubRateLimitError``.
@@ -124,31 +120,23 @@ def update_workflow_label(
             ):
                 return False
 
-        # Step 4: Load label config and build lookups
-        config_path = get_labels_config_path()
-        label_config = load_labels_config(config_path)
-        label_lookups = build_label_lookups(label_config)
+        # Step 4: Load the label catalogue
+        labels = load_label_catalogue()
 
         # Step 5: Lookup actual label names from internal IDs
-        from_label_name = label_lookups["id_to_name"].get(from_label_id)
-        to_label_name = label_lookups["id_to_name"].get(to_label_id)
-
-        if not from_label_name:
+        try:
+            from_label_name = labels.by_id(from_label_id).name
+            to_label_name = labels.by_id(to_label_id).name
+        except KeyError as exc:
+            available = [info.internal_id for info in labels.statuses.values()]
             logger.error(
-                f"Label ID '{from_label_id}' not found in configuration. "
-                f"Available IDs: {list(label_lookups['id_to_name'].keys())}"
-            )
-            return False
-
-        if not to_label_name:
-            logger.error(
-                f"Label ID '{to_label_id}' not found in configuration. "
-                f"Available IDs: {list(label_lookups['id_to_name'].keys())}"
+                f"Label ID '{exc.args[0]}' not found in configuration. "
+                f"Available IDs: {available}"
             )
             return False
 
         # Step 6: Delegate label mutation to the config-free primitive.
-        labels_to_clear = label_lookups["all_names"] - {to_label_name}
+        labels_to_clear = set(labels.statuses) - {to_label_name}
         success = issue_manager.transition_issue_label(
             issue_number, to_label_name, labels_to_clear
         )

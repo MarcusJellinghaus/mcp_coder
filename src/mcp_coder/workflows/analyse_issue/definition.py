@@ -7,11 +7,7 @@ constants without an import cycle.
 import dataclasses
 import logging
 
-from mcp_coder.config.label_config import (
-    build_label_lookups,
-    get_labels_config_path,
-    load_labels_config,
-)
+from mcp_coder.config.label_config import load_label_catalogue
 from mcp_coder.mcp_workspace_github import IssueManager
 from mcp_coder.workflow_utils.runtime import RunContext, WorkflowDefinition
 
@@ -58,8 +54,7 @@ COMMAND_TARGET_LABEL_IDS: dict[str, str] = {
 
 def busy_label_name(label_id: str) -> str:
     """Return the GitHub label name of the busy label ``label_id`` from labels.json."""
-    lookups = build_label_lookups(load_labels_config(get_labels_config_path()))
-    return lookups["id_to_name"][label_id]
+    return load_label_catalogue().by_id(label_id).name
 
 
 def still_busy(run: RunContext) -> bool:

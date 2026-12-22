@@ -10,7 +10,6 @@ from mcp_coder.mcp_workspace_github import GitHubRateLimitError
 from mcp_coder.utils.log_utils import OUTPUT
 from tests.workflows.pr_health._review_comments_helpers import (
     ASSESS,
-    MOCK_REVIEW_LABELS_CONFIG,
     _warning_messages,
 )
 from tests.workflows.pr_health.test_checks import (
@@ -43,10 +42,6 @@ def _setup_alerts(
         ``(issue_manager, pr_cache)``.
     """
     issue_manager, _, pr_cache = _setup(monkeypatch)
-    monkeypatch.setattr(
-        "mcp_coder.workflow_utils.label_transitions.load_labels_config",
-        lambda *a, **k: MOCK_REVIEW_LABELS_CONFIG,
-    )
     return issue_manager, pr_cache
 
 

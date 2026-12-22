@@ -16,11 +16,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from mcp_coder.config.label_config import (
-    build_label_lookups,
-    get_labels_config_path,
-    load_labels_config,
-)
+from mcp_coder.config.label_config import load_label_catalogue
 from mcp_coder.utils.log_utils import OUTPUT
 from mcp_coder.workflow_steps.rebase import LlmRebaseStats, RebaseOutcome
 from mcp_coder.workflow_steps.rebase import engine as rebase_module
@@ -88,9 +84,7 @@ def _end_lines(caplog: pytest.LogCaptureFixture) -> list[str]:
 
 
 def _label_name(label_id: str) -> str:
-    lookups = build_label_lookups(load_labels_config(get_labels_config_path()))
-    name: str = lookups["id_to_name"][label_id]
-    return name
+    return load_label_catalogue().by_id(label_id).name
 
 
 def _label_line(to_label_id: str = "pr_created") -> str:

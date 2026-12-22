@@ -10,13 +10,7 @@ more comment read.
 import logging
 from dataclasses import dataclass
 
-from mcp_coder.config.label_config import (
-    build_label_lookups,
-    get_labels_config_path,
-    get_promotions,
-    load_label_catalogue,
-    load_labels_config,
-)
+from mcp_coder.config.label_config import load_label_catalogue
 from mcp_coder.mcp_workspace_github import (
     CommentData,
     IssueData,
@@ -130,13 +124,14 @@ def approval_targets() -> tuple[str, str]:
     Raises:
         ValueError: If the success label has no blocked promotion target.
     """
-    config = load_labels_config(get_labels_config_path())
-    lookups = build_label_lookups(config)
-    name = lookups["id_to_name"][SUCCESS_LABEL_ID]
-    _, to_name, blocked_name = next(p for p in get_promotions(config) if p[0] == name)
-    if blocked_name is None:
-        raise ValueError(f"{name} has no promotes_to_when_blocked")
-    return lookups["name_to_id"][to_name], lookups["name_to_id"][blocked_name]
+    labels = load_label_catalogue()
+    current = labels.by_id(SUCCESS_LABEL_ID)
+    if current.promotes_to is None or current.promotes_to_when_blocked is None:
+        raise ValueError(f"{current.name} has no promotes_to_when_blocked")
+    return (
+        labels.statuses[current.promotes_to].internal_id,
+        labels.statuses[current.promotes_to_when_blocked].internal_id,
+    )
 
 
 def approval_line(
@@ -254,10 +249,9 @@ def check_approval(  # pylint: disable=too-many-arguments,too-many-locals
         ``(final label ID, approval line)``; ``(None, None)`` when the status
         changed during the run, so no label is set.
     """
-    config = load_labels_config(get_labels_config_path())
-    lookups = build_label_lookups(config)
-    busy_name = lookups["id_to_name"][run.definition.busy_label_id]
-    status_labels = [n for n in written["labels"] if n in lookups["all_names"]]
+    labels = load_label_catalogue()
+    busy_name = labels.by_id(run.definition.busy_label_id).name
+    status_labels = [n for n in written["labels"] if n in labels.statuses]
 
     facts = ApprovalFacts(
         status_unchanged=written["state"] == "open" and status_labels == [busy_name],
@@ -267,7 +261,7 @@ def check_approval(  # pylint: disable=too-many-arguments,too-many-locals
             run, written["number"], answers, last_read_id, trusted
         ),
         title_unchanged=written["title"] == start["title"],
-        is_epic=load_label_catalogue().has_epic_label(written["labels"]),
+        is_epic=labels.has_epic_label(written["labels"]),
         blocked_by_open=written.get("blocked_by_open"),
         author_trusted=is_trusted_author(
             written["user"], written["author_association"], trusted
@@ -282,7 +276,7 @@ def check_approval(  # pylint: disable=too-many-arguments,too-many-locals
         if decision.label_id == blocked_id
         else None
     )
-    label_name = lookups["id_to_name"].get(decision.label_id or "", "")
+    label_name = labels.by_id(decision.label_id).name if decision.label_id else ""
     if decision.label_id is None:
         logger.log(OUTPUT, "Issue #%d: status changed; no label set", written["number"])
     else:

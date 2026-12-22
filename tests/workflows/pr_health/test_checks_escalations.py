@@ -6,11 +6,7 @@ import pytest
 
 from mcp_coder.mcp_workspace_github import IssueData
 from mcp_coder.workflows.pr_health.checks import check_pr_health
-from tests.workflows.pr_health._review_comments_helpers import (
-    MOCK_REVIEW_LABELS_CONFIG,
-)
 from tests.workflows.pr_health.test_checks import (
-    MOCK_CI_LABELS_CONFIG,
     REPO_CONFIG,
     _make_pr_issue,
     _setup,
@@ -24,23 +20,6 @@ ALERT: dict[str, Any] = {
     "path": "src/x.py",
     "line": 1,
 }
-
-MOCK_ESCALATION_LABELS_CONFIG: dict[str, Any] = {
-    "workflow_labels": MOCK_CI_LABELS_CONFIG["workflow_labels"]
-    + [
-        label
-        for label in MOCK_REVIEW_LABELS_CONFIG["workflow_labels"]
-        if label["internal_id"] == "pr_review_comments"
-    ],
-    "ignore_labels": [],
-}
-
-
-def _patch_labels(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(
-        "mcp_coder.workflow_utils.label_transitions.load_labels_config",
-        lambda *a, **k: MOCK_ESCALATION_LABELS_CONFIG,
-    )
 
 
 class TestCheckPrHealthEscalations:
@@ -75,7 +54,6 @@ class TestCheckPrHealthEscalations:
     ) -> None:
         """A successful label update maps the issue number to the target label."""
         _, _, pr_cache = _setup(monkeypatch)
-        _patch_labels(monkeypatch)
         getattr(pr_cache, attribute).return_value = value
 
         result = check_pr_health("test-repo", REPO_CONFIG, [_make_pr_issue(999)])
@@ -87,7 +65,6 @@ class TestCheckPrHealthEscalations:
     ) -> None:
         """A detected conflict whose label update fails is not reported."""
         issue_manager, _, pr_cache = _setup(monkeypatch)
-        _patch_labels(monkeypatch)
         pr_cache.mergeable_state.return_value = "dirty"
         issue_manager.transition_issue_label.return_value = False
 
@@ -111,7 +88,6 @@ class TestCheckPrHealthEscalations:
     ) -> None:
         """No status-10 issue or a setup failure returns an empty mapping."""
         _setup(monkeypatch)
-        _patch_labels(monkeypatch)
 
         result = check_pr_health("test-repo", repo_config, [issue])
 

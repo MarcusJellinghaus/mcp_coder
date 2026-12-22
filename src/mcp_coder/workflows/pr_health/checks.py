@@ -7,12 +7,7 @@ label change.
 
 import logging
 
-from ...config.label_config import (
-    build_label_lookups,
-    get_labels_config_path,
-    load_label_catalogue,
-    load_labels_config,
-)
+from ...config.label_config import load_label_catalogue
 from ...mcp_workspace_github import (
     BranchLookupCache,
     IssueBranchManager,
@@ -126,7 +121,6 @@ def check_pr_health(
         status-10 issues, or setup failed.
     """
     try:
-        labels_config = load_labels_config(get_labels_config_path())
         labels = load_label_catalogue()
         pr_issues = [
             issue
@@ -141,7 +135,8 @@ def check_pr_health(
         issue_manager = IssueManager(repo_url=repo_url)
         branch_cache = BranchLookupCache.load(IssueBranchManager(repo_url=repo_url))
         pr_cache = PullRequestCache.load(PullRequestManager(repo_url=repo_url))
-        label_names = build_label_lookups(labels_config)["id_to_name"]
+        review_label_name = labels.by_id("pr_review_comments").name
+        created_label_name = labels.by_id("pr_created").name
         trusted = get_trusted_commenters()
     except Exception as exc:  # pylint: disable=broad-exception-caught  # non-blocking by design
         raise_if_rate_limited(exc)
@@ -156,8 +151,8 @@ def check_pr_health(
                 branch_cache=branch_cache,
                 pr_cache=pr_cache,
                 trusted=trusted,
-                review_label_name=label_names["pr_review_comments"],
-                created_label_name=label_names["pr_created"],
+                review_label_name=review_label_name,
+                created_label_name=created_label_name,
                 first_hit_only=True,
             )
             if health.branch is None:
@@ -168,7 +163,7 @@ def check_pr_health(
                     issue,
                     issue_manager,
                     target,
-                    label_names[target],
+                    labels.by_id(target).name,
                     repo_name,
                     escalated=escalated,
                 )

@@ -11,6 +11,7 @@ from unittest.mock import Mock, patch
 
 import pytest
 
+from mcp_coder.config.label_config import catalogue_from_config
 from mcp_coder.mcp_workspace_github import (
     ClosingPRRef,
     GithubException,
@@ -31,6 +32,7 @@ MOCK_LABELS_CONFIG: dict[str, Any] = {
             "color": "bfdbfe",
             "description": "Code being written",
             "category": "bot_busy",
+            "default": True,
         },
         {
             "internal_id": "code_review",
@@ -56,6 +58,7 @@ MOCK_LABELS_CONFIG: dict[str, Any] = {
     ],
     "ignore_labels": [],
 }
+MOCK_CATALOGUE = catalogue_from_config(MOCK_LABELS_CONFIG)
 
 
 @pytest.fixture
@@ -100,8 +103,8 @@ class TestLabelTransitions:
         with (
             patch.object(IssueManager, "_get_repository", return_value=mock_github),
             patch(
-                "mcp_coder.workflow_utils.label_transitions.load_labels_config",
-                return_value=MOCK_LABELS_CONFIG,
+                "mcp_coder.workflow_utils.label_transitions.load_label_catalogue",
+                return_value=MOCK_CATALOGUE,
             ),
             patch.object(
                 IssueBranchManager,
@@ -141,8 +144,8 @@ class TestLabelTransitions:
         with (
             patch.object(IssueManager, "_get_repository", return_value=mock_github),
             patch(
-                "mcp_coder.workflow_utils.label_transitions.load_labels_config",
-                return_value=MOCK_LABELS_CONFIG,
+                "mcp_coder.workflow_utils.label_transitions.load_label_catalogue",
+                return_value=MOCK_CATALOGUE,
             ),
             patch(
                 "mcp_coder.workflow_utils.label_transitions.get_current_branch_name",
@@ -166,8 +169,8 @@ class TestLabelTransitions:
         with (
             patch.object(IssueManager, "_get_repository", return_value=mock_github),
             patch(
-                "mcp_coder.workflow_utils.label_transitions.load_labels_config",
-                return_value=MOCK_LABELS_CONFIG,
+                "mcp_coder.workflow_utils.label_transitions.load_label_catalogue",
+                return_value=MOCK_CATALOGUE,
             ),
             patch.object(
                 IssueBranchManager,
@@ -207,8 +210,8 @@ class TestLabelTransitions:
         with (
             patch.object(IssueManager, "_get_repository", return_value=mock_github),
             patch(
-                "mcp_coder.workflow_utils.label_transitions.load_labels_config",
-                return_value=MOCK_LABELS_CONFIG,
+                "mcp_coder.workflow_utils.label_transitions.load_label_catalogue",
+                return_value=MOCK_CATALOGUE,
             ),
             patch.object(
                 IssueBranchManager,
@@ -246,8 +249,8 @@ class TestLabelTransitions:
         with (
             patch.object(IssueManager, "_get_repository", return_value=mock_github),
             patch(
-                "mcp_coder.workflow_utils.label_transitions.load_labels_config",
-                return_value=MOCK_LABELS_CONFIG,
+                "mcp_coder.workflow_utils.label_transitions.load_label_catalogue",
+                return_value=MOCK_CATALOGUE,
             ),
             patch.object(
                 IssueBranchManager,
@@ -280,8 +283,8 @@ class TestLabelTransitions:
         with (
             patch.object(IssueManager, "_get_repository", return_value=mock_github),
             patch(
-                "mcp_coder.workflow_utils.label_transitions.load_labels_config",
-                return_value=MOCK_LABELS_CONFIG,
+                "mcp_coder.workflow_utils.label_transitions.load_label_catalogue",
+                return_value=MOCK_CATALOGUE,
             ),
             patch.object(
                 IssueBranchManager,
@@ -315,8 +318,8 @@ class TestLabelTransitions:
         with (
             patch.object(IssueManager, "_get_repository", return_value=mock_github),
             patch(
-                "mcp_coder.workflow_utils.label_transitions.load_labels_config",
-                return_value=MOCK_LABELS_CONFIG,
+                "mcp_coder.workflow_utils.label_transitions.load_label_catalogue",
+                return_value=MOCK_CATALOGUE,
             ),
             patch.object(
                 IssueBranchManager,
@@ -347,8 +350,8 @@ class TestLabelTransitions:
         with (
             patch.object(IssueManager, "_get_repository", return_value=mock_github),
             patch(
-                "mcp_coder.workflow_utils.label_transitions.load_labels_config",
-                return_value=MOCK_LABELS_CONFIG,
+                "mcp_coder.workflow_utils.label_transitions.load_label_catalogue",
+                return_value=MOCK_CATALOGUE,
             ),
             patch.object(
                 IssueBranchManager,
@@ -383,8 +386,8 @@ class TestLabelTransitions:
         with (
             patch.object(IssueManager, "_get_repository", return_value=mock_github),
             patch(
-                "mcp_coder.workflow_utils.label_transitions.load_labels_config",
-                return_value=MOCK_LABELS_CONFIG,
+                "mcp_coder.workflow_utils.label_transitions.load_label_catalogue",
+                return_value=MOCK_CATALOGUE,
             ),
             patch.object(
                 IssueManager, "transition_issue_label", side_effect=rate_limit
@@ -407,8 +410,8 @@ class TestLabelTransitions:
         with (
             patch.object(IssueManager, "_get_repository", return_value=mock_github),
             patch(
-                "mcp_coder.workflow_utils.label_transitions.load_labels_config",
-                return_value=MOCK_LABELS_CONFIG,
+                "mcp_coder.workflow_utils.label_transitions.load_label_catalogue",
+                return_value=MOCK_CATALOGUE,
             ),
             patch.object(
                 IssueBranchManager,
@@ -445,8 +448,8 @@ class TestLabelTransitions:
         with (
             patch.object(IssueManager, "_get_repository", return_value=mock_github),
             patch(
-                "mcp_coder.workflow_utils.label_transitions.load_labels_config",
-                return_value=MOCK_LABELS_CONFIG,
+                "mcp_coder.workflow_utils.label_transitions.load_label_catalogue",
+                return_value=MOCK_CATALOGUE,
             ),
             patch.object(
                 IssueBranchManager,
@@ -485,8 +488,8 @@ class TestLabelTransitions:
         with (
             patch.object(IssueManager, "_get_repository", return_value=mock_github),
             patch(
-                "mcp_coder.workflow_utils.label_transitions.load_labels_config",
-                return_value=MOCK_LABELS_CONFIG,
+                "mcp_coder.workflow_utils.label_transitions.load_label_catalogue",
+                return_value=MOCK_CATALOGUE,
             ),
             patch.object(
                 IssueBranchManager,
@@ -520,8 +523,8 @@ class TestLabelTransitions:
         with (
             patch.object(IssueManager, "_get_repository", return_value=mock_github),
             patch(
-                "mcp_coder.workflow_utils.label_transitions.load_labels_config",
-                return_value=MOCK_LABELS_CONFIG,
+                "mcp_coder.workflow_utils.label_transitions.load_label_catalogue",
+                return_value=MOCK_CATALOGUE,
             ),
             patch.object(IssueManager, "transition_issue_label", return_value=False),
         ):
@@ -542,8 +545,8 @@ class TestLabelTransitions:
         """
         with (
             patch(
-                "mcp_coder.workflow_utils.label_transitions.load_labels_config",
-                return_value=MOCK_LABELS_CONFIG,
+                "mcp_coder.workflow_utils.label_transitions.load_label_catalogue",
+                return_value=MOCK_CATALOGUE,
             ),
             patch.object(
                 IssueManager, "transition_issue_label", return_value=True
@@ -573,8 +576,8 @@ class TestLabelTransitions:
         with (
             patch.object(IssueManager, "_get_repository", return_value=mock_github),
             patch(
-                "mcp_coder.workflow_utils.label_transitions.load_labels_config",
-                return_value=MOCK_LABELS_CONFIG,
+                "mcp_coder.workflow_utils.label_transitions.load_label_catalogue",
+                return_value=MOCK_CATALOGUE,
             ),
             patch.object(
                 IssueBranchManager,
@@ -600,6 +603,60 @@ class TestLabelTransitions:
             labels_to_clear = call_args[0][2]
             assert "status-06:implementing" in labels_to_clear
             assert "status-07:code-review" not in labels_to_clear
+
+
+class TestLabelLookup:
+    """Label ids are resolved through the catalogue; failures return False."""
+
+    @pytest.mark.parametrize(
+        ("from_id", "to_id", "missing"),
+        [
+            ("unknown_from", "code_review", "unknown_from"),
+            ("implementing", "unknown_to", "unknown_to"),
+        ],
+        ids=["from", "to"],
+    )
+    def test_unknown_id_logs_available_ids(
+        self,
+        caplog: pytest.LogCaptureFixture,
+        from_id: str,
+        to_id: str,
+        missing: str,
+    ) -> None:
+        """An unknown id is logged with the configured ids; no label change."""
+        manager = Mock()
+        with patch(
+            "mcp_coder.workflow_utils.label_transitions.load_label_catalogue",
+            return_value=MOCK_CATALOGUE,
+        ):
+            result = update_workflow_label(
+                manager, from_id, to_id, validated_issue_number=123
+            )
+
+        assert result is False
+        manager.transition_issue_label.assert_not_called()
+        expected = (
+            f"Label ID '{missing}' not found in configuration. Available IDs: "
+            "['implementing', 'code_review', 'planning', 'plan_review']"
+        )
+        assert expected in caplog.text
+
+    def test_broken_label_file_returns_false(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """A catalogue that fails to load is logged and returns False."""
+        manager = Mock()
+        with patch(
+            "mcp_coder.workflow_utils.label_transitions.load_label_catalogue",
+            side_effect=ValueError("broken rule"),
+        ):
+            result = update_workflow_label(
+                manager, "implementing", "code_review", validated_issue_number=123
+            )
+
+        assert result is False
+        manager.transition_issue_label.assert_not_called()
+        assert "Unexpected error updating workflow label: broken rule" in caplog.text
 
 
 class TestBranchManagerConstruction:

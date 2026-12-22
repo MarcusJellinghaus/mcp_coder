@@ -9,11 +9,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from mcp_coder.config.label_config import (
-    build_label_lookups,
-    get_labels_config_path,
-    load_labels_config,
-)
+from mcp_coder.config.label_config import load_label_catalogue
 from mcp_coder.utils.log_utils import OUTPUT
 from mcp_coder.utils.toolkit import ActionResult, Finding
 from mcp_coder.workflow_steps.ci_polling import _short_sha
@@ -672,9 +668,7 @@ def test_implement_output_line_set(
         rc = run_implement_workflow(tmp_path, "claude", update_issue_labels=True)
 
     assert rc == 0
-    names = build_label_lookups(load_labels_config(get_labels_config_path()))[
-        "id_to_name"
-    ]
+    labels = load_label_catalogue()
     lines = _output_lines(caplog)
     assert lines == [
         "Tracker: 2 steps, 1 done, 1 open",
@@ -687,8 +681,8 @@ def test_implement_output_line_set(
         "Checks passed after 1 fix turns",
         "Implement: CI check",
         f"CI_PASSED: Pipeline succeeded (sha: {_short_sha(_SHA)})",
-        f"Successfully updated issue #1508 label: {names['implementing']}"
-        f" → {names['code_review']}",
+        f"Successfully updated issue #1508 label: "
+        f"{labels.by_id('implementing').name} → {labels.by_id('code_review').name}",
         "Implement workflow completed successfully! Processed 1 task(s) in 1m 5s.",
     ]
     sections = [line for line in lines if SECTION_PATTERN.search(line)]

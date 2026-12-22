@@ -7,11 +7,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from mcp_coder.config.label_config import (
-    build_label_lookups,
-    get_labels_config_path,
-    load_labels_config,
-)
+from mcp_coder.config.label_config import load_label_catalogue
 from mcp_coder.llm.interface import LLMTimeoutError
 from mcp_coder.mcp_workspace_github import (
     BodyTrust,
@@ -44,8 +40,12 @@ ISSUE_NUMBER = 42
 FULL_NAME = "Owner/Repo"
 SECRET = "SECRET-BODY-TEXT"
 
-_LOOKUPS = build_label_lookups(load_labels_config(get_labels_config_path()))
-ID_TO_NAME = _LOOKUPS["id_to_name"]
+LABELS = load_label_catalogue()
+
+
+def _name(label_id: str) -> str:
+    return LABELS.by_id(label_id).name
+
 
 DRAFT = """## Summary
 
@@ -70,7 +70,7 @@ def _issue(**overrides: Any) -> IssueData:
         "title": "Issue title",
         "body": f"Body {SECRET}",
         "state": "open",
-        "labels": [ID_TO_NAME["created"]],
+        "labels": [_name("created")],
         "assignees": [],
         "user": "alice",
         "created_at": None,
@@ -157,7 +157,7 @@ class TestClaimIssue:
         label_update: MagicMock,
         label_id: str,
     ) -> None:
-        issue = _issue(labels=[ID_TO_NAME[label_id], "enhancement"])
+        issue = _issue(labels=[_name(label_id), "enhancement"])
         manager.get_issue_or_raise.return_value = issue
 
         assert steps.claim_issue(tmp_path, ISSUE_NUMBER, BUSY_LABEL_ID) is issue
@@ -173,8 +173,8 @@ class TestClaimIssue:
         "issue",
         [
             _issue(state="closed"),
-            _issue(labels=[ID_TO_NAME["implementing"]]),
-            _issue(labels=[ID_TO_NAME["created"], ID_TO_NAME["issue_your_turn"]]),
+            _issue(labels=[_name("implementing")]),
+            _issue(labels=[_name("created"), _name("issue_your_turn")]),
             _issue(labels=[]),
         ],
         ids=["closed", "wrong_status", "two_status_labels", "no_status_label"],
