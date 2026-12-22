@@ -28,3 +28,29 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-22
+
+**Findings**:
+
+`pr_info/steps/step_8.md:14` — high — Step 8 can't finish green as written. `tests/workflows/fix_ci/test_output_lines.py` (lines 113–117) runs the real alert gate with feedback that has only `unavailable`, `alerts` and `skipped`. Once `check_merge` calls `review_block`, `feedback["unresolved_threads"]` raises `KeyError`, `run_auto_merge` re-raises it and the fix-ci output test fails. Add the file to WHERE and TESTS and give its feedback dict the `unresolved_threads` and `changes_requested` keys.
+`pr_info/steps/step_8.md:75` — high — The TESTS item leaves out `tests/workflow_steps/test_merge_alerts.py`. Its case `test_other_unavailable_sections_merge` (parametrized over `threads` and `comments`, line 379) expects an unreadable `threads` section to merge, which breaks the new rule. Step 7 rewrites that case through `run_auto_merge` or `check_merge`; step 8 must flip the `threads` variant to `review_read_failed` (no merge) and keep `comments` → merge. Add the file to WHERE and TESTS.
+`pr_info/steps/step_6.md:38` — medium — The new hub chain drops warnings the hub path logs today through `run_auto_merge`: the alert-check failure with its detail, 409, 429, the `dirty`/`behind` skip, "Auto-merge failed: …" from `_failed`, and the head-mismatch skip. `_HubMerge` has no detail field until step 8, so after step 6 the reason for a failed alert check appears in no hub log. This contradicts `summary.md:65` ("log lines … stay"). Name the warnings `_merge_chain` keeps, at least the alert-check-failed detail, or narrow the summary's claim to the bot.
+`pr_info/steps/step_4.md:80` — medium — `is_real_green` moves to `merge_check.py`, but its tests in `tests/workflow_steps/test_merge.py` (which imports `is_real_green`) aren't moved. Step 4 moves the other helper tests to `test_merge_check.py` so tests mirror the source layout. Move the `is_real_green` tests there too.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_8.md, add tests/workflows/fix_ci/test_output_lines.py to WHERE and TESTS. In that file, add the `unresolved_threads` and `changes_requested` keys to the feedback dict the real alert gate uses (lines 113–117), so `review_block` does not raise KeyError once `check_merge` calls it.
+- In pr_info/steps/step_8.md, add tests/workflow_steps/test_merge_alerts.py to WHERE and TESTS. In the rewritten `test_other_unavailable_sections_merge` case, the `threads` variant must now expect `review_read_failed` (no merge); the `comments` variant still expects a merge.
+- In pr_info/steps/step_6.md (around line 38), list the warnings `_merge_chain` keeps logging on the hub path: the alert-check failure with its detail, 409, 429, the dirty/behind skip, the 'Auto-merge failed: …' line from `_failed`, and the head-mismatch skip. The hub must keep logging the reason a merge failed or was skipped, as summary.md:65 says. If `_HubMerge` needs a detail field for this, add it in step 6, not step 8.
+- In pr_info/steps/step_4.md (around line 80), move the `is_real_green` tests from tests/workflow_steps/test_merge.py into test_merge_check.py together with the other moved helper tests, and update the import.
+
+**Changes**:
+
+applied
+applied
+applied
+applied
+applied
