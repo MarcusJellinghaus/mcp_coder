@@ -15,19 +15,28 @@ import re
 from pathlib import Path
 
 from ...mcp_workspace_git import list_remote_branches
-from ...mcp_workspace_github import PRFeedback, PullRequestData, PullRequestManager
+from ...mcp_workspace_github import PullRequestData, PullRequestManager
 from ...utils.repo_config import resolve_repo_url
-from ...workflow_steps.merge import check_ci_on_sha, pr_head_sha, squash_merge
 from ...workflow_steps.merge_alerts import run_alert_gate
+from ...workflow_steps.merge_check import (
+    READY_STATES,
+    check_ci_on_sha,
+    pr_head_sha,
+    review_block,
+    squash_merge,
+)
 from ...workflow_steps.rebase import poll_mergeable_state
 from ...workflow_utils.github_target import Target, manager_kwargs
-from ...workflow_utils.rate_limit import as_rate_limit
 from ...workflows.utils import resolve_project_dir
 from ..shared_args import add_project_dir_arg
 
 logger = logging.getLogger(__name__)
 
-_READY_STATES = frozenset({"clean", "has_hooks"})
+_REVIEW_TOKENS = {
+    "threads": "threads",
+    "changes_requested": "changes-requested",
+    "review_read_failed": "review-read-failed",
+}
 
 
 def _find_pr(target: Target, issue_number: int) -> PullRequestData | str:
@@ -87,37 +96,6 @@ def _find_pr(target: Target, issue_number: int) -> PullRequestData | str:
     return prs[0]
 
 
-def _review_token(feedback: PRFeedback) -> str | None:
-    """Judge the review state of one ``get_pr_feedback`` read.
-
-    Alert sections are ignored; the alert gate judges those.
-
-    Args:
-        feedback: Result of ``get_pr_feedback``.
-
-    Returns:
-        A refusal token, or None when the review state allows the merge.
-
-    Raises:
-        GitHubRateLimitError: If the threads or comments read hit a rate limit.
-    """  # noqa: DOC502 - raised as a variable, type not visible to ruff
-    unavailable = feedback["unavailable"]
-    for section in ("threads", "comments"):
-        exc = unavailable.get(section)
-        if exc is not None:
-            rate_limit = as_rate_limit(exc)
-            if rate_limit is not None:
-                raise rate_limit from exc
-    if "threads" in unavailable:
-        logger.warning("Review threads could not be read: %s", unavailable["threads"])
-        return "review-read-failed"
-    if feedback["unresolved_threads"]:
-        return "threads"
-    if feedback["changes_requested"]:
-        return "changes-requested"
-    return None
-
-
 def _mergeable_token(state: str | None) -> str | None:
     """Map GitHub's mergeable_state to a refusal token.
 
@@ -128,7 +106,7 @@ def _mergeable_token(state: str | None) -> str | None:
         None when the PR is ready to merge, else the refusal token.
     """
     state = state or "unknown"
-    if state in _READY_STATES:
+    if state in READY_STATES:
         return None
     if state in ("dirty", "behind"):
         return state
@@ -164,11 +142,11 @@ def _decide(  # pylint: disable=too-many-return-statements
     if pr["draft"]:
         return "refused: draft"
 
-    token = _review_token(
+    block = review_block(
         PullRequestManager(**manager_kwargs(target)).get_pr_feedback(number)
     )
-    if token is not None:
-        return f"refused: {token}"
+    if block is not None:
+        return f"refused: {_REVIEW_TOKENS[block]}"
 
     verdict = check_ci_on_sha(target, branch, sha)
     if verdict == "failed":
@@ -192,21 +170,22 @@ def _decide(  # pylint: disable=too-many-return-statements
 
     # The gate always reads feedback before a "clear" verdict.
     assert gate.feedback is not None  # noqa: S101  # nosec B101
-    token = _review_token(gate.feedback)
-    if token is not None:
-        return f"refused: {token}"
+    block = review_block(gate.feedback)
+    if block is not None:
+        return f"refused: {_REVIEW_TOKENS[block]}"
 
     if pr_head_sha(target, branch) != sha:
         logger.warning("PR #%d head moved away from %s", number, sha)
         return "refused: head-moved"
 
-    result = squash_merge(target, pr, sha)
-    if result["outcome"] == "merged":
+    attempt = squash_merge(target, pr, sha)
+    result = attempt.result
+    if attempt.kind == "merged":
         return f"merged PR #{number} for issue #{issue_number} into {pr['base_branch']}"
-    if result["status"] == 409:
+    if attempt.kind == "pr_changed":
         logger.warning("Merge refused, head moved: %s", result["message"])
         return "refused: head-moved"
-    if result["status"] == 429:
+    if attempt.kind == "rate_limited":
         raise RuntimeError(f"GitHub returned 429 on merge: {result['message']}")
     logger.warning("Merge refused: %s", result["message"])
     return f"refused: merge-refused:{result['status'] or 'error'}"

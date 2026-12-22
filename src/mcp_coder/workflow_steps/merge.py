@@ -11,24 +11,25 @@ import logging
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
-from typing import Literal
 
 from mcp_coder.mcp_workspace_git import (
     extract_issue_number_from_branch,
     get_latest_commit_sha,
 )
 from mcp_coder.mcp_workspace_github import (
-    CIResultsManager,
-    CIStatusData,
     GithubException,
     IssueBranchManager,
     MergeResult,
-    PullRequestData,
-    PullRequestManager,
 )
 from mcp_coder.utils.log_utils import OUTPUT
-from mcp_coder.workflow_steps.ci_polling import _poll_for_ci_completion
 from mcp_coder.workflow_steps.merge_alerts import run_alert_gate
+from mcp_coder.workflow_steps.merge_check import (
+    MergeReason,
+    check_ci_on_sha,
+    find_single_pr,
+    pr_head_sha,
+    squash_merge,
+)
 from mcp_coder.workflow_steps.rebase import (
     BRANCH_MOVED_NEXT_STEP,
     RebaseOutcome,
@@ -38,7 +39,7 @@ from mcp_coder.workflow_steps.rebase import (
 )
 from mcp_coder.workflow_utils.branch_linkage import is_branch_linked_to_issue
 from mcp_coder.workflow_utils.failure_handling import CommentField, exception_summary
-from mcp_coder.workflow_utils.github_target import Target, manager_kwargs
+from mcp_coder.workflow_utils.github_target import Target
 from mcp_coder.workflow_utils.phase_log import log_phase
 from mcp_coder.workflow_utils.rate_limit import as_rate_limit, log_rate_limit_stop
 
@@ -46,25 +47,9 @@ logger = logging.getLogger(__name__)
 
 __all__ = [
     "MergeOutcome",
-    "MergeReason",
-    "check_ci_on_sha",
-    "is_real_green",
-    "pr_head_sha",
     "resolve_merge_issue_number",
     "run_auto_merge",
-    "squash_merge",
 ]
-
-MergeReason = Literal[
-    "pr_changed",
-    "alerts_open",
-    "alert_check_failed",
-    "rate_limited",
-    "dirty",
-    "behind",
-    "merge_failed",
-]
-CiVerdict = Literal["green", "failed", "soft"]
 
 
 @dataclass(frozen=True)
@@ -86,47 +71,6 @@ class MergeOutcome:
     comment_fields: tuple[CommentField, ...] = ()
     reason: MergeReason | None = field(default=None, compare=False)
     rate_limit_reset: datetime | None = field(default=None, compare=False)
-
-
-def is_real_green(
-    ci_status: CIStatusData | None, ci_ok: bool, expected_sha: str | None
-) -> bool:
-    """Return True only for a passed CI run on exactly ``expected_sha``.
-
-    Args:
-        ci_status: CI status from ``_poll_for_ci_completion`` (None = no CI found).
-        ci_ok: Success flag from ``_poll_for_ci_completion``.
-        expected_sha: Commit that must have been checked.
-
-    Returns:
-        True when CI passed and the run's ``commit_sha`` equals ``expected_sha``.
-    """
-    return (
-        ci_status is not None
-        and ci_ok
-        and expected_sha is not None
-        and ci_status.get("run", {}).get("commit_sha") == expected_sha
-    )
-
-
-def check_ci_on_sha(target: Target, branch: str, sha: str | None) -> CiVerdict:
-    """Wait for CI on ``branch`` and judge the run on ``sha``. Logs nothing.
-
-    Args:
-        target: Project directory or GitHub repo URL.
-        branch: Branch whose CI runs are polled.
-        sha: Commit that must have been checked.
-
-    Returns:
-        ``failed`` for a finished, failed run; ``green`` for a passed run on
-        exactly ``sha``; ``soft`` otherwise (no run, or not on ``sha``).
-    """
-    status, ok = _poll_for_ci_completion(
-        CIResultsManager(**manager_kwargs(target)), branch, expected_sha=sha
-    )
-    if status is not None and not ok:
-        return "failed"
-    return "green" if is_real_green(status, ok, sha) else "soft"
 
 
 @log_phase("issue_resolution")
@@ -162,20 +106,6 @@ def resolve_merge_issue_number(project_dir: Path, branch: str) -> int | None:
         )
         return None
     return number
-
-
-def pr_head_sha(target: Target, branch: str) -> str | None:
-    """Re-read the branch's PR and return its head SHA.
-
-    Args:
-        target: Project directory or GitHub repo URL.
-        branch: Head branch of the PR.
-
-    Returns:
-        The single open PR's ``head_sha``, or None when not exactly one PR.
-    """
-    prs = PullRequestManager(**manager_kwargs(target)).find_pull_request_by_head(branch)
-    return prs[0]["head_sha"] if len(prs) == 1 else None
 
 
 def _failed(
@@ -288,29 +218,6 @@ def _check_alert_gate(target: Target, pr_number: int, sha: str) -> MergeOutcome 
     return None
 
 
-def squash_merge(target: Target, pr: PullRequestData, sha: str) -> MergeResult:
-    """Squash-merge ``pr`` with the SHA guard and log the attempt.
-
-    Args:
-        target: Project directory or GitHub repo URL.
-        pr: The PR to merge.
-        sha: Commit the PR head must still be at.
-
-    Returns:
-        The library's merge result, unchanged.
-    """
-    logger.log(OUTPUT, "Auto-merge: squash-merging PR #%d at %s", pr["number"], sha)
-    result = PullRequestManager(**manager_kwargs(target)).merge_pull_request(
-        pr["number"],
-        "squash",
-        sha=sha,
-        commit_title=f"{pr['title']} (#{pr['number']})",
-    )
-    if result["outcome"] == "merged":
-        logger.log(OUTPUT, "Auto-merge: PR #%d merged", pr["number"])
-    return result
-
-
 @log_phase("auto_merge")
 def run_auto_merge(  # pylint: disable=too-many-return-statements  # noqa: C901  # complexity baseline, #1891
     target: Target, branch: str, *, verified_sha: str | None = None
@@ -348,18 +255,9 @@ def run_auto_merge(  # pylint: disable=too-many-return-statements  # noqa: C901 
             raise ValueError("repo-URL mode needs verified_sha")
         extra = (("Branch", f"{branch} @ {verified_sha[:7]}"),)
     try:
-        prs = PullRequestManager(**manager_kwargs(target)).find_pull_request_by_head(
-            branch
-        )
-        if len(prs) != 1 or not prs[0]["head_sha"]:
-            logger.warning(
-                "Auto-merge skipped: expected one open PR with a head SHA for %s, "
-                "found %d",
-                branch,
-                len(prs),
-            )
+        pr = find_single_pr(target, branch)
+        if pr is None:
             return MergeOutcome("pr_created", reason="pr_changed")
-        pr = prs[0]
         if url_mode:
             extra += (("PR", f"#{pr['number']}"),)
         sha = verified_sha
@@ -387,7 +285,7 @@ def run_auto_merge(  # pylint: disable=too-many-return-statements  # noqa: C901 
             if blocked is not None:
                 return blocked
 
-            result = squash_merge(target, pr, sha)
+            result = squash_merge(target, pr, sha).result
             if result["outcome"] == "merged":
                 return MergeOutcome("merged")
             if result["outcome"] == "error" and result["status"] == 429:

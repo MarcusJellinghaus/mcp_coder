@@ -16,6 +16,7 @@ from mcp_coder.workflow_steps.merge import (
 )
 
 _MODULE = "mcp_coder.workflow_steps.merge"
+_CHECK = "mcp_coder.workflow_steps.merge_check"
 _ALERTS = "mcp_coder.workflow_steps.merge_alerts"
 URL = "https://github.com/o/r"
 _BRANCH = "123-feature"
@@ -69,9 +70,9 @@ class Mocks:
 
 _LOCAL_ONLY = (
     "get_latest_commit_sha",
-    "_poll_for_ci_completion",
     "rebase_and_push_or_reset",
 )
+_CHECK_LOCAL_ONLY = ("_poll_for_ci_completion",)
 
 
 @pytest.fixture(name="mocks")
@@ -81,9 +82,10 @@ def _mocks() -> Iterator[Mocks]:
     pr_manager.merge_pull_request.return_value = _merge("merged", 200)
     pr_manager.get_pr_feedback.return_value = _feedback()
     local_only = {name: MagicMock(name=name) for name in _LOCAL_ONLY}
+    check_local_only = {name: MagicMock(name=name) for name in _CHECK_LOCAL_ONLY}
     with (
         patch(
-            f"{_MODULE}.PullRequestManager", return_value=pr_manager
+            f"{_CHECK}.PullRequestManager", return_value=pr_manager
         ) as pr_manager_cls,
         patch(f"{_ALERTS}.PullRequestManager", pr_manager_cls),
         patch(f"{_ALERTS}.CIResultsManager") as ci_manager_cls,
@@ -91,8 +93,15 @@ def _mocks() -> Iterator[Mocks]:
         patch(f"{_ALERTS}._wait_for_code_scanning", return_value=None),
         patch(f"{_ALERTS}.time.sleep"),
         patch.multiple(_MODULE, **local_only),
+        patch.multiple(_CHECK, **check_local_only),
     ):
-        yield Mocks(pr_manager, pr_manager_cls, ci_manager_cls, poll, local_only)
+        yield Mocks(
+            pr_manager,
+            pr_manager_cls,
+            ci_manager_cls,
+            poll,
+            local_only | check_local_only,
+        )
 
 
 def _github_error(status: int) -> GithubException:

@@ -1,0 +1,224 @@
+"""Merge check and merge attempt shared by auto-merge, the hub and merge-pr.
+
+Holds the pieces the three merge callers share: the PR lookup, the CI verdict
+on one commit, the review judgement, the head re-read and the squash-merge
+call. Results are neutral (a reason or an attempt kind); no labels, no
+comments. Callers map them to their own outcomes.
+"""
+
+import logging
+from dataclasses import dataclass
+from typing import Literal
+
+from mcp_coder.mcp_workspace_github import (
+    CIResultsManager,
+    CIStatusData,
+    MergeResult,
+    PRFeedback,
+    PullRequestData,
+    PullRequestManager,
+)
+from mcp_coder.utils.log_utils import OUTPUT
+from mcp_coder.workflow_steps.ci_polling import _poll_for_ci_completion
+from mcp_coder.workflow_utils.github_target import Target, manager_kwargs
+from mcp_coder.workflow_utils.rate_limit import as_rate_limit
+
+logger = logging.getLogger(__name__)
+
+__all__ = [
+    "READY_STATES",
+    "AttemptKind",
+    "CiVerdict",
+    "MergeAttempt",
+    "MergeReason",
+    "check_ci_on_sha",
+    "find_single_pr",
+    "is_real_green",
+    "pr_head_sha",
+    "review_block",
+    "squash_merge",
+]
+
+MergeReason = Literal[
+    "pr_changed",
+    "alerts_open",
+    "alert_check_failed",
+    "rate_limited",
+    "dirty",
+    "behind",
+    "merge_failed",
+    "threads",
+    "changes_requested",
+    "review_read_failed",
+]
+CiVerdict = Literal["green", "failed", "soft"]
+AttemptKind = Literal["merged", "pr_changed", "rate_limited", "refused", "error"]
+
+READY_STATES: frozenset[str] = frozenset({"clean", "has_hooks"})
+
+
+@dataclass(frozen=True)
+class MergeAttempt:
+    """One squash-merge call: neutral kind plus the library's result.
+
+    Attributes:
+        kind: ``merged``; ``pr_changed`` for HTTP 409; ``rate_limited`` for
+            HTTP 429; ``refused`` for any other refusal; ``error`` otherwise.
+        result: The library's merge result, unchanged.
+    """
+
+    kind: AttemptKind
+    result: MergeResult
+
+
+def is_real_green(
+    ci_status: CIStatusData | None, ci_ok: bool, expected_sha: str | None
+) -> bool:
+    """Return True only for a passed CI run on exactly ``expected_sha``.
+
+    Args:
+        ci_status: CI status from ``_poll_for_ci_completion`` (None = no CI found).
+        ci_ok: Success flag from ``_poll_for_ci_completion``.
+        expected_sha: Commit that must have been checked.
+
+    Returns:
+        True when CI passed and the run's ``commit_sha`` equals ``expected_sha``.
+    """
+    return (
+        ci_status is not None
+        and ci_ok
+        and expected_sha is not None
+        and ci_status.get("run", {}).get("commit_sha") == expected_sha
+    )
+
+
+def check_ci_on_sha(target: Target, branch: str, sha: str | None) -> CiVerdict:
+    """Wait for CI on ``branch`` and judge the run on ``sha``. Logs nothing.
+
+    Args:
+        target: Project directory or GitHub repo URL.
+        branch: Branch whose CI runs are polled.
+        sha: Commit that must have been checked.
+
+    Returns:
+        ``failed`` for a finished, failed run; ``green`` for a passed run on
+        exactly ``sha``; ``soft`` otherwise (no run, or not on ``sha``).
+    """
+    status, ok = _poll_for_ci_completion(
+        CIResultsManager(**manager_kwargs(target)), branch, expected_sha=sha
+    )
+    if status is not None and not ok:
+        return "failed"
+    return "green" if is_real_green(status, ok, sha) else "soft"
+
+
+def find_single_pr(target: Target, branch: str) -> PullRequestData | None:
+    """Look up the branch's single open PR with a head SHA.
+
+    Args:
+        target: Project directory or GitHub repo URL.
+        branch: Head branch of the PR.
+
+    Returns:
+        The PR, or None (with a warning) when there is not exactly one open
+        PR or it has no head SHA.
+    """
+    prs = PullRequestManager(**manager_kwargs(target)).find_pull_request_by_head(branch)
+    if len(prs) != 1 or not prs[0]["head_sha"]:
+        logger.warning(
+            "Auto-merge skipped: expected one open PR with a head SHA for %s, found %d",
+            branch,
+            len(prs),
+        )
+        return None
+    return prs[0]
+
+
+def pr_head_sha(target: Target, branch: str) -> str | None:
+    """Re-read the branch's PR and return its head SHA.
+
+    Args:
+        target: Project directory or GitHub repo URL.
+        branch: Head branch of the PR.
+
+    Returns:
+        The single open PR's ``head_sha``, or None when not exactly one PR.
+    """
+    prs = PullRequestManager(**manager_kwargs(target)).find_pull_request_by_head(branch)
+    return prs[0]["head_sha"] if len(prs) == 1 else None
+
+
+def review_block(feedback: PRFeedback) -> MergeReason | None:
+    """Judge the review state of one ``get_pr_feedback`` read.
+
+    Alert sections are ignored; the alert gate judges those. An unreadable
+    comments section alone does not block: the threads carry the review state.
+
+    Args:
+        feedback: Result of ``get_pr_feedback``.
+
+    Returns:
+        ``review_read_failed``, ``threads`` or ``changes_requested``; None
+        when the review state allows the merge.
+
+    Raises:
+        GitHubRateLimitError: If the threads or comments read hit a rate limit.
+    """  # noqa: DOC502 - raised as a variable, type not visible to ruff
+    unavailable = feedback["unavailable"]
+    for section in ("threads", "comments"):
+        exc = unavailable.get(section)
+        if exc is not None:
+            rate_limit = as_rate_limit(exc)
+            if rate_limit is not None:
+                raise rate_limit from exc
+    if "threads" in unavailable:
+        logger.warning("Review threads could not be read: %s", unavailable["threads"])
+        return "review_read_failed"
+    if feedback["unresolved_threads"]:
+        return "threads"
+    if feedback["changes_requested"]:
+        return "changes_requested"
+    return None
+
+
+def _attempt_kind(result: MergeResult) -> AttemptKind:
+    """Classify one merge result.
+
+    Args:
+        result: The library's merge result.
+
+    Returns:
+        The neutral attempt kind.
+    """
+    if result["outcome"] == "merged":
+        return "merged"
+    if result["status"] == 409:
+        return "pr_changed"
+    if result["status"] == 429:
+        return "rate_limited"
+    if result["outcome"] == "refused":
+        return "refused"
+    return "error"
+
+
+def squash_merge(target: Target, pr: PullRequestData, sha: str) -> MergeAttempt:
+    """Squash-merge ``pr`` with the SHA guard and log the attempt.
+
+    Args:
+        target: Project directory or GitHub repo URL.
+        pr: The PR to merge.
+        sha: Commit the PR head must still be at.
+
+    Returns:
+        The attempt's kind and the library's merge result, unchanged.
+    """
+    logger.log(OUTPUT, "Auto-merge: squash-merging PR #%d at %s", pr["number"], sha)
+    result = PullRequestManager(**manager_kwargs(target)).merge_pull_request(
+        pr["number"],
+        "squash",
+        sha=sha,
+        commit_title=f"{pr['title']} (#{pr['number']})",
+    )
+    if result["outcome"] == "merged":
+        logger.log(OUTPUT, "Auto-merge: PR #%d merged", pr["number"])
+    return MergeAttempt(_attempt_kind(result), result)

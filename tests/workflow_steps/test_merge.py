@@ -12,7 +12,6 @@ from mcp_coder.mcp_workspace_github import GithubException, GitHubRateLimitError
 from mcp_coder.utils.log_utils import OUTPUT
 from mcp_coder.workflow_steps.merge import (
     MergeOutcome,
-    is_real_green,
     resolve_merge_issue_number,
     run_auto_merge,
 )
@@ -23,6 +22,7 @@ from mcp_coder.workflow_steps.rebase import (
 )
 
 _MODULE = "mcp_coder.workflow_steps.merge"
+_CHECK = "mcp_coder.workflow_steps.merge_check"
 _REBASE = "mcp_coder.workflow_steps.rebase.git_only"
 _PROJECT = Path("/fake/project")
 _BRANCH = "123-feature"
@@ -74,12 +74,12 @@ def _mocks() -> Iterator[Mocks]:
     # One HEAD reader for both modules keeps side_effect sequences in call order.
     latest_sha = MagicMock(return_value=_SHA)
     with (
-        patch(f"{_MODULE}.PullRequestManager", return_value=pr_manager),
-        patch(f"{_MODULE}.CIResultsManager") as ci_cls,
+        patch(f"{_CHECK}.PullRequestManager", return_value=pr_manager),
+        patch(f"{_CHECK}.CIResultsManager") as ci_cls,
         patch(f"{_MODULE}.get_latest_commit_sha", latest_sha),
         patch(f"{_REBASE}.get_latest_commit_sha", latest_sha),
         patch(
-            f"{_MODULE}._poll_for_ci_completion", return_value=(_green(), True)
+            f"{_CHECK}._poll_for_ci_completion", return_value=(_green(), True)
         ) as poll_ci,
         patch(f"{_MODULE}.poll_mergeable_state", return_value="dirty") as poll_state,
         patch(
@@ -103,31 +103,6 @@ def _mocks() -> Iterator[Mocks]:
 
 def _fields(outcome: MergeOutcome) -> dict[str, str | None]:
     return dict(outcome.comment_fields)
-
-
-class TestIsRealGreen:
-    """is_real_green requires a green run for exactly the expected commit."""
-
-    @pytest.mark.parametrize(
-        ("ci_status", "ci_ok", "expected_sha", "expected"),
-        [
-            pytest.param(_green(), True, _SHA, True, id="green_on_sha"),
-            pytest.param(None, True, _SHA, False, id="soft_pass"),
-            pytest.param(_green(), False, _SHA, False, id="red"),
-            pytest.param(_green(_NEW_SHA), True, _SHA, False, id="other_sha"),
-            pytest.param(_green(None), True, _SHA, False, id="run_without_sha"),
-            pytest.param({}, True, _SHA, False, id="no_run"),
-            pytest.param(_green(), True, None, False, id="no_expected_sha"),
-        ],
-    )
-    def test_is_real_green(
-        self,
-        ci_status: dict[str, Any] | None,
-        ci_ok: bool,
-        expected_sha: str | None,
-        expected: bool,
-    ) -> None:
-        assert is_real_green(ci_status, ci_ok, expected_sha) is expected  # type: ignore[arg-type]
 
 
 class TestResolveMergeIssueNumber:

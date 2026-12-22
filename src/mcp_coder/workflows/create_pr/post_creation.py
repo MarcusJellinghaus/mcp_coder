@@ -17,7 +17,8 @@ from mcp_coder.mcp_workspace_git import get_current_branch_name, get_latest_comm
 from mcp_coder.mcp_workspace_github import CIResultsManager
 from mcp_coder.utils.log_utils import OUTPUT
 from mcp_coder.workflow_steps.ci_polling import _poll_for_ci_completion
-from mcp_coder.workflow_steps.merge import is_real_green, run_auto_merge
+from mcp_coder.workflow_steps.merge import run_auto_merge
+from mcp_coder.workflow_steps.merge_check import is_real_green
 from mcp_coder.workflow_steps.merge_finish import finish_auto_merge
 from mcp_coder.workflow_steps.notices import post_branch_moved_notice
 from mcp_coder.workflow_steps.rebase import (

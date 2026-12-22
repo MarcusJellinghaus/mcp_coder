@@ -22,6 +22,7 @@ PhaseLines = Callable[[], list[dict[str, str]]]
 
 _REBASE = "mcp_coder.workflow_steps.rebase.git_only"
 _MERGE = "mcp_coder.workflow_steps.merge"
+_CHECK = "mcp_coder.workflow_steps.merge_check"
 _ALERTS = "mcp_coder.workflow_steps.merge_alerts"
 _PR_DESC = "mcp_coder.workflow_steps.pr_description"
 
@@ -110,7 +111,7 @@ class TestMergePhases:
         """No open PR for the branch logs one ``auto_merge`` pair, ``ok``."""
         manager = MagicMock()
         manager.find_pull_request_by_head.return_value = []
-        with patch(f"{_MERGE}.PullRequestManager", return_value=manager):
+        with patch(f"{_CHECK}.PullRequestManager", return_value=manager):
             outcome = run_auto_merge(tmp_path, "feature")
 
         assert outcome.label_id == "pr_created"

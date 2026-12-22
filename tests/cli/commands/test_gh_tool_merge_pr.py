@@ -14,6 +14,7 @@ from requests.exceptions import RetryError
 from mcp_coder.cli.commands.merge_pr import execute_merge_pr
 from mcp_coder.mcp_workspace_github import GithubException
 from mcp_coder.workflow_steps.merge_alerts import AlertGateResult
+from mcp_coder.workflow_steps.merge_check import AttemptKind, MergeAttempt
 
 _MODULE = "mcp_coder.cli.commands.merge_pr"
 _PROJECT = Path("/test/project")
@@ -96,6 +97,15 @@ def _merge_result(
     }
 
 
+def _attempt(
+    kind: AttemptKind = "merged",
+    outcome: str = "merged",
+    status: int | None = 200,
+    message: str = "merged",
+) -> MergeAttempt:
+    return MergeAttempt(kind, _merge_result(outcome, status, message))  # type: ignore[arg-type]
+
+
 def _github_error(status: int) -> GithubException:
     return GithubException(status, {"message": "nope"}, None)
 
@@ -146,7 +156,7 @@ def _mocks() -> Iterator[Mocks]:
         ) as gate,
         patch(f"{_MODULE}.poll_mergeable_state", return_value="clean") as poll,
         patch(f"{_MODULE}.pr_head_sha", return_value=_SHA) as head_sha,
-        patch(f"{_MODULE}.squash_merge", return_value=_merge_result()) as merge,
+        patch(f"{_MODULE}.squash_merge", return_value=_attempt()) as merge,
     ):
         yield Mocks(
             resolve=resolve,
@@ -267,9 +277,11 @@ def _head_moved(m: Mocks) -> None:
     m.head_sha.return_value = _OTHER_SHA
 
 
-def _merge(outcome: str, status: int | None) -> Callable[[Mocks], None]:
+def _merge(
+    kind: AttemptKind, outcome: str, status: int | None
+) -> Callable[[Mocks], None]:
     def mutate(m: Mocks) -> None:
-        m.merge.return_value = _merge_result(outcome, status, message="refused")
+        m.merge.return_value = _attempt(kind, outcome, status, message="refused")
 
     return mutate
 
@@ -312,12 +324,23 @@ def _merge(outcome: str, status: int | None) -> Callable[[Mocks], None]:
         ),
         pytest.param(_second_read_threads, "threads", False, id="second-read-threads"),
         pytest.param(_head_moved, "head-moved", False, id="head-moved-recheck"),
-        pytest.param(_merge("refused", 409), "head-moved", True, id="head-moved-409"),
         pytest.param(
-            _merge("refused", 405), "merge-refused:405", True, id="merge-refused-405"
+            _merge("pr_changed", "refused", 409),
+            "head-moved",
+            True,
+            id="head-moved-409",
         ),
         pytest.param(
-            _merge("error", None), "merge-refused:error", True, id="merge-refused-err"
+            _merge("refused", "refused", 405),
+            "merge-refused:405",
+            True,
+            id="merge-refused-405",
+        ),
+        pytest.param(
+            _merge("error", "error", None),
+            "merge-refused:error",
+            True,
+            id="merge-refused-err",
         ),
     ],
 )
@@ -382,7 +405,7 @@ def _gate_raises(m: Mocks) -> None:
         pytest.param(_rate_limit_in("comments"), id="rate-limit-comments"),
         pytest.param(_gate_rate_limited, id="gate-rate-limited"),
         pytest.param(_gate_raises, id="gate-raises"),
-        pytest.param(_merge("error", 429), id="merge-429"),
+        pytest.param(_merge("rate_limited", "error", 429), id="merge-429"),
     ],
 )
 def test_error(

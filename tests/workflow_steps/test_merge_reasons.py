@@ -17,6 +17,7 @@ from mcp_coder.workflow_steps.merge import (
 from mcp_coder.workflow_steps.rebase import RebaseOutcome
 
 _MODULE = "mcp_coder.workflow_steps.merge"
+_CHECK = "mcp_coder.workflow_steps.merge_check"
 _ALERTS = "mcp_coder.workflow_steps.merge_alerts"
 _REBASE = "mcp_coder.workflow_steps.rebase.git_only"
 _PROJECT = Path("/fake/project")
@@ -63,10 +64,10 @@ def _pr_manager() -> Iterator[MagicMock]:
     pr_manager.merge_pull_request.return_value = _merge("merged", 200)
     pr_manager.get_pr_feedback.return_value = _feedback()
     with (
-        patch(f"{_MODULE}.PullRequestManager", return_value=pr_manager),
-        patch(f"{_MODULE}.CIResultsManager"),
+        patch(f"{_CHECK}.PullRequestManager", return_value=pr_manager),
+        patch(f"{_CHECK}.CIResultsManager"),
         patch(f"{_MODULE}.get_latest_commit_sha", return_value=_SHA),
-        patch(f"{_MODULE}._poll_for_ci_completion", return_value=(None, True)),
+        patch(f"{_CHECK}._poll_for_ci_completion", return_value=(None, True)),
         patch(f"{_MODULE}.poll_mergeable_state", return_value="blocked"),
         patch(f"{_REBASE}.get_latest_commit_sha", return_value=_SHA),
         patch(
@@ -218,7 +219,7 @@ class TestRunAutoMergeReasons:
                 f"{_REBASE}.attempt_rebase_and_push",
                 return_value=RebaseOutcome("conflict", "main"),
             ),
-            patch(f"{_MODULE}._poll_for_ci_completion", return_value=ci_result),
+            patch(f"{_CHECK}._poll_for_ci_completion", return_value=ci_result),
         ):
             outcome = run_auto_merge(_PROJECT, _BRANCH, verified_sha=verified)
 

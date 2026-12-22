@@ -43,9 +43,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 4: New module `merge_check.py` — moved helpers, `MergeReason`, `find_single_pr`, `review_block`, `squash_merge` → `MergeAttempt` — [step_4.md](./steps/step_4.md)
 
-- [ ] Implementation (tests + production code)
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code)
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 5: Shared merge check `check_merge`; `merge-pr` uses it — [step_5.md](./steps/step_5.md)
 

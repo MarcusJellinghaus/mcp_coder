@@ -21,6 +21,7 @@ from mcp_coder.workflow_steps.merge_alerts import AlertGateResult, run_alert_gat
 from mcp_coder.workflow_steps.rebase import RebaseOutcome
 
 _MODULE = "mcp_coder.workflow_steps.merge"
+_CHECK = "mcp_coder.workflow_steps.merge_check"
 _ALERTS = "mcp_coder.workflow_steps.merge_alerts"
 _REBASE = "mcp_coder.workflow_steps.rebase.git_only"
 _PROJECT = Path("/fake/project")
@@ -107,14 +108,14 @@ def _mocks() -> Iterator[Mocks]:
     # One HEAD reader for both modules keeps side_effect sequences in call order.
     latest_sha = MagicMock(return_value=_SHA)
     with (
-        patch(f"{_MODULE}.PullRequestManager", return_value=pr_manager) as pr_cls,
+        patch(f"{_CHECK}.PullRequestManager", return_value=pr_manager) as pr_cls,
         patch(f"{_ALERTS}.PullRequestManager", pr_cls),
-        patch(f"{_MODULE}.CIResultsManager") as ci_cls,
+        patch(f"{_CHECK}.CIResultsManager") as ci_cls,
         patch(f"{_ALERTS}.CIResultsManager", ci_cls),
         patch(f"{_MODULE}.get_latest_commit_sha", latest_sha),
         patch(f"{_REBASE}.get_latest_commit_sha", latest_sha),
         patch(
-            f"{_MODULE}._poll_for_ci_completion",
+            f"{_CHECK}._poll_for_ci_completion",
             return_value=(_run(), True),
         ) as poll_ci,
         patch(f"{_MODULE}.poll_mergeable_state", return_value="dirty"),
