@@ -1,6 +1,6 @@
 ---
 name: epic-run-operator
-description: Runs one privileged operation for /epic_run — merge-pr, a branch switch or delete, or a status write. Launched by /epic_run; mcp-coder repository only.
+description: Runs one privileged operation for /epic_run — merge-pr, a branch switch or delete, or a status write. Launched by /epic_run.
 tools:
   - Bash
   - mcp__mcp-workspace__git_branch
@@ -58,3 +58,8 @@ If the operation's own call prompts, is refused or fails, stop and report. Never
 way. A denied extra call before the completion notice: don't retry it; in a `merge`, still end
 your turn with `waiting: <log path>`. After the completion notice, always go on to `read_file`
 the log and send the final report, never another `waiting:` message.
+
+- A refusal that names the hook command `mcp-coder gh-tool epic-run-hook` with
+  `invalid choice` means the installed mcp-coder is too old: report "update the installed
+  mcp-coder", quoting that line, and stop. This is not the `invalid choice: 'merge-pr'` rule
+  under "Operations".
