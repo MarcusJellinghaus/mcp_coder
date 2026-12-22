@@ -25,3 +25,23 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-22
+
+**Findings**:
+
+pr_info/steps/step_8.md:65 — low — The HOW writes `TurnClock(overall_timeout, bridge.pending or None)`. Taken literally, that raises `AttributeError` when `approval_bridge` is `None`, which is the default for every non-iCoder caller. Use the form from step_7.md:51: `approval_bridge.pending if approval_bridge is not None else None`.
+pr_info/steps/step_5.md:92 — low — The `discover_tools` unit tests go into a new `test_discover_tools.py`, named after the function. The test file for `_mcp_tools.py` should be `tests/llm/providers/langchain/test_mcp_tools.py`, per planning_principles "Test structure mirrors source structure" (one test file per module). Update summary.md's Created table to match.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_8.md:65, replace `TurnClock(overall_timeout, bridge.pending or None)` with `TurnClock(overall_timeout, approval_bridge.pending if approval_bridge is not None else None)`, the same form as step_7.md:51, so a `None` approval_bridge does not raise `AttributeError`.
+- In pr_info/steps/step_5.md:92, put the `discover_tools` unit tests in `tests/llm/providers/langchain/test_mcp_tools.py`, the test file for `_mcp_tools.py`, not a new `test_discover_tools.py`. Update the Created table in pr_info/steps/summary.md to match.
+
+**Changes**:
+
+applied
+applied
+applied
