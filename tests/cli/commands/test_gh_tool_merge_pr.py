@@ -417,6 +417,21 @@ class TestOrder:
 
         mocks.gate.assert_not_called()
 
+    def test_dirty_wins_over_threads_in_gate_feedback(
+        self, mocks: Mocks, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        mocks.gate.return_value = AlertGateResult(
+            "clear",
+            feedback=_feedback(threads=[THREAD]),  # type: ignore[arg-type]
+        )
+        mocks.poll.return_value = "dirty"
+
+        rc, out = _run(capsys)
+
+        assert rc == 1
+        assert out == "refused: dirty\n"
+        mocks.merge.assert_not_called()
+
     def test_alerts_unavailable_logs_detail(
         self, mocks: Mocks, caplog: pytest.LogCaptureFixture
     ) -> None:

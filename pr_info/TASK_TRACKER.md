@@ -37,9 +37,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 3: Test first — `merge-pr` with a `dirty` PR and open threads → `refused: dirty` — [step_3.md](./steps/step_3.md)
 
-- [ ] Implementation (tests + production code)
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code)
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 4: New module `merge_check.py` — moved helpers, `MergeReason`, `find_single_pr`, `review_block`, `squash_merge` → `MergeAttempt` — [step_4.md](./steps/step_4.md)
 
