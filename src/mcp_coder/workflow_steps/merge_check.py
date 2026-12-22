@@ -232,7 +232,10 @@ def check_merge(
     wait_ci: bool = False,
     judge_mergeable: bool = False,
 ) -> MergeCheck:
-    """Run the merge checks on one PR and SHA; logs nothing of its own.
+    """Run the merge checks on one PR and SHA.
+
+    Logs nothing besides the warning :func:`review_block` logs when the review
+    threads could not be read.
 
     Order: CI wait (only ``wait_ci``), alert gate, mergeable state (only
     ``judge_mergeable``), review state of the feedback the gate read (always),

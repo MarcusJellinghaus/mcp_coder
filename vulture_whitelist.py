@@ -274,10 +274,9 @@ _._mocks
 # @pytest.fixture(name="mocks"), never requested by function name
 _.fixture_mocks
 
-# workflow_steps/test_merge_reasons.py - Fixtures registered under alias
-# name="pr_manager" / name="feedback", never requested by function name
+# workflow_steps/test_merge_reasons.py - Fixture registered under alias
+# name="pr_manager", never requested by function name
 _._pr_manager
-_._feedback_mock
 
 # tests/workflow_steps/test_merge_check.py - Fixtures registered via
 # @pytest.fixture(name=...), never requested by function name
