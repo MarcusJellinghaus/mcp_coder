@@ -32,6 +32,7 @@ Read `pr_info/steps/summary.md` first.
   `/epic_run` …" with: `init` deploys both; then a list **"Running `/epic_run` in another
   repo"** with what it needs:
   - allow entries: `TaskStop`, `Bash(mcp-coder watch:*)`, `mcp__mcp-workspace__read_file`,
+    `mcp__mcp-workspace__read_reference_file` (the skill reads mcp_coder's docs through it),
     `mcp__mcp-workspace__github_pr_view`, and those of the `issue-analyst` agent;
   - a `[coordinator.repos.*]` section, and Jenkins in the user config;
   - a trusted folder (frontmatter hooks don't run in an untrusted one);

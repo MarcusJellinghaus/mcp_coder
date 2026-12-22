@@ -16,7 +16,10 @@ Read `pr_info/steps/summary.md` first.
 - Moved: `tests/tools/hooks/test_epic_run_operator_allow.py` →
   `tests/cli/commands/test_epic_run_hook.py` (use `move_file`, keeps history); then delete
   `tests/tools/hooks/` (only `__init__.py` is left).
-- Modified: `src/mcp_coder/cli/registry.py`, `tests/cli/test_help.py`, `docs/cli-reference.md`
+- Modified: `src/mcp_coder/cli/registry.py`, `tests/cli/test_help.py`, `docs/cli-reference.md`,
+  `vulture_whitelist.py`: add `_.configure_epic_run_hook` next to the other `configure_*`
+  registry targets (around line 862, after `_.configure_merge_pr`). The registry reaches
+  it only through a string.
 
 ## WHAT
 
