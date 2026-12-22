@@ -74,6 +74,7 @@ def test_help_categories_contains_all_commands() -> None:
         "gh-tool checkout-issue-branch",
         "gh-tool set-status",
         "gh-tool merge-pr",
+        "gh-tool epic-run-hook",
         "gh-tool get-base-branch",
         "gh-tool define-labels",
         "gh-tool issue-stats",
@@ -81,7 +82,7 @@ def test_help_categories_contains_all_commands() -> None:
         "config get",
         "issue-timeline",
     ]
-    assert len(all_command_names) == 32
+    assert len(all_command_names) == 33
     for cmd in expected_commands:
         assert cmd in all_command_names, f"Missing command: {cmd}"
 
@@ -98,6 +99,7 @@ def test_help_categories_contains_all_commands() -> None:
         "gh-tool checkout-issue-branch",
         "gh-tool set-status",
         "gh-tool merge-pr",
+        "gh-tool epic-run-hook",
         "gh-tool get-base-branch",
         "gh-tool define-labels",
         "gh-tool issue-stats",

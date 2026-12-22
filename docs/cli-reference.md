@@ -55,6 +55,7 @@ Automated stages, normally dispatched by the coordinator. See the [Development P
 | [`gh-tool checkout-issue-branch`](#gh-tool-checkout-issue-branch) | Checkout or create a branch linked to a GitHub issue |
 | [`gh-tool set-status`](#gh-tool-set-status) | Update GitHub issue workflow status label |
 | [`gh-tool merge-pr`](#gh-tool-merge-pr) | Squash-merge an issue's PR if nothing blocks it |
+| [`gh-tool epic-run-hook`](#gh-tool-epic-run-hook) | Allow hook of the epic-run-operator agent: decide one tool call from stdin |
 | [`gh-tool get-base-branch`](#gh-tool-get-base-branch) | Detect base branch for current feature branch |
 | [`gh-tool define-labels`](#gh-tool-define-labels) | Sync workflow status labels to GitHub |
 | [`gh-tool issue-stats`](#gh-tool-issue-stats) | Display issue statistics by workflow status |
@@ -578,6 +579,18 @@ mcp-coder gh-tool set-status status-05:plan-ready --issue 123 --from-status stat
 ### gh-tool merge-pr
 
 Squash-merge an issue's open PR if no showstopper blocks it, otherwise refuse. Used by `/epic_run`: `mcp-coder gh-tool merge-pr ISSUE_NUMBER [--project-dir PATH | --repo REPO]`. `--repo` takes a `[coordinator.repos.<name>]` section name or `owner/repo` and merges without a checkout. Checks, output, exit codes and refusal tokens: [Auto-merge](configuration/config.md#auto-merge).
+
+---
+
+### gh-tool epic-run-hook
+
+The `PreToolUse` hook of the `epic-run-operator` agent. Reads the hook payload JSON on stdin and prints an allow decision for the agent's three MCP write tools (`git_branch`, `git_branch_delete`, `github_issue_set_status`) and for the exact redirected `merge-pr` commands, the forms with and without a repo option ([patterns](repository-setup/agent-permissions.md)). Any other `Bash` call gets a deny decision; other tools and unreadable input get no output. Always exits 0. Not for manual use.
+
+```bash
+mcp-coder gh-tool epic-run-hook < payload.json
+```
+
+[Details](cli-details.md#gh-tool-epic-run-hook)
 
 ---
 

@@ -282,6 +282,12 @@ COMMANDS: tuple[CommandEntry, ...] = (
         configure=f"{_CMD}.merge_pr:configure_merge_pr",
     ),
     CommandEntry(
+        "gh-tool epic-run-hook",
+        "Allow hook of the epic-run-operator agent: decide one tool call from stdin",
+        handler=f"{_CMD}.epic_run_hook:execute_epic_run_hook",
+        configure=f"{_CMD}.epic_run_hook:configure_epic_run_hook",
+    ),
+    CommandEntry(
         "git-tool",
         "Git tool commands",
         kind="group",
@@ -419,6 +425,7 @@ HELP_CATEGORIES: tuple[tuple[str, tuple[str, ...]], ...] = (
             "gh-tool checkout-issue-branch",
             "gh-tool set-status",
             "gh-tool merge-pr",
+            "gh-tool epic-run-hook",
             "gh-tool get-base-branch",
             "gh-tool define-labels",
             "gh-tool issue-stats",

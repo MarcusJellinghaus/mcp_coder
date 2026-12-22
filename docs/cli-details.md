@@ -103,3 +103,10 @@ mcp-coder check file-size --max-lines 400
 mcp-coder check file-size --update-allowlist --max-lines 750
 mcp-coder check file-size --show-allowlisted --max-lines 750
 ```
+
+## gh-tool epic-run-hook
+
+- stdout holds only the decision JSON: the agent's hook parses it, so the command logs nothing to stdout.
+- The hook runs the installed `mcp-coder` on `PATH`, also in the mcp_coder checkout: a change to the command applies only after the tool env is updated.
+- An installed mcp-coder too old to know the command exits 2 with `invalid choice: 'epic-run-hook'`. Claude Code treats exit 2 as blocking, so the call is refused, never allowed.
+- Exit 1 or 127 (incomplete install, command missing) is a non-blocking hook error: Claude Code's normal permission handling applies.
