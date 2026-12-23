@@ -43,7 +43,9 @@
         "--reference-project",
         "name=agent-workbench,path=${HOME}/Documents/GitHub/agent-workbench,url=https://github.com/MarcusJellinghaus/agent-workbench",
         "--reference-project",
-        "name=claude-mode-gate,path=${HOME}/Documents/GitHub/claude-mode-gate,url=https://github.com/MarcusJellinghaus/claude-mode-gate"
+        "name=claude-mode-gate,path=${HOME}/Documents/GitHub/claude-mode-gate,url=https://github.com/MarcusJellinghaus/claude-mode-gate",
+        "--reference-project",
+        "name=tableau-local-mcp,path=${HOME}/Documents/GitHub/tableau-local-mcp,url=https://github.com/MarcusJellinghaus/tableau-local-mcp"
       ],
       "env": {
         "PYTHONPATH": "${MCP_CODER_VENV_DIR}/lib"
