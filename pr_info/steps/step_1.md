@@ -104,6 +104,9 @@ that does not contain the fixed phrase (the issue is closed).
 9. Two issues, the first close raises → the second is still closed.
 10. Merge not merged (`refused`) → `IssueManager` never constructed.
 11. No new log message starts with `merged PR #` or `refused: `.
+12. Close succeeds, comment fails: `add_comment` returns a comment with `id == 0`, and
+    `add_comment` raises → issue closed (OUTPUT line logged), a plain warning naming `#12`
+    that does NOT contain `close it by hand`; `squash_merge` still returns `merged`.
 
 Slow / integration tests exercising this step: none. Existing merge tests in
 `tests/workflow_steps/`, `tests/hub/core/actions/` and

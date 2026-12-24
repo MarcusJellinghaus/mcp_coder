@@ -54,6 +54,9 @@ Place it after "Per sub-issue". Content (short bullets, the skill's style):
 
 - "Per sub-issue" → **Analysis**: issue with a non-default base → launch prompt addition
   and fetch ("Issues with a non-default base").
+- "Per sub-issue" → **Final round**, the note "also one at `status-99:merged` (merged
+  into a non-default base)": such blockers are now normally closed after the merge
+  ("Issues with a non-default base"); the rule applies only when the close did not happen.
 - **Updating the base branch** (first bullet): merged into a non-default base → no local
   update ("Issues with a non-default base"); applies per merged PR, base `main` members
   still get it.
