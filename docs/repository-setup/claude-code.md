@@ -110,14 +110,18 @@ Supporting files referenced by skills. Deployed automatically by `mcp-coder init
 
 ### Platform-Specific Configuration
 
-MCP Coder supports platform-specific MCP configuration files:
+Commit `.mcp.json` (Windows form), plus `.mcp.macos.json` / `.mcp.linux.json` for each
+system you use. Use `${...}` variables, no personal absolute paths.
 
-| Platform | Config File |
-|----------|-------------|
-| **Linux** | `.mcp.linux.json` |
-| **Windows** | `.mcp.windows.json` |
-| **macOS** | `.mcp.macos.json` |
-| **Generic** | `.mcp.json` |
+`mcp-coder init` neither creates nor checks these files; it only protects them with
+read-only rules ([MCP file access rules](repo.md#mcp-file-access-rules-mcp-file-access)).
+
+| Who | File used |
+|---|---|
+| `claude.sh`, `claude_local.sh` | the platform file; `.mcp.json` if it is missing |
+| VSCodeClaude | the platform file (Windows: `.mcp.json`); no fallback |
+| `claude.bat`, `claude_local.bat` | `.mcp.json` |
+| `mcp-coder` commands, including `verify` | `.mcp.json` on every system, unless `--mcp-config`, `MCP_CODER_MCP_CONFIG` or `[mcp] default_config_path` is set (#1990 changes this) |
 
 **File location:** Project root directory.
 

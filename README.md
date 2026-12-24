@@ -26,7 +26,7 @@ Spec-driven development, applied to GitHub issues:
 - A GitHub status label on the issue is the only workflow state. It decides what runs next.
 - Plan and code review are explicit approval points. You can do them interactively, or enable an optional automated review that hands over to you when it needs a human.
 - The LLM does the creative work; MCP Coder owns the process around it and verifies the result itself instead of trusting it.
-- The LLM reaches files, git and GitHub only through the [MCP](https://modelcontextprotocol.io) server [`mcp-workspace`](https://github.com/MarcusJellinghaus/mcp-workspace), configured per repository in `.mcp.json` ([details](docs/repository-setup/claude-code.md)). Quality checks go through the configured toolkit ([toolkits](docs/configuration/toolkits.md)): [`mcp-tools-py`](https://github.com/MarcusJellinghaus/mcp-tools-py) is the Python toolkit's MCP server; the `command` toolkit grants exact `Bash(...)` commands.
+- The LLM reaches files, git and GitHub only through the [MCP](https://modelcontextprotocol.io) server [`mcp-workspace`](https://github.com/MarcusJellinghaus/mcp-workspace), configured per repository in `.mcp.json` plus `.mcp.macos.json` / `.mcp.linux.json` ([which file](docs/repository-setup/claude-code.md#platform-specific-configuration)). Quality checks go through the configured toolkit ([toolkits](docs/configuration/toolkits.md)): [`mcp-tools-py`](https://github.com/MarcusJellinghaus/mcp-tools-py) is the Python toolkit's MCP server; the `command` toolkit grants exact `Bash(...)` commands.
 - Unattended runs are driven by `mcp-coder coordinator`, which polls issues and dispatches workflows, typically as Jenkins jobs.
 - Interactive stages are driven by `mcp-coder vscodeclaude`, which opens a VS Code Claude session for each issue that needs you.
 
@@ -75,7 +75,7 @@ The checklist is in [Repository Setup](docs/repository-setup/README.md); every p
 
 1. Put a GitHub token in `~/.mcp_coder/config.toml` ([Configuration](docs/configuration/config.md)).
 2. Create the status labels with `mcp-coder gh-tool define-labels`, and the GitHub Actions that label new issues and handle `/approve` with `--generate-github-actions` ([Label Setup](docs/getting-started/label-setup.md)).
-3. Deploy the Claude skills and agents with `mcp-coder init` and commit the `.gitignore` and `.mcp-file-access` it writes. Add `.claude/CLAUDE.md`, `.mcp.json` and `docs/architecture/architecture.md` to the repository.
+3. Deploy the Claude skills and agents with `mcp-coder init` and commit the `.gitignore` and `.mcp-file-access` it writes. Add `.claude/CLAUDE.md`, `.mcp.json` plus the platform MCP file for each system you use (`.mcp.macos.json`, `.mcp.linux.json` — [which file](docs/repository-setup/claude-code.md#platform-specific-configuration)) and `docs/architecture/architecture.md` to the repository.
 4. Configure how stages run: `[vscodeclaude]` for interactive sessions ([guide](docs/coordinator-vscodeclaude.md)), `[jenkins]` and `[coordinator.repos.<name>]` for unattended runs ([Jenkins setup](docs/repository-setup/jenkins.md)). Without Jenkins, run the stages by hand.
 5. Configure a toolkit in `pyproject.toml` (or `mcp-coder.toml`) ([Toolkits](docs/configuration/toolkits.md#configure-a-toolkit)).
 6. Check it all with `mcp-coder verify`.
