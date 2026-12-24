@@ -1,13 +1,14 @@
 # Step 2 — Commit the platform MCP files (docs)
 
-Issue points 1 (docs) and 2. See [summary.md](summary.md). Docs only.
+Issue points 1 (docs), 2 and 13. See [summary.md](summary.md). Docs only.
 
 ## LLM prompt
 
 > Read `pr_info/steps/summary.md` and this file (`pr_info/steps/step_2.md`). Implement
 > step 2 only: document that the platform MCP files are committed, add the "who reads which
-> file" table in `claude-code.md`, and fix every page that names only `.mcp.json` or names
-> `.mcp.windows.json`. Run the project's checks, then make one commit.
+> file" table in `claude-code.md`, fix every page that names only `.mcp.json` or names
+> `.mcp.windows.json`, and correct the rebase-interpreter sentence in `repo.md`. Run the
+> project's checks, then make one commit.
 
 ## WHERE
 
@@ -15,7 +16,8 @@ Issue points 1 (docs) and 2. See [summary.md](summary.md). Docs only.
   the heading; it is the link target `claude-code.md#platform-specific-configuration`)
 - `docs/repository-setup/repo.md` — section "`.gitignore` Entries"
 - `docs/repository-setup/README.md` — checklist, shared-files table, contract table
-- `README.md` (root) — "Set up a repository", item about `.mcp.json`
+- `README.md` (root) — "Set up a repository", item about `.mcp.json`; and the line about
+  `mcp-workspace` "configured per repository in `.mcp.json`" (README.md:29)
 - `docs/coordinator-vscodeclaude.md` — "Each repository needs a `.mcp.json` file…"
 - `docs/cli-reference.md` — `vscodeclaude launch` prerequisites
 - `docs/configuration/config.md` — `[mcp]` section, "named by convention…" line
@@ -49,6 +51,13 @@ Issue points 1 (docs) and 2. See [summary.md](summary.md). Docs only.
      files. Jenkins on Windows is not affected. (From reading the code, not run.)
    - Check no other `.mcp.*.json` ignore advice remains in `repo.md` (step 1 replaced the
      rules note).
+   - Rebase interpreter (issue point 13): replace the sentence "The automated LLM rebase
+     runs pytest in the mcp-coder tool environment (`sys.executable`)…" at the end of the
+     section with: the automated LLM rebase runs pytest with the interpreter of
+     `VIRTUAL_ENV` when it is set, else with the mcp-coder tool environment
+     (`sys.executable`); the repo's test dependencies must be installed in that
+     environment. Source of truth: `_build_context` in `mcp_tools_py/toolkit.py` (read with
+     `get_library_source`) — `VIRTUAL_ENV` first, `sys.executable` otherwise.
 3. Setup `README.md`:
    - Checklist item "Add `.claude/CLAUDE.md`, `.mcp.json` and …": name `.mcp.json` plus the
      platform MCP file for each system you use, linking
@@ -59,7 +68,9 @@ Issue points 1 (docs) and 2. See [summary.md](summary.md). Docs only.
    - Contract row "ships `.mcp.json` (+ `.mcp.linux.json` on POSIX)" → "ships `.mcp.json`
      (`.mcp.macos.json` on macOS, `.mcp.linux.json` on Linux)" (point 2).
 4. Root `README.md`, item 3: same wording as the checklist, link to
-   `docs/repository-setup/claude-code.md#platform-specific-configuration`.
+   `docs/repository-setup/claude-code.md#platform-specific-configuration`. Line 29
+   ("configured per repository in `.mcp.json`"): name `.mcp.json` plus `.mcp.macos.json` /
+   `.mcp.linux.json`, with the same link.
 5. `coordinator-vscodeclaude.md` and `cli-reference.md` (vscodeclaude prerequisites): "a
    `.mcp.json` (Windows) or the platform MCP file (`.mcp.macos.json`, `.mcp.linux.json`) in
    each repository", with the same link. Add no CLI flags to `cli-reference.md`
@@ -78,4 +89,4 @@ Slow / integration tests: none.
 
 ## Commit
 
-`docs(repository-setup): commit the platform MCP files`
+`docs(repository-setup): commit the platform MCP files, fix rebase interpreter`

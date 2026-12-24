@@ -13,7 +13,9 @@ Issue point 6. See [summary.md](summary.md). Docs only.
 ## WHERE
 
 - `docs/repository-setup/python.md` — new section `## Source Layout` (anchor
-  `#source-layout`), after "`pyproject.toml`"; the "**Other sections**" paragraph
+  `#source-layout`), after the whole `## pyproject.toml` section (after
+  `### Prompt Configuration`, before `## .python-version`); the "**Other sections**"
+  paragraph
 - `docs/repository-setup/README.md` — new section `## What Is Supported` directly after
   "Overview" (anchor `#what-is-supported`)
 - `README.md` (root) — "Status and scope"

@@ -13,8 +13,12 @@ Issue point 5. See [summary.md](summary.md). Docs only.
 
 - `docs/repository-setup/README.md` — "Non-Python Repos", **Config** bullet (keep the
   heading "Adapting Deployed Files (Non-Python Repos)" unchanged)
-- `docs/repository-setup/python.md` — new section `## Using mcp-coder.toml`, after
-  "`pyproject.toml`" → "Key Sections"
+- `docs/repository-setup/python.md` — new section `## Using mcp-coder.toml`, after the
+  whole `## pyproject.toml` section (so `### Prompt Configuration` stays under it). Section
+  order in `python.md` after this step: `## pyproject.toml` (with Key Sections and Prompt
+  Configuration) → `## Source Layout` (step 4) → `## Dev Packages` (step 5) →
+  `## Using mcp-coder.toml` (this step) → `## .python-version`. Insert it directly after
+  "Dev Packages".
 
 ## WHAT
 

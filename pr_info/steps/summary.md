@@ -44,14 +44,14 @@ small code change: `mcp-coder init` writes read-only rules for the platform MCP 
 | `src/mcp_coder/cli/commands/init_file_access.py` | 1 |
 | `tests/cli/commands/test_init_file_access.py` | 1 |
 | `docs/cli-details.md` | 1 |
-| `docs/repository-setup/repo.md` | 1, 2, 12 |
-| `docs/repository-setup/claude-code.md` | 1, 2, 8, 9, 11 |
+| `docs/repository-setup/repo.md` | 1, 2 |
+| `docs/repository-setup/claude-code.md` | 1, 2, 8, 9 |
 | `docs/repository-setup/README.md` | 1, 2, 3, 4, 6, 7, 8, 9 |
 | `README.md` (root) | 2, 3, 4 |
 | `docs/coordinator-vscodeclaude.md` | 2 |
 | `docs/cli-reference.md` | 2 |
 | `docs/configuration/config.md` | 2 |
-| `docs/repository-setup/python.md` | 4, 5, 7 |
+| `docs/repository-setup/python.md` | 4, 5, 6, 7 |
 | `docs/configuration/toolkits.md` | 4 |
 | `docs/repository-setup/github.md` | 10 |
 
@@ -60,14 +60,12 @@ No files or folders are created besides these plan files.
 ## Steps
 
 1. Template rules for the platform MCP files (code + test + rule docs) — issue point 1 (code)
-2. Commit the platform MCP files (docs) — points 1 (docs), 2
+2. Commit the platform MCP files (docs), rebase interpreter — points 1 (docs), 2, 13
 3. Checklist order: toolkit before `init` — point 3
 4. Source layout and "What is supported" — point 6
 5. Dev packages for the project `.venv` — point 9
 6. Adopting an existing project, with forks — points 4, 7
 7. `mcp-coder.toml` for Python repos — point 5
 8. Minimal file list — point 8
-9. Launchers — point 10
+9. Launchers and `jenkins_watch` note — points 10, 12
 10. CI example pinned by SHA — point 11
-11. `jenkins_watch` note — point 12
-12. Rebase interpreter — point 13
