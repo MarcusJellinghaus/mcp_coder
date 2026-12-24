@@ -38,7 +38,7 @@ The following `pyproject.toml` sections are read by the Python tools; `[tool.mcp
 
 The checks (mypy, pylint, pytest, vulture, …) look for code in `src/` and tests in `tests/`, or in the folders named by `[tool.setuptools.packages.find] where` and `[tool.pytest.ini_options] testpaths`. Recommended: `src/<package>/` plus `tests/`.
 
-- **Code elsewhere** (e.g. `server.py` in the root): name its folders in `pyproject.toml`, move the code, or use mcp-coder with checks off.
+- **Code elsewhere** (e.g. `server.py` in the root): name its folders in `pyproject.toml`, move the code, or use mcp-coder [with checks off](README.md#adopting-an-existing-project).
 - **Exception:** `where = ["."]` together with `tests/` breaks mypy ([mcp-tools-py#353](https://github.com/MarcusJellinghaus/mcp-tools-py/issues/353)).
 - **Missing folders, today:**
   - neither the source nor the test folder exists → the checks fail with an error;

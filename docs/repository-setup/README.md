@@ -42,6 +42,64 @@ This guide covers the **mandatory** and **optional** components for integrating 
 - [ ] Declare the setup steps in `[tool.mcp-coder.setup]`, or rely on the Python default, and check them with `mcp-coder setup` ([Project setup](../configuration/setup.md))
 - [ ] Run `mcp-coder verify` in the repository, then test the workflow with a sample issue (see [Testing Your Setup](#testing-your-setup))
 
+## Adopting an Existing Project
+
+1. Add only the mcp-coder files, with checks off.
+2. Turn the checks on.
+
+**Checks off** means all of:
+
+- empty `implement_task`, `implement_final`, `rebase` and `rebase_automated` bindings;
+- `format_code = false`;
+- a line in the repo's `.claude/CLAUDE.md` saying that checks are off.
+
+A toolkit is still required. `toolkit = "command"` alone does not turn checks off.
+
+A Python repo configures the `mcp-tools-py` toolkit from the start. Step 2 is then only:
+remove the empty bindings and the "checks are off" line in `.claude/CLAUDE.md`.
+`format_code = false` can go once a formatter is declared.
+
+```toml
+# mcp-coder.toml
+[tool.mcp-coder]
+format_code = false
+
+[tool.mcp-coder.toolkit]
+toolkit = "mcp-tools-py"
+
+[tool.mcp-coder.toolkit.bindings]
+implement_task = []
+implement_final = []
+rebase = []
+rebase_automated = []
+
+# Only if the default install doesn't fit:
+[tool.mcp-coder.setup]
+steps = [
+  { name = "venv", argv = ["uv", "venv", "--allow-existing", "--python", "3.11", ".venv"] },
+  { name = "deps", argv = ["uv", "pip", "install", "--python", ".venv", "-r", "requirements.txt"], inputs = ["requirements.txt"] },
+]
+```
+
+Why start with checks off:
+
+- Existing findings cost up to 3 fix turns per task, pull unrelated fixes into the diff and
+  stop the run at the final checks.
+- The formatter rewrites the source, test and script folders, and fails if no formatter is
+  declared.
+
+If the default `python` setup step doesn't fit, declare `[tool.mcp-coder.setup]` steps
+([Project setup](../configuration/setup.md)).
+
+### Forks
+
+- Issues are off by default in a fork. Enable them in the repo settings; the documented
+  fine-grained token can't.
+- GitHub may keep Actions disabled in a fork until you enable them. Both issue workflows
+  need them.
+- Keep upstream files unchanged where possible.
+- Start upstream PR branches from `upstream/main`.
+
 ## Non-Python Repos
 
 - **Config.** A root `mcp-coder.toml` with the `command` toolkit ([Command toolkit](../configuration/toolkits.md#command-toolkit)) and `[tool.mcp-coder.setup]` ([Project setup](../configuration/setup.md)). All keys: [Project config](../configuration/project-config.md).
