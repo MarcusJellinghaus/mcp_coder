@@ -192,7 +192,7 @@ The following files in this repository serve as references/templates for other p
 | `.mcp-file-access` | G | Yes | No | Written by `mcp-coder init` (template rules: [repo.md](repo.md#mcp-file-access-rules-mcp-file-access)); add repo-specific rules by hand |
 | `.gitattributes` | G | No | Yes | — |
 | `.large-files-allowlist` | G | No | No | Files exempt from size limits |
-| `claude_local.bat` / `claude.bat` | G | No | Mostly | Path to `claude.exe` if non-standard |
+| `claude_local.bat` / `claude.bat`, `claude_local.sh` / `claude.sh` | G | No | Mostly | Path to Claude if non-standard: `claude.exe` in the `.bat`, `CLAUDE_BIN` in the `.sh` |
 | `docs/architecture/architecture.md` | G | Yes | No | Write your own — required by `/implementation_review` |
 | `pyproject.toml` | P | No | No | Use as a dependency/config reference, not a copy |
 | `mcp-coder.toml` | G | No | No | Not in this repo; any repo may keep `toolkit`, `setup`, `format_code` and `prompts` here (only `install` / `install-from-github` are `pyproject.toml`-only). Templates: [toolkits.md](../configuration/toolkits.md#npm), [setup.md](../configuration/setup.md#examples) |

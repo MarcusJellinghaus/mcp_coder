@@ -72,7 +72,7 @@ Skills provide structured workflows for common tasks. Run `mcp-coder init` to de
 | Command | Purpose |
 |---------|---------|
 | `/discuss` | Step-by-step discussion of open questions and suggestions |
-| `/jenkins_watch` | Follow an issue's (or all) Jenkins builds until something needs a look, then analyse it |
+| `/jenkins_watch` | Follow an issue's (or all) Jenkins builds until something needs a look, then analyse it. `init` does not deploy the `tools/jenkins_*` scripts. |
 | `/epic_run` | Work through an epic's sub-issues in work order, or a list of issues (`--issues <N,N,...>`), in one session: analysis, human steps, Jenkins watching; you review and merge, unless merging is on for the run ([`[epic_run] merge`](../configuration/config.md#epic_run), default: asks at start; through [`gh-tool merge-pr`](../cli-reference.md#gh-tool-merge-pr)) |
 
 ## Knowledge Base & Agents
@@ -126,11 +126,11 @@ read-only rules ([MCP file access rules](repo.md#mcp-file-access-rules-mcp-file-
 
 ### Environment Variables
 
-Set by the launcher scripts (`claude.bat`, `claude_local.bat`, `icoder_local.bat`) or `mcp-coder icoder` before Claude Code starts:
+Set by the launcher scripts (`claude.bat`, `claude.sh`, `claude_local.bat`, `claude_local.sh`, `icoder_local.bat`) or `mcp-coder icoder` before Claude Code starts:
 
 | Variable | Set by launcher | Purpose |
 |---|---|---|
-| `MCP_CODER_PROJECT_DIR` | `%CD%` (current dir) | Absolute path to your project directory |
+| `MCP_CODER_PROJECT_DIR` | `%CD%` (Windows) / `$PWD` (POSIX), the current dir | Absolute path to your project directory |
 | `MCP_CODER_VENV_PATH` | Yes | Path to the venv `Scripts/` directory containing `mcp-workspace.exe` (and `mcp-tools-py.exe` with the `python` extra) |
 | `MCP_CODER_VENV_DIR` | Parent of `MCP_CODER_VENV_PATH` | The venv root |
 | `VIRTUAL_ENV` | Set if no venv was active | Standard Python venv variable |
@@ -164,7 +164,7 @@ Provides workspace file MCP tools (`read_file`, `save_file`, `edit_file`, `list_
 
 **Required env:**
 
-- `PYTHONPATH`: `${MCP_CODER_VENV_DIR}\Lib\` — for finding installed packages
+- `PYTHONPATH`: `${MCP_CODER_VENV_DIR}\Lib\` (Windows form) — for finding installed packages
 
 **File access rules (`.mcp-file-access`):** the server refuses gitignored paths unless a rule in the root `.mcp-file-access` exposes them, and a `read-only` rule blocks writes to committed files. `mcp-coder init` creates the file with the template rules ([repo.md](repo.md#mcp-file-access-rules-mcp-file-access)) — commit it. Needs mcp-workspace ≥ `f626cf8`.
 
@@ -182,14 +182,14 @@ mcp-coder prompt "Analyze code" --mcp-config .mcp.json --settings .claude/settin
 
 ## Launcher Scripts
 
-> **Customize:** Path to `claude.exe` if installed in a non-standard location.
+> **Customize:** Path to `claude.exe` (Windows) or `CLAUDE_BIN` (POSIX, default `~/.local/bin/claude`) if installed in a non-standard location.
 
-Two launcher scripts are provided. Both auto-activate the venv and set the MCP environment variables before starting Claude Code:
+Two launchers are provided, each as a Windows `.bat` and a POSIX `.sh` script. All auto-activate the venv and set the MCP environment variables before starting Claude Code:
 
-- **`claude.bat`** — Standard launcher using the installed mcp-coder package (recommended for general use)
-- **`claude_local.bat`** — Development launcher using local source, for testing changes to mcp-coder itself
+- **`claude.bat`** / **`claude.sh`** — Standard launcher using the installed mcp-coder package (recommended for general use)
+- **`claude_local.bat`** / **`claude_local.sh`** — Development launcher using local source, for testing changes to mcp-coder itself
 
-Both check the tool env for `mcp-workspace.exe` and `mcp-tools-py.exe`. A missing `mcp-tools-py.exe` prints a warning ("only Python projects need it") with an install hint, and the launcher continues.
+All check the tool env for `mcp-workspace` and `mcp-tools-py` (`.exe` on Windows). A missing `mcp-tools-py` prints a warning ("only Python projects need it") with an install hint, and the launcher continues.
 
 `claude.bat` and `claude.sh` also run `mcp-coder setup --check` before Claude starts. Its exit code decides what happens:
 
