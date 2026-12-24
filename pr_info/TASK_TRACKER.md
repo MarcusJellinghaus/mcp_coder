@@ -38,8 +38,8 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 ### Step 3: Checklist order: toolkit before `init` — [step_3.md](./steps/step_3.md)
 
 - [x] Implementation (tests + production code)
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 4: Source layout and "What is supported" — [step_4.md](./steps/step_4.md)
 
