@@ -292,3 +292,12 @@ class TestTemplateDrift:
         )
         for level, pattern in FILE_ACCESS_TEMPLATE_RULES:
             assert (level, pattern) in repo_rules, f"{level} {pattern}"
+
+
+class TestTemplateRules:
+    """Template rules for files the target repo commits."""
+
+    def test_template_protects_platform_mcp_files(self) -> None:
+        """The committed platform MCP files are read-only for MCP tools."""
+        assert ("read-only", "/.mcp.linux.json") in FILE_ACCESS_TEMPLATE_RULES
+        assert ("read-only", "/.mcp.macos.json") in FILE_ACCESS_TEMPLATE_RULES

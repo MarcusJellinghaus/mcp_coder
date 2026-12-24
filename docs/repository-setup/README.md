@@ -114,7 +114,7 @@ The following files in this repository serve as references/templates for other p
 | `.github/dependabot.yml` | G | No | Yes | — |
 | `.github/workflows/scorecard.yml` | G | No | Yes | — |
 | `SECURITY.md` | G | No | No | Adjust contact and scope |
-| `.mcp-file-access` | G | Yes | No | Written by `mcp-coder init` (template rules, a subset of this repo's: no `.mcp.linux/macos.json`); add repo-specific rules by hand |
+| `.mcp-file-access` | G | Yes | No | Written by `mcp-coder init` (template rules: [repo.md](repo.md#mcp-file-access-rules-mcp-file-access)); add repo-specific rules by hand |
 | `.gitattributes` | G | No | Yes | — |
 | `.large-files-allowlist` | G | No | No | Files exempt from size limits |
 | `claude_local.bat` / `claude.bat` | G | No | Mostly | Path to `claude.exe` if non-standard |

@@ -75,6 +75,8 @@ appends the template rules it lacks:
 ```text
 read-only   /.vscodeclaude_status.txt
 read-only   /.mcp.json
+read-only   /.mcp.linux.json
+read-only   /.mcp.macos.json
 read-only   /.claude/settings.json
 read-only   /.claude/settings.local.json
 read-write  /.scratch/
@@ -84,8 +86,9 @@ read-write  /.scratch/
   it (always read-only for them); edit it by hand.
 - `read-write /.scratch/` keeps the gitignored `.scratch/` usable for scratch
   probes, issue body files and Jenkins logs.
-- No `.mcp.linux.json` / `.mcp.macos.json` rules: they are gitignored, and a
-  `read-only` rule would expose them to MCP reads.
+- **Warning:** a repo that still gitignores `.mcp.*.json` gets its ignored
+  platform files readable for MCP tools through these rules — remove the
+  ignore line.
 - **Needs mcp-workspace ≥ `f626cf8`** in every environment that runs the MCP
   server for the repo (tool env, Jenkins executors, sibling-repo envs). An older
   server ignores `.mcp-file-access` and silently hides the gitignored
