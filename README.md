@@ -57,6 +57,8 @@ Yellow: you, in an interactive Claude session opened by `vscodeclaude` (or appro
 | Prototype | [`iCoder`](docs/iCoder.md), an alternative interactive terminal interface |
 | Planned | General LLM support |
 
+Which project layouts and languages a repo can use: [What is supported](docs/repository-setup/README.md#what-is-supported).
+
 The label-driven process itself is language-agnostic. Each repo declares its setup steps, which `mcp-coder setup` runs ([Project setup](docs/configuration/setup.md)); Python repos without them get a `uv.lock`-honoring install. mcp-coder's own installer is Python-only. GitHub is the only supported forge.
 
 ## Getting started

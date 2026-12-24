@@ -17,6 +17,14 @@ This guide covers the **mandatory** and **optional** components for integrating 
 - Code quality CI checks
 - Development convenience scripts
 
+## What Is Supported
+
+| Project | Support |
+|---|---|
+| Python, code in `src/` and `tests/` or in the folders named in `pyproject.toml` ([Source layout](python.md#source-layout)) | Supported; `src/<package>/` plus `tests/` recommended |
+| Python, code elsewhere (e.g. `server.py` in the root; [Source layout](python.md#source-layout)) | Workflow with checks off; full run untested |
+| Other languages | Experimental: `command` toolkit and setup steps in `mcp-coder.toml`; adapt skills and agents by hand. Plan review and part of implement were run on one npm repo |
+
 ## Quick Setup Checklist
 
 - [ ] Configure a GitHub token in `~/.mcp_coder/config.toml` ([Configuration Guide](../configuration/config.md)). The token's GitHub user is "you" for `vscodeclaude`: it only opens issues assigned to that user

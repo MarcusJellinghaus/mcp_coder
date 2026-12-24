@@ -28,11 +28,21 @@ The following `pyproject.toml` sections are read by the Python tools; `[tool.mcp
 
 **Formatting requires a declared formatter.** mcp-coder formats through mcp-tools-py's resolution, the same one the `run_format_code` MCP tool uses: `[tool.mcp-tools-py] formatter`, else `[tool.ruff.format]` vs `[tool.black]`. A `pyproject.toml` that declares a formatter is required — with none, or with both tables and no `formatter` key, every formatting entry point fails before any LLM call. Set [`[tool.mcp-coder] format_code = false`](../configuration/project-config.md) to skip formatting instead. `mcp-coder verify` shows the toolkit's `formatter` item and its other tool items under the Toolkit row. The old `[tool.mcp-coder.implement] format_code` key is no longer read; `verify` flags it as `[ERR]`.
 
-**Other sections** (`[tool.setuptools.*]`, `[tool.setuptools_scm]`, etc.) are standard Python packaging configuration and not specifically used by mcp-coder workflows.
+**Other sections:** `[tool.setuptools.packages.find] where` is read by the checks: it names the source folders ([Source Layout](#source-layout)). Other packaging sections (`[tool.setuptools_scm]`, etc.) are standard Python packaging configuration and not used by mcp-coder workflows.
 
 ### Prompt Configuration
 
 `[tool.mcp-coder.prompts]`: see [Project config — Prompts](../configuration/project-config.md#prompts).
+
+## Source Layout
+
+The checks (mypy, pylint, pytest, vulture, …) look for code in `src/` and tests in `tests/`, or in the folders named by `[tool.setuptools.packages.find] where` and `[tool.pytest.ini_options] testpaths`. Recommended: `src/<package>/` plus `tests/`.
+
+- **Code elsewhere** (e.g. `server.py` in the root): name its folders in `pyproject.toml`, move the code, or use mcp-coder with checks off.
+- **Exception:** `where = ["."]` together with `tests/` breaks mypy ([mcp-tools-py#353](https://github.com/MarcusJellinghaus/mcp-tools-py/issues/353)).
+- **Missing folders, today:**
+  - neither the source nor the test folder exists → the checks fail with an error;
+  - only one exists → code elsewhere is skipped and reported as ok ([mcp-tools-py#352](https://github.com/MarcusJellinghaus/mcp-tools-py/issues/352)).
 
 ## `.python-version`
 
