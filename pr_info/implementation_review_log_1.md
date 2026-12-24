@@ -16,3 +16,20 @@ tasks
 
 applied
 applied
+
+## Round 2 — 2026-12-24
+
+**Findings**:
+
+docs/repository-setup/claude-code.md:167 — low — The issue asks for the mcp-workspace `PYTHONPATH` example (`${MCP_CODER_VENV_DIR}\Lib\`) to be marked Windows-only. It is marked "(Windows form)", which suggests a POSIX version of the same path exists. There is none: on POSIX the packages sit in `lib/pythonX.Y/site-packages`. Change the label to "(Windows only)".
+
+**Decisions**:
+
+tasks
+
+- In docs/repository-setup/claude-code.md around line 167, change the label on the mcp-workspace `PYTHONPATH` example (`${MCP_CODER_VENV_DIR}\Lib\`) from "(Windows form)" to "(Windows only)", as the issue requires. On POSIX the packages live under `lib/pythonX.Y/site-packages`, so this path has no POSIX equivalent.
+
+**Changes**:
+
+applied
+applied
