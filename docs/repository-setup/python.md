@@ -44,6 +44,19 @@ The checks (mypy, pylint, pytest, vulture, …) look for code in `src/` and test
   - neither the source nor the test folder exists → the checks fail with an error;
   - only one exists → code elsewhere is skipped and reported as ok ([mcp-tools-py#352](https://github.com/MarcusJellinghaus/mcp-tools-py/issues/352)).
 
+## Dev Packages
+
+pytest, pylint, mypy and deptry run in the project's `.venv`; the other tools come from mcp-tools-py's own environment ([mcp-tools-py toolkit](../configuration/toolkits.md#mcp-tools-py)). What the `.venv` needs:
+
+| Package | Needed when |
+|---|---|
+| `mypy`, `pytest`, `pytest-json-report` | always — the default checks and tests |
+| `pytest-xdist` | `[tool.pytest.ini_options] addopts` uses `-n` |
+| `pylint`, `deptry` | `check@full`, or their own tools (`run_pylint_check`, `run_deptry_check`) |
+| `pytest-cov` | coverage (`test@full`, `run_pytest_check` with `coverage`) |
+
+Not needed in the `.venv`: ruff, black, isort, bandit, vulture, tach, lint-imports — they come from the tool environment.
+
 ## `.python-version`
 
 > **Customize:** Pin to your project's Python version.
