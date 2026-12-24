@@ -22,6 +22,7 @@ This guide covers the **mandatory** and **optional** components for integrating 
 - [ ] Configure a GitHub token in `~/.mcp_coder/config.toml` ([Configuration Guide](../configuration/config.md)). The token's GitHub user is "you" for `vscodeclaude`: it only opens issues assigned to that user
 - [ ] Set up workflow labels with `mcp-coder gh-tool define-labels` ([Label Setup](../getting-started/label-setup.md))
 - [ ] Install the GitHub Actions workflows that label new issues and handle `/approve` (generate them with `mcp-coder gh-tool define-labels --generate-github-actions`)
+- [ ] Configure a toolkit in `[tool.mcp-coder.toolkit]` ([Toolkits](../configuration/toolkits.md#configure-a-toolkit)) before running `init`: `init` deploys `.claude/knowledge_base/python.md` only when the `mcp-tools-py` toolkit is already configured
 - [ ] Deploy Claude skills and agents with `mcp-coder init`; commit the `.gitignore` and `.mcp-file-access` it writes (`/.mcp-coder/*`, `/logs/` and `.scratch/` gitignored, `.scratch/` kept MCP-writable by a rule — [repo.md](repo.md#mcp-file-access-rules-mcp-file-access)). Needs mcp-workspace ≥ `f626cf8` wherever the MCP server runs
 - [ ] Add `.claude/CLAUDE.md`, `.mcp.json` plus the platform MCP file for each system you use (`.mcp.macos.json`, `.mcp.linux.json` — [which file](claude-code.md#platform-specific-configuration)) and `docs/architecture/architecture.md` to the repository (the architecture document is required by `/implementation_review` and `/implementation_review_supervisor`)
 - [ ] For interactive sessions: add a `[vscodeclaude]` section (`workspace_base`, `max_sessions`) to `config.toml` and trust the workspace folder once in VS Code ([VSCodeClaude guide](../coordinator-vscodeclaude.md))
@@ -30,7 +31,6 @@ This guide covers the **mandatory** and **optional** components for integrating 
   - Optional: `auto_review_plan` and `auto_review_implementation` (default `false`) replace the interactive review with an automated one that hands over to you when it needs a human
   - Optional: `issue_conversation` (default `false`) turns on the `/analyse` and `/analyse_auto` GitHub commands and coordinator pickup of `status-11` / `status-11a` ([process 11](../processes-prompts/processes/11-automated-issue-analysis.md))
   - Optional: `auto_merge` (default `false`) squash-merges the PR once CI is green on HEAD — read the [caveats](../configuration/config.md#auto-merge) first
-- [ ] Configure a toolkit in `[tool.mcp-coder.toolkit]` ([Toolkits](../configuration/toolkits.md#configure-a-toolkit))
 - [ ] Declare the setup steps in `[tool.mcp-coder.setup]`, or rely on the Python default, and check them with `mcp-coder setup` ([Project setup](../configuration/setup.md))
 - [ ] Run `mcp-coder verify` in the repository, then test the workflow with a sample issue (see [Testing Your Setup](#testing-your-setup))
 

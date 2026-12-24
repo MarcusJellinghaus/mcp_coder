@@ -75,9 +75,9 @@ The checklist is in [Repository Setup](docs/repository-setup/README.md); every p
 
 1. Put a GitHub token in `~/.mcp_coder/config.toml` ([Configuration](docs/configuration/config.md)).
 2. Create the status labels with `mcp-coder gh-tool define-labels`, and the GitHub Actions that label new issues and handle `/approve` with `--generate-github-actions` ([Label Setup](docs/getting-started/label-setup.md)).
-3. Deploy the Claude skills and agents with `mcp-coder init` and commit the `.gitignore` and `.mcp-file-access` it writes. Add `.claude/CLAUDE.md`, `.mcp.json` plus the platform MCP file for each system you use (`.mcp.macos.json`, `.mcp.linux.json` — [which file](docs/repository-setup/claude-code.md#platform-specific-configuration)) and `docs/architecture/architecture.md` to the repository.
-4. Configure how stages run: `[vscodeclaude]` for interactive sessions ([guide](docs/coordinator-vscodeclaude.md)), `[jenkins]` and `[coordinator.repos.<name>]` for unattended runs ([Jenkins setup](docs/repository-setup/jenkins.md)). Without Jenkins, run the stages by hand.
-5. Configure a toolkit in `pyproject.toml` (or `mcp-coder.toml`) ([Toolkits](docs/configuration/toolkits.md#configure-a-toolkit)).
+3. Configure a toolkit in `pyproject.toml` (or `mcp-coder.toml`) ([Toolkits](docs/configuration/toolkits.md#configure-a-toolkit)) before `init`: `init` deploys `.claude/knowledge_base/python.md` only when the `mcp-tools-py` toolkit is already configured.
+4. Deploy the Claude skills and agents with `mcp-coder init` and commit the `.gitignore` and `.mcp-file-access` it writes. Add `.claude/CLAUDE.md`, `.mcp.json` plus the platform MCP file for each system you use (`.mcp.macos.json`, `.mcp.linux.json` — [which file](docs/repository-setup/claude-code.md#platform-specific-configuration)) and `docs/architecture/architecture.md` to the repository.
+5. Configure how stages run: `[vscodeclaude]` for interactive sessions ([guide](docs/coordinator-vscodeclaude.md)), `[jenkins]` and `[coordinator.repos.<name>]` for unattended runs ([Jenkins setup](docs/repository-setup/jenkins.md)). Without Jenkins, run the stages by hand.
 6. Check it all with `mcp-coder verify`.
 
 ### Work with it
