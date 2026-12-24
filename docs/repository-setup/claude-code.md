@@ -131,7 +131,7 @@ Set by the launcher scripts (`claude.bat`, `claude.sh`, `claude_local.bat`, `cla
 | Variable | Set by launcher | Purpose |
 |---|---|---|
 | `MCP_CODER_PROJECT_DIR` | `%CD%` (Windows) / `$PWD` (POSIX), the current dir | Absolute path to your project directory |
-| `MCP_CODER_VENV_PATH` | Yes | Path to the venv `Scripts/` directory containing `mcp-workspace.exe` (and `mcp-tools-py.exe` with the `python` extra) |
+| `MCP_CODER_VENV_PATH` | Yes | Path to the venv's `Scripts/` directory containing `mcp-workspace.exe` (Windows) / `bin/` directory containing `mcp-workspace` (POSIX), plus `mcp-tools-py` with the `python` extra |
 | `MCP_CODER_VENV_DIR` | Parent of `MCP_CODER_VENV_PATH` | The venv root |
 | `VIRTUAL_ENV` | Set if no venv was active | Standard Python venv variable |
 
