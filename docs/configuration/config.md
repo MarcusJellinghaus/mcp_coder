@@ -326,7 +326,7 @@ Settings for vscodeclaude sessions started by the hub or `mcp-coder vscodeclaude
 
 Configures the default MCP (Model Context Protocol) configuration file path. When set, the `--mcp-config` CLI flag becomes optional.
 
-Platform-specific MCP config files are named by convention `.mcp.linux.json`, `.mcp.windows.json` and `.mcp.macos.json`.
+Platform-specific MCP config files are named by convention `.mcp.linux.json` and `.mcp.macos.json`; Windows uses `.mcp.json`.
 
 | Field | Type | Description | Required | Default |
 |-------|------|-------------|----------|---------|

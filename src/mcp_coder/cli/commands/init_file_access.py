@@ -28,11 +28,12 @@ FILE_ACCESS_HEADER = (
     "# <level> <gitignore pattern>; levels: read-only, read-write; last match wins\n"
 )
 
-# Not .mcp.linux.json / .mcp.macos.json: target repos gitignore them, where a
-# read-only rule would expose them to MCP reads.
+# Platform MCP files are committed; read-only keeps MCP tools from editing them.
 FILE_ACCESS_TEMPLATE_RULES: tuple[tuple[str, str], ...] = (
     ("read-only", "/.vscodeclaude_status.txt"),
     ("read-only", "/.mcp.json"),
+    ("read-only", "/.mcp.linux.json"),
+    ("read-only", "/.mcp.macos.json"),
     ("read-only", "/.claude/settings.json"),
     ("read-only", "/.claude/settings.local.json"),
     ("read-write", "/.scratch/"),

@@ -429,7 +429,7 @@ Launch VS Code sessions with Claude Code for the issues that need you: `status-0
 mcp-coder vscodeclaude launch [OPTIONS]
 ```
 
-**Prerequisites:** trust the workspace base folder once in VS Code (File → Open Folder, select it, "Yes, I trust the authors"); a `[vscodeclaude]` section in `~/.mcp_coder/config.toml`; a `.mcp.json` in each repository.
+**Prerequisites:** trust the workspace base folder once in VS Code (File → Open Folder, select it, "Yes, I trust the authors"); a `[vscodeclaude]` section in `~/.mcp_coder/config.toml`; a `.mcp.json` (Windows) or the platform MCP file (`.mcp.macos.json`, `.mcp.linux.json`) in each repository ([which file](repository-setup/claude-code.md#platform-specific-configuration)).
 
 - `--repo NAME` limits it to one repository; `--max-sessions N` overrides the concurrent session limit (default from config, or 3).
 - `--cleanup` deletes stale clean session folders; without it they are only listed.

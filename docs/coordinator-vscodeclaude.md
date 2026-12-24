@@ -51,7 +51,7 @@ Sessions run Claude with `--strict-mcp-config`, so user-scope MCP servers (e.g. 
 
 ### 3. Repository Setup
 
-Each repository needs a `.mcp.json` file for Claude Code integration. See [repository-setup/README.md](repository-setup/README.md) for details.
+Each repository needs a `.mcp.json` (Windows) or the platform MCP file (`.mcp.macos.json`, `.mcp.linux.json`) for Claude Code integration ([which file](repository-setup/claude-code.md#platform-specific-configuration)). See [repository-setup/README.md](repository-setup/README.md) for details.
 
 ## Usage
 

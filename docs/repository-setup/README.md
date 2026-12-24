@@ -17,26 +17,92 @@ This guide covers the **mandatory** and **optional** components for integrating 
 - Code quality CI checks
 - Development convenience scripts
 
+## What Is Supported
+
+| Project | Support |
+|---|---|
+| Python, code in `src/` and `tests/` or in the folders named in `pyproject.toml` ([Source layout](python.md#source-layout)) | Supported; `src/<package>/` plus `tests/` recommended |
+| Python, code elsewhere (e.g. `server.py` in the root; [Source layout](python.md#source-layout)) | Workflow with checks off; full run untested |
+| Other languages | Experimental: `command` toolkit and setup steps in `mcp-coder.toml`; adapt skills and agents by hand. Plan review and part of implement were run on one npm repo |
+
 ## Quick Setup Checklist
 
 - [ ] Configure a GitHub token in `~/.mcp_coder/config.toml` ([Configuration Guide](../configuration/config.md)). The token's GitHub user is "you" for `vscodeclaude`: it only opens issues assigned to that user
 - [ ] Set up workflow labels with `mcp-coder gh-tool define-labels` ([Label Setup](../getting-started/label-setup.md))
 - [ ] Install the GitHub Actions workflows that label new issues and handle `/approve` (generate them with `mcp-coder gh-tool define-labels --generate-github-actions`)
+- [ ] Configure a toolkit in `[tool.mcp-coder.toolkit]` ([Toolkits](../configuration/toolkits.md#configure-a-toolkit)) before running `init`: `init` deploys `.claude/knowledge_base/python.md` only when the `mcp-tools-py` toolkit is already configured
 - [ ] Deploy Claude skills and agents with `mcp-coder init`; commit the `.gitignore` and `.mcp-file-access` it writes (`/.mcp-coder/*`, `/logs/` and `.scratch/` gitignored, `.scratch/` kept MCP-writable by a rule — [repo.md](repo.md#mcp-file-access-rules-mcp-file-access)). Needs mcp-workspace ≥ `f626cf8` wherever the MCP server runs
-- [ ] Add `.claude/CLAUDE.md`, `.mcp.json` and `docs/architecture/architecture.md` to the repository (the architecture document is required by `/implementation_review` and `/implementation_review_supervisor`)
+- [ ] Add `.claude/CLAUDE.md`, `.mcp.json` plus the platform MCP file for each system you use (`.mcp.macos.json`, `.mcp.linux.json` — [which file](claude-code.md#platform-specific-configuration)) and `docs/architecture/architecture.md` to the repository (the architecture document is required by `/implementation_review` and `/implementation_review_supervisor`)
 - [ ] For interactive sessions: add a `[vscodeclaude]` section (`workspace_base`, `max_sessions`) to `config.toml` and trust the workspace folder once in VS Code ([VSCodeClaude guide](../coordinator-vscodeclaude.md))
 - [ ] For unattended runs: add a `[jenkins]` section and a `[coordinator.repos.<name>]` section (`repo_url`, `executor_job_path`, `github_credentials_id`), and set up the Jenkins executor job ([Jenkins setup](jenkins.md)). Without Jenkins, run the stages by hand
   - Labels advance and failures are commented on the issue by default. Set `update_issue_labels = false` or `post_issue_comments = false` for the repo to opt out
   - Optional: `auto_review_plan` and `auto_review_implementation` (default `false`) replace the interactive review with an automated one that hands over to you when it needs a human
   - Optional: `issue_conversation` (default `false`) turns on the `/analyse` and `/analyse_auto` GitHub commands and coordinator pickup of `status-11` / `status-11a` ([process 11](../processes-prompts/processes/11-automated-issue-analysis.md))
   - Optional: `auto_merge` (default `false`) squash-merges the PR once CI is green on HEAD — read the [caveats](../configuration/config.md#auto-merge) first
-- [ ] Configure a toolkit in `[tool.mcp-coder.toolkit]` ([Toolkits](../configuration/toolkits.md#configure-a-toolkit))
 - [ ] Declare the setup steps in `[tool.mcp-coder.setup]`, or rely on the Python default, and check them with `mcp-coder setup` ([Project setup](../configuration/setup.md))
 - [ ] Run `mcp-coder verify` in the repository, then test the workflow with a sample issue (see [Testing Your Setup](#testing-your-setup))
 
+## Adopting an Existing Project
+
+1. Add only the mcp-coder files, with checks off.
+2. Turn the checks on.
+
+**Checks off** means all of:
+
+- empty `implement_task`, `implement_final`, `rebase` and `rebase_automated` bindings;
+- `format_code = false`;
+- a line in the repo's `.claude/CLAUDE.md` saying that checks are off.
+
+A toolkit is still required. `toolkit = "command"` alone does not turn checks off.
+
+A Python repo configures the `mcp-tools-py` toolkit from the start. Step 2 is then only:
+remove the empty bindings and the "checks are off" line in `.claude/CLAUDE.md`.
+`format_code = false` can go once a formatter is declared.
+
+```toml
+# mcp-coder.toml
+[tool.mcp-coder]
+format_code = false
+
+[tool.mcp-coder.toolkit]
+toolkit = "mcp-tools-py"
+
+[tool.mcp-coder.toolkit.bindings]
+implement_task = []
+implement_final = []
+rebase = []
+rebase_automated = []
+
+# Only if the default install doesn't fit:
+[tool.mcp-coder.setup]
+steps = [
+  { name = "venv", argv = ["uv", "venv", "--allow-existing", "--python", "3.11", ".venv"] },
+  { name = "deps", argv = ["uv", "pip", "install", "--python", ".venv", "-r", "requirements.txt"], inputs = ["requirements.txt"] },
+]
+```
+
+Why start with checks off:
+
+- Existing findings cost up to 3 fix turns per task, pull unrelated fixes into the diff and
+  stop the run at the final checks.
+- The formatter rewrites the source, test and script folders, and fails if no formatter is
+  declared.
+
+If the default `python` setup step doesn't fit, declare `[tool.mcp-coder.setup]` steps
+([Project setup](../configuration/setup.md)).
+
+### Forks
+
+- Issues are off by default in a fork. Enable them in the repo settings; the documented
+  fine-grained token can't.
+- GitHub may keep Actions disabled in a fork until you enable them. Both issue workflows
+  need them.
+- Keep upstream files unchanged where possible.
+- Start upstream PR branches from `upstream/main`.
+
 ## Non-Python Repos
 
-- **Config.** A root `mcp-coder.toml` with the `command` toolkit ([Command toolkit](../configuration/toolkits.md#command-toolkit)) and `[tool.mcp-coder.setup]` ([Project setup](../configuration/setup.md)). All keys: [Project config](../configuration/project-config.md).
+- **Config.** A root `mcp-coder.toml` with the `command` toolkit ([Command toolkit](../configuration/toolkits.md#command-toolkit)) and `[tool.mcp-coder.setup]` ([Project setup](../configuration/setup.md)). All keys: [Project config](../configuration/project-config.md). A root `mcp-coder.toml` works for Python repos too; example: [Adopting an Existing Project](#adopting-an-existing-project).
 - **`verify` PROJECT rows** for a repo with only `mcp-coder.toml`, in order:
   - `Project config`: `[OK] mcp-coder.toml` (`[WARN] none` only without any project config file);
   - `.mcp-file-access`;
@@ -80,6 +146,15 @@ This is a reminder, not a complete list. Refresh deployed files with
 | Quality and security checks: which automated checks run, and why | [quality-and-security-checks.md](quality-and-security-checks.md) | Reference setup for Python repos: the MCP tools work anywhere, the CI jobs and config are mcp-coder's |
 | mcp-coder maintainer tools: design docs, mlflow tools, internal scripts | [internal.md](internal.md) | mcp-coder repo only |
 
+## Minimal File List
+
+The smallest set of files a repo needs for the workflows:
+
+- the rows marked **Mandatory = Yes** in [Files Shared With Other Projects](#files-shared-with-other-projects);
+- the toolkit table `[tool.mcp-coder.toolkit]` in `pyproject.toml` or `mcp-coder.toml` ([Toolkits](../configuration/toolkits.md#configure-a-toolkit));
+- the MCP file for each system you use ([which file](claude-code.md#platform-specific-configuration));
+- `[tool.mcp-coder.setup]` steps, only if the default doesn't fit ([Project setup](../configuration/setup.md)).
+
 ## Files Shared With Other Projects
 
 The following files in this repository serve as references/templates for other projects adopting MCP Coder workflows. The **Category** column tells you whether a file applies to your project.
@@ -106,7 +181,7 @@ The following files in this repository serve as references/templates for other p
 | `.claude/knowledge_base/software_engineering_principles.md` | G | No | Yes | — |
 | `.claude/knowledge_base/python.md` | P | No | Yes | Deployed only with the `mcp-tools-py` toolkit |
 | `.claude/settings.local.json` | G | No | Mostly | Permissions list — tracked in the target repo; the permission entries differ per repo |
-| `.mcp.json` (+ `.mcp.{linux,windows,macos}.json`) | G | Yes | No | Server paths, project name, `--test-folder`, reference projects |
+| `.mcp.json` (+ `.mcp.macos.json`, `.mcp.linux.json`) | G | Yes | No | Server paths, project name, `--test-folder`, reference projects; one per system you use, commit them |
 | `.github/workflows/label-new-issues.yml` | G | Yes | Yes | — |
 | `.github/workflows/approve-command.yml` | G | Yes | Yes | — |
 | `.github/workflows/analyse-command.yml` | G | No | Yes | Handles `/analyse` and `/analyse_auto`. Generated by `mcp-coder gh-tool define-labels --generate-github-actions` only when `issue_conversation` is on; not committed in this repo |
@@ -114,10 +189,10 @@ The following files in this repository serve as references/templates for other p
 | `.github/dependabot.yml` | G | No | Yes | — |
 | `.github/workflows/scorecard.yml` | G | No | Yes | — |
 | `SECURITY.md` | G | No | No | Adjust contact and scope |
-| `.mcp-file-access` | G | Yes | No | Written by `mcp-coder init` (template rules, a subset of this repo's: no `.mcp.linux/macos.json`); add repo-specific rules by hand |
+| `.mcp-file-access` | G | Yes | No | Written by `mcp-coder init` (template rules: [repo.md](repo.md#mcp-file-access-rules-mcp-file-access)); add repo-specific rules by hand |
 | `.gitattributes` | G | No | Yes | — |
 | `.large-files-allowlist` | G | No | No | Files exempt from size limits |
-| `claude_local.bat` / `claude.bat` | G | No | Mostly | Path to `claude.exe` if non-standard |
+| `claude_local.bat` / `claude.bat`, `claude_local.sh` / `claude.sh` | G | No | Mostly | Path to Claude if non-standard: `claude.exe` in the `.bat`, `CLAUDE_BIN` in the `.sh` |
 | `docs/architecture/architecture.md` | G | Yes | No | Write your own — required by `/implementation_review` |
 | `pyproject.toml` | P | No | No | Use as a dependency/config reference, not a copy |
 | `mcp-coder.toml` | G | No | No | Not in this repo; any repo may keep `toolkit`, `setup`, `format_code` and `prompts` here (only `install` / `install-from-github` are `pyproject.toml`-only). Templates: [toolkits.md](../configuration/toolkits.md#npm), [setup.md](../configuration/setup.md#examples) |
@@ -156,7 +231,7 @@ What a repo must declare about itself to be installed into and driven by mcp-cod
 
 | Contract | Declared / enforced by | Fails how |
 |---|---|---|
-| ships `.mcp.json` (+ `.mcp.linux.json` on POSIX) | `workspace._MCP_CONFIG_FILES`, `validate_mcp_json` | `FileNotFoundError` at launch — fatal |
+| ships `.mcp.json` (`.mcp.macos.json` on macOS, `.mcp.linux.json` on Linux) | `workspace._MCP_CONFIG_FILES`, `validate_mcp_json` | `FileNotFoundError` at launch — fatal |
 | setup steps | [`[tool.mcp-coder.setup]`](../configuration/setup.md), default `python` built-in when `pyproject.toml` exists | invalid table warned at launch; `mcp-coder setup` fails |
 | extras to install | `[tool.mcp-coder.install] extras`, default `dev` | `uv sync` error — warn |
 | `[tool.mcp-coder.install-from-github]` for sibling pinning | `pyproject_config.get_github_install_config` | silently no overrides — warn |

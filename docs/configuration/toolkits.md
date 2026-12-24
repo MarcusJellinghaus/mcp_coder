@@ -203,9 +203,10 @@ them only from its Claude settings (by default the target's
 ## Command toolkit
 
 The `command` toolkit runs the project's own commands for the `format`, `check`
-and `test` actions, so any stack (npm, Rust, Java, …) gets the same workflow
-behaviour as Python. Each step runs its `argv` directly, without a shell, in the
-project directory. Its own settings live in `[tool.mcp-coder.toolkit.command]`;
+and `test` actions, so any stack (npm, Rust, Java, …) can run these workflow
+actions through it. Support for non-Python stacks is experimental:
+[What is supported](../repository-setup/README.md#what-is-supported). Each step
+runs its `argv` directly, without a shell, in the project directory. Its own settings live in `[tool.mcp-coder.toolkit.command]`;
 a full config is in the [npm example](#npm).
 
 ### Config reference

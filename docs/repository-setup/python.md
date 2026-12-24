@@ -28,11 +28,45 @@ The following `pyproject.toml` sections are read by the Python tools; `[tool.mcp
 
 **Formatting requires a declared formatter.** mcp-coder formats through mcp-tools-py's resolution, the same one the `run_format_code` MCP tool uses: `[tool.mcp-tools-py] formatter`, else `[tool.ruff.format]` vs `[tool.black]`. A `pyproject.toml` that declares a formatter is required — with none, or with both tables and no `formatter` key, every formatting entry point fails before any LLM call. Set [`[tool.mcp-coder] format_code = false`](../configuration/project-config.md) to skip formatting instead. `mcp-coder verify` shows the toolkit's `formatter` item and its other tool items under the Toolkit row. The old `[tool.mcp-coder.implement] format_code` key is no longer read; `verify` flags it as `[ERR]`.
 
-**Other sections** (`[tool.setuptools.*]`, `[tool.setuptools_scm]`, etc.) are standard Python packaging configuration and not specifically used by mcp-coder workflows.
+**Other sections:** `[tool.setuptools.packages.find] where` is read by the checks: it names the source folders ([Source Layout](#source-layout)). Other packaging sections (`[tool.setuptools_scm]`, etc.) are standard Python packaging configuration and not used by mcp-coder workflows.
 
 ### Prompt Configuration
 
 `[tool.mcp-coder.prompts]`: see [Project config — Prompts](../configuration/project-config.md#prompts).
+
+## Source Layout
+
+The checks (mypy, pylint, pytest, vulture, …) look for code in `src/` and tests in `tests/`, or in the folders named by `[tool.setuptools.packages.find] where` and `[tool.pytest.ini_options] testpaths`. Recommended: `src/<package>/` plus `tests/`.
+
+- **Code elsewhere** (e.g. `server.py` in the root): name its folders in `pyproject.toml`, move the code, or use mcp-coder [with checks off](README.md#adopting-an-existing-project).
+- **Exception:** `where = ["."]` together with `tests/` breaks mypy ([mcp-tools-py#353](https://github.com/MarcusJellinghaus/mcp-tools-py/issues/353)).
+- **Missing folders, today:**
+  - neither the source nor the test folder exists → the checks fail with an error;
+  - only one exists → code elsewhere is skipped and reported as ok ([mcp-tools-py#352](https://github.com/MarcusJellinghaus/mcp-tools-py/issues/352)).
+
+## Dev Packages
+
+pytest, pylint, mypy and deptry run in the project's `.venv`; the other tools come from mcp-tools-py's own environment ([mcp-tools-py toolkit](../configuration/toolkits.md#mcp-tools-py)). What the `.venv` needs:
+
+| Package | Needed when |
+|---|---|
+| `mypy`, `pytest`, `pytest-json-report` | always — the default checks and tests |
+| `pytest-xdist` | `[tool.pytest.ini_options] addopts` uses `-n` |
+| `pylint`, `deptry` | `check@full`, or their own tools (`run_pylint_check`, `run_deptry_check`) |
+| `pytest-cov` | coverage (`test@full`, `run_pytest_check` with `coverage`) |
+
+Not needed in the `.venv`: ruff, black, isort, bandit, vulture, tach, lint-imports — they come from the tool environment.
+
+## Using `mcp-coder.toml`
+
+`pyproject.toml` can stay untouched: turn the checks off and declare the setup steps in a root `mcp-coder.toml`. Example: [Adopting an Existing Project](README.md#adopting-an-existing-project).
+
+A standard layout alone is not enough:
+
+- the checks need a declared formatter ([Key Sections](#key-sections)), unless `format_code = false`;
+- the default `python` setup step installs the `dev` extra, so `pyproject.toml` needs one — or declare `[tool.mcp-coder.setup]` steps.
+
+Read only from `pyproject.toml`, never from `mcp-coder.toml`: the formatter choice, `[tool.setuptools.packages.find]`, `[tool.mcp-tools-py] script-directories` and `[tool.mcp-coder.install]`.
 
 ## `.python-version`
 
