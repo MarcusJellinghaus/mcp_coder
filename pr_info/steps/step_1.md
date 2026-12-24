@@ -78,9 +78,14 @@ that does not contain the fixed phrase (the issue is closed).
   parser description ("Writes nothing else."): besides the merge, it only closes and
   comments on the PR's issues after a merge into a non-default branch; still no labels,
   rebase or push. Output line and exit codes unchanged.
-- `hub/core/actions/merge.py` module docstring and `_run_pr` docstring ("no label, no
-  comment"): `MERGE_PR` writes no label and no issue fact; the close and comment after a
-  merge into a non-default branch come from the shared `squash_merge`.
+- `hub/core/actions/merge.py` module docstring, first paragraph ("Only ``merged`` /
+  ``merge_failed`` write a label (and, for ``merge_failed``, a comment)"): add that after
+  a merge into a non-default branch `MERGE` also closes the PR's issues and comments on
+  each, through `squash_merge`; the label rule stays.
+- `hub/core/actions/merge.py` module docstring (`merge_pr` paragraph) and `_run_pr`
+  docstring ("no label, no comment"): `MERGE_PR` writes no label and no issue fact; the
+  close and comment after a merge into a non-default branch come from the shared
+  `squash_merge`.
 
 ## TESTS
 

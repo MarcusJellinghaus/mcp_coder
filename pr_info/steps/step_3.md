@@ -66,7 +66,10 @@ Place it after "Per sub-issue". Content (short bullets, the skill's style):
   such blockers, so the stop is the fallback (older installed mcp-coder, a GitHub-button
   merge, a failed close).
 - **Writes outside the flow**: "closing … an issue" — except the close and comment by
-  `merge-pr` after a merge into a non-default base.
+  `merge-pr` after a merge into a non-default base. The cross-repo clause ("writes in
+  another repo beyond … the `merge-pr` merge and `status-99:merged` after it") also lists
+  the issue close and comment that `merge-pr --repo` makes in a sibling repo after such a
+  merge.
 - **Writes without asking**: the `merge-pr` bullet also covers its close and comment;
   "Fast-forwarding the base branch" — only for a default base.
 

@@ -15,6 +15,13 @@ Keep edits short and in each file's existing style. One commit.
 
 ## WHAT
 
+Size limit: CI runs `mcp-coder check file-size --max-lines 750`.
+`docs/repository-setup/github.md` (746 lines) and `docs/cli-reference.md` (745 lines)
+are close to it. Fit the new Epic Branches rules (blocked by the epic, dropped epic,
+multi-repo) into the existing numbered items 3–5 and the permission/token changes into
+the existing table row and paragraph; add the `merge-pr` sentence to an existing
+paragraph of its section. No new paragraphs, items or rows.
+
 1. `docs/repository-setup/github.md`
    - Permission table, **Issues** row: add "closing the issues of a PR merged into a
      non-default branch and the comment on each (`merge_check.py`: auto-merge, the hub's
@@ -54,4 +61,6 @@ the merged label stays with the callers.
 ## TESTS
 
 None new. `tests/docs/test_cli_reference.py` must still pass (no flag changes).
+`check_file_size` (max 750 lines) must pass for `docs/repository-setup/github.md` and
+`docs/cli-reference.md`.
 Slow / integration tests exercising this step: none.
