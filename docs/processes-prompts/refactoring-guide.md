@@ -2,7 +2,7 @@
 
 Guidelines for refactoring code safely, whether splitting large files or restructuring architecture.
 
-**File-size threshold: 750 lines** — the canonical hard limit, enforced in CI (`.github/workflows/ci.yml`). The MCP `check_file_size` tool historically defaults to 600; treat that as an informal early-warning and 750 as the hard limit.
+**File-size threshold: 750 lines**, enforced in CI (`.github/workflows/ci.yml`). The MCP `check_file_size` tool uses the same limit in this repo.
 
 ## Why This Matters
 
