@@ -57,6 +57,17 @@ pytest, pylint, mypy and deptry run in the project's `.venv`; the other tools co
 
 Not needed in the `.venv`: ruff, black, isort, bandit, vulture, tach, lint-imports — they come from the tool environment.
 
+## Using `mcp-coder.toml`
+
+`pyproject.toml` can stay untouched: turn the checks off and declare the setup steps in a root `mcp-coder.toml`. Example: [Adopting an Existing Project](README.md#adopting-an-existing-project).
+
+A standard layout alone is not enough:
+
+- the checks need a declared formatter ([Key Sections](#key-sections)), unless `format_code = false`;
+- the default `python` setup step installs the `dev` extra, so `pyproject.toml` needs one — or declare `[tool.mcp-coder.setup]` steps.
+
+Read only from `pyproject.toml`, never from `mcp-coder.toml`: the formatter choice, `[tool.setuptools.packages.find]`, `[tool.mcp-tools-py] script-directories` and `[tool.mcp-coder.install]`.
+
 ## `.python-version`
 
 > **Customize:** Pin to your project's Python version.

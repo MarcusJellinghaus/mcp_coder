@@ -102,7 +102,7 @@ If the default `python` setup step doesn't fit, declare `[tool.mcp-coder.setup]`
 
 ## Non-Python Repos
 
-- **Config.** A root `mcp-coder.toml` with the `command` toolkit ([Command toolkit](../configuration/toolkits.md#command-toolkit)) and `[tool.mcp-coder.setup]` ([Project setup](../configuration/setup.md)). All keys: [Project config](../configuration/project-config.md).
+- **Config.** A root `mcp-coder.toml` with the `command` toolkit ([Command toolkit](../configuration/toolkits.md#command-toolkit)) and `[tool.mcp-coder.setup]` ([Project setup](../configuration/setup.md)). All keys: [Project config](../configuration/project-config.md). A root `mcp-coder.toml` works for Python repos too; example: [Adopting an Existing Project](#adopting-an-existing-project).
 - **`verify` PROJECT rows** for a repo with only `mcp-coder.toml`, in order:
   - `Project config`: `[OK] mcp-coder.toml` (`[WARN] none` only without any project config file);
   - `.mcp-file-access`;
