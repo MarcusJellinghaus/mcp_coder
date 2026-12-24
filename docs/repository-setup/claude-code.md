@@ -4,15 +4,7 @@ MCP Coder currently uses Claude Code as the primary LLM backend, with optional l
 
 Installing Claude Code itself: [Claude Code Configuration](../configuration/claude-code.md).
 
-## Required Files
-
-| File | Purpose |
-|------|---------|
-| `.claude/CLAUDE.md` | Project-specific instructions for Claude |
-| `.claude/skills/` | Skills for workflow stages |
-| `.mcp.json` | MCP server configuration |
-
-In the future, these files will also be used by iCoder.
+Minimal file list: [README.md](README.md#minimal-file-list).
 
 ## `.claude/CLAUDE.md` - Project Instructions
 

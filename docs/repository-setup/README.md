@@ -146,6 +146,15 @@ This is a reminder, not a complete list. Refresh deployed files with
 | Quality and security checks: which automated checks run, and why | [quality-and-security-checks.md](quality-and-security-checks.md) | Reference setup for Python repos: the MCP tools work anywhere, the CI jobs and config are mcp-coder's |
 | mcp-coder maintainer tools: design docs, mlflow tools, internal scripts | [internal.md](internal.md) | mcp-coder repo only |
 
+## Minimal File List
+
+The smallest set of files a repo needs for the workflows:
+
+- the rows marked **Mandatory = Yes** in [Files Shared With Other Projects](#files-shared-with-other-projects);
+- the toolkit table `[tool.mcp-coder.toolkit]` in `pyproject.toml` or `mcp-coder.toml` ([Toolkits](../configuration/toolkits.md#configure-a-toolkit));
+- the MCP file for each system you use ([which file](claude-code.md#platform-specific-configuration));
+- `[tool.mcp-coder.setup]` steps, only if the default doesn't fit ([Project setup](../configuration/setup.md)).
+
 ## Files Shared With Other Projects
 
 The following files in this repository serve as references/templates for other projects adopting MCP Coder workflows. The **Category** column tells you whether a file applies to your project.
