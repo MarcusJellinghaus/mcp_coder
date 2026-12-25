@@ -7,6 +7,8 @@
 ## WHERE
 
 - `src/mcp_coder/workflows/vscodeclaude/assessment.py`
+- `src/mcp_coder/workflows/vscodeclaude/types.py`: the `unknown` field comment of `IssueState`
+- `src/mcp_coder/workflows/vscodeclaude/assessment_layers.py`: the `unknown` field comment of `IssueFacts`
 - `docs/hub/data-model.md`: G-10 and the "session issue facts" row
 - `docs/hub/data-inventory/session.md`: the `issue_state` row
 
@@ -72,6 +74,10 @@ return issue, repo_issues
 - `fetch_missing`: no cache, an empty cache, a failed or empty fetch, an empty issue or an unknown state give unknown facts, whatever `fetch_missing` is.
 - `_issue_facts`, and the comment block in the loop: removed or replaced by the `_known_issue` docstring.
 
+## Field comments to update (`types.py`, `assessment_layers.py`)
+
+- The `unknown` field comment on `IssueState` and on `IssueFacts` currently reads `issue facts not available (fetch_missing=False)`. Change both to say that the issue could not be loaded (no or empty cache, failed or empty single fetch, empty issue, unknown state), on every path, not only with `fetch_missing=False`.
+
 ## Docs
 
 - `data-model.md` G-10 and the "session issue facts" row: an issue that can't be loaded is unknown on every path (CLI and hub). Name the cases: no or empty cache, failed or empty single fetch, empty issue, unknown state. A single fetch happens only with `fetch_missing=True` and a non-empty cache, and it is merged into the cache.
@@ -100,4 +106,8 @@ return issue, repo_issues
 - `tests/workflows/vscodeclaude/test_assessment_issue_facts.py`: `test_fallback_failure_leaves_facts_clear` becomes a test that a failed fallback gives unknown facts, through `build_assessments`. Adapt the tests that call `_issue_facts` to its new signature.
 - `tests/workflows/vscodeclaude/test_assessment_orchestration.py`: give `test_user_requested_skips_the_time_guard` a cache with an eligible issue, so it still asserts RESTART.
 - Other unit tests that call `build_assessments` without a cache, or with a failing fetch, and expect RESTART or DELETE: give them a cache with the issue, or expect the unknown SKIP when the test is about missing data. Tests that only read the verdict or the flip stay as they are.
+- The same applies to tests that reach `build_assessments` indirectly, through `run_launch_cycle` or `collect_status`, with `build_cached_issues_by_repo` patched to return an empty cache: an empty cache now gives unknown assessments. Check and update in this step:
+  - `tests/cli/commands/coordinator/test_vscodeclaude_cli.py`
+  - `tests/workflows/vscodeclaude/test_active_set_invariant.py`
+  - `tests/workflows/vscodeclaude/test_explain.py`
 - Integration tests: none.

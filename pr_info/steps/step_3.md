@@ -70,6 +70,6 @@ All in `tests/workflows/vscodeclaude/`.
   - drop the "issue fetch" and "issue check" rows (`restart preparation failed` no longer exists)
   - add a test: a cached issue without a status label and a RESTART assessment never call `update_session_status` with `""`
 - `test_session_restart_closed_sessions.py`, `test_session_restart_branch_integration.py`, `test_session_restart_lifecycle.py`, `test_closed_issues_integration.py`: drop the patches of `IssueManager` / `_build_cached_issues_by_repo` and pass a cache with the session issues.
-- `test_rate_limit_reraise.py`: drop the restart-side single-fetch rate-limit cases. Keep or move the assessment-side ones.
+- `test_rate_limit_reraise.py`: keep `test_prepare_branch_limit_propagates` and `test_limit_after_restart_keeps_restarted_session`. They still cover rate limits during branch preparation. Only remove their `monkeypatch.setattr(f"{RESTART}.IssueManager", ...)` line: this step deletes that name, so the patch would raise AttributeError. Keep the assessment-side tests as they are.
 - `tests/hub/core/cycles/` and `test_cycle*.py`: adapt any test that asserted the cache copy. There should be none.
 - Integration tests: the restart tests marked `git_integration` (e.g. in `test_session_restart_branch_integration.py`). They need only local git, so run them.

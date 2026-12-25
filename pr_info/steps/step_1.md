@@ -23,7 +23,7 @@
 - `reopen_refusal`: a new last check, `if state.no_status_label: return "no status label"`, after the dependency-blocked check. Closed, ignore label and native blocker keep their texts. The dirty path in `reopen_closed_session` runs after the refusal, so dirty folders are refused too.
 - Docstrings:
   - `decide`: the order of the checks is unknown → no status label → guards → HOLD.
-  - the `IssueFacts` / `IssueState` field comments.
+  - the field comments of the new `no_status_label` field on `IssueFacts` and `IssueState`. The `unknown` comments are updated in step 2.
 
 ## ALGORITHM (`decide`)
 
