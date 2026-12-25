@@ -49,9 +49,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 5: `status-99:merged` label description — [step_5.md](./steps/step_5.md)
 
-- [ ] Implementation (label config + workflow matrix; run affected tests)
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (label config + workflow matrix; run affected tests)
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 6: Docs — [step_6.md](./steps/step_6.md)
 

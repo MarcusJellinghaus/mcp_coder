@@ -790,7 +790,7 @@
       "internal_id": "merged",
       "name": "status-99:merged",
       "color": "0e8a16",
-      "description": "PR merged automatically after CI passed",
+      "description": "PR merged",
       "category": "human_action",
       "flow": 300,
       "vscodeclaude": {
