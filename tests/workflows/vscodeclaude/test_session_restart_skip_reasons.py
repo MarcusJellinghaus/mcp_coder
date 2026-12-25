@@ -3,6 +3,7 @@
 import json
 from pathlib import Path
 from typing import Any
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -167,3 +168,72 @@ def test_non_restart_decision_records_no_skip_reason(
     )
 
     assert skips == {}
+
+
+def _patch_fetch(monkeypatch: pytest.MonkeyPatch, issues: list[IssueData]) -> MagicMock:
+    """Patch the individual fetch of an issue missing from the cache."""
+    monkeypatch.setattr(f"{MODULE}.IssueManager", MagicMock())
+    fetch = MagicMock(return_value=issues)
+    monkeypatch.setattr(f"{MODULE}.get_all_cached_issues", fetch)
+    return fetch
+
+
+def test_issue_missing_from_cache_is_fetched_and_written_back(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A cache miss fetches the issue and replaces the repo's cache entry."""
+    folder, _ = _setup(tmp_path, monkeypatch)
+    issue_101 = make_issue_data(number=101, labels=[STATUS])
+    issue_102 = make_issue_data(number=102, labels=[STATUS])
+    fetch = _patch_fetch(monkeypatch, [issue_101, issue_102])
+    cached: dict[str, dict[int, IssueData]] = {"owner/repo": {}}
+    skips: dict[str, str] = {}
+
+    result = restart_closed_sessions(
+        {folder: make_assessment(folder)}, cached, skip_reasons=skips
+    )
+
+    assert len(result) == 1
+    assert skips == {}
+    assert cached["owner/repo"] == {101: issue_101, 102: issue_102}
+    assert fetch.call_args.kwargs["additional_issues"] == [101]
+
+
+def test_issue_missing_from_cache_and_not_found_is_skipped(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A fetch without the issue skips the session but still writes back."""
+    folder, _ = _setup(tmp_path, monkeypatch)
+    launch = MagicMock(return_value=9999)
+    monkeypatch.setattr(f"{MODULE}.launch_vscode", launch)
+    issue_102 = make_issue_data(number=102, labels=[STATUS])
+    _patch_fetch(monkeypatch, [issue_102])
+    cached: dict[str, dict[int, IssueData]] = {"owner/repo": {}}
+    skips: dict[str, str] = {}
+
+    result = restart_closed_sessions(
+        {folder: make_assessment(folder)}, cached, skip_reasons=skips
+    )
+
+    assert result == []
+    assert skips == {folder: "issue fetch failed"}
+    launch.assert_not_called()
+    assert cached["owner/repo"] == {102: issue_102}
+
+
+def test_session_without_assessment_is_left_alone(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A session absent from the assessments is neither restarted nor recorded."""
+    _, cached = _setup(tmp_path, monkeypatch)
+    launch = MagicMock(return_value=9999)
+    monkeypatch.setattr(f"{MODULE}.launch_vscode", launch)
+    skips: dict[str, str] = {}
+    outcomes: list[LaunchOutcome] = []
+
+    result = restart_closed_sessions({}, cached, outcomes=outcomes, skip_reasons=skips)
+
+    assert result == []
+    assert skips == {}
+    assert outcomes == []
+    launch.assert_not_called()
