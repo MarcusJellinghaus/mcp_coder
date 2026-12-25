@@ -28,3 +28,24 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-25
+
+**Findings**:
+
+pr_info/steps/step_3.md:28 — low — The plan only says "wrap the fetch in `try`", which leaves out the `IssueManager(repo_url=...)` constructor. If the constructor fails (for example, no token), the error reaches `_prepare_restart` and is reported as `restart preparation failed: …` instead of the issue table's `issue fetch failed`. State that the `try` covers both the `IssueManager` construction and `get_all_cached_issues`.
+
+pr_info/steps/step_3.md:6 — low — The prompt says all the new tests fail against step 2's fall-through, but two of them pass there. `test_rate_limit_in_each_preparation_step_propagates` and `test_status_is_stored_before_the_branch_check` pin behaviour that already exists. The same prompt also leaves `launch_session_window` out of the functions it changes, although WHAT (line 23) and HOW list it. Reword it so the implementer doesn't take those passing tests as a mistake.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_3.md:28, say that the `try` must cover both the `IssueManager(repo_url=...)` construction and the `get_all_cached_issues` call. A constructor failure, such as a missing token, must then be reported as the issue table's `issue fetch failed` and not reach `_prepare_restart` as `restart preparation failed: …`.
+- In the prompt of pr_info/steps/step_3.md:6, add `launch_session_window` to the list of functions the step changes, matching WHAT (line 23) and HOW. Also reword the claim that all new tests fail against step 2: say that `test_rate_limit_in_each_preparation_step_propagates` and `test_status_is_stored_before_the_branch_check` already pass and are there to pin existing behaviour.
+
+**Changes**:
+
+applied
+applied
+applied
