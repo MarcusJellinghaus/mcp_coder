@@ -57,6 +57,12 @@ class TestUnloggedSpend:
         )
         assert len(unlogged_spend.build_windows(requests, 10)) == 2
 
+    def test_rhythm_times_only_gaps_between_close_lines(self) -> None:
+        """A gap across a minute has no known second and is left out."""
+        close = _line(1, "20").replace(":00.000", ":03.000")
+        requests = _requests(_line(1, "11"), close, _line(2, "90"))
+        assert unlogged_spend.unlogged_rhythm(requests) == {0: 8}
+
 
 class TestHubLogReport:
     """hub.log parsing."""
@@ -85,6 +91,18 @@ class TestLiveSpenders:
         """The later read's own request is left out; a new window gives None."""
         assert live_spenders.spent_between((10, 1000), (15, 1001)) == 4
         assert live_spenders.spent_between((4990, 1000), (3, 4601)) is None
+        assert live_spenders.spent_between((10, 4601), (900, 1000)) is None
+
+    def test_logged_between_counts_lines_of_the_same_window(self) -> None:
+        """Lines outside the two reads or of another window do not count."""
+        requests = _requests(
+            _line(1, "10"),
+            _line(1, "11"),
+            _line(1, "12", "1798184711"),
+            _line(1, "15"),
+        )
+        before, after = (10, 1798184111), (15, 1798184112)
+        assert live_spenders.logged_between(requests, before, after) == 1
 
     def test_parse_budget(self) -> None:
         """Header names match in any case; a missing one gives None."""

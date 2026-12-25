@@ -1,9 +1,13 @@
 """Watch who spends the GitHub budget right now, from this machine and elsewhere.
 
-Every few seconds reads the account's ``used`` counter and prints the spend next
-to the I/O of this machine's processes connected to GitHub. Spend that moves
-with a process's I/O is that process; spend without local I/O comes from another
-machine. Bursts once a minute point to a scheduled job.
+Every few seconds reads the account's ``used`` counter and prints the spend, how
+much of it the traffic log explains, and the I/O of this machine's processes
+connected to GitHub. Unlogged spend that moves with a process's I/O is that
+process; unlogged spend without local I/O comes from another machine. Bursts
+once a minute point to a scheduled job.
+
+``gh`` never writes to the traffic log, so its runs are listed with the process
+that started them.
 
 Also lists running mcp-coder and MCP server processes with their start time: a
 process reads ``traffic_log`` from ``config.toml`` once, so one started before
@@ -18,6 +22,7 @@ Usage::
 """
 
 import argparse
+import os
 import re
 import socket
 import sys
@@ -26,6 +31,12 @@ from collections import Counter
 from datetime import datetime
 
 import psutil
+from unlogged_spend import (  # type: ignore[import-not-found]
+    DEFAULT_DIR,
+    RESET_TOLERANCE_S,
+    Request,
+    read_requests,
+)
 
 from mcp_coder.utils.subprocess_runner import execute_command
 
@@ -119,17 +130,57 @@ def spent_between(before: tuple[int, int], after: tuple[int, int]) -> int | None
     Returns:
         The number of requests, or ``None`` when the budget window changed.
     """
-    if after[1] - before[1] > 5:
+    # Two windows can be open at once, so the reset can also move back.
+    if abs(after[1] - before[1]) > RESET_TOLERANCE_S:
         return None
     return max(after[0] - before[0] - 1, 0)
 
 
-def watch(seconds: float, every: float) -> tuple[Counter[int], int]:
+def logged_between(
+    requests: list[Request], before: tuple[int, int], after: tuple[int, int]
+) -> int:
+    """Count the logged ``core`` requests between two budget reads.
+
+    Args:
+        requests: Lines of the traffic log.
+        before: Earlier ``(used, reset)``.
+        after: Later ``(used, reset)`` of the same window.
+
+    Returns:
+        Lines whose counter lies between the two reads.
+    """
+    return sum(
+        req.resource == "core"
+        and abs(req.reset - after[1]) <= RESET_TOLERANCE_S
+        and before[0] < req.used < after[0]
+        for req in requests
+    )
+
+
+def note_gh_runs(runs: dict[int, str]) -> None:
+    """Add ``gh`` processes not seen before, with the process that started them."""
+    for proc in psutil.process_iter(["name"]):
+        if proc.pid in runs or str(proc.info["name"]).lower() not in {"gh", "gh.exe"}:
+            continue
+        try:
+            parent = proc.parent()
+            if parent is not None and parent.pid == os.getpid():
+                continue
+            started_by = describe(parent.pid) if parent else "(parent ended)"
+        except psutil.Error:
+            started_by = "(not accessible)"
+        runs[proc.pid] = f"{describe(proc.pid)}\n           by {started_by}"
+
+
+def watch(
+    seconds: float, every: float, gh_runs: dict[int, str]
+) -> tuple[Counter[int], int]:
     """Print spend and I/O of connected processes every few seconds.
 
     Args:
         seconds: Total time.
         every: Seconds between two budget reads.
+        gh_runs: Filled with a description per ``gh`` process seen.
 
     Returns:
         Samples per process id in which it was connected, and all samples.
@@ -138,6 +189,7 @@ def watch(seconds: float, every: float) -> tuple[Counter[int], int]:
     seen: Counter[int] = Counter()
     samples = 0
     total = 0
+    total_logged = 0
     last_io: dict[int, int | None] = {}
     budget = read_budget()
     start = time.monotonic()
@@ -148,10 +200,15 @@ def watch(seconds: float, every: float) -> tuple[Counter[int], int]:
             for pid in connected_pids(addresses):
                 seen[pid] += 1
                 last_io.setdefault(pid, io_bytes(pid))
+            note_gh_runs(gh_runs)
             time.sleep(_SAMPLE_PAUSE_S)
         now = read_budget(quiet=True)
         spent = spent_between(budget, now) if budget and now else None
+        logged = 0
+        if budget and now and spent is not None:
+            logged = logged_between(read_requests(DEFAULT_DIR, 1), budget, now)
         total += spent or 0
+        total_logged += logged
         moved = []
         for pid, old in last_io.items():
             new = io_bytes(pid)
@@ -161,11 +218,14 @@ def watch(seconds: float, every: float) -> tuple[Counter[int], int]:
         shown = "?" if spent is None else str(spent)
         print(
             f"  {datetime.now():%H:%M:%S}  spent by others {shown:>4s}"
-            f"   I/O in KiB {' '.join(moved)}"
+            f"  logged {logged:4d}   I/O in KiB {' '.join(moved)}"
         )
         budget = now or budget
     elapsed = time.monotonic() - start
-    print(f"  total {total} in {elapsed:.0f} s = {total / elapsed * 60:.0f}/min")
+    print(
+        f"  total {total} in {elapsed:.0f} s = {total / elapsed * 60:.0f}/min, "
+        f"logged {total_logged}, unlogged {total - total_logged}"
+    )
     return seen, samples
 
 
@@ -209,13 +269,17 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     print("## Account budget (core)")
-    seen, samples = watch(args.seconds, args.every)
+    gh_runs: dict[int, str] = {}
+    seen, samples = watch(args.seconds, args.every, gh_runs)
 
     print(f"\n## Local processes connected to GitHub ({samples} samples)")
     for pid, count in seen.most_common():
         print(f"  {count:4d}x {pid:>6}  {describe(pid)}")
     if not seen:
         print("  none")
+    print(f"\n## gh runs seen ({len(gh_runs)})")
+    for pid, text in gh_runs.items():
+        print(f"  {pid:>6}  {text}")
     print_own_processes()
     return 0
 

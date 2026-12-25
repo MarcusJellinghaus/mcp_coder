@@ -12,6 +12,7 @@ repository root with the project venv.
 
 ```bash
 python tools/github_traffic/unlogged_spend.py --days 2
+python tools/github_traffic/unlogged_spend.py --hours 2 --resource search
 python tools/github_traffic/hub_log_report.py --days 2
 python tools/github_traffic/live_spenders.py --seconds 60
 ```
@@ -19,6 +20,14 @@ python tools/github_traffic/live_spenders.py --seconds 60
 Rankings of the logged requests (command, endpoint, caller) come from
 `tools/traffic_log_report.py` in the mcp-workspace repository; see its
 `docs/github-traffic.md`.
+
+Unlogged spend, from the last section of `unlogged_spend.py` and the output of
+`live_spenders.py`:
+
+- unlogged peak at seconds where the logged column has none → a scheduled job,
+  e.g. on Jenkins; both peak together → no conclusion
+- `gh` runs listed → the process named under `by` starts them
+- no local I/O at that moment → another machine
 
 ## Sources
 
