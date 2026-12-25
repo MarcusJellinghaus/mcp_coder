@@ -28,6 +28,21 @@ PROJECT_DIR = Path("/fake/project")
 BRANCH = "123-fix-something"
 _OK = RebaseOutcome("ok", "main", "abc1234")
 _FAILED = RebaseOutcome("push_failed", "main", "abc1234")
+_COULD_NOT_RUN = RebaseOutcome(
+    "conflict",
+    "main",
+    "abc1234",
+    ("a.py",),
+    llm_detail="Verification checks failed to run: timeout; pre-rebase state restored",
+    check_problem="could_not_run",
+)
+_STILL_FAILING = RebaseOutcome(
+    "rebase_failed",
+    "main",
+    "abc1234",
+    llm_detail="2 unfixed regression(s); pre-rebase state restored",
+    check_problem="still_failing",
+)
 
 PhaseLines = Callable[[], list[dict[str, str]]]
 
@@ -52,6 +67,8 @@ def _run(*, auto_merge: bool = False, start_time: float = 1000.0) -> RunContext:
     [
         ("dirty", _OK, "still conflicting"),
         ("dirty", _FAILED, "still conflicting"),
+        ("dirty", _COULD_NOT_RUN, "checks could not run, branch reset"),
+        ("dirty", _STILL_FAILING, "checks still fail, branch reset"),
         (None, _OK, "no open PR found for branch"),
         ("unknown", _FAILED, "mergeable state unknown, rebase did not complete"),
         ("unknown", _OK, None),
@@ -120,6 +137,54 @@ def test_verdict_abort_conflict_outcome() -> None:
         "LLM rebase": "markers remain",
         "Next step": None,
     }
+
+
+def test_verdict_abort_could_not_run_outcome() -> None:
+    verdict = "checks could not run, branch reset"
+    reason = "checks could not run after the LLM rebase"
+
+    abort = verdict_abort(verdict, _COULD_NOT_RUN, BRANCH)
+
+    assert abort.message == f"{verdict} - {reason} - {_COULD_NOT_RUN.llm_detail}"
+    assert dict(abort.fields) == {
+        "Verdict": verdict,
+        "Reason": reason,
+        "Base": "main",
+        "Likely conflicting files": "a.py",
+        "LLM rebase": _COULD_NOT_RUN.llm_detail,
+        "Next step": None,
+    }
+    assert "rebase stopped on conflicts" not in abort.message
+
+
+def test_verdict_abort_still_failing_outcome() -> None:
+    verdict = "checks still fail, branch reset"
+    reason = "checks still fail after the LLM's fixes"
+
+    abort = verdict_abort(verdict, _STILL_FAILING, BRANCH)
+
+    assert abort.message == f"{verdict} - {reason} - {_STILL_FAILING.llm_detail}"
+    assert dict(abort.fields) == {
+        "Verdict": verdict,
+        "Reason": reason,
+        "Base": "main",
+        "Uncommitted files": None,
+        "LLM rebase": _STILL_FAILING.llm_detail,
+        "Next step": None,
+    }
+    assert "rebase stopped on conflicts" not in abort.message
+
+
+def test_verdict_abort_check_problem_without_llm_detail() -> None:
+    outcome = RebaseOutcome(
+        "rebase_failed", "main", "abc1234", check_problem="still_failing"
+    )
+
+    abort = verdict_abort("checks still fail, branch reset", outcome, BRANCH)
+
+    assert abort.message == (
+        "checks still fail, branch reset - checks still fail after the LLM's fixes"
+    )
 
 
 def test_verdict_abort_branch_moved_outcome() -> None:

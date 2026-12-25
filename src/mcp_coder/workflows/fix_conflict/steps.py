@@ -23,6 +23,18 @@ from mcp_coder.workflow_utils.runtime import RunContext
 
 logger = logging.getLogger(__name__)
 
+# Verdict and Reason when the LLM rebase stopped on its checks; the branch was reset.
+CHECK_PROBLEM_TEXTS: dict[str, tuple[str, str]] = {
+    "could_not_run": (
+        "checks could not run, branch reset",
+        "checks could not run after the LLM rebase",
+    ),
+    "still_failing": (
+        "checks still fail, branch reset",
+        "checks still fail after the LLM's fixes",
+    ),
+}
+
 
 def rebase_onto_base(run: RunContext) -> RebaseOutcome:
     """Rebase the checked-out branch onto its base: git-only, then the LLM.
@@ -50,7 +62,8 @@ def verdict_for(state: str | None, outcome: RebaseOutcome) -> str | None:
     """
     # "dirty" is GitHub's only verdict for a real unresolved merge conflict.
     if state == "dirty":
-        return "still conflicting"
+        texts = CHECK_PROBLEM_TEXTS.get(outcome.check_problem or "")
+        return texts[0] if texts else "still conflicting"
     if state is None:
         return "no open PR found for branch"
     if state == "unknown" and not outcome.ok:
@@ -98,9 +111,18 @@ def verdict_abort(verdict: str, outcome: RebaseOutcome, branch: str) -> Workflow
         if outcome.reason == "conflict"
         else "Uncommitted files"
     )
+    # A check problem is named as such, never as a conflict.
+    texts = CHECK_PROBLEM_TEXTS.get(outcome.check_problem or "")
+    if texts:
+        reason = texts[1]
+        detail = outcome.llm_detail
+        plain = f"{reason} - {detail}" if detail else reason
+    else:
+        reason = comment_reason(outcome)
+        plain = plain_reason(outcome, branch)
     fields = (
         ("Verdict", verdict),
-        ("Reason", None if outcome.ok else comment_reason(outcome)),
+        ("Reason", None if outcome.ok else reason),
         ("Base", outcome.base_branch),
         (files_label, ", ".join(outcome.files) if outcome.files else None),
         ("LLM rebase", outcome.llm_detail),
@@ -109,7 +131,7 @@ def verdict_abort(verdict: str, outcome: RebaseOutcome, branch: str) -> Workflow
             BRANCH_MOVED_NEXT_STEP if outcome.reason == "branch_moved" else None,
         ),
     )
-    message = verdict if outcome.ok else f"{verdict} - {plain_reason(outcome, branch)}"
+    message = verdict if outcome.ok else f"{verdict} - {plain}"
     return WorkflowAbort("general", "Merge-conflict verdict", message, fields=fields)
 
 

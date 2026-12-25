@@ -198,6 +198,76 @@ def test_unresolved_outcomes_go_to_pr_merge_conflict(
 
 
 @pytest.mark.parametrize(
+    ("outcome", "verdict", "reason"),
+    [
+        pytest.param(
+            RebaseOutcome(
+                "conflict",
+                "main",
+                "abc1234",
+                ("a.py",),
+                llm_detail="Verification checks failed to run: timeout; "
+                "pre-rebase state restored",
+                check_problem="could_not_run",
+            ),
+            "checks could not run, branch reset",
+            "checks could not run after the LLM rebase",
+            id="verification_could_not_run",
+        ),
+        pytest.param(
+            RebaseOutcome(
+                "conflict",
+                "main",
+                "abc1234",
+                ("a.py",),
+                llm_detail="Baseline checks failed to run: pytest crashed",
+                check_problem="could_not_run",
+            ),
+            "checks could not run, branch reset",
+            "checks could not run after the LLM rebase",
+            id="baseline_could_not_run",
+        ),
+        pytest.param(
+            RebaseOutcome(
+                "rebase_failed",
+                "main",
+                "abc1234",
+                llm_detail="2 unfixed regression(s); pre-rebase state restored",
+                check_problem="still_failing",
+            ),
+            "checks still fail, branch reset",
+            "checks still fail after the LLM's fixes",
+            id="still_failing",
+        ),
+    ],
+)
+def test_check_problem_outcomes_name_the_check_problem(
+    outcome: RebaseOutcome, verdict: str, reason: str
+) -> None:
+    with _patched([[{"mergeable_state": "dirty"}]], outcome) as mocks:
+        result = run_fix_conflict_workflow(PROJECT_DIR, PROVIDER)
+
+    assert result == 1
+    mocks.handle.assert_called_once()
+    failure = mocks.handle.call_args[0][0]
+    assert failure.category == "pr_merge_conflict"
+    assert failure.message.startswith(verdict)
+    assert reason in failure.message
+    comment = mocks.handle.call_args[0][1]
+    assert f"**Verdict:** {verdict}\n" in comment + "\n"
+    assert f"**Reason:** {reason}\n" in comment + "\n"
+    verdict_lines = [
+        line
+        for line in comment.splitlines()
+        if line.startswith(("**Verdict:**", "**Reason:**"))
+    ]
+    for text in ("still conflicting", "rebase stopped on conflicts"):
+        assert text not in failure.message
+        assert all(text not in line for line in verdict_lines)
+    mocks.label.assert_not_called()
+
+
+@pytest.mark.parametrize(
     ("states", "expected_sleeps"),
     [
         pytest.param([[{"mergeable_state": "clean"}]], 0, id="clean"),
