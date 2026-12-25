@@ -12,7 +12,7 @@ from ...mcp_workspace_github import (
     IssueBranchManager,
     IssueData,
 )
-from ...workflow_utils.issue_helpers import get_issue_status, lookup_branch
+from ...workflow_utils.issue_helpers import get_issue_status, lookup_branch_status
 from ...workflow_utils.rate_limit import raise_if_rate_limited
 from .config import _get_configured_repos
 from .issues import status_requires_linked_branch
@@ -106,6 +106,9 @@ def _prepare_restart_branch(
         BranchPrepResult with:
         - should_proceed: True if restart can continue
         - skip_reason: None if success, else "No branch"/"Dirty"/"Git error"/"Multi-branch"
+          ("Multi-branch": ambiguous lookup, i.e. several linked branches, several
+          open PRs, or several branch names matching the issue number;
+          "No branch": nothing found or a lookup error)
         - branch_name: Branch name if switched, None if staying on current
     """
     # 1. Always run git fetch origin (fatal if fails)
@@ -118,10 +121,11 @@ def _prepare_restart_branch(
         return BranchPrepResult(True, None, None)
 
     # 3. Get linked branch from GitHub
-    linked_branch = lookup_branch(branch_cache, issue)
-
-    if not linked_branch:
-        return BranchPrepResult(False, "No branch", None)
+    lookup = lookup_branch_status(branch_cache, issue)
+    if lookup is None or lookup.branch is None:
+        ambiguous = lookup is not None and lookup.status == "ambiguous"
+        return BranchPrepResult(False, "Multi-branch" if ambiguous else "No branch")
+    linked_branch = lookup.branch
 
     # 4. Check if repo is dirty
     git_status = get_folder_git_status(folder_path)
