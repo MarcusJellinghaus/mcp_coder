@@ -9,10 +9,14 @@ from ....mcp_workspace import (
     _check_reference_projects,
     format_file_access_section,
 )
+from ....mcp_workspace_github import RepoIdentifier
 from ....utils.env_placeholders import resolve_placeholders
 from ....utils.toolkit_runner import WORKSPACE_SERVER
 from ....utils.verify_render import Row, SectionBuilder
 from .mcp import _load_mcp_json
+
+AcceptedReference = tuple[str, Path, str | None]
+"""An accepted reference project: ``(final name, path, owner/repo or None)``."""
 
 
 def _reference_project_args(server_args: list[Any]) -> list[str]:
@@ -34,9 +38,23 @@ def _reference_project_args(server_args: list[Any]) -> list[str]:
     return values
 
 
+def _full_name(url: str | None) -> str | None:
+    """Return ``owner/repo`` of *url*; None without a URL or when it can't be parsed.
+
+    Only the ``owner/repo`` part leaves this function, never the URL itself,
+    which can carry credentials.
+    """
+    if not url:
+        return None
+    try:
+        return RepoIdentifier.from_repo_url(url).full_name
+    except ValueError:
+        return None
+
+
 def _lookup_reference_projects(
     project_dir: Path, mcp_json_path: str | None, env_vars: Mapping[str, str] | None
-) -> tuple[list[tuple[str, Path]], list[tuple[str, str]]]:
+) -> tuple[list[AcceptedReference], list[tuple[str, str]]]:
     """Validate the mcp-workspace server's ``--reference-project`` args.
 
     The server's own ``--project-dir`` arg is ignored; *project_dir* is used
@@ -51,9 +69,10 @@ def _lookup_reference_projects(
         env_vars: Extra variables used to resolve ``${...}`` placeholders.
 
     Returns:
-        Accepted ``(final name, path)`` in argument order and rejected
-        ``(label, reason)`` pairs. Never returns ``ReferenceProject``: its
-        ``url`` keeps raw credentials.
+        Accepted ``(final name, path, owner/repo or None)`` in argument order
+        and rejected ``(label, reason)`` pairs. ``owner/repo`` is None without
+        a URL or when the URL can't be parsed. Never returns the raw URL or
+        ``ReferenceProject``: the URL can keep credentials.
     """
     if mcp_json_path is None:
         return [], []
@@ -70,7 +89,9 @@ def _lookup_reference_projects(
     accepted, rejected = _check_reference_projects(
         [resolve_placeholders(r, env_vars)[0] for r in raw], project_dir
     )
-    return [(name, ref.path) for name, ref in accepted.items()], rejected
+    return [
+        (name, ref.path, _full_name(ref.url)) for name, ref in accepted.items()
+    ], rejected
 
 
 def _print_file_access_section(
@@ -81,12 +102,13 @@ def _print_file_access_section(
     out: SectionBuilder,
     *,
     verify_file_access: Callable[[Path], FileAccessVerification],
-    lookup: Callable[..., tuple[list[tuple[str, Path]], list[tuple[str, str]]]],
-) -> None:
+    lookup: Callable[..., tuple[list[AcceptedReference], list[tuple[str, str]]]],
+) -> list[AcceptedReference]:
     """Print FILE ACCESS: workspace, accepted references, rejected references.
 
     Same rows as ``mcp-workspace verify``. A reference whose path does not
     exist is a warning only. Opens and closes the section on *out*.
+    Returns the accepted references so later sections reuse this lookup.
 
     Args:
         project_dir: Workspace directory.
@@ -96,6 +118,10 @@ def _print_file_access_section(
         out: Builder the section is rendered through.
         verify_file_access: Checks one directory's access rules.
         lookup: Returns the accepted and rejected reference projects.
+
+    Returns:
+        The accepted ``(name, path, owner/repo or None)`` references, or an
+        empty list when the lookup raised.
     """
     out.open("FILE ACCESS")
     workspace = verify_file_access(project_dir)
@@ -106,8 +132,8 @@ def _print_file_access_section(
         # verify must not crash; the upstream message is credential-scrubbed
         out.add(Row("reference projects", symbols["failure"], str(exc), wrap=True))
         out.close()
-        return
-    for name, path in accepted:
+        return []
+    for name, path, _full in accepted:
         if not path.exists():
             out.add(Row(name, symbols["warning"], "path not found"))
             continue
@@ -116,3 +142,4 @@ def _print_file_access_section(
     for label, reason in rejected:
         out.add(Row(label, symbols["failure"], f"rejected: {reason}"))
     out.close()
+    return accepted

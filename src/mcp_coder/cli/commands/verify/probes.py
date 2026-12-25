@@ -35,7 +35,7 @@ from ...utils import (
     resolve_llm_method,
     resolve_mcp_config_path,
 )
-from .file_access import _lookup_reference_projects
+from .file_access import AcceptedReference, _lookup_reference_projects
 from .mcp_edit_smoke import _run_mcp_edit_smoke_test
 
 
@@ -67,7 +67,7 @@ class VerifyProbes:
     prepare_llm_environment: Callable[[Path], dict[str, str]]
     verify_file_access: Callable[[Path], FileAccessVerification]
     lookup_reference_projects: Callable[
-        ..., tuple[list[tuple[str, Path]], list[tuple[str, str]]]
+        ..., tuple[list[AcceptedReference], list[tuple[str, str]]]
     ]
     find_context_claude_md: Callable[[Path], list[Path]]
     package_version: Callable[[str], str]
