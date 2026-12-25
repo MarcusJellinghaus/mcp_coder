@@ -451,15 +451,17 @@ def test_app_identity_name_and_window_icon(identity_calls: list[None]) -> None:
     from PySide6.QtWidgets import QApplication
 
     from mcp_coder.hub.ui.app import run_hub
+    from mcp_coder.hub.ui.icon import APP_SIZES
 
-    seen: list[tuple[str, str, bool]] = []
+    seen: list[tuple[str, str, list[tuple[int, int]]]] = []
 
     def record() -> None:
+        sizes = QApplication.windowIcon().availableSizes()
         seen.append(
             (
                 QApplication.applicationName(),
                 QApplication.applicationDisplayName(),
-                QApplication.windowIcon().isNull(),
+                sorted((s.width(), s.height()) for s in sizes),
             )
         )
 
@@ -468,7 +470,8 @@ def test_app_identity_name_and_window_icon(identity_calls: list[None]) -> None:
     assert run_hub(HubOptions()) == 0
 
     assert identity_calls == [None]
-    assert seen == [("mcp-coder hub", "mcp-coder hub", False)]
+    app_sizes = [(s, s) for s in APP_SIZES]
+    assert seen == [("mcp-coder hub", "mcp-coder hub", app_sizes)]
 
 
 @pytest.mark.usefixtures("run_engine")

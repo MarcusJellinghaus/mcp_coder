@@ -14,9 +14,8 @@ from PySide6.QtWidgets import QApplication
 from ..core.app import build_engine
 from ..core.instance import FileLockTimeout
 from ..core.log_buffer import parse_log_level, set_log_level
-from ..core.model import Attention
 from ..core.options import HubOptions
-from . import theme, tray
+from . import icon, theme, tray
 from .adapter import QtSnapshotBridge
 from .app_identity import APP_NAME, register_windows_identity
 from .base import HubEngineLike
@@ -109,9 +108,10 @@ def run_hub(options: HubOptions) -> int:
     With ``options.minimized`` and a system tray the window starts hidden in
     the tray; without a tray it is shown and one line is logged. The Windows
     identity is registered before the ``QApplication`` exists, which then gets
-    the name ``APP_NAME`` and the tray's idle icon as window icon. The saved
-    ``ui.theme`` is applied before the window is built. After the saved log
-    level is applied, the version and environment lines are logged at INFO.
+    the name ``APP_NAME`` and the app icon (every size of ``icon.APP_SIZES``)
+    as window icon. The saved ``ui.theme`` is applied before the window is
+    built. After the saved log level is applied, the version and environment
+    lines are logged at INFO.
 
     Quitting (window close, tray Quit, Ctrl+C, or ``QApplication.quit`` while
     the window is hidden) saves the window state and stops the engine through
@@ -132,7 +132,7 @@ def run_hub(options: HubOptions) -> int:
     if not isinstance(app, QApplication):
         app = QApplication(sys.argv[:1])
     app.setApplicationName(APP_NAME)
-    app.setWindowIcon(tray.paint_icon(Attention.NONE, 0))
+    app.setWindowIcon(icon.app_icon())
     bridge = QtSnapshotBridge()
     try:
         engine = build_engine(options, bridge.on_snapshot, single_instance=True)
