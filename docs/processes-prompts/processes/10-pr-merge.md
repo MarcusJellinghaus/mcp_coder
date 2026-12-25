@@ -8,7 +8,7 @@ A human reviews the pull request, checks CI and merges it.
 |---|---|
 | `status-10:pr-created` | human_action |
 
-`status-10:pr-created` → merged and closed. GitHub closes the linked issue automatically.
+`status-10:pr-created` → merged and closed. GitHub closes the linked issue automatically, but only for a merge into the default branch. For a non-default base (e.g. an epic branch), mcp-coder's merges (auto-merge, the hub's Merge actions, `merge-pr`) close the issue and comment on it; after a merge with GitHub's own merge button, close it by hand.
 
 ## Actor
 

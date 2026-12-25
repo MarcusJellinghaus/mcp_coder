@@ -31,9 +31,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 2: User docs for the close after a non-default merge — [step_2.md](./steps/step_2.md)
 
-- [ ] Implementation: update `docs/repository-setup/github.md`, `docs/configuration/config.md`, `docs/processes-prompts/processes/10-pr-merge.md`, `docs/cli-reference.md` (stay within the 750-line file-size limit)
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: update `docs/repository-setup/github.md`, `docs/configuration/config.md`, `docs/processes-prompts/processes/10-pr-merge.md`, `docs/cli-reference.md` (stay within the 750-line file-size limit)
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 3: `/epic_run` with a feature branch — [step_3.md](./steps/step_3.md)
 

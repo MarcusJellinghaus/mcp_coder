@@ -35,7 +35,7 @@ token = "ghp_your_github_token_here"
    | Commit statuses | Read | Listing non-green checks when a PR is `mergeable_state=unstable` (mcp-workspace `get_non_green_checks`, via `check_branch_status`) |
    | Contents | Read and write | Write: issue branch creation via GraphQL `createLinkedBranch` (`gh-tool checkout-issue-branch`, `create_plan/prerequisites.py`) and auto-merge / `gh-tool merge-pr` (`merge.py` → PUT `/pulls/{n}/merge`) |
    | Dependabot alerts | Read | Repo security alerts: hub footer and Security alerts dialog, coordinator log line (`workflows/coordinator/repo_alerts.py`). Without it the Dependabot kind shows as not readable |
-   | Issues | Read and write | Labels create/update/delete (`define-labels`), `define-labels` initialising `status-01` on existing issues, label transitions (`set-status`, coordinator, `label_transitions.py`), the coordinator PR-health escalations (`status-71` / `81` / `91`), comments (`failure_handling.py`, `review/handoff.py`), mcp-workspace `github_issue_create` / `_edit` / `_comment` / `_set_status` / `github_subissue_*`; linking the branch in `createLinkedBranch` |
+   | Issues | Read and write | Labels create/update/delete (`define-labels`), `define-labels` initialising `status-01` on existing issues, label transitions (`set-status`, coordinator, `label_transitions.py`), the coordinator PR-health escalations (`status-71` / `81` / `91`), comments (`failure_handling.py`, `review/handoff.py`), mcp-workspace `github_issue_create` / `_edit` / `_comment` / `_set_status` / `github_subissue_*`; closing the issues of a PR merged into a non-default branch and the comment on each (`merge_check.py`: auto-merge, the hub's Merge actions, `gh-tool merge-pr`); linking the branch in `createLinkedBranch` |
    | Metadata | Read | Always on |
    | Pull requests | Read and write | `create-pr` (`workflows/create_pr/pr_ops.py`: PR creation, incl. best-effort PR assignee when `auto_review_implementation` is on), PR description edit (`pr_description.py`), coordinator PR-health reads (open PRs, `mergeable_state`, review threads), `/pr_comment_triage` (`github_review_comment_reply`, `github_review_thread_resolve`), the shared merge check of auto-merge, the hub Merge action and `gh-tool merge-pr` (`merge_check.py`: PR lookup, review threads and reviews, merge) |
    | Secret scanning alerts | Read | Repo security alerts: hub footer and Security alerts dialog, coordinator log line (`workflows/coordinator/repo_alerts.py`). Without it the secret kind shows as not readable |
@@ -43,9 +43,10 @@ token = "ghp_your_github_token_here"
 
    For `/epic_run` merges in sibling repos (`gh-tool merge-pr --repo`), the token must
    cover each of those repos with the same permissions: Contents write, Pull requests
-   write, Actions read, Code scanning alerts read, and Workflows write if the condition
-   above applies. Without Code scanning alerts read there, the merge runs without the alert
-   gate (warning only).
+   write, Issues write (closing the PR's issues after a merge into a non-default branch),
+   Actions read, Code scanning alerts read, and Workflows write if the condition above
+   applies. Without Code scanning alerts read there, the merge runs without the alert gate
+   (warning only).
 
    Unconfirmed, worth testing with a least-privilege token:
    - the `createLinkedBranch` mapping (Contents + Issues write) is inferred;
@@ -344,9 +345,9 @@ An epic is delivered on its own branch (e.g. `epic/multi-language`), merged to m
 
 1. Create and push the epic branch from main: `git checkout -b epic/<name> origin/main`, then `git push -u origin epic/<name>`.
 2. Add `### Base Branch` with `epic/<name>` to each sub-issue. create-plan, implement, `mcp-coder rebase`, review and create-pr then use it without flags — provided the sub-issue body is trusted (written by a trusted author, or last edited by the token user or an allowlisted login; see [Trust and Validation](#trust-and-validation)).
-3. Sub-PRs target and merge into the epic branch.
-4. Finish by opening the epic-to-main PR manually — `mcp-coder create-pr` does not apply, since the epic branch has no issue number. GitHub does not auto-close issues on merges to a non-default branch, so the PR body must list every sub-issue with `Closes #N` (`Closes owner/repo#N` for other repos).
-5. Multi-repo epics: a base branch is resolved in the sub-issue's own repo, so create one epic branch per repo, ideally with the same name.
+3. Sub-PRs target and merge into the epic branch. GitHub closes issues only on merges to the default branch, so a sub-PR merged by mcp-coder (auto-merge, the hub's Merge actions, `gh-tool merge-pr`) closes the issues its body names with a closing keyword (same repository only) and comments on each, which releases the issues they block. After a merge with GitHub's own merge button, or a failed close (log warning ending in `close it by hand`), close the sub-issue by hand. Issues outside the epic that need its work are blocked by the epic, never by a sub-issue: a sub-issue closes when its work reaches the epic branch, not `main`.
+4. Finish by opening the epic-to-main PR manually — `mcp-coder create-pr` does not apply, since the epic branch has no issue number. Its body names the epic with `Closes #<epic>` plus any sub-issue still open (`Closes owner/repo#N` for other repos). If the epic is dropped before it reaches `main`, reopen its closed sub-issues by hand.
+5. Multi-repo epics: a base branch is resolved in the sub-issue's own repo, so create one epic branch per repo, ideally with the same name, and one final PR per repo. Only the last final PR names the epic; the others name only their repo's sub-issues still open — the epic stays open until every repo's part is on `main`.
 6. Rebasing the epic branch onto main rewrites its history. Rebase each open sub-branch onto the new tip manually: `git rebase --onto <new-epic-tip> <old-epic-tip>`.
 
 ### Backward Compatibility
