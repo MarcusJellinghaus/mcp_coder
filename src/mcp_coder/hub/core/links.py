@@ -80,18 +80,18 @@ def _parent_key(issue: IssueData, registry: RepoRegistry) -> IssueKey | None:
 def _children(
     issues: Mapping[IssueKey, IssueData],
     open_keys: Sequence[IssueKey],
+    parent_of: Mapping[IssueKey, IssueKey],
     registry: RepoRegistry,
 ) -> dict[IssueKey, list[IssueRef]]:
     """Return each open issue's children.
 
     Sub-issue refs come first, then cached issues of any state whose
-    ``parent`` names the issue: the refs lag behind a fresh link.
+    ``parent`` names the issue (``parent_of``): the refs lag behind a fresh
+    link.
     """
     by_parent: dict[IssueKey, list[IssueKey]] = {}
-    for key, issue in issues.items():
-        parent_key = _parent_key(issue, registry)
-        if parent_key is not None:
-            by_parent.setdefault(parent_key, []).append(key)
+    for key, parent_key in parent_of.items():
+        by_parent.setdefault(parent_key, []).append(key)
     children: dict[IssueKey, list[IssueRef]] = {}
     for node in open_keys:
         refs = [
@@ -338,7 +338,12 @@ def build_work_groups(
     """
     open_keys = [key for key, issue in issues.items() if issue["state"] == "open"]
     nodes = frozenset(open_keys)
-    children = _children(issues, open_keys, registry)
+    parent_of = {
+        key: parent
+        for key, issue in issues.items()
+        if (parent := _parent_key(issue, registry)) is not None
+    }
+    children = _children(issues, open_keys, parent_of, registry)
     is_parent = frozenset(
         key
         for key in open_keys
@@ -353,11 +358,6 @@ def build_work_groups(
     components, headers = _groups(
         open_keys, is_parent, parent_edges, _block_edges(issues, open_keys, registry)
     )
-    parent_of = {
-        key: parent
-        for key, issue in issues.items()
-        if (parent := _parent_key(issue, registry)) is not None
-    }
     closed_groups = _closed_groups(
         issues,
         nodes,
