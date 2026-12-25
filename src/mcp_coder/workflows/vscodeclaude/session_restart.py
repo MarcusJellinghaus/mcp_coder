@@ -1,34 +1,21 @@
 """Session restart and recovery operations for VSCodeClaude workflow."""
 
 import logging
-from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import NamedTuple
 
-from ...config.label_config import LabelCatalogue, load_label_catalogue
 from ...mcp_workspace_git import checkout_branch, fetch_remote, pull
 from ...mcp_workspace_github import (
     BranchLookupCache,
     IssueBranchManager,
     IssueData,
-    IssueManager,
-    RepoIdentifier,
-    get_all_cached_issues,
 )
-from ...utils.user_config import get_cache_refresh_minutes
-from ...workflow_utils.issue_helpers import (
-    get_issue_status,
-    ignore_reason,
-    lookup_branch,
-)
+from ...workflow_utils.issue_helpers import get_issue_status, lookup_branch
 from ...workflow_utils.rate_limit import raise_if_rate_limited
 from .config import _get_configured_repos
-from .issues import (
-    is_status_eligible_for_session,
-    status_requires_linked_branch,
-)
+from .issues import status_requires_linked_branch
 from .session_launch import (
     launch_vscode,
     regenerate_session_files,
@@ -74,8 +61,7 @@ class _RestartRun:
     """Run-wide data of one restart_closed_sessions call."""
 
     configured_repos: set[str]
-    labels: LabelCatalogue
-    # The caller's dict: fetched issues are written back into it.
+    # The caller's dict, read only: restart never writes to it.
     cached_issues_by_repo: dict[str, dict[int, IssueData]]
     branch_caches: dict[str, BranchLookupCache] = field(default_factory=dict)
 
@@ -157,92 +143,6 @@ def _prepare_restart_branch(
     return BranchPrepResult(True, None, linked_branch)
 
 
-def _build_cached_issues_by_repo(
-    sessions: list[VSCodeClaudeSession],
-) -> dict[str, dict[int, IssueData]]:
-    """Build cached issues dict for all repos with sessions.
-
-    Fetches issues from cache with additional_issues parameter to ensure
-    closed issues from existing sessions are included.
-
-    Args:
-        sessions: List of all sessions
-
-    Returns:
-        Dict mapping repo_full_name to dict of issues (issue_number -> IssueData)
-        Returns empty dict if GitHub token is not configured (e.g., in test contexts)
-    """
-    # Early return if no sessions
-    if not sessions:
-        logger.debug("No sessions to build cache for")
-        return {}
-
-    logger.debug(
-        "Building cache for %d sessions",
-        len(sessions),
-    )
-
-    # Group sessions by repo
-    sessions_by_repo: dict[str, list[int]] = defaultdict(list)
-    for session in sessions:
-        sessions_by_repo[session["repo"]].append(session["issue_number"])
-
-    logger.debug(
-        "Grouped sessions into %d repos: %s",
-        len(sessions_by_repo),
-        {repo: len(issues) for repo, issues in sessions_by_repo.items()},
-    )
-
-    # Fetch cached issues for each repo with session issue numbers
-    cached_issues_by_repo: dict[str, dict[int, IssueData]] = {}
-    for repo_full_name, issue_numbers in sessions_by_repo.items():
-        logger.debug(
-            "Fetching cache for %s with additional_issues=%s",
-            repo_full_name,
-            issue_numbers,
-        )
-        try:
-            repo_url = f"https://github.com/{repo_full_name}"
-            issue_manager = IssueManager(repo_url=repo_url)
-
-            # Fetch with additional_issues to include closed session issues
-            all_issues = get_all_cached_issues(
-                RepoIdentifier.from_full_name(repo_full_name),
-                issue_manager=issue_manager,
-                force_refresh=False,
-                cache_refresh_minutes=get_cache_refresh_minutes(),
-                additional_issues=issue_numbers,  # ← KEY CHANGE
-            )
-
-            logger.debug(
-                "Retrieved %d total issues for %s (including session issues)",
-                len(all_issues),
-                repo_full_name,
-            )
-
-            # Convert to dict for fast lookup
-            cached_issues_by_repo[repo_full_name] = {
-                issue["number"]: issue for issue in all_issues
-            }
-        except ValueError as e:
-            # GitHub token not configured - return empty dict for this repo
-            # This is expected in test contexts where token may not be set
-            logger.warning(
-                "Failed to build cache for %s (likely missing GitHub token): %s",
-                repo_full_name,
-                e,
-            )
-            # Return empty dict - tests will provide cached_issues_by_repo parameter
-            return {}
-
-    logger.debug(
-        "Built cache for %d repos with session issues",
-        len(cached_issues_by_repo),
-    )
-
-    return cached_issues_by_repo
-
-
 def _skip_non_restart(
     session: VSCodeClaudeSession,
     assessment: SessionAssessment | None,
@@ -290,107 +190,14 @@ def _skip_non_restart(
     return assessment.decision.action != SessionAction.RESTART
 
 
-def _fetch_missing_issue(
-    session: VSCodeClaudeSession, run: _RestartRun
-) -> IssueData | None:
-    """Fetch an issue missing from the cache through the caching layer.
-
-    Replaces the repo's entry in ``run.cached_issues_by_repo`` with all fetched
-    issues, also when the requested issue is not among them: the caller's
-    launch phase reads the whole entry.
-
-    Returns:
-        The issue, or None when the fetch failed or did not return it.
-    """
-    repo_full_name = session["repo"]
-    issue_number = session["issue_number"]
-    # Unexpected, since _build_cached_issues_by_repo uses additional_issues to
-    # include all session issues.
-    logger.warning(
-        "Issue #%d missing from cache for %s, fetching individually",
-        issue_number,
-        repo_full_name,
-    )
-    # The manager is built inside the try: a constructor error (e.g. a missing
-    # token) is a failed fetch, not a failed restart preparation.
-    try:
-        issue_manager = IssueManager(repo_url=f"https://github.com/{repo_full_name}")
-        fetched = get_all_cached_issues(
-            RepoIdentifier.from_full_name(repo_full_name),
-            issue_manager=issue_manager,
-            additional_issues=[issue_number],
-        )
-    except Exception as e:  # pylint: disable=broad-exception-caught  # any fetch error skips the session
-        raise_if_rate_limited(e)
-        logger.warning(
-            "Failed to fetch issue #%d, skipping restart: %s", issue_number, e
-        )
-        return None
-    fetched_dict: dict[int, IssueData] = {i["number"]: i for i in fetched}
-    run.cached_issues_by_repo[repo_full_name] = fetched_dict
-    if issue_number not in fetched_dict:
-        logger.warning("Failed to fetch issue #%d, skipping restart", issue_number)
-        return None
-    return fetched_dict[issue_number]
-
-
-def _restart_issue(
-    session: VSCodeClaudeSession, run: _RestartRun
-) -> tuple[IssueData, str] | str:
-    """Look up the session's issue and check that it still needs a session.
-
-    Returns:
-        ``(issue, current_status)``, or the skip reason.
-    """
-    issue_number = session["issue_number"]
-    repo_cached_issues = run.cached_issues_by_repo.get(session["repo"])
-    if repo_cached_issues and issue_number in repo_cached_issues:
-        issue: IssueData | None = repo_cached_issues[issue_number]
-    else:
-        issue = _fetch_missing_issue(session, run)
-    if issue is None:
-        return "issue fetch failed"
-
-    if issue["number"] == 0:
-        logger.warning(
-            "Failed to fetch issue #%d, skipping file regeneration", issue_number
-        )
-        return "issue fetch failed"
-
-    # Closed issues are not restarted, but still appear in the status display
-    # with a (Closed) marker.
-    if issue["state"] != "open":
-        logger.info("Skipping closed issue #%d for restart", issue_number)
-        return "issue closed"
-
-    current_status = get_issue_status(issue)
-    if not is_status_eligible_for_session(current_status):
-        logger.info(
-            "Skipping issue #%d: status %s doesn't need session",
-            issue_number,
-            current_status,
-        )
-        return f"status {current_status} needs no session"
-
-    # Ignore label (blocked/wait) or an open native blocker
-    blocked_reason = ignore_reason(issue, run.labels)
-    if blocked_reason:
-        logger.info(
-            "Skipping blocked session for issue #%d (%s)",
-            issue_number,
-            blocked_reason,
-        )
-        return f"on hold: {blocked_reason}"
-
-    return issue, current_status
-
-
 def _prepare_restart(session: VSCodeClaudeSession, run: _RestartRun) -> str | None:
     """Prepare the session folder for the relaunch.
 
-    Checks the repo and the issue, stores a changed status, prepares the
-    branch and rewrites the session files. An unexpected error skips the
-    session with a reason naming the failed step; a rate limit is re-raised.
+    Checks the repo, looks up the issue in the cache, stores a changed
+    status, prepares the branch and rewrites the session files. Whether the
+    session may restart at all (closed, status, hold) is the assessment's
+    decision, not checked here. An unexpected error skips the session with a
+    reason naming the failed step; a rate limit is re-raised.
 
     Returns:
         The skip reason, or None when the window can be launched.
@@ -405,20 +212,24 @@ def _prepare_restart(session: VSCodeClaudeSession, run: _RestartRun) -> str | No
         )
         return f"repo {repo_full_name} not in config"
 
-    step = "restart preparation failed"
-    try:
-        checked = _restart_issue(session, run)
-        if isinstance(checked, str):
-            return checked
-        issue, current_status = checked
+    issue = run.cached_issues_by_repo.get(repo_full_name, {}).get(issue_number)
+    if issue is None:
+        logger.warning(
+            "Skipping restart for issue #%d: issue data missing for %s",
+            issue_number,
+            repo_full_name,
+        )
+        return "issue data missing"
+    current_status = get_issue_status(issue)
 
-        # The status is stored before the branch check, so a failed reopen
-        # does not leave the session with a stale status (the next cleanup
-        # could delete the folder). This matters mainly for the user-requested
-        # reopen; in a normal cycle a changed status already leads to deletion.
-        # A False return (session no longer stored) stays ignored here.
-        step = "status update failed"
-        if current_status != session["status"]:
+    # The status is stored before the branch check, so a failed reopen does
+    # not leave the session with a stale status (the next cleanup could delete
+    # the folder). This matters mainly for the user-requested reopen; in a
+    # normal cycle a changed status already leads to deletion. An empty status
+    # is never stored. A False return (session no longer stored) stays ignored.
+    step = "status update failed"
+    try:
+        if current_status and current_status != session["status"]:
             update_session_status(session["folder"], current_status)
             logger.debug(
                 "Updated session status for #%d: %s -> %s",
@@ -541,7 +352,7 @@ def _restart_session(session: VSCodeClaudeSession, run: _RestartRun) -> _Restart
 
 def restart_closed_sessions(
     assessments: dict[str, SessionAssessment],
-    cached_issues_by_repo: dict[str, dict[int, IssueData]] | None = None,
+    cached_issues_by_repo: dict[str, dict[int, IssueData]],
     restarted: list[VSCodeClaudeSession] | None = None,
     outcomes: list[LaunchOutcome] | None = None,
     skip_reasons: dict[str, str] | None = None,
@@ -562,17 +373,18 @@ def restart_closed_sessions(
     - ``HOLD`` -> skip (open native blocker: the session is kept, neither
       restarted nor cleaned up).
 
-    The launch-time git checks inside the restart flow (``No branch`` /
-    ``Multi-branch`` / ``Dirty``) stay local: the assessment only decides whether a
-    session is a restart candidate; those branch checks still gate the actual
-    relaunch.
+    The rules on whether a session may restart (issue closed, status needing
+    no session, ignore label, open native blocker, no status label, unknown
+    issue facts) live in the assessment; a ``RESTART`` decision is trusted and
+    not checked again here. The launch-time git checks inside the restart flow
+    (``No branch`` / ``Multi-branch`` / ``Dirty``) stay local: they still gate
+    the actual relaunch.
 
     Args:
         assessments: Folder-path -> :class:`SessionAssessment` map built once per
             run by ``build_assessments``.
-        cached_issues_by_repo: Dict mapping repo_full_name to issues dict.
-                               If provided, avoids API calls for staleness checks
-                               and file regeneration.
+        cached_issues_by_repo: Issues by repo full name, then issue number.
+            Read only: restart never fetches issues and never writes to it.
         restarted: Optional list that relaunched sessions are appended to as
             they restart, so the caller keeps them when a rate limit raises
             ``GitHubRateLimitError`` partway through.
@@ -581,17 +393,15 @@ def restart_closed_sessions(
             session removed here.
         skip_reasons: Optional caller-owned sink; gets ``folder -> reason`` for
             each RESTART candidate skipped after the RESTART check (repo not
-            configured, issue fetch failed, issue closed, status needs no
-            session, on hold, branch check, workspace file missing, launch
-            error). An unexpected error in a preparation step skips the
-            session without a launch: ``status update failed: …``,
-            ``branch check failed: …``, ``session files not updated: …`` or
-            ``restart preparation failed: …``. A window opened whose PID
-            could not be stored or whose session could not be reloaded gets
-            ``window opened, session not saved``. Not mirrored into
-            ``outcomes``.
+            in config, ``issue data missing``, branch check, workspace file
+            missing, launch error). An unexpected error in a preparation step
+            skips the session without a launch: ``status update failed: …``,
+            ``branch check failed: …`` or ``session files not updated: …``.
+            A window opened whose PID could not be stored or whose session
+            could not be reloaded gets ``window opened, session not saved``.
+            Not mirrored into ``outcomes``.
 
-    Before restarting, regenerates all session files with fresh issue data.
+    Before restarting, regenerates the session files from the cached issue.
 
     Returns:
         List of restarted sessions (``restarted`` itself when given)
@@ -608,15 +418,11 @@ def restart_closed_sessions(
         logger.debug("No sessions to restart")
         return restarted
 
-    # Build cache with session issues if not provided
-    if cached_issues_by_repo is None:
-        cached_issues_by_repo = _build_cached_issues_by_repo(store["sessions"])
-
     # Configured repos are read fresh on each run
     configured_repos = _get_configured_repos()
     logger.debug("Configured repos from config: %s", configured_repos)
 
-    run = _RestartRun(configured_repos, load_label_catalogue(), cached_issues_by_repo)
+    run = _RestartRun(configured_repos, cached_issues_by_repo)
 
     try:
         for session in store["sessions"]:

@@ -63,12 +63,7 @@ class TestBranchHandlingIntegration:
             lambda: {"owner/repo"},
         )
 
-        # Mock IssueManager and BranchLookupCache to avoid token validation
-        mock_issue_manager = MagicMock()
-        monkeypatch.setattr(
-            "mcp_coder.workflows.vscodeclaude.session_restart.IssueManager",
-            lambda **kwargs: mock_issue_manager,
-        )
+        # Mock BranchLookupCache to avoid token validation
         patch_branch_cache(monkeypatch, RESTART)
 
         # Track operations in order
@@ -377,12 +372,7 @@ class TestBranchHandlingIntegration:
         )
 
         # Mock the necessary components for restart flow
-        # Mock IssueManager and BranchLookupCache to avoid token validation
-        mock_issue_manager = MagicMock()
-        monkeypatch.setattr(
-            "mcp_coder.workflows.vscodeclaude.session_restart.IssueManager",
-            lambda **kwargs: mock_issue_manager,
-        )
+        # Mock BranchLookupCache to avoid token validation
         patch_branch_cache(monkeypatch, RESTART)
 
         # Return "No branch" skip reason

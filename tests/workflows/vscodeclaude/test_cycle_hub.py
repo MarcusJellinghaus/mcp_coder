@@ -127,7 +127,7 @@ class TestSuppliedCache:
             sessions, supplied, fetch_missing=False
         )
         passed = launch_mocks.build_assessments.call_args.args[1]
-        assert passed is not supplied
+        assert passed is supplied
 
     def test_caller_dict_unchanged_by_restart(
         self, launch_mocks: SimpleNamespace
@@ -138,14 +138,13 @@ class TestSuppliedCache:
 
         def restart(**kwargs: Any) -> None:
             received.append(kwargs["cached_issues_by_repo"])
-            kwargs["cached_issues_by_repo"]["x/y"] = {}
 
         launch_mocks.restart_closed_sessions.side_effect = restart
 
         _run(supplied)
 
+        assert received and received[0] is supplied
         assert supplied == snapshot
-        assert received and received[0] is not supplied
 
     def test_rate_limit_falls_back_offline_without_fetch(
         self, launch_mocks: SimpleNamespace, sessions: list[VSCodeClaudeSession]

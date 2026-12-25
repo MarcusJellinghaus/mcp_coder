@@ -137,8 +137,7 @@ def run_launch_cycle(
     cache: dict[str, dict[int, IssueData]]
     try:
         if cached_issues_by_repo is not None:
-            # Shallow copy: restart replaces top-level entries.
-            cache = dict(cached_issues_by_repo)
+            cache = cached_issues_by_repo
         else:
             cache, _ = build_cached_issues_by_repo(repo_names, sessions_list)
         assessments = build_assessments(sessions_list, cache, **assess_kwargs)

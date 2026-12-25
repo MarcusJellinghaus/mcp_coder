@@ -4,7 +4,6 @@ import json
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
-from unittest.mock import MagicMock
 
 import pytest
 
@@ -39,14 +38,7 @@ class TestRestartClosedSessionsBranchHandling:
             lambda: {"owner/repo"},
         )
 
-        # Mock IssueManager and IssueBranchManager to avoid token validation
-        from unittest.mock import MagicMock
-
-        mock_issue_manager = MagicMock()
-        monkeypatch.setattr(
-            "mcp_coder.workflows.vscodeclaude.session_restart.IssueManager",
-            lambda **kwargs: mock_issue_manager,
-        )
+        # Mock IssueBranchManager to avoid token validation
         patch_branch_cache(
             monkeypatch, "mcp_coder.workflows.vscodeclaude.session_restart"
         )
@@ -161,14 +153,7 @@ class TestRestartClosedSessionsBranchHandling:
             lambda: {"owner/repo"},
         )
 
-        # Mock IssueManager and IssueBranchManager to avoid token validation
-        from unittest.mock import MagicMock
-
-        mock_issue_manager = MagicMock()
-        monkeypatch.setattr(
-            "mcp_coder.workflows.vscodeclaude.session_restart.IssueManager",
-            lambda **kwargs: mock_issue_manager,
-        )
+        # Mock IssueBranchManager to avoid token validation
         patch_branch_cache(
             monkeypatch, "mcp_coder.workflows.vscodeclaude.session_restart"
         )
@@ -232,14 +217,7 @@ class TestRestartClosedSessionsBranchHandling:
             lambda: {"owner/repo"},
         )
 
-        # Mock IssueManager and IssueBranchManager to avoid token validation
-        from unittest.mock import MagicMock
-
-        mock_issue_manager = MagicMock()
-        monkeypatch.setattr(
-            "mcp_coder.workflows.vscodeclaude.session_restart.IssueManager",
-            lambda **kwargs: mock_issue_manager,
-        )
+        # Mock IssueBranchManager to avoid token validation
         patch_branch_cache(
             monkeypatch, "mcp_coder.workflows.vscodeclaude.session_restart"
         )
@@ -300,14 +278,7 @@ class TestRestartClosedSessionsBranchHandling:
             lambda: {"owner/repo"},
         )
 
-        # Mock IssueManager and IssueBranchManager to avoid token validation
-        from unittest.mock import MagicMock
-
-        mock_issue_manager = MagicMock()
-        monkeypatch.setattr(
-            "mcp_coder.workflows.vscodeclaude.session_restart.IssueManager",
-            lambda **kwargs: mock_issue_manager,
-        )
+        # Mock IssueBranchManager to avoid token validation
         patch_branch_cache(
             monkeypatch, "mcp_coder.workflows.vscodeclaude.session_restart"
         )
@@ -566,7 +537,6 @@ class TestRestartClosedSessionsOutcomes:
             lambda: sessions_file,
         )
         monkeypatch.setattr(f"{restart}._get_configured_repos", lambda: {"owner/repo"})
-        monkeypatch.setattr(f"{restart}.IssueManager", lambda **kw: MagicMock())
         patch_branch_cache(monkeypatch, restart)
         monkeypatch.setattr(
             f"{restart}._prepare_restart_branch",

@@ -186,7 +186,6 @@ class TestRestartClosedSessionsRateLimit:
             json.dumps({"sessions": [session], "last_updated": ""})
         )
         monkeypatch.setattr(f"{RESTART}._get_configured_repos", lambda: {"owner/repo"})
-        monkeypatch.setattr(f"{RESTART}.IssueManager", lambda **kw: MagicMock())
         branch_cache = patch_branch_cache(monkeypatch, RESTART)
         monkeypatch.setattr(
             f"{RESTART}._prepare_restart_branch", Mock(side_effect=_rate_limit())
@@ -234,7 +233,6 @@ class TestRestartClosedSessionsRateLimit:
             )
         sessions_file.write_text(json.dumps({"sessions": sessions, "last_updated": ""}))
         monkeypatch.setattr(f"{RESTART}._get_configured_repos", lambda: {"owner/repo"})
-        monkeypatch.setattr(f"{RESTART}.IssueManager", lambda **kw: MagicMock())
         monkeypatch.setattr(f"{RESTART}.regenerate_session_files", MagicMock())
         patch_branch_cache(monkeypatch, RESTART)
         monkeypatch.setattr(
