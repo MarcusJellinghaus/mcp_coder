@@ -74,6 +74,10 @@ that does not contain the fixed phrase (the issue is closed).
 - `merge_check.py` module docstring: replace "no labels, no comments" with: no labels;
   after a merge into a non-default branch, `squash_merge` closes the issues the PR body
   names with a closing keyword and comments on each.
+- `squash_merge` docstring ("Squash-merge ``pr`` with the SHA guard and log the
+  attempt"): add that after a successful merge into a non-default branch it closes the
+  issues the PR body names with a closing keyword and comments on each, on GitHub
+  (through `_close_merged_issues`, never raising). The module docstring alone is not enough.
 - `merge_pr.py` module docstring ("writes nothing besides the merge itself") and the
   parser description ("Writes nothing else."): besides the merge, it only closes and
   comments on the PR's issues after a merge into a non-default branch; still no labels,

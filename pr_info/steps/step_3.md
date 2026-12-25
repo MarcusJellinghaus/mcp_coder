@@ -92,5 +92,8 @@ identically in all three files.
 
 ## TESTS
 
-None new. `tests/cli/commands/test_init_deploy_skills.py` must still pass (file names
-unchanged). Slow / integration tests exercising this step: none.
+None new. Must still pass: `tests/cli/commands/test_init_deploy_skills.py` (file names
+unchanged), `tests/icoder/test_repo_skills.py` and `tests/icoder/test_repo_agents.py`
+(both parse the edited `.claude/skills/epic_run/SKILL.md` and
+`.claude/agents/epic-run-operator.md`: user-only flag, grants, hook matcher).
+Slow / integration tests exercising this step: none.
