@@ -11,7 +11,7 @@ from mcp_coder.workflows.vscodeclaude.session_restart import (
     restart_closed_sessions,
 )
 from mcp_coder.workflows.vscodeclaude.sessions import load_sessions
-from mcp_coder.workflows.vscodeclaude.types import SessionAction
+from mcp_coder.workflows.vscodeclaude.types import LaunchOutcome, SessionAction
 from tests.github_factories import make_issue_data
 from tests.workflows.vscodeclaude.conftest import make_assessment, patch_branch_cache
 
@@ -28,10 +28,10 @@ def _cache(
 class TestRestartClosedSessionsLifecycle:
     """Tests for orphan, liveness and relaunch handling in restart_closed_sessions()."""
 
-    def test_restart_closed_sessions_removes_orphans(
+    def test_restart_closed_sessions_keeps_orphans(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """Removes sessions with missing folders."""
+        """Leaves sessions with missing folders to cleanup: kept, no outcome."""
         sessions_file = tmp_path / "sessions.json"
         monkeypatch.setattr(
             "mcp_coder.workflows.vscodeclaude.sessions.get_sessions_file_path",
@@ -52,19 +52,18 @@ class TestRestartClosedSessionsLifecycle:
         store = {"sessions": [session], "last_updated": "2024-01-22T10:30:00Z"}
         sessions_file.write_text(json.dumps(store))
 
+        outcomes: list[LaunchOutcome] = []
         restarted = restart_closed_sessions(
             assessments={
                 folder: make_assessment(folder, action=SessionAction.REMOVE_MISSING)
             },
             cached_issues_by_repo=_cache(),
+            outcomes=outcomes,
         )
 
-        # No sessions restarted
         assert restarted == []
-
-        # Session should be removed
-        loaded = load_sessions()
-        assert len(loaded["sessions"]) == 0
+        assert outcomes == []
+        assert [s["folder"] for s in load_sessions()["sessions"]] == [folder]
 
     def test_restart_closed_sessions_skips_unconfigured_repos(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch

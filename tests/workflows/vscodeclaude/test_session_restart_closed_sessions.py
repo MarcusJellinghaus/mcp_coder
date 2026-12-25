@@ -507,7 +507,7 @@ class TestRestartClosedSessionsBranchHandling:
 
 
 class TestRestartClosedSessionsOutcomes:
-    """restart_closed_sessions records restart and REMOVE_MISSING outcomes."""
+    """restart_closed_sessions records restart outcomes; REMOVE_MISSING is cleanup's."""
 
     @staticmethod
     def _session(folder: Path, issue_number: int) -> dict[str, Any]:
@@ -577,7 +577,7 @@ class TestRestartClosedSessionsOutcomes:
             outcomes=outcomes,
         )
 
-    def test_records_restarted_and_removed_missing(
+    def test_records_restarted_and_keeps_remove_missing(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         outcomes: list[LaunchOutcome] = []
@@ -587,8 +587,9 @@ class TestRestartClosedSessionsOutcomes:
         assert [s["issue_number"] for s in result] == [123]
         assert [(o.repo, o.issue, o.kind, o.reason) for o in outcomes] == [
             ("owner/repo", 123, "restarted", "status-01:created"),
-            ("owner/repo", 456, "removed_missing", "folder missing"),
         ]
+        stored = json.loads((tmp_path / "sessions.json").read_text())["sessions"]
+        assert str(tmp_path / "repo_456") in [s["folder"] for s in stored]
 
     def test_without_sink_returns_the_same(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch

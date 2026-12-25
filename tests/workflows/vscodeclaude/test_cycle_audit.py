@@ -13,21 +13,25 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from mcp_coder.workflows.vscodeclaude import cleanup as cleanup_module
 from mcp_coder.workflows.vscodeclaude.assessment_layers import assess_session
 from mcp_coder.workflows.vscodeclaude.cycle import run_launch_cycle
 from mcp_coder.workflows.vscodeclaude.types import (
     LaunchOutcome,
+    SessionAction,
     SessionAssessment,
     VSCodeClaudeConfig,
     VSCodeClaudeSession,
 )
 from tests.workflows.vscodeclaude.conftest import (
+    make_assessment,
     make_issue_facts,
     make_session_at,
     make_signals,
 )
 
 _CYCLE = "mcp_coder.workflows.vscodeclaude.cycle"
+_CLEANUP = "mcp_coder.workflows.vscodeclaude.cleanup"
 _ASSESSMENT = "mcp_coder.workflows.vscodeclaude.assessment"
 _LAUNCH = "mcp_coder.workflows.vscodeclaude.eligible_launch"
 _AUDIT_PATH = "mcp_coder.workflows.vscodeclaude.audit.get_audit_file_path"
@@ -96,12 +100,17 @@ def cycle(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
     return state
 
 
-def _run(outcomes: list[LaunchOutcome] | None = None, max_sessions: int = 5) -> Any:
+def _run(
+    outcomes: list[LaunchOutcome] | None = None,
+    max_sessions: int = 5,
+    *,
+    cleanup: bool = True,
+) -> Any:
     return run_launch_cycle(
         ["repo1"],
         _CONFIG,
         max_sessions=max_sessions,
-        cleanup=True,
+        cleanup=cleanup,
         repo_filter=None,
         skip_github_install=False,
         cached_issues_by_repo={_REPO: {9: MagicMock()}},
@@ -155,6 +164,36 @@ class TestAuditOnChange:
 
         assert len(_runs(audit_file)) == 1
         assert "inactive_since" in cycle.store["sessions"][0]
+
+    def test_orphan_removal_writes_an_audit_block(
+        self,
+        cycle: SimpleNamespace,
+        audit_file: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """Without --cleanup, removing an orphan still counts as acting."""
+        folder = "C:/w/gone"
+        cycle.store["sessions"] = [_session(folder, 1, active=False)]
+        cycle.assessments = {
+            folder: make_assessment(folder, action=SessionAction.REMOVE_MISSING)
+        }
+
+        def remove_session(path: str) -> bool:
+            cycle.store["sessions"] = [
+                s for s in cycle.store["sessions"] if s["folder"] != path
+            ]
+            return True
+
+        monkeypatch.setattr(f"{_CLEANUP}.load_sessions", lambda: cycle.store)
+        monkeypatch.setattr(f"{_CLEANUP}.remove_session", remove_session)
+        monkeypatch.setattr(
+            f"{_CYCLE}.cleanup_stale_sessions", cleanup_module.cleanup_stale_sessions
+        )
+
+        _run(cleanup=False)
+
+        assert cycle.store["sessions"] == []
+        assert len(_runs(audit_file)) == 1
 
 
 class TestRestartedNotStamped:

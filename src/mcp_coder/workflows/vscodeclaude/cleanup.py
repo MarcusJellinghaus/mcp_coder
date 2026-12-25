@@ -267,7 +267,8 @@ def cleanup_session(
         session: Session record to act on.
         assessment: The session's assessment; ``decision.action`` drives the act.
         workspace_base: Path to workspace directory.
-        dry_run: If True, only report what would be done.
+        dry_run: If True, a DELETE is only reported. It affects only DELETE:
+            REMOVE_MISSING acts in a dry run too.
         log_level: Level of the "Skipping (...)" log line; ``None`` logs it
             at WARNING. The printed line is unaffected.
         outcomes: Optional caller-owned sink; see :func:`cleanup_stale_sessions`.
@@ -275,9 +276,9 @@ def cleanup_session(
             recorded; a delete or skip of these records no second outcome.
 
     Returns:
-        ``"deleted"`` for a delete or a REMOVE_MISSING removal, ``"skipped"`` for
-        SKIP or a failed delete (queued for retry), ``None`` for a dry run and
-        for any other action.
+        ``"deleted"`` for a delete or a REMOVE_MISSING removal (dry run
+        included), ``"skipped"`` for SKIP or a failed delete (queued for retry),
+        ``None`` for a dry-run DELETE and for any other action.
     """
     folder = session["folder"]
     action = assessment.decision.action
@@ -301,13 +302,9 @@ def cleanup_session(
 
     if action == SessionAction.REMOVE_MISSING:
         # Folder gone - also clean up orphan workspace file to break the
-        # orphan-workspace -> false-active -> cleanup-skipped loop.
-        workspace_file = get_workspace_file_path(workspace_base, Path(folder).name)
-        if dry_run:
-            print(f"Would remove session (folder missing): {folder}")
-            return None
-        if workspace_file.exists():
-            workspace_file.unlink()
+        # orphan-workspace -> false-active -> cleanup-skipped loop. Nothing
+        # of the user's is lost, so a dry run removes it too.
+        _remove_workspace_file(workspace_base, Path(folder).name)
         remove_session(folder)
         print(f"Removed session (folder missing): {folder}")
         record_outcome(outcomes, repo, issue, "removed_missing", "folder missing")
@@ -344,15 +341,17 @@ def cleanup_stale_sessions(
         workspace_base: Path to workspace directory.
         assessments: Folder-path -> :class:`SessionAssessment` map built once per
             run by ``build_assessments``.
-        dry_run: If True, only report what would be deleted.
+        dry_run: If True, a DELETE is only reported. It affects only DELETE:
+            REMOVE_MISSING acts in a dry run too. The ``.to_be_deleted`` retry
+            and the orphan-folder scan run only without a dry run.
         exclude_repos: Full repo names (``owner/repo``) whose sessions are
             neither cleaned nor reported, and whose queued folders stay queued.
         log_level: Level of the "Skipping (...)" log line; ``None`` logs it
             at WARNING. The printed line is unaffected.
         outcomes: Optional caller-owned sink; gets one outcome per action:
             ``deleted``, ``would_delete`` (dry run), ``removed_missing`` and
-            ``skipped`` (SKIP decision or failed delete). A dry-run
-            REMOVE_MISSING records nothing, as restart removes that session.
+            ``skipped`` (SKIP decision or failed delete). ``removed_missing``
+            is recorded with and without a dry run.
         deleted_by_retry: Optional caller-owned set; gets the folder paths
             the ``.to_be_deleted`` retry deleted, so the caller records no
             second outcome (HOLD, restart) for them.

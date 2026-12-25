@@ -22,7 +22,6 @@ from .session_launch import (
 )
 from .sessions import (
     load_sessions,
-    remove_session,
     update_session_pid,
     update_session_status,
 )
@@ -146,13 +145,8 @@ def _prepare_restart_branch(
 def _skip_non_restart(
     session: VSCodeClaudeSession,
     assessment: SessionAssessment | None,
-    outcomes: list[LaunchOutcome] | None,
 ) -> bool:
-    """Return True when the session is no restart candidate.
-
-    Removes the session of a missing folder (``REMOVE_MISSING``) and records
-    its ``removed_missing`` outcome.
-    """
+    """Return True when the session is no restart candidate."""
     if assessment is None:
         return True
 
@@ -168,25 +162,8 @@ def _skip_non_restart(
             )
         return True
 
-    # Folder missing -> remove the orphaned session (gated by the assessment
-    # instead of a local folder-existence check).
-    if assessment.decision.action == SessionAction.REMOVE_MISSING:
-        remove_session(session["folder"])
-        logger.info(
-            "Removed orphaned session for issue #%d (folder missing)",
-            session["issue_number"],
-        )
-        record_outcome(
-            outcomes,
-            session["repo"],
-            session["issue_number"],
-            "removed_missing",
-            "folder missing",
-        )
-        return True
-
-    # Only RESTART candidates proceed; SKIP / DELETE are cleanup's job,
-    # HOLD is kept as is (not restarted, not cleaned up).
+    # Only RESTART candidates proceed; SKIP / DELETE / REMOVE_MISSING are
+    # cleanup's job, HOLD is kept as is (not restarted, not cleaned up).
     return assessment.decision.action != SessionAction.RESTART
 
 
@@ -365,11 +342,9 @@ def restart_closed_sessions(
 
     - ``verdict.active`` (``KEEP_ACTIVE`` or zombie ``INVESTIGATE_ZOMBIE``) -> skip
       (a zombie is kept tracked and warned, never restarted).
-    - ``decision.action`` is ``REMOVE_MISSING`` -> remove the orphaned session
-      (the folder-missing path, now gated by the assessment).
     - ``decision.action`` is ``RESTART`` -> proceed with the branch-verify +
       relaunch flow below.
-    - ``SKIP`` / ``DELETE`` -> skip (cleanup owns deletion).
+    - ``SKIP`` / ``DELETE`` / ``REMOVE_MISSING`` -> skip (cleanup owns it).
     - ``HOLD`` -> skip (open native blocker: the session is kept, neither
       restarted nor cleaned up).
 
@@ -389,8 +364,7 @@ def restart_closed_sessions(
             they restart, so the caller keeps them when a rate limit raises
             ``GitHubRateLimitError`` partway through.
         outcomes: Optional caller-owned sink; gets one ``restarted`` outcome
-            per relaunch and one ``removed_missing`` outcome per orphaned
-            session removed here.
+            per relaunch.
         skip_reasons: Optional caller-owned sink; gets ``folder -> reason`` for
             each RESTART candidate skipped after the RESTART check (repo not
             in config, ``issue data missing``, branch check, workspace file
@@ -427,7 +401,7 @@ def restart_closed_sessions(
     try:
         for session in store["sessions"]:
             folder = session["folder"]
-            if _skip_non_restart(session, assessments.get(folder), outcomes):
+            if _skip_non_restart(session, assessments.get(folder)):
                 continue
             result = _restart_session(session, run)
             if result.session is None:

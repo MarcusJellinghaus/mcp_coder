@@ -229,7 +229,8 @@ def run_launch_cycle(
     # set (captured before cleanup/restart removed any), so the audit trail
     # still records the destructive deletes that cleanup persisted out of the
     # store. The audit gets a run block only when this run acted or a stamp
-    # changed (a dry run deletes nothing). Restarted folders are not stamped:
+    # changed (a dry run deletes no folders, but removes the records of missing
+    # ones). Restarted folders are not stamped:
     # their assessment predates the restart, which cleared the stamp.
     acted = bool(cleanup_result["deleted"]) or bool(deleted_by_retry) or bool(restarted)
     apply_assessments(
