@@ -9,7 +9,7 @@ from mcp_coder.hub.core.actions.favourites import ADD_FAVOURITE, REMOVE_FAVOURIT
 from mcp_coder.hub.core.actions.issue_history import HISTORY
 from mcp_coder.hub.core.actions.open_issue import OPEN_ISSUE
 from mcp_coder.hub.core.actions.open_pr import OPEN_PR
-from mcp_coder.hub.core.actions.refresh_issue import REFRESH_ISSUE
+from mcp_coder.hub.core.actions.refresh_issue import REFRESH_ISSUE, REFRESH_PR
 from mcp_coder.hub.core.assess.pr_cell import PR_CELL, PrCell
 from mcp_coder.hub.core.model import CellMap, RowView
 from mcp_coder.hub.core.rows.favourites import LOCAL_FAVOURITES
@@ -45,6 +45,22 @@ def test_issue_only_action_skips_pr_row(action: Action) -> None:
 def test_issue_only_action_applies_to_issue_row(action: Action) -> None:
     row = make_row()
     assert action.applies(row, None, make_snapshot(rows=[row])) is True
+
+
+PR_ONLY = [REFRESH_PR]
+
+
+@pytest.mark.parametrize("action", PR_ONLY, ids=lambda a: a.id)
+def test_pr_only_action_applies_to_pr_row(action: Action) -> None:
+    row = _pr_row(UNLINKED_PRS)
+    snapshot = make_snapshot(rows=[row], issues={})
+    assert action.applies(row, None, snapshot) is True
+
+
+@pytest.mark.parametrize("action", PR_ONLY, ids=lambda a: a.id)
+def test_pr_only_action_skips_issue_row(action: Action) -> None:
+    row = make_row()
+    assert action.applies(row, None, make_snapshot(rows=[row])) is False
 
 
 def test_open_pr_applies_to_pr_row() -> None:

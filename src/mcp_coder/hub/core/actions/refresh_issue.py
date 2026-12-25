@@ -1,9 +1,13 @@
-"""Row action ``refresh_issue``: quick refresh of one issue (R-71) via MW1.
+"""Refresh row actions: ``refresh_issue`` (R-71, via MW1) and ``refresh_pr``.
 
 An issue the ``pr_health`` source assesses also gets its PR re-checked:
 the result carries a force mark for that source, which bypasses its caches.
 A listed issue row is always displayed, so any open, non-parent issue row
 qualifies, whatever selector listed it.
+
+``refresh_pr`` reads nothing itself: on a PR row it only forces and refreshes
+the ``pr_health`` source for the row's key, which re-reads that PR with its
+cached results bypassed.
 """
 
 from __future__ import annotations
@@ -86,5 +90,42 @@ REFRESH_ISSUE = Action(
     scope="row",
     applies=_issue_row,
     run=_refresh,
+    busy_label="refreshing…",
+)
+
+
+def _pr_row(row: RowView | None, repo: RepoName | None, snapshot: HubSnapshot) -> bool:
+    """Return whether the row is a PR row; ``run`` guards a missing row."""
+    del repo, snapshot
+    return row is None or row.kind == "pr"
+
+
+def _refresh_pr(ctx: ActionContext, row: RowView | None) -> ActionResult:
+    """Force a ``pr_health`` re-check of the row's PR, cached results bypassed.
+
+    No GitHub call here: the ``pr_health`` source re-reads a forced PR row
+    with its PR cache bypassed, and forced keys skip its throttle.
+
+    Returns:
+        The ``pr_health`` force mark and refresh request for the row's key, or
+        a not-ok result when there is no PR row.
+    """
+    del ctx
+    if row is None or row.kind != "pr":
+        return ActionResult(ok=False, message="PR not listed")
+    return ActionResult(
+        ok=True,
+        force={PR_HEALTH: frozenset({row.key})},
+        refresh={PR_HEALTH: False},
+    )
+
+
+REFRESH_PR = Action(
+    id="refresh_pr",
+    label="Refresh PR",
+    order=121,
+    scope="row",
+    applies=_pr_row,
+    run=_refresh_pr,
     busy_label="refreshing…",
 )

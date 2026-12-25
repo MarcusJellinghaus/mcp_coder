@@ -12,7 +12,7 @@ import pytest
 
 from mcp_coder.hub.core.actions import ACTIONS, refresh_issue
 from mcp_coder.hub.core.actions.base import ActionContext, applicable_actions
-from mcp_coder.hub.core.actions.refresh_issue import REFRESH_ISSUE
+from mcp_coder.hub.core.actions.refresh_issue import REFRESH_ISSUE, REFRESH_PR
 from mcp_coder.hub.core.engine import HubEngine
 from mcp_coder.hub.core.memory import PendingLabel, RowMemory
 from mcp_coder.hub.core.model import Fact, HubSnapshot, LinkIndex, RepoName, RowView
@@ -268,3 +268,38 @@ def test_row_menu_lists_open_refresh_issue_favourite_and_history() -> None:
         )
     ]
     assert labels == ["Open issue", "Refresh issue", "Star", "History"]
+
+
+class TestRefreshPr:
+    """``refresh_pr``: forces a ``pr_health`` re-check of a PR row's PR."""
+
+    PR_KEY = ("owner/repo", 518)
+
+    def test_run_on_pr_row_forces_and_refreshes_pr_health(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        fake = _patch(monkeypatch, make_issue(1))
+        row = make_row(key=self.PR_KEY, kind="pr")
+        result = REFRESH_PR.run(_ctx(), row)
+
+        assert result.ok is True
+        assert result.force == {"pr_health": frozenset({self.PR_KEY})}
+        assert result.refresh == {"pr_health": False}
+        assert result.issues == {}
+        assert result.memory == {}
+        assert not fake.calls
+
+    @pytest.mark.parametrize("row", [None, make_row()], ids=["no-row", "issue-row"])
+    def test_run_without_pr_row_fails(self, row: RowView | None) -> None:
+        result = REFRESH_PR.run(_ctx(), row)
+        assert result.ok is False
+        assert result.force == {}
+        assert result.refresh == {}
+
+    def test_is_registered_row_action(self) -> None:
+        assert REFRESH_PR in ACTIONS
+        assert REFRESH_PR.id == "refresh_pr"
+        assert REFRESH_PR.label == "Refresh PR"
+        assert REFRESH_PR.scope == "row"
+        assert REFRESH_PR.busy_label == "refreshing…"
+        assert REFRESH_PR.applies(None, None, make_snapshot()) is True

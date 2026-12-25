@@ -11,7 +11,7 @@ from mcp_coder.config.label_config import StatusInfo, VSCodeClaude
 from mcp_coder.hub.core.actions import ACTIONS, assign
 from mcp_coder.hub.core.actions.assign import ASSIGN_CONFIRM, ASSIGN_ME, UNASSIGN_ME
 from mcp_coder.hub.core.actions.base import ActionContext
-from mcp_coder.hub.core.actions.refresh_issue import REFRESH_ISSUE
+from mcp_coder.hub.core.actions.refresh_issue import REFRESH_ISSUE, REFRESH_PR
 from mcp_coder.hub.core.assess.interactive_session import SESSION_CELL, SessionCell
 from mcp_coder.hub.core.memory import RowMemory
 from mcp_coder.hub.core.model import CellMap, Fact, HubSnapshot, RowView
@@ -423,9 +423,10 @@ def test_unassign_run_nothing_to_unassign(
 # --- registry ----------------------------------------------------------------
 
 
-def test_assign_me_follows_refresh_issue_in_actions() -> None:
+def test_assign_me_follows_refresh_actions_in_actions() -> None:
     index = ACTIONS.index(REFRESH_ISSUE)
-    assert ACTIONS[index + 1] is ASSIGN_ME
+    assert ACTIONS[index + 1] is REFRESH_PR
+    assert ACTIONS[index + 2] is ASSIGN_ME
     assert ASSIGN_ME.id == "assign_me"
     assert ASSIGN_ME.label == "Assign to me"
     assert ASSIGN_ME.scope == "row"

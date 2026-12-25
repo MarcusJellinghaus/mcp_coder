@@ -17,7 +17,7 @@ from .merge import MERGE, MERGE_PR
 from .open_console import OPEN_CONSOLE
 from .open_issue import OPEN_ISSUE
 from .open_pr import OPEN_CI_RUN, OPEN_PR
-from .refresh_issue import REFRESH_ISSUE
+from .refresh_issue import REFRESH_ISSUE, REFRESH_PR
 from .repo_extras import OPEN_REPO_SESSION, VERIFY_REPO
 from .security_alerts import SECURITY_ALERTS_DIALOG
 from .sessions import (
@@ -48,6 +48,7 @@ ACTIONS: list[Action] = [
     OPEN_CI_RUN,
     OPEN_ISSUE,
     REFRESH_ISSUE,
+    REFRESH_PR,
     ASSIGN_ME,
     UNASSIGN_ME,
     ADD_FAVOURITE,
