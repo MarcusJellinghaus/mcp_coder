@@ -42,3 +42,17 @@ tasks
 applied
 applied
 applied
+
+## Round 3 — 2026-12-25
+
+**Findings**:
+
+`pr_info/steps/step_2.md:87` — medium — The existing `test_cleanup_missing_dry_run_keeps_orphan_workspace_file` (`tests/workflows/vscodeclaude/test_cleanup.py:467`) does not patch `cleanup.remove_session`, and no autouse fixture isolates the session store. Once the dry run removes orphans, that test would write to the real user sessions file. The TESTS item should say to patch `cleanup.remove_session` (and `load_sessions`) onto a fake before flipping it, as `test_cleanup_session.py` already does.
+
+**Decisions**:
+
+dismiss
+
+**Changes**:
+
+dismiss
