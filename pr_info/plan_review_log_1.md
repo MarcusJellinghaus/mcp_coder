@@ -28,3 +28,20 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-25
+
+**Findings**:
+
+pr_info/steps/step_3.md:49 — medium — The `load_budget_state` pseudocode rejects bad JSON structure but never checks the type of each record value. `RateLimitStatus` is a plain NamedTuple with no validation, so a file with `"limit": "5000"`, `"remaining": 4000.0` or `null` loads without error. `skip_until` then fails: `s.limit > 0` raises in `lowest_ratio`, and `Fraction(float, int)` raises in `_ratio`. That error happens outside load's `try`, reaches the outer `except Exception` in `execute_coordinator_run` and is re-raised. The skipped run saves nothing, so every following `--all` run crashes the same way. This contradicts "a broken file means a normal run". Fix: have load require `int` (not `bool`) for `limit` / `remaining` / `used` and return `None` otherwise. Name these field-type cases in the "wrong types → None" test (step_3.md:96).
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_3.md (load_budget_state pseudocode, around line 49), add a check that each record's `limit`, `remaining` and `used` is an `int` and not a `bool`. Return `None` for any other type (string, float, null), so a broken file gives a normal run and not a crash in `skip_until`. In the 'wrong types → None' test (around line 96), list these field-type cases explicitly: `"limit": "5000"`, `"remaining": 4000.0`, `null` and a bool value.
+
+**Changes**:
+
+applied
+applied
