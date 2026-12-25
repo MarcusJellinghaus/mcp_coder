@@ -2,6 +2,7 @@
 
 import logging
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -94,6 +95,37 @@ def test_verdict_for(
     state: str | None, outcome: RebaseOutcome, expected: str | None
 ) -> None:
     assert verdict_for(state, outcome) == expected
+
+
+@pytest.mark.parametrize(
+    ("outcome", "expected"),
+    [
+        pytest.param(
+            _COULD_NOT_RUN,
+            "checks could not run, branch reset FAILED",
+            id="could_not_run",
+        ),
+        pytest.param(
+            _STILL_FAILING,
+            "checks still fail, branch reset FAILED",
+            id="still_failing",
+        ),
+    ],
+)
+def test_verdict_for_check_problem_with_failed_restore(
+    outcome: RebaseOutcome, expected: str
+) -> None:
+    detail = (outcome.llm_detail or "").replace(
+        "; pre-rebase state restored",
+        "; restoring pre-rebase state FAILED (see log)",
+    )
+    failed_restore = replace(outcome, llm_detail=detail)
+
+    verdict = verdict_for("dirty", failed_restore)
+
+    assert verdict == expected
+    assert verdict is not None
+    assert not verdict.endswith("branch reset")
 
 
 @pytest.mark.parametrize(

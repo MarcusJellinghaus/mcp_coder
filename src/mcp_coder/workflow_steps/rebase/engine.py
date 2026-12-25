@@ -73,6 +73,10 @@ from .session import _prompt_in_session
 
 logger = logging.getLogger(__name__)
 
+# Suffix of an abort text whose reset to the pre-rebase commit failed; callers
+# match it in ``llm_detail`` to tell whether the branch was reset.
+RESTORE_FAILED_NOTE = "; restoring pre-rebase state FAILED (see log)"
+
 
 def _rebase_in_progress_or_none(project_dir: Path) -> bool | None:
     """Best-effort rebase-state probe for except/finally sites.
@@ -108,7 +112,7 @@ def _restore_note(project_dir: Path, sha: str) -> str:
     """
     if _reset_hard(project_dir, sha):
         return "; pre-rebase state restored"
-    return "; restoring pre-rebase state FAILED (see log)"
+    return RESTORE_FAILED_NOTE
 
 
 def _rebase_success_shape(project_dir: Path, pre_sha: str) -> bool:

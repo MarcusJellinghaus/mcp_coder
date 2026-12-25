@@ -15,6 +15,7 @@ from mcp_coder.utils.log_utils import OUTPUT
 from mcp_coder.workflow_steps.notices import post_branch_moved_notice
 from mcp_coder.workflow_steps.rebase import (
     BRANCH_MOVED_NEXT_STEP,
+    RESTORE_FAILED_NOTE,
     RebaseOutcome,
     comment_reason,
     plain_reason,
@@ -33,17 +34,38 @@ from mcp_coder.workflow_utils.runtime import RunContext
 
 logger = logging.getLogger(__name__)
 
-# Verdict and Reason when the LLM rebase stopped on its checks; the branch was reset.
+# Verdict and Reason when the LLM rebase stopped on its checks; the verdict
+# gets the reset outcome appended by ``_check_problem_verdict``.
 CHECK_PROBLEM_TEXTS: dict[str, tuple[str, str]] = {
     "could_not_run": (
-        "checks could not run, branch reset",
+        "checks could not run",
         "checks could not run after the LLM rebase",
     ),
     "still_failing": (
-        "checks still fail, branch reset",
+        "checks still fail",
         "checks still fail after the LLM's fixes",
     ),
 }
+
+
+def _check_problem_verdict(outcome: RebaseOutcome) -> str | None:
+    """Return the check-problem verdict with the reset outcome, or None.
+
+    The verdict claims a reset only when the engine did not report a failed
+    restore, so it never contradicts the ``LLM rebase`` line.
+
+    Args:
+        outcome: The rebase outcome.
+
+    Returns:
+        E.g. ``"checks still fail, branch reset"`` or ``"checks still fail,
+        branch reset FAILED"``; None without a check problem.
+    """
+    texts = CHECK_PROBLEM_TEXTS.get(outcome.check_problem or "")
+    if texts is None:
+        return None
+    reset_failed = RESTORE_FAILED_NOTE in (outcome.llm_detail or "")
+    return f"{texts[0]}, branch reset{' FAILED' if reset_failed else ''}"
 
 
 def rebase_onto_base(run: RunContext) -> RebaseOutcome:
@@ -72,8 +94,7 @@ def verdict_for(state: str | None, outcome: RebaseOutcome) -> str | None:
     """
     # "dirty" is GitHub's only verdict for a real unresolved merge conflict.
     if state == "dirty":
-        texts = CHECK_PROBLEM_TEXTS.get(outcome.check_problem or "")
-        return texts[0] if texts else "still conflicting"
+        return _check_problem_verdict(outcome) or "still conflicting"
     if state is None:
         return "no open PR found for branch"
     if state == "unknown" and not outcome.ok:
