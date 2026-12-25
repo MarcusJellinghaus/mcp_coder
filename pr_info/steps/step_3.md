@@ -71,5 +71,7 @@ All in `tests/workflows/vscodeclaude/`.
   - add a test: a cached issue without a status label and a RESTART assessment never call `update_session_status` with `""`
 - `test_session_restart_closed_sessions.py`, `test_session_restart_branch_integration.py`, `test_session_restart_lifecycle.py`, `test_closed_issues_integration.py`: drop the patches of `IssueManager` / `_build_cached_issues_by_repo` and pass a cache with the session issues.
 - `test_rate_limit_reraise.py`: keep `test_prepare_branch_limit_propagates` and `test_limit_after_restart_keeps_restarted_session`. They still cover rate limits during branch preparation. Only remove their `monkeypatch.setattr(f"{RESTART}.IssueManager", ...)` line: this step deletes that name, so the patch would raise AttributeError. Keep the assessment-side tests as they are.
-- `tests/hub/core/cycles/` and `test_cycle*.py`: adapt any test that asserted the cache copy. There should be none.
+- `test_cycle_hub.py::TestSuppliedCache`: two tests assert the cache copy and fail once it is removed:
+  - `test_no_cache_build_and_no_fetch`: replace `assert passed is not supplied` with `assert passed is supplied` (the supplied dict is passed through as the same object)
+  - `test_caller_dict_unchanged_by_restart`: drop the write into the received dict and the `received[0] is not supplied` assertion. Assert instead that restart receives the caller's dict itself (`received[0] is supplied`) and that its contents are unchanged (`supplied == snapshot`): restart does not write to it
 - Integration tests: the restart tests marked `git_integration` (e.g. in `test_session_restart_branch_integration.py`). They need only local git, so run them.

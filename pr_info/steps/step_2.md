@@ -89,6 +89,7 @@ return issue, repo_issues
   - cache `None`: no fetch
   - cache `{}`: no fetch
   - repo entry without the issue, fetch returns `None`: cache unchanged
+  - non-empty cache with no entry for the session's repo (decision 7), fetch returns `None` or a dict without the issue: unknown facts, cache unchanged (no `cache[repo]` added)
   - fetch returns a dict without the issue: cache unchanged
   - cached issue with `number=0`: also with `fetch_missing=False`
   - cached issue with state `""` / `"unknown"`
