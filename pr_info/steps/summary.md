@@ -1,8 +1,9 @@
 # Summary — #1937 Hub: Jenkins links, Refresh PR, macOS buttons, New session menu, icons, Jenkins connection, old-session message
 
-Six independent hub improvements, implemented as nine steps; each step is one commit
-(tests + implementation + docs of that step). The steps do not depend on each other and
-can be done in any order.
+Six hub improvements, implemented as nine steps; each step is one commit
+(tests + implementation + docs of that step). Step 6 depends on step 5: it uses
+`paint_square`, `paint_mark` and `MARKS` from `hub/ui/icon.py`, so step 5 must come
+first. The other steps do not depend on each other.
 
 | Step | Topic | Issue section |
 |---|---|---|
@@ -41,23 +42,27 @@ can be done in any order.
 - **Jenkins poll timing without engine changes (step 7).** The `jenkins` source times
   `get_executor_summary`, keeps the last 30 polls itself (`None` = failed poll, i.e. any
   exception in the poll, which is what makes the footer say `Jenkins unreachable`), clears
-  them when the client is rebuilt, and publishes them in a new field
-  `JenkinsExecutors.poll_ms`. The footer computes latest / median / max / failed count;
-  the time of the last success is the engine's existing `SourceState.last_ok`.
-  Consequence (accepted): while Jenkins is unreachable the tooltip shows the error and,
-  below it, the statistics of the last successful poll; failures during the outage are
-  counted once Jenkins answers again. Median and maximum are taken over the successful
-  polls; failed polls are counted separately.
+  them when the client is rebuilt, and publishes a reference to that live history
+  (`PollHistory`) in a new field `JenkinsExecutors.polls`. A failed poll is appended to
+  the same object before the exception propagates; the engine keeps the last published
+  value on failure, so the footer reads the current history, failed polls of the outage
+  included, while Jenkins is unreachable: the tooltip shows the error and, below it, the
+  current statistics. `PollHistory.values` is an immutable tuple swapped as a whole, so
+  the reader always sees a consistent history. The footer computes latest / median /
+  max / failed count; the time of the last success is the engine's existing
+  `SourceState.last_ok`. Median and maximum are taken over the successful polls; failed
+  polls are counted separately.
 - **Next Action texts only (steps 8, 9).** `_superseded_action` gets the two "new problem"
-  texts for a failure status; `_session_action` gets the "old session blocks" text and the
-  existing `session skipped` text before `reopens automatically`. No change to what the hub
-  closes, reopens or starts.
+  texts for a failure status; a new helper `_closed_stale_action`, called by
+  `_session_action` just before `if reopenable:`, gets the "old session blocks" text and
+  the existing `session skipped` text before `reopens automatically`. No change to what
+  the hub closes, reopens or starts.
 
 ## Decisions taken in this plan
 
 | Topic | Decision |
 |---|---|
-| Statistics during an outage | Last published statistics (no engine hook); see step 7 |
+| Statistics during an outage | Current statistics, failed polls included, from the source's live `PollHistory` (no engine hook); see step 7 |
 | Median / max | Over successful polls; failed polls counted as "k of n failed" |
 | "New session ▾" | Button text `New session`; the ▾ is the menu indicator Qt draws for a button with a menu |
 | First "new problem" text | Also requires the session to be stale (`IssueState.is_stale`): only then is the status one a session is started for, and the issue assigned |

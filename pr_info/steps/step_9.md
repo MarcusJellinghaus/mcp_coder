@@ -22,7 +22,8 @@ with a reopenable session), write one line to `pr_info/.blocked.txt` and stop.
 
 ## WHERE
 
-- `src/mcp_coder/hub/core/assess/next_action.py` — `_session_action`
+- `src/mcp_coder/hub/core/assess/next_action.py` — new helper `_closed_stale_action`;
+  `_session_action` calls it
 - `tests/hub/core/assess/next_action_rows.py` — `_assessment` gets a `rule` parameter
 - `tests/hub/test_real_data_probe.py` — allowed prefixes: add `"old session blocks"` to
   the `SessionAction.SKIP` entry
@@ -37,6 +38,12 @@ OLD_SESSION_BLOCKS = "old session blocks a new one — close all VS Code windows
 OLD_SESSION_BLOCKS_REASON = "old session blocks a new one"
 """Attention reason (yellow) of ``OLD_SESSION_BLOCKS``."""
 
+def _closed_stale_action(
+    a: SessionAssessment, on: bool, reopenable: bool, draft: RowDraft
+) -> Next | None:
+    """Return the text of a closed, reopenable session of a moved-on open issue
+    that the Launch interactive cycle will not reopen; ``None`` otherwise."""
+
 # tests/hub/core/assess/next_action_rows.py
 def _assessment(*, ..., rule: LivenessRule = LivenessRule.NO_MATCH) -> SessionAssessment: ...
 ```
@@ -45,23 +52,31 @@ def _assessment(*, ..., rule: LivenessRule = LivenessRule.NO_MATCH) -> SessionAs
 
 - Import `NO_WINDOW_REASON` and `decision_after_wait` from
   `mcp_coder.workflows.vscodeclaude.assessment_layers`.
-- Insert the check directly before the existing `if reopenable:` block. All earlier
-  branches (zombie, active, folder gone, dependency hold, Dirty, `would_delete`) keep
-  precedence, so local work, Launch interactive off, statuses without a session,
-  unassigned issues and the 5-minute wait keep their texts.
+- The new check lives in `_closed_stale_action`, not inline: `_session_action` is close
+  to the C901 limit (15), and three more `if`s would exceed it; no `# noqa: C901`.
+  `_session_action` gains one branch only, directly before the existing
+  `if reopenable:` block:
+  `if (closed := _closed_stale_action(a, on, reopenable, draft)) is not None: return closed`.
+  All earlier branches (zombie, active, folder gone, dependency hold, Dirty,
+  `would_delete`) keep precedence, so local work, Launch interactive off, statuses
+  without a session, unassigned issues and the 5-minute wait keep their texts.
 - `_assessment(rule=...)`: the inactive verdict uses `rule` instead of the fixed
   `NO_MATCH`.
 
 ## ALGORITHM
 
 ```
-if on and reopenable and st.is_open and st.is_stale and not st.unknown:
+_closed_stale_action(a, on, reopenable, draft):
+    st = a.issue_state
+    if not (on and reopenable and st.is_open and st.is_stale and not st.unknown):
+        return None
     if decision_after_wait(a).reason == NO_WINDOW_REASON:
         draft.raise_attention(Attention.YELLOW, OLD_SESSION_BLOCKS_REASON)
         draft.why.append(OLD_SESSION_BLOCKS); return OLD_SESSION_BLOCKS, TURN_ME
     if a.git_status in ("Error", "No Git"):
         draft.raise_attention(Attention.YELLOW, "session skipped")
         return f"session skipped: {a.decision.reason}", TURN_ME
+    return None
 ```
 
 ## DATA
@@ -79,6 +94,14 @@ if on and reopenable and st.is_open and st.is_stale and not st.unknown:
   - unchanged texts: Launch interactive off → `double-click Session to reopen`;
     Dirty → `double-click Session to reopen`; stale, Clean, `NO_MATCH` →
     `folder removed …`; eligible (not stale) closed session → `reopens automatically`
+- `test_next_action_old_session.py`, unit tests of `_closed_stale_action` called
+  directly with an `_assessment(...)` and a fresh `RowDraft` (parametrized):
+  - `None` when any guard fails: Launch interactive off, not reopenable, issue closed,
+    not stale, unknown facts
+  - `None` for a stale, reopenable, Clean `NO_MATCH` session (no NO_WINDOW, git verified)
+  - NO_WINDOW → `(OLD_SESSION_BLOCKS, TURN_ME)`, draft attention yellow with
+    `OLD_SESSION_BLOCKS_REASON`, why line `OLD_SESSION_BLOCKS`
+  - git `Error` / `No Git` (non-empty) → `("session skipped: <reason>", TURN_ME)`, yellow
 - `test_next_action.py` and `test_next_action_turn.py` keep passing.
 - `tests/hub/test_real_data_probe.py`: opt-in, not run by default; only the prefix list changes.
 - Slow / integration tests: none.

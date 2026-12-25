@@ -81,7 +81,9 @@ _: fillRect(cursor.x, gt.y + gt.h - cursor.h, cursor.w, cursor.h) in the cursor 
 - `tests/hub/ui/test_icon.py` (marker `hub_ui_integration`, like `test_tray.py`):
   - `app_icon().availableSizes()` == the 7 sizes, each square
   - `MARKS` has an entry per size in `APP_SIZES`
-  - per size: corner pixel (0, 0) transparent (rounded); pixel at the border (centre of the
+  - per size: corner pixel (0, 0) alpha below 64 (rounded corner; an antialiased rounded
+    rectangle with radius 2.56 px at 16 px still partly covers that pixel, so exact full
+    transparency is not required); pixel at the border (centre of the
     top edge) is `BORDER`; a pixel inside the square away from the mark is `SQUARE`
   - per size: a pixel in the middle of the `_` is `APP_CURSOR`; a pixel in the A's left
     stem (for h < 18) or in the I is `APP_MARK`
