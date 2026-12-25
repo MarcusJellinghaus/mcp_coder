@@ -47,5 +47,6 @@ Step 3's "Adjacent" text or step 6's scope-change note is missing → write one 
 
 ## TESTS
 
-- No new tests (text only). `tests/icoder/test_repo_skills.py` must stay green.
+- No new tests (text only). `tests/icoder/test_repo_skills.py` and
+  `tests/cli/commands/test_init_deployed_paths.py` must stay green.
 - Slow / integration tests: none.

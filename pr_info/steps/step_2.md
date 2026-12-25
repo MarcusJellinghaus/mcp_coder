@@ -29,7 +29,9 @@ No code. Text edits:
      2. `github_pr_create(title=…, base="main", head=<run branch>, body=…)`; body:
         `Closes #<epic>` plus `Closes #N` for each sub-issue of this repo still open. The run
         has members in other repos → leave out `Closes #<epic>` (only the last final PR names
-        the epic, `docs/repository-setup/github.md`, "Epic Branches"). Not `mcp-coder create-pr`;
+        the epic, `docs/repository-setup/github.md` in the mcp-coder repository, "Epic
+        Branches"; keep the qualifier on the same line as the path, as for
+        `watch-contract.md`). Not `mcp-coder create-pr`;
      3. report the PR URL; never merge it — the user reviews it;
    - run branch not `main`, some held → no offer (neither close-epic nor final PR); one line:
      the final PR from the feature branch (<run branch>) to `main` is still open and closes
@@ -55,7 +57,7 @@ prompt, which is wanted (the user agrees to the offer anyway).
 ```
 if run_branch == "main": today's close-epic offer
 elif no held: ask; yes -> rebase(base="main") -> github_pr_create(base="main", head=run_branch, body)
-body = ["Closes #<epic>"] if no other-repo members else [] + open in-repo sub-issues
+body = (["Closes #<epic>"] if no other-repo members else []) + open in-repo sub-issues
 one line per other repo
 cleanup
 ```
@@ -71,6 +73,6 @@ The End bullets or `github.md` step 4 differ from the text described → write o
 
 ## TESTS
 
-- No new tests (text only). `tests/icoder/test_repo_skills.py` (`test_epic_run_grants`) must
-  stay green.
+- No new tests (text only). `tests/icoder/test_repo_skills.py` (`test_epic_run_grants`) and
+  `tests/cli/commands/test_init_deployed_paths.py` must stay green.
 - Slow / integration tests: none.

@@ -37,5 +37,7 @@ Step 1 of the supervisor's workflow or the analyst's deltas list is missing → 
 
 ## TESTS
 
-- No new tests (text only). `tests/icoder/test_repo_agents.py` must stay green.
+- No new tests (text only). `tests/icoder/test_repo_agents.py`,
+  `tests/icoder/test_repo_skills.py` and `tests/cli/commands/test_init_deployed_paths.py` must
+  stay green.
 - Slow / integration tests: none.

@@ -30,5 +30,6 @@ The "Writes:" bullet no longer contains "merge on / off → `merge`" → write o
 
 ## TESTS
 
-- No new tests (text only). `tests/icoder/test_repo_skills.py` must stay green.
+- No new tests (text only). `tests/icoder/test_repo_skills.py` and
+  `tests/cli/commands/test_init_deployed_paths.py` must stay green.
 - Slow / integration tests: none.
