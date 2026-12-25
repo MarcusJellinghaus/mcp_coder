@@ -106,7 +106,7 @@ def test_all_clean_runs_each_request_once(fake: _Fake) -> None:
 
 def test_empty_requests_does_nothing(fake: _Fake) -> None:
     result, turn = _run(requests=[])
-    assert result == LoopResult(None, 0, 0.0)
+    assert result == LoopResult(None, 0, 0.0, None)
     fake.run_check.assert_not_called()
     turn.assert_not_called()
 
@@ -218,8 +218,53 @@ def test_baseline_check_run_error_stops_without_reset_forward(fake: _Fake) -> No
     fake.base[_CHECK] = [CheckRunError("toolkit: boom")]
     result, turn = _run()
     assert result.stop == "Baseline checks failed to run: toolkit: boom"
+    assert result.check_problem == "could_not_run"
     assert fake.reset_hard.call_args_list == [call(_PROJECT, "presha")]
+    assert fake.head == "presha"
     turn.assert_not_called()
+
+
+def test_clean_run_has_no_check_problem(fake: _Fake) -> None:
+    result, _ = _run()
+    assert result == LoopResult(None, 0, result.checks_seconds, None)
+
+
+def test_fixed_regression_has_no_check_problem(fake: _Fake) -> None:
+    fake.verify[_CHECK] = [({"check: a"}, "fix-v")]
+    result, _ = _run()
+    assert result.stop is None
+    assert result.check_problem is None
+
+
+@pytest.mark.parametrize(
+    ("head", "clean", "reset_ok"),
+    [(None, True, True), ("rebased", False, True), ("rebased", True, False)],
+)
+def test_baseline_git_stops_have_no_check_problem(
+    fake: _Fake, head: str | None, clean: bool, reset_ok: bool
+) -> None:
+    fake.verify[_CHECK] = [({"check: a"}, "fix-v")]
+    fake.head_sha.return_value = head
+    fake.is_clean.return_value = clean
+    if not reset_ok:
+        fake.reset_hard.side_effect = None
+        fake.reset_hard.return_value = False
+    result, _ = _run()
+    assert result.stop is not None
+    assert result.check_problem is None
+
+
+def test_return_reset_failure_has_no_check_problem(fake: _Fake) -> None:
+    fake.verify[_CHECK] = [({"check: a"}, "fix-v")]
+
+    def reset(project_dir: Path, sha: str) -> bool:
+        fake.head = sha
+        return sha == "presha"
+
+    fake.reset_hard.side_effect = reset
+    result, _ = _run()
+    assert result.stop is not None
+    assert result.check_problem is None
 
 
 def test_verification_check_run_error_propagates(fake: _Fake) -> None:
@@ -234,6 +279,7 @@ def test_stall_guard_stops_after_one_fix_turn(fake: _Fake) -> None:
     assert turn.call_count == 1
     assert result.stop == "1 unfixed regression(s)"
     assert result.regressions_found == 1
+    assert result.check_problem == "still_failing"
 
 
 def test_attempt_cap_stops_after_max_fix_turns(fake: _Fake) -> None:
@@ -246,6 +292,7 @@ def test_attempt_cap_stops_after_max_fix_turns(fake: _Fake) -> None:
     assert turn.call_count == _MAX_FIX_ATTEMPTS
     assert result.stop == "2 unfixed regression(s)"
     assert result.regressions_found == 4
+    assert result.check_problem == "still_failing"
     assert (_TEST, "verify") not in fake.runs
 
 

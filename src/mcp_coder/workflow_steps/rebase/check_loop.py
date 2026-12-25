@@ -37,7 +37,7 @@ from mcp_coder.mcp_workspace_git import get_latest_commit_sha
 from mcp_coder.utils.log_utils import OUTPUT
 
 from .checks import CheckRunError, FailureKey, _format_failure_keys, _run_check
-from .git_only import _is_clean, _reset_hard
+from .git_only import CheckProblem, _is_clean, _reset_hard
 
 logger = logging.getLogger(__name__)
 
@@ -57,11 +57,15 @@ class LoopResult:
         stop: The stop text; None when every request ended clean.
         regressions_found: Distinct regression keys seen across all requests.
         checks_seconds: Wall time of every check run, baselines included.
+        check_problem: ``"could_not_run"`` when a baseline run failed to run,
+            ``"still_failing"`` on unfixed regressions; None for a clean run
+            and the other stops (git problems).
     """
 
     stop: str | None
     regressions_found: int
     checks_seconds: float
+    check_problem: CheckProblem | None = None
 
 
 @dataclass
@@ -115,7 +119,15 @@ def verify_and_fix(
         state = states[request]
         keys, fix_text = check(request)
         if keys and state.baseline is None:
-            baseline = _baseline(project_dir, pre_sha, request, stage_level, check)
+            try:
+                baseline = _baseline(project_dir, pre_sha, request, stage_level, check)
+            except CheckRunError as exc:
+                return LoopResult(
+                    f"Baseline checks failed to run: {exc}",
+                    len(seen),
+                    seconds,
+                    "could_not_run",
+                )
             if isinstance(baseline, str):
                 return LoopResult(baseline, len(seen), seconds)
             state.baseline = baseline
@@ -128,7 +140,10 @@ def verify_and_fix(
         text = _format_failure_keys(regressions)
         if state.attempts >= _MAX_FIX_ATTEMPTS or text == state.last_text:
             return LoopResult(
-                f"{len(regressions)} unfixed regression(s)", len(seen), seconds
+                f"{len(regressions)} unfixed regression(s)",
+                len(seen),
+                seconds,
+                "still_failing",
             )
         state.last_text = text
         state.attempts += 1
@@ -154,8 +169,8 @@ def _baseline(
 ) -> set[FailureKey] | str:
     """Run ``request`` at ``pre_sha`` and return to the rebased commit.
 
-    Any exception other than ``CheckRunError`` propagates with the branch at
-    ``pre_sha``.
+    An exception of the baseline run, ``CheckRunError`` included, propagates
+    with the branch at ``pre_sha``.
 
     Args:
         project_dir: Path to the project directory.
@@ -175,10 +190,7 @@ def _baseline(
     if not _reset_hard(project_dir, pre_sha):
         return f"could not reset to the pre-rebase commit for the {request} baseline"
     logger.log(stage_level, "Running baseline checks for %s...", request)
-    try:
-        keys, _ = check(request)
-    except CheckRunError as exc:
-        return f"Baseline checks failed to run: {exc}"
+    keys, _ = check(request)
     if not _reset_hard(project_dir, head):
         return f"could not return to the rebased commit after the {request} baseline"
     if keys:

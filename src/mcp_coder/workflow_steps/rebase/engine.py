@@ -51,6 +51,7 @@ from .conflicts import (
     _has_conflict_markers,
 )
 from .git_only import (
+    CheckProblem,
     LlmRebaseStats,
     RebaseOutcome,
     RebaseReason,
@@ -71,6 +72,10 @@ from .prompt import (
 from .session import _prompt_in_session
 
 logger = logging.getLogger(__name__)
+
+# Suffix of an abort text whose reset to the pre-rebase commit failed; callers
+# match it in ``llm_detail`` to tell whether the branch was reset.
+RESTORE_FAILED_NOTE = "; restoring pre-rebase state FAILED (see log)"
 
 
 def _rebase_in_progress_or_none(project_dir: Path) -> bool | None:
@@ -107,7 +112,7 @@ def _restore_note(project_dir: Path, sha: str) -> str:
     """
     if _reset_hard(project_dir, sha):
         return "; pre-rebase state restored"
-    return "; restoring pre-rebase state FAILED (see log)"
+    return RESTORE_FAILED_NOTE
 
 
 def _rebase_success_shape(project_dir: Path, pre_sha: str) -> bool:
@@ -190,6 +195,7 @@ def _end(
     needs_human: bool = False,
     push_rejected: bool = False,
     stats: LlmRebaseStats | None = None,
+    check_problem: CheckProblem | None = None,
 ) -> RebaseOutcome:
     """Log the end of the run and build the outcome.
 
@@ -206,6 +212,7 @@ def _end(
         needs_human: The run stopped where a person must look.
         push_rejected: The force-push was rejected (changes the logging only).
         stats: Facts of the run, set on the force-push success.
+        check_problem: Why the checks stopped the run, when they did.
 
     Returns:
         The ``RebaseOutcome`` for ``reason`` / ``text``.
@@ -219,7 +226,11 @@ def _end(
     else:
         logger.log(OUTPUT, "%s", text)
     return RebaseOutcome(
-        reason, llm_detail=text, needs_human=needs_human, llm_stats=stats
+        reason,
+        llm_detail=text,
+        needs_human=needs_human,
+        llm_stats=stats,
+        check_problem=check_problem,
     )
 
 
@@ -487,7 +498,11 @@ def _verify(run: _Run) -> tuple[int, RebaseOutcome | None]:
         return result.regressions_found, None
     note = _restore_note(run.project_dir, run.pre_sha)
     return result.regressions_found, _end(
-        run, "rebase_failed", f"{result.stop}{note}", needs_human=True
+        run,
+        "rebase_failed",
+        f"{result.stop}{note}",
+        needs_human=True,
+        check_problem=result.check_problem,
     )
 
 
@@ -647,6 +662,7 @@ def run_llm_rebase(
             "rebase_failed",
             f"Verification checks failed to run: {exc}{note}",
             needs_human=True,
+            check_problem="could_not_run",
         )
     except Exception as exc:  # pylint: disable=broad-exception-caught
         # LLM failure/timeout or unexpected error. Mid-rebase: the finally net

@@ -51,6 +51,8 @@ RebaseReason = Literal[
     "branch_moved",
 ]
 
+CheckProblem = Literal["could_not_run", "still_failing"]
+
 BranchCheck = Literal["passed", "moved", "skipped", "error"]
 
 BRANCH_MOVED_REASON = "`origin/<branch>` has commits this checkout does not have"
@@ -122,6 +124,10 @@ class RebaseOutcome:
             rebase ran (git-only).
         needs_human: True when the LLM rebase stopped where a person must
             look (conflict, regression or git state it could not handle).
+        check_problem: Set by the LLM rebase when it stopped because the
+            checks could not run (``"could_not_run"``) or still fail after
+            its fixes (``"still_failing"``); the branch was reset. None
+            otherwise.
     """
 
     reason: RebaseReason
@@ -132,6 +138,7 @@ class RebaseOutcome:
     branch_unchanged: bool = False
     llm_stats: LlmRebaseStats | None = None
     needs_human: bool = False
+    check_problem: CheckProblem | None = None
 
     @property
     def ok(self) -> bool:

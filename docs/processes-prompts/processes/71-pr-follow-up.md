@@ -22,8 +22,10 @@ status-10:pr-created
   ├─ merge conflict   → status-71 ─▶ (Jenkins: fix-conflict) ─▶ status-72
   │                        ├─ settled, not dirty            → status-10:pr-created
   │                        ├─ unknown, rebase ok            → status-10:pr-created
+  │                        ├─ dirty after ok rebase         → one second round, then judged again
   │                        ├─ still conflicting (dirty)     → status-74  (human)
-  │                        ├─ no open PR / unknown + rebase failed → status-74  (human)
+  │                        ├─ PR merged meanwhile           → status-99:merged
+  │                        ├─ no open or merged PR / unknown + rebase failed → status-74  (human)
   │                        └─ job crashed                   → status-73  (human)
   ├─ failing CI       → status-81 ─▶ (Jenkins: fix-ci) ─▶ status-82
   │                        ├─ CI green         → status-10:pr-created
@@ -50,7 +52,7 @@ status-10:pr-created
 | `status-71` / `status-81` | Automated. The coordinator dispatches Jenkins `fix-conflict` / `fix-ci`; the job sets the final label itself. Without Jenkins configured for a repo, the issue waits unprocessed. |
 | `status-91`, `status-73` / `74` / `83` / `84` | Interactive LLM session (vscodeclaude). |
 
-`fix-conflict` runs a git-only rebase, then the LLM rebase on a conflict or failed rebase. When it hands off at `status-74`, the comment includes the LLM rebase's reason. `fix-ci` reuses the `implement` CI-fix loop. See [CLI Reference](../../cli-reference.md#fix-conflict).
+`fix-conflict` runs a git-only rebase, then the LLM rebase on a conflict or failed rebase. When it hands off at `status-74`, the comment includes the LLM rebase's reason. A PR still `dirty` after an ok rebase and push (the base moved during the run) gets one second round before `status-74`. No open PR, but a merged one found by head commit → `status-99:merged`, without auto-merge. When the checks could not run or still fail after the LLM rebase, the verdict names that check problem instead of a conflict. `fix-ci` reuses the `implement` CI-fix loop. See [CLI Reference](../../cli-reference.md#fix-conflict).
 
 ## Slash commands
 
@@ -65,7 +67,7 @@ status-10:pr-created
 | Label | Cause | Recovery |
 |---|---|---|
 | `status-73:merge-conflict-failed` | `fix-conflict` crashed (`run_guarded` net) or the Jenkins job died without transitioning (watchdog) | `/check_branch_status`, fix, `mcp-coder gh-tool set-status status-10:pr-created` |
-| `status-74:pr-merge-conflict` | Still `dirty`, no open PR found, or `unknown` after a failed rebase (git-only and LLM). See the issue comment | Resolve manually (`/rebase` / `/check_branch_status`), then `mcp-coder gh-tool set-status status-10:pr-created` |
+| `status-74:pr-merge-conflict` | Still `dirty` after the second round, no open and no merged PR found, `unknown` after a failed rebase (git-only and LLM), or the LLM rebase stopped because the checks could not run or still fail (branch reset). See the issue comment | Resolve manually (`/rebase` / `/check_branch_status`), then `mcp-coder gh-tool set-status status-10:pr-created` |
 | `status-83:ci-fix-failed` | `fix-ci` crashed or the job died | `/check_branch_status`, fix, `mcp-coder gh-tool set-status status-10:pr-created` |
 | `status-84:pr-ci-failed` | Fix attempts exhausted, LLM timeout, MCP unavailable, formatter-config error, or branch moved during the CI fix (see the comment's Category line) | Fix CI manually, then `mcp-coder gh-tool set-status status-10:pr-created`. Branch moved: check the new commit on the branch, then set the same status |
 | `status-99f:merge-failed` | `auto_merge` was refused (`blocked`, required approvals, squash disabled; a 409 — head moved — ends on `status-10` instead), errored, its rebase failed, or its alert check failed. See the issue comment | `/check_branch_status`, fix the cause or merge by hand; or `mcp-coder gh-tool set-status status-10:pr-created` |

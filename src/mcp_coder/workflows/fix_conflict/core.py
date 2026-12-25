@@ -19,8 +19,11 @@ from mcp_coder.workflow_utils.runtime import RunContext, run_workflow
 
 from .definition import FIX_CONFLICT
 from .steps import (
+    end_as_merged,
+    head_sha,
     log_end_line,
     log_merge_state_unknown,
+    log_second_round,
     merge_verdict,
     notify_branch_moved,
     rebase_onto_base,
@@ -33,12 +36,19 @@ logger = logging.getLogger(__name__)
 def fix_conflict(run: RunContext) -> int | None:
     """Rebase the checked-out PR branch and judge the PR's merge state.
 
+    When the rebase was ``ok`` but the PR is still ``dirty``, the base branch
+    moved during the run: one second rebase round runs and is judged again.
+    Everything after the verdict uses the last round's outcome. When no open
+    PR exists but a merged PR has one of the run's HEAD SHAs (or
+    ``origin/<branch>``) as head, the run ends as merged, without auto-merge.
+
     Args:
         run: The run context.
 
     Returns:
-        ``1`` when the branch cannot be determined, the auto-merge exit code
-        with ``run.auto_merge``, else ``None`` (success).
+        ``1`` when the branch cannot be determined, the ``merged`` label's
+        exit code for an already merged PR, the auto-merge exit code with
+        ``run.auto_merge``, else ``None`` (success).
 
     Raises:
         WorkflowAbort: The merge-conflict verdict when the PR is still
@@ -48,8 +58,19 @@ def fix_conflict(run: RunContext) -> int | None:
     branch = current_branch(run)
     if branch is None:
         return 1
+    shas = [head_sha(run)]
     outcome = rebase_onto_base(run)
-    state, verdict = merge_verdict(run, branch, outcome)
+    shas.append(head_sha(run))
+    state, verdict, merged_pr = merge_verdict(
+        run, branch, outcome, shas, retry=outcome.ok
+    )
+    if outcome.ok and state == "dirty":
+        log_second_round(run)
+        outcome = rebase_onto_base(run)
+        shas.append(head_sha(run))
+        state, verdict, merged_pr = merge_verdict(run, branch, outcome, shas)
+    if merged_pr:
+        return end_as_merged(run, branch, merged_pr)
     if verdict:
         raise verdict_abort(verdict, outcome, branch)
     if outcome.reason == "branch_moved":
@@ -71,9 +92,16 @@ def run_fix_conflict_workflow(
 ) -> int:
     """Rebase the current branch and resolve the merge-conflict escalation.
 
+    A PR still ``dirty`` after an ok rebase and push gets one second rebase
+    round (the base branch moved during the run); the verdict follows the
+    last round.
+
     With ``auto_merge``, a resolved conflict hands over to the auto-merge
     helper instead of returning to status-10; its CI poll waits for CI on
     the rebased HEAD before merging.
+
+    No open PR but a merged PR with one of the run's HEAD SHAs (or
+    ``origin/<branch>``) as head → status-99:merged, without auto-merge.
 
     Args:
         project_dir: Path to the project directory
@@ -85,9 +113,11 @@ def run_fix_conflict_workflow(
 
     Returns:
         0 on status-10: a settled non-dirty state, or "unknown" after a
-        successful rebase. 1 on status-74 ("dirty", no open PR, or "unknown"
-        after a failed rebase; posted with a comment), when the current
-        branch cannot be determined, when the status-10
+        successful rebase. 0 on status-99 for an already merged PR (also
+        when the branch has no issue number, then without a label).
+        1 on status-74 ("dirty" after the last round, no open or merged
+        PR, or "unknown" after a failed rebase; posted with a comment),
+        when the current branch cannot be determined, when the final
         label could not be applied after one retry, or on a netted
         crash - the Jenkins shell template's watchdog line is a further
         safety net for a silent crash, this is just the reported exit code.

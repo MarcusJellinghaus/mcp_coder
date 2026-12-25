@@ -241,7 +241,8 @@ def test_conflict_then_llm_failed_line_set(
     errors = [r.getMessage() for r in caplog.records if r.levelno == logging.ERROR]
     assert "WORKFLOW FAILED" in errors
     assert (
-        "Error: still conflicting - rebase stopped on conflicts - "
+        "Error: checks still fail, branch reset - "
+        "checks still fail after the LLM's fixes - "
         "1 unfixed regression(s); pre-rebase state restored"
     ) in errors
     assert not [m for m in errors if m.startswith("Fix conflict failed")]

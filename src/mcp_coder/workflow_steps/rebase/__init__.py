@@ -5,7 +5,7 @@ Re-exports only. Callers import from here; tests patch the defining module
 through this package.
 """
 
-from .engine import run_llm_rebase
+from .engine import RESTORE_FAILED_NOTE, run_llm_rebase
 from .fallback import rebase_with_llm_fallback
 from .git_only import (
     BRANCH_MOVED_NEXT_STEP,
@@ -28,6 +28,7 @@ __all__ = [
     "BRANCH_MOVED_NEXT_STEP",
     "BRANCH_MOVED_REASON",
     "PLAIN_REASONS",
+    "RESTORE_FAILED_NOTE",
     "WARN_REASONS",
     "LlmRebaseStats",
     "RebaseOutcome",

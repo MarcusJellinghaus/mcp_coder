@@ -316,7 +316,9 @@ mcp-coder fix-conflict [--project-dir PATH] [--llm-method METHOD] [--mcp-config 
 Runs a git-only rebase first. On a conflict or failed rebase it falls back to the [LLM rebase](#rebase), then pushes with a plain push. The LLM session uses least-privilege rebase permissions; `--settings` overrides them (there is no settings auto-detection). It then re-reads the PR's `mergeable_state` (polling every 5 s, up to 30 s, while GitHub reports `unknown`) and sets the label itself:
 
 - settled and not `dirty`, or still `unknown` after a successful rebase → `status-10:pr-created`;
-- still conflicting (`dirty`), no open PR found, or still `unknown` after a failed rebase or push → `status-74:pr-merge-conflict` with a "Fix Conflict Failed" comment (verdict, rebase reason, LLM rebase reason, base, conflicting and uncommitted files). Exits 1.
+- `dirty` after a successful rebase and push (the base moved during the run) → one more round (rebase, checks, push), then the verdict again;
+- no open PR, but a merged PR found by head commit → `status-99:merged`, exits 0, no auto-merge; with no issue number in the branch name → a warning, no label, exits 0;
+- still conflicting (`dirty`) after the second round, no open and no merged PR found, or still `unknown` after a failed rebase or push → `status-74:pr-merge-conflict` with a "Fix Conflict Failed" comment (verdict, rebase reason, LLM rebase reason, base, conflicting and uncommitted files). When the checks could not run or still fail after the LLM rebase, the verdict says so instead of naming a conflict. Exits 1.
 
 If the rebase stops because `origin/<branch>` has commits this checkout does not have, the "Fix Conflict Failed" comment gains a next step. On the settled-state path, where no verdict comment is posted, a separate comment gives the same reason and next step. The label and exit code do not change.
 
