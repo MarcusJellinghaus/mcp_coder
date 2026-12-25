@@ -69,7 +69,7 @@ One action per event; every watcher line: `watch_list_mode.md`, "Epic mode".
 - The run's choices; the watcher re-reads it on each change. Format: contract, "Run folder", `run.toml`. Entries spelled as in events: `"43"` or `"owner/repo#12"`.
 - Write it only with `save_file`, the whole file (read it, change one field, save it); never `edit_file` or `append_file`: they empty the file before writing.
 - Every write includes `version = 1`. The watcher ignores a file without it (as an empty or missing one) and keeps the last good values.
-- Writes: hold / release → `held`; `merge-self` → `merge_self`; merge on / off → `merge`; each clear-cut hand-off fixed → `handoffs_done` (`{ issue, kind }`, one per member per kind); outside-blocker answers → `added` / `declined`.
+- Writes: hold / release → `held`; `merge-self` → `merge_self`; merge on / off → `merge = true` / `merge = false` (TOML booleans, never `"on"` / `"off"`); each clear-cut hand-off fixed → `handoffs_done` (`{ issue, kind }`, one per member per kind); outside-blocker answers → `added` / `declined`.
 - Journal each change ("Logs").
 - `note: run.toml: <error>; keeping the last good values` → your last write doesn't parse: fix it with `save_file`. `note: run.toml: missing; …` right after your own `save_file` → nothing to do (the watcher reads the new file); otherwise write it again.
 
