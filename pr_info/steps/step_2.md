@@ -89,7 +89,13 @@ idle = 0 if cursor > start else idle + 1   # unchanged
 - Assert `[normalise(l) for l in harness.out if not watch_follow.NOISE.match(l)]` equals: the `success` build line, `watching 43; 1 builds known`, `43 next: …`, the `your-turn` and `nothing-left` events.
 - So the `running` line, both `label:` lines and the quiet line are hidden.
 
-This keeps `NOISE` matching the formatters' real lines (as the existing `EVENT` / `RESULT` regex tests do). Import `watch_follow` and `normalise` as the other scenario modules do.
+Second contract test, for the two patterns WC-71 does not print, parametrised over two existing scenarios run as their tests do:
+- the heartbeat scenario of `test_wc74_heartbeat_once_per_interval`: its `still <build line>` line is hidden, `EVENT: heartbeat 43` passes;
+- the waiting scenario of `test_wc75_waiting_event_once_per_wait`: its `43 waiting: …` line is hidden, `EVENT: waiting 43 …` passes.
+
+For each, assert that at least one line of `harness.out` matches `NOISE` for that pattern (so the scenario really printed it), that no line containing `waiting:` or starting `still ` survives the filter, and that every `EVENT:` line survives.
+
+Together these keep each `NOISE` pattern (`still …`, `running`, both `label:` forms, `waiting:`) matching the formatters' real lines, as the existing `EVENT` / `RESULT` regex tests do. Import `watch_follow` and `normalise` as the other scenario modules do.
 
 Slow / integration tests: none.
 
@@ -98,6 +104,7 @@ Slow / integration tests: none.
 - `docs/hub/watch-contract.md`:
   - `--follow FILE` options row: add "`--important-only` (only with `--follow`, else exit 2) hides `still …`, `running` build, `label:` and `waiting:` lines (`NOISE`); hidden lines still count against the 35-min limit".
   - Follower paragraph under the line formats: name `NOISE` and that a test keeps it matching the formatters' lines.
+  - Same paragraph, the sentence "Both skills parse the `RESULT:`, `EVENT:`, `label:`, `next:`, `waiting:` and `note:` lines": add that `/epic_run` follows with `--important-only`, so it never receives the `label:` and `waiting:` lines (it acts on `EVENT:` / `RESULT:` only); `/jenkins_watch` gets all of them.
 - `docs/cli-reference.md`, `watch` section:
   - synopsis: `mcp-coder watch --follow FILE [--important-only]`;
   - one sentence on what the flag hides, and that it is only valid with `--follow`.

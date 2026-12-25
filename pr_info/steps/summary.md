@@ -39,7 +39,7 @@ Everything else the follower passes today still passes:
 
 Hidden lines still advance the cursor, so they reset the 35-minute idle limit. The current code already behaves this way; a test pins it.
 
-`/epic_run` arms its Monitor with the flag. `/jenkins_watch`'s "too old" rule also covers `unrecognized arguments: --important-only`.
+`/epic_run` arms its Monitor with the flag, in epic and list mode. `/jenkins_watch`'s "too old" rule also covers `unrecognized arguments: --important-only`.
 
 ## Architectural / design changes
 
@@ -70,6 +70,7 @@ Hidden lines still advance the cursor, so they reset the 35-minute idle limit. T
 | `docs/hub/watch-contract.md` | WX-48, `NOTHING_LEFT_HOLD`, `nothing-left` row, WC-79, WC-114, `--follow` row and paragraph |
 | `docs/cli-reference.md` | `watch` section: `--important-only` |
 | `.claude/skills/epic_run/SKILL.md` | Watcher step: Monitor command with `--important-only` |
+| `.claude/skills/epic_run/watch_list_mode.md` | List-mode watcher: Monitor command with `--important-only` |
 | `.claude/skills/jenkins_watch/SKILL.md` | "Too old" rule covers `unrecognized arguments: --important-only` |
 
 No new modules or folders.

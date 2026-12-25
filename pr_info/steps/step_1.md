@@ -62,16 +62,22 @@ _nothing_left_confirmed: since = self._nothing_left_since
 
 In `tests/hub/core/watch/test_scenarios_epic_run.py`. Use the existing helpers (`_start`, `run_for`, `set_epic`, `event`, `ts`). The harness's issue cache stamps `last_fetched` with the fake clock; `harness.cache.clock = FakeClock(harness.clock())` freezes it ("no new read", as in `test_scenarios_start.py`).
 
+The issue-cache source reads every 70 s (`IssueCacheSource.interval`), so a fixed 1-min advance may miss a read. Tests 1 and 2 therefore wait until the race read is seen before they move on. Each must fail on the code before this step (today it prints `nothing-left` on that read).
+
 1. `test_wc114_no_nothing_left_during_a_label_change`:
    - epic with 43 only, 43 at `IMPL`; start;
-   - one read with 43 at no status label (`set_issue(43, [])`, advance 1 min), then 43 at a bot label (e.g. `status-03:planning`);
+   - `set_issue(43, [])`, then `harness.wait_for("43 label: none", LONG)`: the read that sees the gap has happened;
+   - right after it, 43 at a bot label (e.g. `status-03:planning`);
    - `run_for(LONG)` → no line contains `nothing-left`.
 2. `test_wc114_no_nothing_left_while_a_closed_blockers_count_lags`:
    - epic with 43 and 44; 43 at `AWAITING` with `blocked_by=[(MCP_CODER, 44, "open")]`; 44 at `IMPL`; start;
-   - one read where 44 is closed but 43 still has `blocked_by_open=1`, then 43 with `blocked_by_open=0`;
+   - 44 closed while 43 keeps `blocked_by_open=1` (its ref to 44 may say `closed`); `harness.wait_for("EVENT: done 44", LONG)`: a read has seen that state;
+   - right after it, 43 with `blocked_by_open=0`;
    - the `EVENT:` lines contain `final-round 43` and no `nothing-left`.
 3. `test_wc114_nothing_left_waits_for_the_hold_and_a_newer_read`:
-   - epic with 43 and 44 at `PLAN_REVIEW`; freeze the cache clock once the start gate opened;
+   - epic with 43 and 44 at `PLAN_REVIEW`;
+   - freeze the cache clock before the first step that can show nothing left: `harness.cache.clock = FakeClock(START)` before `_start`, so every read is stamped `START` and none is newer than the first sighting;
+   - if the start gate then does not open, freeze right after `_start` instead and assert that the first sighting is the `watching` step (`harness.watch._nothing_left_since == harness.clock()`), so the 2-min timing below holds;
    - advance 5 min → no `nothing-left`;
    - unfreeze (`harness.cache.clock = harness.clock`) → `nothing-left 43,44` comes at the next read;
    - also assert it never comes within 2 min of the first step that showed nothing left.
