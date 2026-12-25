@@ -22,3 +22,23 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-25
+
+**Findings**:
+
+`pr_info/steps/step_5.md:27` — medium — The new skip-reason list says `No branch` applies to "status-04/07". The real rule is the `requires_branch` flag in `labels.json`, which is also set for status-73, 74, 83, 84, 91 and one more status. Since "the docs match the behaviour" is a done-when criterion, word it by that flag (statuses that need a linked branch), not by two status numbers.
+`pr_info/steps/step_5.md:26` — low — The list names branch reasons as bare `No branch` / `Multi-branch` / `Git error`. In the log, hub and "Open session" message the user actually sees `branch check: No branch` (step 3 DATA). Say once that branch reasons carry the `branch check:` prefix, so a reader can match the doc to the message.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_5.md (~line 27), describe when `No branch` applies by the `requires_branch` flag in labels.json (statuses that need a linked branch), not as "status-04/07".
+- In pr_info/steps/step_5.md (~line 26), add one sentence saying the branch reasons (`No branch`, `Multi-branch`, `Git error`) carry the `branch check:` prefix in the log, the hub and the "Open session" message, as defined in step 3 DATA.
+
+**Changes**:
+
+applied
+applied
+applied
