@@ -193,7 +193,7 @@ Sessions can be in different states, shown in the `status` command:
 
 **Automatic behavior:**
 - **Closed sessions** are automatically restarted when you run the main command
-- **Orphaned sessions** are automatically removed when you run the main command
+- **Orphaned sessions** are automatically removed when you run the main command, with or without `--cleanup`, including the leftover `.code-workspace` file
 - **Stale sessions** require `--cleanup` flag to delete
 - **Natively blocked sessions** (open "blocked by" issue) are neither restarted nor deleted by `--cleanup`; a label-blocked, stale, closed or unassigned session is still deleted
 - **Dirty sessions** require manual intervention. A folder is Dirty when it has uncommitted changes, unpushed commits (ahead of upstream, or a never-pushed branch with commits on no remote branch) or a stash; a gone upstream (e.g. the branch was deleted after a squash-merge) counts as pushed, and ignored files are not checked. A dirty folder is never deleted automatically (also not by `--cleanup`) and never restarted automatically. Only the checked-out branch is checked
@@ -216,7 +216,7 @@ Restart behavior:
 - Every restart runs 'git fetch origin' to sync with remote
 - status-01 restarts: Stay on current branch, fetch only
 - status-04/07 restarts: Verify linked branch, checkout if different, pull
-- Status changes (01→04): Auto-switch to linked branch if repo is clean
+- Status changes (01→04): in the normal cycle a changed status makes the session stale. A clean folder is deleted (only listed without `--cleanup`), a dirty one is kept. "Open session" in the hub does switch to the linked branch
 
 Intervention sessions:
 - Follow same branch rules as normal sessions
@@ -224,25 +224,42 @@ Intervention sessions:
 
 #### Restart verification
 
-1. git fetch origin (always, all statuses)
+Restart runs only for sessions the assessment decided to restart. Unknown issue facts mean skip. A failed step before the launch means no launch.
+
+1. git fetch origin (always, all statuses); if it fails → skip: `Git error`
 2. If status-04/07:
    a. Get linked branch from GitHub API
-   b. If no linked branch → skip restart, show "!! No branch"
-   c. Check repo dirty (see [Session States](#session-states))
-   d. If dirty → skip restart, show "!! Dirty"
-   e. git checkout <linked_branch>
-   f. git pull
-   g. If git error → skip restart, show "!! Git error"
+   b. If no linked branch or the lookup failed → skip: `No branch`; if the lookup is ambiguous → skip: `Multi-branch`
+   c. Dirty folders never get here: the assessment skips them (`!! dirty`, see [Session States](#session-states))
+   d. git checkout <linked_branch>
+   e. git pull
+   f. If checkout or pull fails → skip: `Git error`
 3. Update .vscodeclaude_status.txt with branch name
 4. Regenerate session files
 5. Launch VSCode
 
+##### Restart skip reasons
+
+A skipped restart names one reason. It appears in the log, in the hub (after a requested run) and in the "Open session" message, not in the status table. The branch reasons carry the `branch check:` prefix there, e.g. `branch check: No branch`.
+
+- `No branch`: the status needs a linked branch (`requires_branch` in `labels.json`), and no linked branch was found or the lookup failed
+- `Multi-branch`: the lookup is ambiguous. Three causes: several linked branches, several open PRs, or several branch names matching the issue number. Removing a link helps only for the first
+- `Git error`: fetch, checkout or pull failed
+- `issue data missing`
+- `repo … not in config`
+- `workspace file missing`
+- `launch failed: …`
+- `status update failed: …`, `branch check failed: …`, `session files not updated: …`
+- `window opened, session not saved` (a failure: the window is open, but the session was not stored)
+
+Log levels: `repo … not in config` is INFO; launch errors and `window opened, session not saved` are ERROR; the others are WARNING.
+
 #### Status indicators
 
 - (active): VSCode is running
-- !! No branch: status-04/07 without linked branch
-- !! Dirty: Repo has uncommitted changes, can't switch branch
-- !! Git error: Git operation failed
+- !! dirty: Folder has local work (see [Session States](#session-states)); never restarted or deleted automatically
+- !! issue facts unknown: The issue state could not be read; the session is neither restarted nor deleted
+- !! no status label: The issue has no `status-*` label
 - -> Needs branch: Eligible issue at status-04/07 needs linked branch
 - Blocked (dependency): Open native blocker; kept, not restarted
 - -> Delete (with --cleanup): Session is stale or label-blocked (ignore label)
@@ -271,27 +288,28 @@ Intervention sessions:
 |--------|--------|--------|--------|---------|-----------|--------|-----------|
 | 01 | Any | Running | Any | No | - | No action | (active) |
 | 01 | Any | Closed | Clean | No | Success | Restart, stay on branch | -> Restart |
-| 01 | Any | Closed | Dirty | No | Success | Skip | !! Dirty |
+| 01 | Any | Closed | Dirty | No | - | Skip (assessment) | !! dirty |
 | 01 | Any | Closed | Clean | Yes | - | Delete (with --cleanup) | -> Delete (with --cleanup) |
-| 01 | Any | Closed | Clean | No | Failed | Skip | !! Git error |
-| 04 | No linked | Closed | Clean | No | Success | Skip | !! No branch |
-| 04 | Multiple | Closed | Clean | No | Success | Skip | !! Multi-branch |
+| 01 | Any | Closed | Clean | No | Failed | Skip | Skip: Git error |
+| 04 | No linked | Closed | Clean | No | Success | Skip | Skip: No branch |
+| 04 | Multiple | Closed | Clean | No | Success | Skip | Skip: Multi-branch |
 | 04 | Has linked | Running | Any | No | - | No action | (active) |
-| 04 | Has linked | Closed | Dirty | No | Success | Skip | !! Dirty |
-| 04 | Has linked | Closed | Clean | No | Failed | Skip | !! Git error |
+| 04 | Has linked | Closed | Dirty | No | - | Skip (assessment) | !! dirty |
+| 04 | Has linked | Closed | Clean | No | Failed | Skip | Skip: Git error |
 | 04 | Has linked | Closed | Clean | No | Success | Checkout + pull + restart | -> Restart |
 | 04 | Has linked | Closed | Clean | Yes | - | Delete (with --cleanup) | -> Delete (with --cleanup) |
-| 07 | No linked | Closed | Clean | No | Success | Skip | !! No branch |
-| 07 | Multiple | Closed | Clean | No | Success | Skip | !! Multi-branch |
+| 07 | No linked | Closed | Clean | No | Success | Skip | Skip: No branch |
+| 07 | Multiple | Closed | Clean | No | Success | Skip | Skip: Multi-branch |
 | 07 | Has linked | Running | Any | No | - | No action | (active) |
-| 07 | Has linked | Closed | Dirty | No | Success | Skip | !! Dirty |
-| 07 | Has linked | Closed | Clean | No | Failed | Skip | !! Git error |
+| 07 | Has linked | Closed | Dirty | No | - | Skip (assessment) | !! dirty |
+| 07 | Has linked | Closed | Clean | No | Failed | Skip | Skip: Git error |
 | 07 | Has linked | Closed | Clean | No | Success | Checkout + pull + restart | -> Restart |
 | 07 | Has linked | Closed | Clean | Yes | - | Delete (with --cleanup) | -> Delete (with --cleanup) |
 | Any | Any | Closed | Clean | Native | - | Hold | Blocked (dependency) |
 
 Blocked = Yes means an ignore label; Native means an open native "blocked by"
-issue and no other reason to delete the session.
+issue and no other reason to delete the session. `Skip: <reason>` is a
+[restart skip reason](#restart-skip-reasons), not a status table indicator.
 
 ##### Status display (no existing session)
 
@@ -308,17 +326,27 @@ issue and no other reason to delete the session.
 
 #### Priority order
 
-Priority order for restart decisions:
+Priority order for restart decisions. The assessment decides the first three
+before restart runs; the branch reasons come from restart, after a Restart
+decision:
+
+```
+active
+ignore label / stale -> Delete (clean) / Skip (dirty)
+native blocker -> Hold
+Restart -> restart skip reasons
+```
 
 1. VSCode running → (active)
-2. Skip reason (no branch/dirty/git error/multi-branch) → !! indicators
-3. Ignore label → -> Delete (with --cleanup)
-4. Stale (status changed to ineligible) → -> Delete (with --cleanup)
-5. Open native blocker → Blocked (dependency); replaces only a Restart that
+2. Ignore label or stale (status changed to ineligible) → -> Delete (with
+   --cleanup) for a clean folder; a dirty folder is skipped (`!! dirty`)
+3. Open native blocker → Blocked (dependency); replaces only a Restart that
    already passed the guard. A stale, closed or unassigned session is still
    deleted, and the time guard's skip ("inactive less than 5 min, waiting
    before acting") still beats it.
-6. Normal flow → -> Restart
+4. Restart → -> Restart; restart itself may then skip with a
+   [restart skip reason](#restart-skip-reasons) (No branch, Multi-branch,
+   Git error, …)
 
 #### Scenarios
 
@@ -339,7 +367,8 @@ Initial: Status 04:plan-review on feature/issue-123
 User approves plan, status changes to 05:bot-pickup
 VSCode: Running
 Action: No restart (bot status ineligible), marked stale for cleanup
-Display: "-> Delete (with --cleanup)"
+Display: "(active)" while VSCode runs; once the window is closed and the
+         5-minute wait is over: "-> Delete (with --cleanup)"
 ```
 
 ##### Scenario 3: Restart After VSCode Closed
@@ -366,9 +395,9 @@ Status: 04:plan-review
 Branch: feature/issue-123 (linked)
 VSCode: Closed
 Folder: Dirty (user made changes)
-Action: Skip restart
-Display: "!! Dirty"
-Reason: Can't switch branches with uncommitted changes
+Action: Skipped by the assessment, restart does not run
+Display: "!! dirty"
+Reason: A dirty folder is never restarted automatically
 ```
 
 ##### Scenario 5: Issue Moved to Code Review, No Branch
@@ -378,20 +407,20 @@ Status: 07:code-review
 Branch: None linked (forgot to link in GitHub)
 VSCode: Closed
 Action: Skip restart
-Display: "!! No branch"
-Reason: Status-07 requires linked branch
+Reason: No branch (in the log, hub, Open session message); status-07 requires a linked branch
 ```
 
-##### Scenario 6: Multiple Branches Linked
+##### Scenario 6: Ambiguous Branch
 
 ```
 Status: 04:plan-review
-Branch: Multiple branches linked to issue in GitHub
+Branch: Ambiguous lookup: several linked branches, several open PRs, or
+        several branch names matching the issue number
 VSCode: Closed
 Action: Skip restart
-Display: "!! Multi-branch"
-Reason: Ambiguous which branch to use
-Fix: Unlink all but one branch in GitHub
+Reason: Multi-branch (in the log, hub, Open session message)
+Fix: Unlinking all but one branch in GitHub helps only when several
+     branches are linked
 ```
 
 ##### Scenario 7: Status-01 Without Branch
@@ -415,8 +444,7 @@ VSCode: Closed
 Folder: Clean
 git fetch origin: FAILS (network down)
 Action: Skip restart
-Display: "!! Git error"
-Reason: Can't proceed without fetch
+Reason: Git error (in the log, hub, Open session message); can't proceed without fetch
 ```
 
 #### State transitions
@@ -428,15 +456,15 @@ NEW ISSUE (status-01:created)
 
 PLANNING PHASE (status-04:plan-review)
     ├─► Has linked branch + clean → Launch/restart
-    ├─► Has linked branch + dirty → Skip (!! Dirty)
-    ├─► No linked branch → Skip (!! No branch)
-    └─► Multiple branches → Skip (!! Multi-branch)
+    ├─► Has linked branch + dirty → Skip (!! dirty)
+    ├─► No linked branch → Skip (reason: No branch)
+    └─► Ambiguous branch lookup → Skip (reason: Multi-branch)
 
 CODE REVIEW (status-07:code-review)
     ├─► Has linked branch + clean → Launch/restart
-    ├─► Has linked branch + dirty → Skip (!! Dirty)
-    ├─► No linked branch → Skip (!! No branch)
-    └─► Multiple branches → Skip (!! Multi-branch)
+    ├─► Has linked branch + dirty → Skip (!! dirty)
+    ├─► No linked branch → Skip (reason: No branch)
+    └─► Ambiguous branch lookup → Skip (reason: Multi-branch)
 
 PR CREATED (status-10:pr-created)
     └─► No session created (displayed separately)
@@ -467,9 +495,9 @@ Sessions are tracked in:
 `coordinator`, `vscodeclaude launch` and `vscodeclaude status` share one GitHub API budget when they use the same token; the Jenkins coordinator may use a different one (e.g. a machine user). On the first rate-limit error they stop all remaining GitHub work, log one line with the reset time (`reset time unknown` for GraphQL and retry errors) and exit 0.
 
 - **Coordinator partial dispatch** is the exception: if the Jenkins job was started but the label update hit the limit, one ERROR names the issue and the command exits non-zero.
-- **`vscodeclaude launch`**: cleanup and session bookkeeping still run; restart and new launches are skipped until the next run.
+- **`vscodeclaude launch`**: cleanup and session bookkeeping still run, so orphaned sessions are still removed; restart and new launches are skipped until the next run.
 - **`vscodeclaude status`** (also with `--explain`) prints only the rate-limit line, no table.
-- A session whose issue state cannot be fetched is never treated as closed or stale.
+- A session whose issue state cannot be fetched is skipped (neither restarted nor deleted); one whose folder is gone is still removed.
 - [Issue body trust](repository-setup/github.md#issue-body-trust) lookups are never cached: one lookup per gated issue per run.
 
 Cache files live next to `.issues.json` (same directory, same repo prefix), per machine and user account (`~/.mcp_coder/coordinator_cache/`):
