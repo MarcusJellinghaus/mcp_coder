@@ -40,9 +40,9 @@ See [step_2.md](./steps/step_2.md)
 ### Step 3: `prompt` stores into the project dir, for every output format
 See [step_3.md](./steps/step_3.md)
 
-- [ ] Implementation (tests + production code)
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code)
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 4: iCoder stores into `runtime_info.project_dir`
 See [step_4.md](./steps/step_4.md)

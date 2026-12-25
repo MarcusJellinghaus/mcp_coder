@@ -8,6 +8,7 @@ import argparse
 import json
 import logging
 from collections.abc import Iterator
+from pathlib import Path
 from typing import Any
 from unittest.mock import Mock, patch
 
@@ -317,6 +318,8 @@ class TestStreamingStoreResponse:
         stored_response = mock_store.call_args[0][0]
         assert stored_response["text"] == "stored text"
         assert stored_response["session_id"] == "store-sess"
+        # Without --project-dir the project is the resolved current directory
+        assert mock_store.call_args.kwargs["project_dir"] == Path.cwd().resolve()
 
 
 class TestStreamingMlflowLogging:
