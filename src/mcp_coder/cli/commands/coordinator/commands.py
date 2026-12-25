@@ -6,11 +6,12 @@ labels. Use --dry-run to trigger Jenkins integration tests instead.
 
 import argparse
 import logging
+from datetime import UTC, datetime
 
 from ....jenkins_operations.client import JenkinsClient
 from ....jenkins_operations.client_base import JenkinsError
 from ....jenkins_operations.credentials import get_jenkins_credentials
-from ....mcp_workspace_github import GitHubRateLimitError
+from ....mcp_workspace_github import GitHubRateLimitError, get_rate_limit_status
 from ....utils.log_utils import OUTPUT
 from ....utils.user_config import (
     get_config_file_path,
@@ -19,9 +20,15 @@ from ....utils.user_config import (
 )
 from ....utils.user_config_template import create_default_config
 from ....workflow_utils.rate_limit import as_rate_limit, log_rate_limit_stop
-from ....workflows.coordinator.cycle import run_dispatch_cycle
+from ....workflows.coordinator.cycle import DispatchCycleResult, run_dispatch_cycle
 from ....workflows.coordinator.dispatch_lock import DispatchLockError
 from ....workflows.coordinator.dry_run import start_test_job
+from ....workflows.coordinator.run_budget import (
+    budget_state_path,
+    load_budget_state,
+    save_run_budget,
+    skip_until,
+)
 from ...utils import log_command_startup
 
 __all__ = [
@@ -139,6 +146,73 @@ def execute_coordinator_test(args: argparse.Namespace) -> int:
         raise
 
 
+def _skipped_by_budget(now: datetime) -> bool:
+    """Log the skip line and return True when the saved budget says the run is not due.
+
+    Returns:
+        True if this run is skipped.
+    """
+    skip = skip_until(load_budget_state(budget_state_path(), now), now)
+    if skip is None:
+        return False
+    reason, until = skip
+    logger.log(
+        OUTPUT,
+        "%s, coordinator run skipped; next run not before %s",
+        reason,
+        f"{until:%Y-%m-%d %H:%M:%S %Z}",
+    )
+    return True
+
+
+def _save_budget(started_at: datetime, rate_limit: GitHubRateLimitError | None) -> None:
+    """Save the run's budget state; a failure is only logged."""
+    try:
+        save_run_budget(
+            budget_state_path(),
+            started_at=started_at,
+            seen=get_rate_limit_status(),
+            rate_limit=rate_limit,
+            now=datetime.now(UTC),
+        )
+    except Exception as exc:  # pylint: disable=broad-exception-caught  # a failed save must not replace the run's error or exit code
+        logger.info("Coordinator budget state not saved: %s", exc)
+
+
+def _dispatch_and_save(
+    args: argparse.Namespace,
+    repo_names: list[str],
+    jenkins_client: JenkinsClient,
+    *,
+    delay: int,
+    started_at: datetime,
+) -> DispatchCycleResult:
+    """Run the dispatch cycle; an ``--all`` run then saves its budget state.
+
+    The save also runs when the cycle raises, with the rate limit it hit;
+    the exception then propagates unchanged.
+
+    Returns:
+        The cycle's result.
+    """
+    rate_limit: GitHubRateLimitError | None = None
+    try:
+        return run_dispatch_cycle(
+            repo_names,
+            jenkins_client,
+            force_refresh=args.force_refresh,
+            log_level=args.log_level,
+            delay=delay,
+            check_repo_alerts=True,
+        )
+    except Exception as exc:
+        rate_limit = as_rate_limit(exc)
+        raise
+    finally:
+        if args.all:
+            _save_budget(started_at, rate_limit)
+
+
 def execute_coordinator_run(args: argparse.Namespace) -> int:
     """Execute coordinator run command.
 
@@ -149,11 +223,13 @@ def execute_coordinator_run(args: argparse.Namespace) -> int:
             - log_level: Logging level (str)
 
     Returns:
-        int: Exit code (0 for success or a cycle skipped because another
-        driver holds the dispatch lock, 1 for error)
+        int: Exit code (0 for success, a cycle skipped because another
+        driver holds the dispatch lock, or an ``--all`` run skipped by the
+        saved GitHub budget; 1 for error)
 
     """
     try:
+        started_at = datetime.now(UTC)
         log_command_startup("coordinator run")
 
         # Step 1: Auto-create config on first run
@@ -191,17 +267,15 @@ def execute_coordinator_run(args: argparse.Namespace) -> int:
             logger.error("Either --all or --repo must be specified")
             return 1
 
+        if args.all and not args.force_refresh and _skipped_by_budget(started_at):
+            return 0
+
         # Step 3: Get Jenkins credentials (shared across all repos)
         server_url, username, api_token = get_jenkins_credentials()
         jenkins_client = JenkinsClient(server_url, username, api_token)
 
-        result = run_dispatch_cycle(
-            repo_names,
-            jenkins_client,
-            force_refresh=args.force_refresh,
-            log_level=args.log_level,
-            delay=delay,
-            check_repo_alerts=True,
+        result = _dispatch_and_save(
+            args, repo_names, jenkins_client, delay=delay, started_at=started_at
         )
         if result.lock_skipped:
             # The cycle already printed the skip line; nothing was dispatched.

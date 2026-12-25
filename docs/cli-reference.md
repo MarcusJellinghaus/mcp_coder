@@ -353,6 +353,7 @@ mcp-coder coordinator (--all | --repo REPO_NAME) [OPTIONS]
 - The eligible issues of all repositories are dispatched from one list in reverse pipeline order (closest to done first).
 - A build starts only while the executor job has no build waiting for an agent, with `dispatch_delay_seconds` between starts. See [Jenkins Setup → Executor Capacity Gate](repository-setup/jenkins.md#executor-capacity-gate) and the [Configuration Guide](configuration/config.md#coordinator).
 - A wrong `executor_job_path` (missing, unreadable, or a folder) ends the run with one error line, exit 1.
+- `--all` skips the run (one line, exit 0) on a low GitHub budget or during a rate-limit pause, as saved by the last run; `--repo` and `--force-refresh` never skip. See [`coordinator --all` slowdown](coordinator-vscodeclaude.md#coordinator---all-slowdown).
 
 See [Jenkins Setup](repository-setup/jenkins.md) for the required permissions and credentials, and [Coordinator and VSCodeClaude](coordinator-vscodeclaude.md).
 

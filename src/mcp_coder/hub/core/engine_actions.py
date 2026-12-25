@@ -12,9 +12,9 @@ import logging
 import time
 from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import Future
-from datetime import UTC, datetime
 from typing import TypeVar
 
+from mcp_coder.workflow_utils.rate_budget import as_utc
 from mcp_coder.workflow_utils.rate_limit import as_rate_limit
 
 from .actions.base import Action, ActionContext
@@ -24,7 +24,7 @@ from .results import ActionResult
 from .state import EngineState
 from .workers import DaemonWorkers
 
-__all__ = ["ActionRunner", "action_error", "as_utc"]
+__all__ = ["ActionRunner", "action_error"]
 
 logger = logging.getLogger(__name__)
 
@@ -32,13 +32,6 @@ T = TypeVar("T")
 
 _Slot = tuple[Action, IssueKey | None, RepoName | None]
 """An action with the row / repo whose slot it holds."""
-
-
-def as_utc(when: datetime) -> datetime:
-    """Return ``when`` in UTC; a naive time is taken as UTC."""
-    if when.tzinfo is None:
-        return when.replace(tzinfo=UTC)
-    return when.astimezone(UTC)
 
 
 def action_error(exc: BaseException) -> str:

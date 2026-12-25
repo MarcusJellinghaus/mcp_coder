@@ -24,6 +24,27 @@ def _dispatch_lock_in_tmp(tmp_path: Path) -> Iterator[Path]:
 
 
 @pytest.fixture(autouse=True)
+def _budget_state_in_tmp(tmp_path: Path) -> Iterator[Path]:
+    """Keep ``--all`` runs off the real ~/.mcp_coder budget state and rate-limit cache.
+
+    Yields:
+        The budget state file path used by the coordinator command.
+    """
+    path = tmp_path / "coordinator_budget.json"
+    with (
+        patch(
+            "mcp_coder.cli.commands.coordinator.commands.budget_state_path",
+            return_value=path,
+        ),
+        patch(
+            "mcp_coder.cli.commands.coordinator.commands.get_rate_limit_status",
+            return_value={},
+        ),
+    ):
+        yield path
+
+
+@pytest.fixture(autouse=True)
 def _trusted_issue_bodies() -> Iterator[MagicMock]:
     """Treat every issue body as trusted unless a test patches otherwise.
 

@@ -39,7 +39,8 @@ def _snapshot(status: Mapping[str, RateLimitStatus] | None) -> HubSnapshot:
     return make_snapshot(global_facts={RATE_LIMIT: Fact(status, NOW)}, taken_at=NOW)
 
 
-def _tooltip(item: FooterItem) -> list[str]:
+def _tooltip(item: FooterItem | None) -> list[str]:
+    assert item is not None
     assert item.tooltip is not None
     return item.tooltip.splitlines()
 
@@ -54,6 +55,7 @@ def test_segment_id_and_order() -> None:
 @pytest.mark.parametrize("status", [None, {}], ids=["no-fact", "empty"])
 def test_unknown_budget(status: Mapping[str, RateLimitStatus] | None) -> None:
     item = render_rate_limit(_snapshot(status))
+    assert item is not None
     assert item.text == "GitHub unknown"
     assert item.attention is Attention.NONE
     assert "core: unknown" in _tooltip(item)
@@ -62,6 +64,7 @@ def test_unknown_budget(status: Mapping[str, RateLimitStatus] | None) -> None:
 
 def test_normal_budget() -> None:
     item = render_rate_limit(_snapshot({"core": _status(3120)}))
+    assert item is not None
     assert item.text == f"GitHub 3 120/5 000 · resets {_hhmm(RESET)}"
     assert item.attention is Attention.NONE
 
@@ -76,6 +79,7 @@ def test_lower_ratio_decides() -> None:
             }
         )
     )
+    assert item is not None
     assert item.text == f"GitHub 1 500/5 000 · resets {_hhmm(graphql_reset)}"
 
 
@@ -86,11 +90,13 @@ def test_lower_ratio_decides() -> None:
 )
 def test_attention_tiers(remaining: int, attention: Attention) -> None:
     item = render_rate_limit(_snapshot({"core": _status(remaining)}))
+    assert item is not None
     assert item.attention is attention
 
 
 def test_paused_budget_is_red() -> None:
     item = render_rate_limit(_snapshot({"core": _status(100)}))
+    assert item is not None
     assert item.text == f"GitHub budget low — polls paused until {_hhmm(RESET)}"
     assert item.attention is Attention.RED
     assert _tooltip(item)[-1] == f"polls paused until {_hhmm(RESET)}"
@@ -134,6 +140,7 @@ def test_tooltip_limit_zero_is_unknown() -> None:
 def test_expired_reset() -> None:
     past = NOW - timedelta(minutes=1)
     item = render_rate_limit(_snapshot({"core": _status(100, reset_at=past)}))
+    assert item is not None
     assert item.text == "GitHub budget reset"
     assert item.attention is Attention.NONE
     assert _tooltip(item) == [
@@ -144,3 +151,26 @@ def test_expired_reset() -> None:
     for shown in (item.text, *_tooltip(item)):
         assert "100" not in shown
         assert _hhmm(past) not in shown
+
+
+def test_hidden_during_rate_limit_pause() -> None:
+    snapshot = make_snapshot(
+        global_facts={RATE_LIMIT: Fact({"core": _status(3988)}, NOW)},
+        taken_at=NOW,
+        paused_until=RESET,
+    )
+    assert render_rate_limit(snapshot) is None
+
+
+def test_shown_during_pause_when_config_error_wins() -> None:
+    status = {"core": _status(3988)}
+    paused = make_snapshot(
+        global_facts={RATE_LIMIT: Fact(status, NOW)},
+        taken_at=NOW,
+        paused_until=RESET,
+        config_error="config.toml: bad syntax",
+    )
+    item = render_rate_limit(paused)
+    assert item is not None
+    assert item == render_rate_limit(_snapshot(status))
+    assert item.text == f"GitHub 3 988/5 000 · resets {_hhmm(RESET)}"

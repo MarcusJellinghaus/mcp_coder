@@ -13,9 +13,10 @@ from datetime import datetime, timedelta
 from typing import Any, Literal
 
 from mcp_coder.mcp_workspace_github import get_rate_limit_status
+from mcp_coder.workflow_utils.rate_budget import COUNTED_RESOURCES, stretch_factor
 
 from ..model import Fact, PartKey
-from ..rate_budget import COUNTED_RESOURCES, RATE_LIMIT, stretch_factor, utc_now
+from ..rate_budget import RATE_LIMIT, utc_now
 from ..results import SourceResult
 from ..settings import Settings
 from .base import PollContext

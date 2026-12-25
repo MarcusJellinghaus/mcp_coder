@@ -12,6 +12,7 @@ from __future__ import annotations
 from ..model import Attention, FooterItem, HubSnapshot
 from ..rows.merged import is_kept_merged
 from .base import FooterSegment, hhmm
+from .rate_limit import resource_lines
 
 
 def render_last_fetch(snapshot: HubSnapshot) -> FooterItem | None:
@@ -48,18 +49,21 @@ def render_engine_state(snapshot: HubSnapshot) -> FooterItem | None:
     """Render the most severe engine problem.
 
     Returns:
-        The config error (dark red), else the rate-limit pause (red), else the
-        failing sources (yellow); ``None`` when the engine is healthy.
+        The config error (dark red), else the rate-limit pause (red, tooltip
+        with the per-resource budget lines), else the failing sources
+        (yellow); ``None`` when the engine is healthy.
     """
     if snapshot.config_error is not None:
         return FooterItem("config error", snapshot.config_error, Attention.DARK_RED)
     if snapshot.paused_until is not None:
         until = hhmm(snapshot.paused_until)
-        return FooterItem(
-            f"GitHub paused until {until}",
-            f"GitHub rate limit: GitHub sources and cycles resume at {until}",
-            Attention.RED,
+        tooltip = "\n".join(
+            [
+                f"GitHub rate limit: GitHub sources and cycles resume at {until}",
+                *resource_lines(snapshot),
+            ]
         )
+        return FooterItem(f"GitHub paused until {until}", tooltip, Attention.RED)
     errors = [
         f"{name}: {state.last_error}"
         for name, state in snapshot.sources.items()

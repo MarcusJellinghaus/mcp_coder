@@ -9,10 +9,10 @@ from collections.abc import Callable
 from datetime import datetime, timedelta
 
 from mcp_coder.mcp_workspace_github import GitHubRateLimitError
+from mcp_coder.workflow_utils.rate_budget import RATE_LIMIT_PAUSE, as_utc
 from mcp_coder.workflow_utils.rate_limit import log_rate_limit_stop
 
 from .cycles.base import Cycle, TriggeredCycle, cycle_repos
-from .engine_actions import as_utc
 from .engine_cycles import CycleRunner
 from .favourite_entries import LOCAL_FAVOURITES_KEY, clean_local_favourites
 from .launch_notices import log_launch_changes
@@ -42,9 +42,6 @@ from .state import EngineState
 __all__ = ["EnginePublish"]
 
 logger = logging.getLogger(__name__)
-
-RATE_LIMIT_PAUSE = timedelta(minutes=5)
-"""Pause length when a rate limit carries no reset time."""
 
 BUILD_MESSAGE = "build_snapshot %.0f ms wall, %.0f ms CPU, %d issues"
 """DEBUG line per full build; the issue count is what its cost scales with."""

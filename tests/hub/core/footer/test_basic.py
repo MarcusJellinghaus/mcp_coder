@@ -38,6 +38,7 @@ from mcp_coder.hub.core.footer.repo_alerts import REPO_ALERTS_SEGMENT
 from mcp_coder.hub.core.footer.sessions import SESSIONS_SEGMENT
 from mcp_coder.hub.core.model import (
     Attention,
+    Fact,
     FooterItem,
     HubSnapshot,
     RepoName,
@@ -46,7 +47,9 @@ from mcp_coder.hub.core.model import (
     SourceState,
 )
 from mcp_coder.hub.core.options import HubOptions
+from mcp_coder.hub.core.rate_budget import RATE_LIMIT
 from mcp_coder.hub.core.settings import SettingsLoadProblem
+from mcp_coder.mcp_workspace_github import RateLimitStatus
 from tests.hub.builders import (
     DEFAULT_REPO,
     NOW,
@@ -132,6 +135,95 @@ def test_engine_state_pause() -> None:
     assert item is not None
     assert item.text == f"GitHub paused until {_hhmm(NOW)}"
     assert item.attention is Attention.RED
+
+
+RESET = NOW + timedelta(minutes=30)
+PAUSED_UNTIL = NOW + timedelta(minutes=5)
+
+
+def _status(
+    remaining: int, limit: int = 5000, reset_at: datetime = RESET
+) -> RateLimitStatus:
+    return RateLimitStatus(
+        limit, remaining, limit - remaining, reset_at, NOW - timedelta(minutes=2)
+    )
+
+
+def _budget_snapshot(
+    status: dict[str, RateLimitStatus],
+    *,
+    paused_until: datetime | None = None,
+    config_error: str | None = None,
+) -> HubSnapshot:
+    return make_snapshot(
+        global_facts={RATE_LIMIT: Fact(status, NOW)},
+        taken_at=NOW,
+        paused_until=paused_until,
+        config_error=config_error,
+    )
+
+
+def test_engine_state_pause_tooltip_lists_resources() -> None:
+    snapshot = _budget_snapshot(
+        {"core": _status(3988), "graphql": _status(4500)}, paused_until=PAUSED_UNTIL
+    )
+    item = render_engine_state(snapshot)
+    assert item is not None
+    assert item.tooltip is not None
+    lines = item.tooltip.splitlines()
+    assert lines == [
+        f"GitHub rate limit: GitHub sources and cycles resume at {_hhmm(PAUSED_UNTIL)}",
+        f"core: 3 988/5 000 · resets {_hhmm(RESET)} · as of 2 min ago",
+        f"graphql: 4 500/5 000 · resets {_hhmm(RESET)} · as of 2 min ago",
+    ]
+    assert not any("polls every" in line for line in lines)
+
+
+def test_engine_state_pause_tooltip_missing_and_expired() -> None:
+    past = NOW - timedelta(minutes=1)
+    snapshot = _budget_snapshot(
+        {"core": _status(100, reset_at=past)}, paused_until=PAUSED_UNTIL
+    )
+    item = render_engine_state(snapshot)
+    assert item is not None
+    assert item.tooltip is not None
+    assert item.tooltip.splitlines()[1:] == [
+        "core: budget reset",
+        "graphql: unknown",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("paused_until", "config_error", "engine_text", "budget_shown"),
+    [
+        (PAUSED_UNTIL, None, f"GitHub paused until {_hhmm(PAUSED_UNTIL)}", False),
+        (PAUSED_UNTIL, "config.toml: bad syntax", "config error", True),
+        (None, None, None, True),
+    ],
+    ids=["pause", "pause-and-config-error", "no-pause"],
+)
+def test_whole_footer_describes_github_once(
+    paused_until: datetime | None,
+    config_error: str | None,
+    engine_text: str | None,
+    budget_shown: bool,
+) -> None:
+    snapshot = _budget_snapshot(
+        {"core": _status(3988)}, paused_until=paused_until, config_error=config_error
+    )
+    items = {s.id: s.render(snapshot) for s in footer.SEGMENTS}
+    engine = items["engine_state"]
+    if engine_text is None:
+        assert engine is None
+    else:
+        assert engine is not None
+        assert engine.text == engine_text
+    budget = items["rate_limit"]
+    if budget_shown:
+        assert budget is not None
+        assert "GitHub 3 988/5 000" in budget.text
+    else:
+        assert budget is None
 
 
 def test_engine_state_source_errors() -> None:
