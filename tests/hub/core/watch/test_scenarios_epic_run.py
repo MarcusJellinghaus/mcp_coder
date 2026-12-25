@@ -1,7 +1,7 @@
 """Watch contract scenarios "Epic (epic)": decision events and ``status.md``.
 
 ``docs/hub/watch-contract.md``, sections Run folder and Decision events
-(WC-100, WC-103, WC-107 to WC-110). Setting: ``--epic 40``; epic #40 of section
+(WC-100, WC-103, WC-107 to WC-110, WC-114). Setting: ``--epic 40``; epic #40 of section
 ``mcp_coder`` with the open sub-issues 43 and 44, entries named by their
 number; the run folder is the harness's ``log_dir``.
 """
@@ -9,10 +9,11 @@ number; the run folder is the harness's ``log_dir``.
 from __future__ import annotations
 
 import os
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from mcp_coder.hub.core.model import Fact
 from mcp_coder.hub.core.results import SourceResult
+from mcp_coder.hub.core.watch.epic_watch import NOTHING_LEFT_HOLD, EpicWatch
 from mcp_coder.utils import watch_follow
 from mcp_coder.workflows.pr_health.assess import PrHealth
 from tests.hub.core.watch.epic_helpers import (
@@ -23,6 +24,7 @@ from tests.hub.core.watch.epic_helpers import (
     MERGED,
     OPEN_PR,
     PLAN_REVIEW,
+    PLANNING,
     PR_CREATED,
     QUIET,
     MakeHarness,
@@ -39,9 +41,11 @@ from tests.hub.core.watch.epic_helpers import (
 from tests.hub.core.watch.harness import (
     MCP_CODER,
     OTHER,
+    START,
     WatchHarness,
     make_build,
 )
+from tests.hub.fakes import FakeClock
 
 CREATED = "status-01:created"
 AWAITING = "status-01b:analysed-awaiting-blocker"
@@ -327,6 +331,136 @@ def test_wc71_nothing_left_once_at_human_labels(make_harness: MakeHarness) -> No
     assert [line for line in harness.lines() if "EVENT:" in line] == [
         event("nothing-left 43,44")
     ]
+
+
+def _nothing_left_since(harness: WatchHarness) -> datetime | None:
+    """Return when the epic watch first saw nothing left in the current spell."""
+    watch = harness.watch
+    assert isinstance(watch, EpicWatch)
+    return watch._nothing_left_since  # pylint: disable=protected-access
+
+
+def _events(harness: WatchHarness) -> list[str]:
+    """Return the normalised ``EVENT:`` lines."""
+    return [line for line in harness.lines() if "EVENT:" in line]
+
+
+def test_wc114_no_nothing_left_during_a_label_change(
+    make_harness: MakeHarness,
+) -> None:
+    harness = make_harness()
+    set_epic(harness, (K43,))
+    harness.cache.set_issue(43, [IMPL])
+    _start(harness)
+
+    harness.cache.set_issue(43, [])
+    end = harness.clock() + LONG
+    while _nothing_left_since(harness) is None:
+        assert harness.clock() < end, harness.lines()
+        harness.advance(timedelta(seconds=5))
+    harness.cache.set_issue(43, [PLANNING])
+    run_for(harness, LONG)
+
+    assert _count(harness, "nothing-left") == 0, harness.lines()
+
+
+def test_wc114_no_nothing_left_while_a_closed_blockers_count_lags(
+    make_harness: MakeHarness,
+) -> None:
+    harness = make_harness()
+    set_epic(harness)
+    harness.cache.set_issue(43, [AWAITING], blocked_by=[(MCP_CODER, 44, "open")])
+    harness.cache.set_issue(44, [IMPL])
+    _start(harness)
+
+    harness.cache.set_issue(
+        43, [AWAITING], blocked_by=[(MCP_CODER, 44, "closed")], blocked_by_open=1
+    )
+    harness.cache.set_issue(44, [IMPL], state="closed")
+    harness.wait_for("EVENT: done 44", LONG)
+    assert _nothing_left_since(harness) is not None  # the race read was seen
+    harness.cache.set_issue(
+        43, [AWAITING], blocked_by=[(MCP_CODER, 44, "closed")], blocked_by_open=0
+    )
+    harness.wait_for("EVENT: final-round 43", LONG)
+    run_for(harness, LONG)
+
+    events = _events(harness)
+    assert event("final-round 43") in events
+    assert not any("nothing-left" in line for line in events), events
+
+
+def test_wc114_nothing_left_waits_for_the_hold_and_a_newer_read(
+    make_harness: MakeHarness,
+) -> None:
+    harness = make_harness()
+    set_epic(harness)
+    harness.cache.set_issue(43, [PLAN_REVIEW])
+    harness.cache.set_issue(44, [PLAN_REVIEW])
+    harness.cache.clock = FakeClock(START)  # every read stamped START: none newer
+    _start(harness)
+    first = _nothing_left_since(harness)
+    assert first is not None
+
+    run_for(harness, 5 * timedelta(minutes=1))
+    assert _count(harness, "nothing-left") == 0, harness.lines()
+
+    harness.cache.clock = harness.clock
+    harness.wait_for("EVENT: nothing-left", LONG)
+
+    assert harness.clock() - first >= NOTHING_LEFT_HOLD
+    assert _events(harness) == [event("nothing-left 43,44")]
+
+
+def test_wc114_read_error_after_nothing_left_sends_it_once(
+    make_harness: MakeHarness,
+) -> None:
+    harness = make_harness()
+    set_epic(harness)
+    harness.cache.set_issue(43, [PLAN_REVIEW])
+    harness.cache.set_issue(44, [PLAN_REVIEW])
+    _start(harness)
+    harness.wait_for("EVENT: nothing-left", LONG)
+
+    harness.cache.failed_repos.add("mcp_coder")
+    harness.wait_for("GitHub check failed", LONG)
+    harness.cache.failed_repos.clear()
+    harness.wait_for("GitHub check works again", LONG)
+    run_for(harness, LONG)
+
+    assert _count(harness, "nothing-left") == 1, harness.lines()
+
+
+def test_wc114_new_member_list_after_nothing_left_waits_for_a_newer_read(
+    make_harness: MakeHarness,
+) -> None:
+    harness = make_harness()
+    set_epic(harness)
+    harness.cache.set_issue(43, [PLAN_REVIEW])
+    harness.cache.set_issue(44, [PLAN_REVIEW])
+    _start(harness)
+    harness.wait_for("EVENT: nothing-left", LONG)
+    first = _nothing_left_since(harness)
+
+    harness.cache.clock = FakeClock(harness.clock())  # no read newer than now
+    harness.cache.set_issue(44, [PLAN_REVIEW], state="closed")
+    end = harness.clock() + LONG
+    while _nothing_left_since(harness) == first:
+        assert harness.clock() < end, harness.lines()
+        harness.advance()
+    changed = _nothing_left_since(harness)
+    assert changed is not None
+    run_for(harness, 5 * timedelta(minutes=1))
+    assert _events(harness) == [event("nothing-left 43,44")]
+
+    harness.cache.clock = harness.clock
+    end = harness.clock() + LONG
+    while _events(harness)[-1] != event("nothing-left 43"):
+        assert harness.clock() < end, harness.lines()
+        harness.advance()
+
+    assert harness.clock() - changed >= NOTHING_LEFT_HOLD
+    assert _events(harness)[-1] == event("nothing-left 43")
 
 
 def test_wc100_jenkins_down_at_start_still_gives_decisions_and_status(

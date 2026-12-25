@@ -225,6 +225,7 @@ class TestArguments:
         assert args.watch_only is False
         assert args.since is None
         assert args.follow is None
+        assert args.important_only is False
 
 
 # One argv per WATCH_DEFAULTS key, each moving that option off its default.
@@ -290,13 +291,39 @@ class TestFollow:
     def test_follow_crash_exit_1(
         self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        def crash(file: Path) -> int:
-            del file
+        def crash(file: Path, **kwargs: object) -> int:
+            del file, kwargs
             raise RuntimeError("boom")
 
         monkeypatch.setattr(watch, "follow", crash)
         assert _execute("--follow", "f.out") == 1
         assert "mcp-coder watch: crashed: boom" in capsys.readouterr().err
+
+    def test_important_only_without_follow_exit_2(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        with pytest.raises(SystemExit) as exc_info:
+            _main("--important-only")
+        assert exc_info.value.code == 2
+        captured = capsys.readouterr()
+        assert captured.out == ""
+        assert "--important-only" in captured.err
+
+    def test_important_only_with_follow_is_valid(self) -> None:
+        args = _args("--follow", "f.out", "--important-only")
+        assert args.follow == Path("f.out")
+        assert args.important_only is True
+
+    def test_important_only_hides_noise_lines(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        file = tmp_path / "watch_1.out"
+        file.write_text(
+            "[10:00:00] still watching\n[10:00:01] RESULT: idle\n",
+            encoding="utf-8",
+        )
+        assert _execute("--follow", str(file), "--important-only") == 0
+        assert capsys.readouterr().out == "[10:00:01] RESULT: idle\n"
 
 
 class TestStartChecks:

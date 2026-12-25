@@ -1,6 +1,6 @@
 # Watcher epic and list mode
 
-The epic-mode (`--epic`) and list-mode (`--issues`) lines of `mcp-coder watch`, and `/epic_run`'s list-mode rules. `/jenkins_watch`'s result table covers only one issue or all builds; its watcher mechanics (run folder, n, Monitor, reading the output) apply unchanged — except epic mode: its own run folder (`SKILL.md`, "Start"), no `--log-dir`, `--watch-only` or `--since`, no restarts. "Notes" and "Exit codes" apply to both modes.
+The epic-mode (`--epic`) and list-mode (`--issues`) lines of `mcp-coder watch`, and `/epic_run`'s list-mode rules. `/jenkins_watch`'s result table covers only one issue or all builds; its watcher mechanics (run folder, n, Monitor, reading the output) apply, except that both modes arm the Monitor with `--important-only` (`SKILL.md`, "Start"; "Watch list"); epic mode also: its own run folder (`SKILL.md`, "Start"), no `--log-dir`, `--watch-only` or `--since`, no restarts. "Notes" and "Exit codes" apply to both modes.
 
 ## Epic mode
 
@@ -83,6 +83,7 @@ Not applied in list mode: the `Epic` ignore label and assignment ("Flow"), the m
 - The watcher with `--issues` on the open listed issues at a bot step or at `status-10` (an open `status-99:merged` one is not listed), plus the related issues. Entries are `N` or `owner/repo#N`, comma-separated.
 - **Related issues:** open native blockers of the listed issues that aren't part of the run, issues the user skipped at "Issues the run creates", and issues the user names. Read them from the `Blocked by:` lines of the status table's reads; add them to `--issues` at each watcher start, so the run sees their progress without being told. The run doesn't analyse, approve or merge them; a related issue at `status-10` → one line per issue per session — "#R holds up #X; its PR is ready" — the user merges it or adds it to the run.
 - Rebuild the watch list on every event. Restart the watcher (`/jenkins_watch` step 1) if the list isn't empty and it differs from the running watcher's list (e.g. an issue moved onto a bot step by an approval or a retry label), or after a `RESULT:` line, a crash or a session resume; a list that goes from empty to non-empty starts a watcher. A `PR created` line alone leaves the list unchanged, so it never restarts the watcher: each new watcher prints that line again.
+- Each start or restart through `/jenkins_watch` step 1 arms its Monitor with `mcp-coder watch --follow <run folder>/watch_<n>.out --important-only`, the same command as epic mode; re-arm with the same command. `RESULT:` lines and the `<entry> PR created` line pass the filter.
 - Back on the run branch (`main` in list mode) after a branch step: rebuild the watch list and restart or start the watcher as above.
 - The watch ends at the first entry's result. Restart the watcher with the list rebuilt from the status table, including the entry just acted on.
 - `status-10` never times out in list mode; the watch keeps watching it. Its PR reads give `your-turn <entry> status-10:pr-created (no open PR)` when the PR merged or closed, or `(PR lookup ambiguous)` when several branches or open PRs match.

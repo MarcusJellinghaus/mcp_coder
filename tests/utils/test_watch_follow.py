@@ -240,6 +240,76 @@ def test_new_bytes_reset_idle_count(
     assert capsys.readouterr().out == "[10:00:00] #12 running\n[10:00:01] two\n"
 
 
+_HIDDEN = [
+    "[10:00:00] still watching",
+    "[10:00:01] running  #1  mcp_coder - #43 - implement - #1",
+    "[10:00:02] 43 label: status-06:implementing",
+    "[10:00:03] label: none",
+    "  label: status-06:implementing → status-07:code-review",
+    "[10:00:04] 43 waiting: nothing running or queued; waiting since 10:00",
+    "[10:00:05] still running  #1  mcp_coder - #43 - implement - #1",
+]
+_SHOWN = [
+    "[10:00:06] watching 43; 0 builds known",
+    "[10:00:07] failure  #2  mcp_coder - #43 - implement - #2",
+    "[10:00:08] 43 next: /implementation_review",
+    "[10:00:09] 43 PR created",
+    "[10:00:10] note: x",
+    "[10:00:11] Jenkins error: x",
+    "[10:00:12] jenkins-down: x",
+    "[10:00:13] jenkins-back",
+    "[10:00:14] GitHub check failed: x",
+    "[10:00:15] GitHub check works again",
+    "[10:00:16] EVENT: waiting 43 status-08:ready-pr (nothing running or queued)",
+    "[10:00:17] EVENT: heartbeat 43",
+    "[10:00:18] RESULT: done 40",
+]
+
+
+def test_important_only_hides_noise_lines(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    file = tmp_path / "watch_1.out"
+    file.write_text("\n".join(_HIDDEN + _SHOWN) + "\n", encoding="utf-8")
+
+    assert (
+        watch_follow.follow(
+            file, sleep=_stop, parent_alive=lambda: True, important_only=True
+        )
+        == 0
+    )
+    assert capsys.readouterr().out == "\n".join(_SHOWN) + "\n"
+
+
+def test_hidden_lines_reset_idle_count(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _set_three_poll_limit(monkeypatch)
+    file = tmp_path / "watch_1.out"
+    file.write_bytes(b"")
+    calls: list[float] = []
+
+    def sleep(seconds: float) -> None:
+        calls.append(seconds)
+        if len(calls) <= 6:
+            _append(file, b"[10:00:00] still watching\n")()
+        elif len(calls) == 7:
+            _append(file, b"[10:00:01] RESULT: idle\n")()
+        else:
+            raise Stop
+
+    assert (
+        watch_follow.follow(
+            file, sleep=sleep, parent_alive=lambda: True, important_only=True
+        )
+        == 0
+    )
+    assert len(calls) == 7
+    assert capsys.readouterr().out == "[10:00:01] RESULT: idle\n"
+
+
 def test_missing_file_at_cursor_0_returns_3_via_idle_limit(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
