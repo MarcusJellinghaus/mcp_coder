@@ -15,30 +15,44 @@ The save callback runs only when the set really changed.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Set
+from collections.abc import Callable, Iterator, Sequence, Set
 from functools import partial
 from typing import Any
 
 from PySide6.QtCore import QModelIndex
 from PySide6.QtWidgets import QTreeView
 
-from ..core.model import GroupKey, HubSnapshot
+from ..core.model import GroupKey, GroupNode, HubSnapshot
 from .persistence import load_collapsed
 from .tree_model import HubTreeModel
 
 __all__ = ["TreeExpansion", "prune_collapsed"]
 
 
+def _parent_keys(nodes: Sequence[GroupNode]) -> Iterator[GroupKey]:
+    """Yield the key of every node with children, at any depth."""
+    for node in nodes:
+        if node.children:
+            yield node.key
+            yield from _parent_keys(node.children)
+
+
 def prune_collapsed(keys: Set[GroupKey], snapshot: HubSnapshot) -> set[GroupKey]:
     """Return ``keys`` without entries of closed or missing issues in trusted repos.
 
-    A repo is trusted when it has scope rows, was fetched and has no error;
-    only then does a missing or closed issue mean the node is gone for good.
-    Sentinel keys never match a repo of the scope rows, so they are kept.
+    A key whose node is still in the tree is always kept: a closed epic's
+    group is a label-only node keyed by the closed issue. A repo is trusted
+    when it has scope rows, was fetched and has no error; only then does a
+    missing or closed issue mean the node is gone for good. Sentinel keys
+    never match a repo of the scope rows, so they are kept.
     """
     names = {row.key[0]: row.repo_name for row in snapshot.scope_rows}
+    in_tree = set(_parent_keys(snapshot.groups))
     kept: set[GroupKey] = set()
     for key in keys:
+        if key in in_tree:
+            kept.add(key)
+            continue
         name = names.get(key[0])
         state = snapshot.repos.get(name) if name is not None else None
         trusted = (
