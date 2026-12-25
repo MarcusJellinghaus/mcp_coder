@@ -10,6 +10,7 @@ state; Next Action says what to do or what happens next (issue #1661 §2):
 - one live session → the session texts of ``_session_action``; an active
   session of a closed, merged or moved-on issue → ``merged — close VS Code``
   / ``closed — …`` / ``status moved on — …`` plus what happens to the folder;
+  moved on to a failure status → ``new problem — …`` (``/check_branch_status``);
   a closed session whose folder is gone, with Launch interactive on, follows
   the launch preview and the free slots: ``link a branch`` (yellow),
   ``queued: no free session slot``, ``new session starts shortly``, else
@@ -177,6 +178,17 @@ SUPERSEDED_OFF_WHY = (
 )
 """Why-line of an out-of-date active session whose folder the hub will not remove."""
 
+NEW_PROBLEM_CLOSE = (
+    "new problem — close VS Code for a new session, "
+    "or type /check_branch_status {n} in this one"
+)
+"""Next action of an open session whose issue moved on to a failure status that a
+new session would be started for (``{n}`` = issue number)."""
+
+NEW_PROBLEM_TYPE = "new problem — type /check_branch_status {n} in the session"
+"""Next action of an open session whose issue moved on to a failure status that no
+new session would replace (``{n}`` = issue number)."""
+
 _SHOWN_BLOCKERS = 3
 """Blockers named in the hold text; the rest are counted as ``+K``."""
 
@@ -224,6 +236,39 @@ def is_merged_issue(
     return info is not None and info.internal_id == MERGED_ID
 
 
+def _new_problem_action(
+    part: SessionPart,
+    cell: SessionCell | None,
+    draft: RowDraft,
+    facts: RowFacts,
+    ctx: AssessContext,
+) -> Next:
+    """Return the text of an open session whose issue moved on to a failure status.
+
+    ``NEW_PROBLEM_CLOSE`` only when closing VS Code lets the hub start a new
+    session: stale (the status needs a session and the issue is assigned),
+    Launch interactive on, folder clean or empty, no open native blocker and
+    no missing linked branch (``LAUNCH_PREVIEW``; a missing fact counts as not
+    missing). Else ``NEW_PROBLEM_TYPE``. Both are 👤 and add a why line equal
+    to the text; the failure status already colours the row.
+    """
+    a = part.assessment
+    st = a.issue_state
+    on = cell is not None and cell.launch_interactive
+    branch_missing = _preview_kind(ctx, facts.key) == "needs_branch"
+    new_session = (
+        st.is_stale
+        and on
+        and (a.git_status == "Clean" or a.signals.directory_empty)
+        and not st.dependency_blocked
+        and not branch_missing
+    )
+    template = NEW_PROBLEM_CLOSE if new_session else NEW_PROBLEM_TYPE
+    text = template.format(n=facts.key[1])
+    draft.why.append(text)
+    return text, TURN_ME
+
+
 def _superseded_action(
     part: SessionPart,
     cell: SessionCell | None,
@@ -235,7 +280,8 @@ def _superseded_action(
 
     The tail says what happens to the folder once VS Code is closed: kept
     (dirty), removed (Launch interactive on and clean or empty), else nothing
-    plus ``SUPERSEDED_OFF_WHY`` when Launch interactive is off.
+    plus ``SUPERSEDED_OFF_WHY`` when Launch interactive is off. An open issue
+    that moved on to a failure status reads ``_new_problem_action`` instead.
 
     Returns:
         ``None`` when the issue facts are unknown or the session is up to date.
@@ -251,6 +297,8 @@ def _superseded_action(
         )
         what = "merged" if merged else "closed"
     elif st.is_stale or st.is_ineligible:
+        if draft.status is not None and draft.status.failure:
+            return _new_problem_action(part, cell, draft, facts, ctx)
         what = "status moved on"
     else:
         return None

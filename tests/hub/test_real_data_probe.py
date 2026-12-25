@@ -74,6 +74,7 @@ ALLOWED_NEXT_ACTIONS: dict[str, tuple[str, ...]] = {
         "merged —",
         "closed —",
         "status moved on —",
+        "new problem —",
     ),
     SessionAction.INVESTIGATE_ZOMBIE: ("close the stray VS Code window",),
     SessionAction.REMOVE_MISSING: ("nothing to do", "new session starts shortly"),
