@@ -25,9 +25,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 1: Hold back `nothing-left` until it is confirmed — [step_1.md](./steps/step_1.md)
 
-- [ ] Implementation: tests (WC-114 hold tests, WC-79 and WC-71 expectations) + `EpicWatch` hold (`NOTHING_LEFT_HOLD`, `_nothing_left_since`, `_nothing_left_confirmed`) + watch contract (WX-48, constant, `nothing-left` row, WC-79, WC-114)
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: tests (WC-114 hold tests, WC-79 and WC-71 expectations) + `EpicWatch` hold (`NOTHING_LEFT_HOLD`, `_nothing_left_since`, `_nothing_left_confirmed`) + watch contract (WX-48, constant, `nothing-left` row, WC-79, WC-114)
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 2: `mcp-coder watch --follow FILE --important-only` — [step_2.md](./steps/step_2.md)
 

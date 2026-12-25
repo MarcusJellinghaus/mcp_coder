@@ -16,7 +16,8 @@ run folder's ``status.md`` need GitHub data only: before the start they come
 from every step whose watched repos were read (``_before_start``, also while
 Jenkins is down), after it once per step after the entry events. Each prints
 when its key's state differs from the last one sent; a key without a pending
-decision is cleared, so its return fires again.
+decision is cleared, so its return fires again. ``nothing-left`` waits for
+``NOTHING_LEFT_HOLD`` and a newer successful read of every watched repo.
 
 A Jenkins outage never ends it: ``jenkins-down`` once after the error window,
 ``jenkins-back`` once on recovery. ``stuck`` / ``waiting`` are decided only on
@@ -33,7 +34,7 @@ from __future__ import annotations
 
 import dataclasses
 from collections.abc import Mapping, Sequence
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from mcp_coder.config.label_config import LabelCatalogue
 from mcp_coder.jenkins_operations.builds import describe
@@ -91,6 +92,9 @@ QUIET_LINE = "still watching"
 NOTHING_LEFT = "nothing-left"
 STATUS_FILE = "status.md"
 
+NOTHING_LEFT_HOLD = timedelta(minutes=2)
+"""How long ``nothing-left`` must hold, and be confirmed by a newer read, before it is sent."""
+
 
 class EpicWatch(Watch):  # pylint: disable=too-many-instance-attributes
     """``Watch`` of mode ``epic``: the entries follow the epic's sub-issues."""
@@ -139,6 +143,8 @@ class EpicWatch(Watch):  # pylint: disable=too-many-instance-attributes
         """The last decision state printed per key; ``None``: none pending."""
         self._status_text: str | None = None
         """The text of the last written ``status.md``."""
+        self._nothing_left_since: datetime | None = None
+        """When the plan first showed nothing left in the current spell; ``None``: work pending."""
 
     # ------------------------------------------------------------------ step
 
@@ -477,7 +483,8 @@ class EpicWatch(Watch):  # pylint: disable=too-many-instance-attributes
         """Print each decision whose state differs from the last one sent; write ``status.md``.
 
         A key without a pending decision (held, moved on) is cleared, so its
-        return fires again; ``nothing-left`` is kept under the epic's key.
+        return fires again; ``nothing-left`` is kept under the epic's key and
+        is pending only once ``_nothing_left_confirmed``.
         """
         prs: dict[IssueKey, PrCell] = {}
         for row in snapshot.rows:
@@ -494,7 +501,13 @@ class EpicWatch(Watch):  # pylint: disable=too-many-instance-attributes
             self._labels,
         )
         pending = [(d, self._entry(d.key)) for d in result.decisions]
-        if result.waiting is not None:
+        if result.waiting is None:
+            self._nothing_left_since = None
+        elif self._nothing_left_since is None:
+            self._nothing_left_since = out.now
+        if result.waiting is not None and self._nothing_left_confirmed(
+            snapshot, out.now
+        ):
             members, outside = result.waiting
             detail = f"(outside: {','.join(outside)})" if outside else ""
             state = (NOTHING_LEFT, *result.waiting)
@@ -514,6 +527,27 @@ class EpicWatch(Watch):  # pylint: disable=too-many-instance-attributes
             if key not in current:
                 self._sent[key] = None
         self._write_status(result)
+
+    def _nothing_left_confirmed(self, snapshot: HubSnapshot, now: datetime) -> bool:
+        """Return whether nothing-left held for NOTHING_LEFT_HOLD and every watched repo was read since.
+
+        A repo counts as read since when it has a ``last_fetched`` newer than
+        the first sighting and no error, so a label swap or a lagging blocker
+        count seen by one read gives no event.
+        """
+        since = self._nothing_left_since
+        if since is None or now - since < NOTHING_LEFT_HOLD:
+            return False
+        for name in self._watched_repos():
+            repo = snapshot.repos.get(name)
+            if (
+                repo is None
+                or repo.error is not None
+                or repo.last_fetched is None
+                or repo.last_fetched <= since
+            ):
+                return False
+        return True
 
     def _write_status(self, result: Plan) -> None:
         """Rewrite the run folder's ``status.md`` when its text changed.
