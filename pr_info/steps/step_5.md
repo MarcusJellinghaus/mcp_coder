@@ -23,8 +23,8 @@ Implements item 3 (Docs) of #1996. Documentation only, no code.
 
 ### `docs/coordinator-vscodeclaude.md`
 
-1. **One list of restart skip reasons.** Add it under "Restart verification" (decision 6). It replaces the `!!` entries of "Status indicators" that the display never shows. Restart reasons appear in the log, in the hub (after a requested run) and in the "Open session" message, not in the status table. The list:
-   - `No branch`: status-04/07, no linked branch found or the lookup failed
+1. **One list of restart skip reasons.** Add it under "Restart verification" (decision 6). It replaces the `!!` entries of "Status indicators" that the display never shows. Restart reasons appear in the log, in the hub (after a requested run) and in the "Open session" message, not in the status table. The branch reasons (`No branch`, `Multi-branch`, `Git error`) carry the `branch check:` prefix there, e.g. `branch check: No branch` (step 3 DATA). The list:
+   - `No branch`: the status needs a linked branch (`requires_branch` in `labels.json`), and no linked branch was found or the lookup failed
    - `Multi-branch`: the lookup is ambiguous. Three causes: several linked branches, several open PRs, or several branch names matching the issue number. Removing a link helps only for the first.
    - `Git error`: fetch, checkout or pull failed
    - `issue data missing`
