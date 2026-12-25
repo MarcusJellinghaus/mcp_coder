@@ -74,8 +74,18 @@ finder, files under `tmp_path`; patch `prompt_llm_stream`,
   then `--continue-session --project-dir tmp/a` → the stream receives the
   stored id; `--continue-session --project-dir tmp/c` → `session_id=None`;
   no `.mcp-coder` folder under `tmp/b`; `metadata.working_directory == tmp/a`.
-- LangChain `--continue-session-from <stored response>` → the stream receives
-  `response_data.session_id` (not the file stem).
+- Mixed providers, parametrized over `claude`, `copilot`, `langchain`: one
+  project `tmp/a` holding stored responses of all three providers, written
+  directly with distinct timestamps (two per provider, interleaved); run
+  `--continue-session --project-dir tmp/a` with `resolve_llm_method` returning
+  that provider → the stream receives that provider's own newest session id.
+  Covers the provider handed from `execute_prompt` to the finder.
+- LangChain `--continue-session-from`, all three cases the issue lists:
+  - `<stored response>` → the stream receives `response_data.session_id`
+    (not the file stem).
+  - `<history file>`: a JSON list written to `tmp/lc-hist-1.json` → the stream
+    receives `lc-hist-1` (the file stem).
+  - missing file (exit 1): see below.
 - The missing-file case (exit 1) is covered by the existing
   `tests/cli/commands/test_prompt.py::test_langchain_continue_from_non_session_stem_exits_1`,
   which must keep passing.

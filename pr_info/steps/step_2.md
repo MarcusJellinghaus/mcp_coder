@@ -92,7 +92,10 @@ are dicts and `provider` is a `str`, else debug log and `None`.
 
 `tests/cli/commands/test_prompt_session_store.py` (new):
 - stdout stays clean with `--continue-session`: a stored Claude response in
-  `<tmp>/.mcp-coder/responses/`, `project_dir=str(tmp)`, `prompt_llm` patched:
+  `<tmp>/.mcp-coder/responses/`, `project_dir=str(tmp)`; patch `prompt_llm`,
+  `resolve_llm_method` (returns `("claude", "cli argument")`),
+  `prepare_llm_environment` and `resolve_mcp_config_path`, so the test never
+  reads the user's config:
   - `output_format="json"` → `json.loads(capsys stdout)` succeeds
   - `output_format="session-id"` → stdout is exactly the id line
   - `prompt_llm` received the stored session id
