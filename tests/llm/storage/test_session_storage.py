@@ -257,6 +257,63 @@ class TestStoreSession:
             assert "log_file_path" not in data["metadata"]
 
 
+def _minimal_response() -> LLMResponseDict:
+    """Return a minimal response dict for store_session tests."""
+    return {
+        "version": "1.0",
+        "timestamp": "2025-10-02T14:30:00",
+        "text": "",
+        "session_id": None,
+        "provider": "claude",
+        "raw_response": {},
+    }
+
+
+class TestStoreSessionProjectDir:
+    """Tests for store_session's project_dir parameter."""
+
+    def test_project_dir_sets_folder_and_working_directory(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The file lands in the project, not under the shell's folder."""
+        project = tmp_path / "proj"
+        project.mkdir()
+        shell_dir = tmp_path / "shell"
+        shell_dir.mkdir()
+        monkeypatch.chdir(shell_dir)
+
+        file_path = store_session(_minimal_response(), "prompt", project_dir=project)
+
+        assert Path(file_path).parent == project / ".mcp-coder" / "responses"
+        data = json.loads(Path(file_path).read_text(encoding="utf-8"))
+        assert data["metadata"]["working_directory"] == str(project)
+        assert list(shell_dir.iterdir()) == []
+
+    def test_store_path_wins_over_project_dir(self, tmp_path: Path) -> None:
+        """An explicit store_path sets the folder; project_dir the metadata."""
+        project = tmp_path / "proj"
+        store_dir = tmp_path / "custom"
+
+        file_path = store_session(
+            _minimal_response(),
+            "prompt",
+            store_path=str(store_dir),
+            project_dir=project,
+        )
+
+        assert Path(file_path).parent == store_dir
+        assert not (project / ".mcp-coder").exists()
+        data = json.loads(Path(file_path).read_text(encoding="utf-8"))
+        assert data["metadata"]["working_directory"] == str(project)
+
+    def test_without_project_dir_working_directory_is_cwd(self, tmp_path: Path) -> None:
+        """Without project_dir the metadata keeps the current directory."""
+        file_path = store_session(_minimal_response(), "prompt", str(tmp_path))
+
+        data = json.loads(Path(file_path).read_text(encoding="utf-8"))
+        assert data["metadata"]["working_directory"] == os.getcwd()
+
+
 class TestExtractSessionId:
     """Tests for extract_session_id function."""
 
@@ -429,3 +486,56 @@ class TestExtractLangchainSessionId:
         """Test that only the filename stem is returned."""
         result = extract_langchain_session_id("/path/to/550e8400.json")
         assert result == "550e8400"
+
+    def test_reads_id_from_stored_response(self, tmp_path: Path) -> None:
+        """A stored response yields the id inside it, not the file name."""
+        file_path = tmp_path / "response_2025-10-02T14-30-00.json"
+        file_path.write_text(
+            json.dumps(
+                {
+                    "prompt": "p",
+                    "response_data": {"session_id": "lc-1", "provider": "langchain"},
+                }
+            ),
+            encoding="utf-8",
+        )
+        assert extract_langchain_session_id(str(file_path)) == "lc-1"
+
+    def test_stored_response_without_id_returns_none(self, tmp_path: Path) -> None:
+        """A stored response with a null session id yields None."""
+        file_path = tmp_path / "response_2025-10-02T14-30-00.json"
+        file_path.write_text(
+            json.dumps({"prompt": "p", "response_data": {"session_id": None}}),
+            encoding="utf-8",
+        )
+        assert extract_langchain_session_id(str(file_path)) is None
+
+    def test_history_file_returns_stem(self, tmp_path: Path) -> None:
+        """A LangChain history file (JSON list) yields its file name stem."""
+        file_path = tmp_path / "hist-id-42.json"
+        file_path.write_text(
+            json.dumps([{"role": "human", "content": "hi"}]), encoding="utf-8"
+        )
+        assert extract_langchain_session_id(str(file_path)) == "hist-id-42"
+
+    def test_invalid_json_returns_stem(self, tmp_path: Path) -> None:
+        """A file that is not valid JSON yields its file name stem."""
+        file_path = tmp_path / "broken-id.json"
+        file_path.write_text("{ invalid json }", encoding="utf-8")
+        assert extract_langchain_session_id(str(file_path)) == "broken-id"
+
+    def test_other_json_object_returns_stem(self, tmp_path: Path) -> None:
+        """A JSON object without response_data yields its file name stem."""
+        file_path = tmp_path / "other-id.json"
+        file_path.write_text(json.dumps({"foo": "bar"}), encoding="utf-8")
+        assert extract_langchain_session_id(str(file_path)) == "other-id"
+
+    def test_missing_file_returns_stem_silently(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """A missing file yields its stem and logs nothing above DEBUG."""
+        file_path = tmp_path / "missing-id.json"
+        with caplog.at_level("DEBUG"):
+            result = extract_langchain_session_id(str(file_path))
+        assert result == "missing-id"
+        assert not [r for r in caplog.records if r.levelname in ("WARNING", "ERROR")]

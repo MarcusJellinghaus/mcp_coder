@@ -3,6 +3,7 @@
 import argparse
 import json
 import logging
+from pathlib import Path
 from unittest.mock import Mock, mock_open, patch
 
 import pytest
@@ -263,6 +264,7 @@ class TestSessionPriority:
 _FIND = "mcp_coder.cli.commands.prompt.find_latest_session"
 _EXTRACT = "mcp_coder.cli.commands.prompt.extract_session_id"
 _EXTRACT_LC = "mcp_coder.cli.commands.prompt.extract_langchain_session_id"
+_PROJECT_DIR = Path("/project")
 
 
 def _ns(
@@ -289,7 +291,7 @@ class TestResolveResumeSessionId:
         """--session-id beats both file-based options and says so."""
         with caplog.at_level(logging.DEBUG):
             result = _resolve_resume_session_id(
-                _ns("explicit-1", "file.json", True), "claude"
+                _ns("explicit-1", "file.json", True), "claude", _PROJECT_DIR
             )
         assert result == "explicit-1"
         assert "Using explicit session ID" in caplog.text
@@ -302,7 +304,9 @@ class TestResolveResumeSessionId:
     ) -> None:
         """Without file-based options the explicit-ID line is not logged."""
         with caplog.at_level(logging.DEBUG):
-            result = _resolve_resume_session_id(_ns("explicit-1"), "claude")
+            result = _resolve_resume_session_id(
+                _ns("explicit-1"), "claude", _PROJECT_DIR
+            )
         assert result == "explicit-1"
         assert "Using explicit session ID" not in caplog.text
 
@@ -313,7 +317,9 @@ class TestResolveResumeSessionId:
     ) -> None:
         """--continue-session-from is used ahead of --continue-session."""
         with caplog.at_level(logging.DEBUG):
-            result = _resolve_resume_session_id(_ns(None, "file.json", True), "claude")
+            result = _resolve_resume_session_id(
+                _ns(None, "file.json", True), "claude", _PROJECT_DIR
+            )
         assert result == "from-file-123456789"
         mock_find.assert_not_called()
         mock_extract.assert_called_once_with("file.json")
@@ -324,22 +330,41 @@ class TestResolveResumeSessionId:
     def test_continue_session_uses_latest_file(
         self, mock_find: Mock, mock_extract: Mock
     ) -> None:
-        """--continue-session looks up the provider's latest session file."""
-        result = _resolve_resume_session_id(_ns(None, None, True), "claude")
+        """--continue-session looks up the latest file of project and provider."""
+        result = _resolve_resume_session_id(
+            _ns(None, None, True), "claude", _PROJECT_DIR
+        )
         assert result == "latest-id"
-        mock_find.assert_called_once_with(provider="claude")
+        mock_find.assert_called_once_with(_PROJECT_DIR, "claude")
         mock_extract.assert_called_once_with("latest.json")
 
+    @pytest.mark.parametrize(
+        ("continue_from", "continue_session", "expected_file"),
+        [("file.json", False, "file.json"), (None, True, "latest.json")],
+    )
+    @patch(_FIND, return_value="latest.json")
     @patch(_EXTRACT_LC, return_value="lc-session")
     @patch(_EXTRACT)
     def test_langchain_uses_langchain_extraction(
-        self, mock_extract: Mock, mock_extract_lc: Mock
+        self,
+        mock_extract: Mock,
+        mock_extract_lc: Mock,
+        mock_find: Mock,
+        continue_from: str | None,
+        continue_session: bool,
+        expected_file: str,
     ) -> None:
         """The langchain provider reads the session ID with its own extractor."""
-        result = _resolve_resume_session_id(_ns(None, "file.json"), "langchain")
+        result = _resolve_resume_session_id(
+            _ns(None, continue_from, continue_session), "langchain", _PROJECT_DIR
+        )
         assert result == "lc-session"
-        mock_extract_lc.assert_called_once_with("file.json")
+        mock_extract_lc.assert_called_once_with(expected_file)
         mock_extract.assert_not_called()
+        if continue_session:
+            mock_find.assert_called_once_with(_PROJECT_DIR, "langchain")
+        else:
+            mock_find.assert_not_called()
 
     @patch(_EXTRACT_LC)
     @patch(_EXTRACT, return_value=None)
@@ -351,7 +376,9 @@ class TestResolveResumeSessionId:
     ) -> None:
         """A file without a session ID starts a new conversation with a warning."""
         with caplog.at_level(logging.DEBUG):
-            result = _resolve_resume_session_id(_ns(None, "file.json"), "claude")
+            result = _resolve_resume_session_id(
+                _ns(None, "file.json"), "claude", _PROJECT_DIR
+            )
         assert result is None
         mock_extract_lc.assert_not_called()
         assert "No session_id found in stored response" in caplog.text
@@ -363,7 +390,9 @@ class TestResolveResumeSessionId:
     ) -> None:
         """--continue-session without stored files logs the no-files line."""
         with caplog.at_level(logging.DEBUG):
-            result = _resolve_resume_session_id(_ns(None, None, True), "claude")
+            result = _resolve_resume_session_id(
+                _ns(None, None, True), "claude", _PROJECT_DIR
+            )
         assert result is None
         mock_extract.assert_not_called()
         assert "No previous response files found" in caplog.text
@@ -371,4 +400,7 @@ class TestResolveResumeSessionId:
 
     def test_no_options_returns_none(self) -> None:
         """No continuation option means a new conversation."""
-        assert _resolve_resume_session_id(argparse.Namespace(), "claude") is None
+        assert (
+            _resolve_resume_session_id(argparse.Namespace(), "claude", _PROJECT_DIR)
+            is None
+        )

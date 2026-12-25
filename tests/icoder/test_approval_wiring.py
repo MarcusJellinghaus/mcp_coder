@@ -40,7 +40,11 @@ from mcp_coder.icoder.permissions.gateway import (
 )
 from mcp_coder.icoder.services.llm_service import FakeLLMService, RealLLMService
 from mcp_coder.llm.types import StreamEvent
-from tests.icoder.conftest import make_icoder_args, patch_icoder_deps
+from tests.icoder.conftest import (
+    FAKE_RUNTIME_INFO,
+    make_icoder_args,
+    patch_icoder_deps,
+)
 
 # ======================================================================
 # Helpers
@@ -307,7 +311,12 @@ def test_shutdown_cancel_with_nothing_pending_still_records_the_turn(
     engine = ApprovalEngine()
     engine.attach(lambda event: None)
     engine.cancel_all()  # the shutdown hook, with no approval in flight
-    core = AppCore(llm_service=fake_llm, event_log=event_log, approval_engine=engine)
+    core = AppCore(
+        llm_service=fake_llm,
+        event_log=event_log,
+        runtime_info=FAKE_RUNTIME_INFO,
+        approval_engine=engine,
+    )
 
     list(core.stream_llm("hi"))
 
@@ -333,6 +342,7 @@ def test_normal_turn_still_stores(
     core = AppCore(
         llm_service=fake_llm,
         event_log=event_log,
+        runtime_info=FAKE_RUNTIME_INFO,
         approval_engine=ApprovalEngine() if with_engine else None,
     )
 

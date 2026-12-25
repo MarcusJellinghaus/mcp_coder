@@ -41,7 +41,9 @@ logger = logging.getLogger(__name__)
 _STREAMING_FORMATS = ("rendered", "text", "ndjson", "json-raw")
 
 
-def _resolve_resume_session_id(args: argparse.Namespace, provider: str) -> str | None:
+def _resolve_resume_session_id(
+    args: argparse.Namespace, provider: str, project_dir: Path
+) -> str | None:
     """Resolve the session ID to resume, if any.
 
     Priority: --session-id > --continue-session-from > --continue-session.
@@ -50,6 +52,8 @@ def _resolve_resume_session_id(args: argparse.Namespace, provider: str) -> str |
         args: Command line arguments with the session-continuation options
         provider: LLM provider name; selects the session-file lookup and
             extraction
+        project_dir: Project folder whose stored responses
+            --continue-session searches
 
     Returns:
         Session ID to resume, or None to start a new conversation
@@ -62,8 +66,8 @@ def _resolve_resume_session_id(args: argparse.Namespace, provider: str) -> str |
         if getattr(args, "continue_session_from", None):
             continue_file_path = args.continue_session_from
         elif getattr(args, "continue_session", False):
-            # Find latest session file (provider-aware)
-            continue_file_path = find_latest_session(provider=provider)
+            # Newest stored response of this project and provider
+            continue_file_path = find_latest_session(project_dir, provider)
             if continue_file_path is None:
                 logger.log(
                     OUTPUT,
@@ -141,7 +145,12 @@ def _run_streaming(
 
     # Store response to file if requested
     if getattr(args, "store_response", False):
-        stored_path = store_session(llm_response, args.prompt, branch_name=branch_name)
+        stored_path = store_session(
+            llm_response,
+            args.prompt,
+            branch_name=branch_name,
+            project_dir=project_dir,
+        )
         logger.info("Response stored to: %s", stored_path)
 
     if assembler.has_error:
@@ -154,7 +163,7 @@ def _run_session_id(args: argparse.Namespace, llm_kwargs: dict[str, Any]) -> int
     """Run the prompt blocking and print only the session ID.
 
     Args:
-        args: Command line arguments with prompt
+        args: Command line arguments with prompt and store_response
         llm_kwargs: Keyword arguments shared by all prompt_llm* calls
 
     Returns:
@@ -162,6 +171,17 @@ def _run_session_id(args: argparse.Namespace, llm_kwargs: dict[str, Any]) -> int
     """
     # Session ID only mode - return only the session_id for shell script capture
     response_dict = prompt_llm(args.prompt, **llm_kwargs)
+
+    # Stored before the session-id check: a response without an id is kept too
+    if getattr(args, "store_response", False):
+        project_dir = Path(llm_kwargs["project_dir"])
+        stored_path = store_session(
+            response_dict,
+            args.prompt,
+            branch_name=get_branch_name_for_logging(project_dir),
+            project_dir=project_dir,
+        )
+        logger.info("Response stored to: %s", stored_path)
 
     session_id = response_dict.get("session_id", "")
     if not session_id:
@@ -183,14 +203,20 @@ def _run_json(args: argparse.Namespace, llm_kwargs: dict[str, Any]) -> int:
         Exit code (always 0; errors propagate as exceptions)
     """
     # JSON output mode - return full LLMResponseDict
-    branch_name = get_branch_name_for_logging(Path(llm_kwargs["project_dir"]))
+    project_dir = Path(llm_kwargs["project_dir"])
+    branch_name = get_branch_name_for_logging(project_dir)
     response_dict = prompt_llm(args.prompt, branch_name=branch_name, **llm_kwargs)
     # Output complete response as JSON (includes session_id)
     print(json.dumps(response_dict, indent=2, default=str))
 
     # Store response to file if requested
     if getattr(args, "store_response", False):
-        stored_path = store_session(response_dict, args.prompt, branch_name=branch_name)
+        stored_path = store_session(
+            response_dict,
+            args.prompt,
+            branch_name=branch_name,
+            project_dir=project_dir,
+        )
         logger.info("Response stored to: %s", stored_path)
     return 0
 
@@ -228,7 +254,7 @@ def execute_prompt(args: argparse.Namespace) -> int:
         provider = parse_llm_method_from_args(llm_method)
 
         # Handle continuation from previous session if requested
-        resume_session_id = _resolve_resume_session_id(args, provider)
+        resume_session_id = _resolve_resume_session_id(args, provider, project_dir)
 
         # Determine whether the system/project prompts should be injected
         inject_prompts = getattr(args, "add_system_prompts", False)
@@ -280,7 +306,7 @@ def configure_prompt(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--store-response",
         action="store_true",
-        help="Save session to .mcp-coder/responses/ for later continuation",
+        help="Save session to <project-dir>/.mcp-coder/responses/ for later continuation",
     )
 
     # Session continuation options (mutually exclusive with each other)
@@ -294,7 +320,7 @@ def configure_prompt(parser: argparse.ArgumentParser) -> None:
     continue_group.add_argument(
         "--continue-session",
         action="store_true",
-        help="Resume from most recent session (auto-discovers latest file)",
+        help="Resume the most recent session of this project and provider (needs an earlier --store-response)",
     )
 
     parser.add_argument(

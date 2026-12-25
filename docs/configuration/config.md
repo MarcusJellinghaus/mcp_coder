@@ -630,24 +630,20 @@ override or a provider set by the environment each get their own row.
 
 #### Session Continuity
 
-LangChain conversations are **resumed automatically** using the same
-`session_id` mechanism as Claude. Conversation history is stored locally at:
+LangChain sessions are resumed with `--continue-session` after an earlier
+`--store-response` in the same project, with `--continue-session-from` or with
+`--session-id`. Conversation history is stored locally at:
 
 - **Windows:** `%USERPROFILE%\.mcp_coder\sessions\langchain\{session_id}.json`
 - **Linux/macOS:** `~/.mcp_coder/sessions/langchain/{session_id}.json`
 
-This means sessions survive process restarts, unlike Claude (which stores
-history server-side).
+Sessions survive process restarts.
 
-Resuming a session id that has no history file at the path above is an error:
-the command fails with a message naming the requested id and the expected file,
-rather than silently starting a blank conversation under that id. In practice
-this means the documented `--store-response` → `--continue-session-from` pairing
-now **exits 1** under `--llm-method langchain`: the session id is derived from
-the file's *name*, and a stored response is named `response_<timestamp>.json`,
-which is not a langchain session id. Use `--continue-session` (which discovers a
-real file under `~/.mcp_coder/sessions/langchain/`) or an explicit `--session-id`
-naming a stored session instead.
+Resuming a session id that has no history file at the path above is an error
+(exit 1): the command fails with a message naming the requested id and the
+expected file, rather than silently starting a blank conversation under that id.
+This also applies when the newest stored response points to a deleted history
+file.
 
 In `icoder`, `/load` (and the startup session picker) resumes the id recorded in
 an *event log* rather than a history file, so loading a log whose

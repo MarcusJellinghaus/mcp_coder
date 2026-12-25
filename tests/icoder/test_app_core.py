@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import json
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
+import mcp_coder.llm.storage.session_storage as session_storage
 from mcp_coder.icoder.core.app_core import AppCore
 from mcp_coder.icoder.core.command_history import CommandHistory
 from mcp_coder.icoder.core.event_log import EventLog
@@ -19,6 +22,7 @@ from mcp_coder.icoder.core.types import (
 from mcp_coder.icoder.env_setup import RuntimeInfo
 from mcp_coder.icoder.services.llm_service import FakeLLMService
 from mcp_coder.utils.mcp_verification import MCPServerInfo
+from tests.icoder.conftest import FAKE_RUNTIME_INFO
 
 
 def _output_text(response: object) -> str:
@@ -295,31 +299,36 @@ def test_clear_still_invokes_reset_session(
 
 
 def test_stream_llm_stores_response(
-    app_core: AppCore,
+    fake_llm: FakeLLMService,
+    event_log: EventLog,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """stream_llm() auto-stores response via store_session."""
-    stored_calls: list[tuple[object, str]] = []
+    """stream_llm() auto-stores response via store_session into the project dir."""
+    stored_calls: list[tuple[object, str, dict[str, object]]] = []
 
     def fake_store(response_data: object, prompt: str, **kwargs: object) -> str:
-        stored_calls.append((response_data, prompt))
+        stored_calls.append((response_data, prompt, kwargs))
         return "/fake/path.json"
 
     monkeypatch.setattr(
         "mcp_coder.icoder.core.app_core.store_session",
         fake_store,
     )
-    events = list(app_core.stream_llm("hello"))
+    core = AppCore(
+        llm_service=fake_llm, event_log=event_log, runtime_info=FAKE_RUNTIME_INFO
+    )
+    events = list(core.stream_llm("hello"))
     assert len(events) > 0
     assert len(stored_calls) == 1
-    response_data, prompt = stored_calls[0]
+    response_data, prompt, kwargs = stored_calls[0]
     assert prompt == "hello"
     assert isinstance(response_data, dict)
     assert response_data["provider"] == "claude"
+    assert kwargs["project_dir"] == FAKE_RUNTIME_INFO.project_dir
 
 
 def test_stream_llm_passes_log_file_path_to_store_session(
-    app_core: AppCore,
+    fake_llm: FakeLLMService,
     event_log: EventLog,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -334,8 +343,65 @@ def test_stream_llm_passes_log_file_path_to_store_session(
         "mcp_coder.icoder.core.app_core.store_session",
         fake_store,
     )
-    list(app_core.stream_llm("hello"))
+    core = AppCore(
+        llm_service=fake_llm, event_log=event_log, runtime_info=FAKE_RUNTIME_INFO
+    )
+    list(core.stream_llm("hello"))
     assert captured_kwargs.get("log_file_path") == str(event_log.current_path)
+    assert captured_kwargs["project_dir"] == FAKE_RUNTIME_INFO.project_dir
+
+
+def test_stream_llm_without_runtime_info_does_not_store(
+    app_core: AppCore,
+    event_log: EventLog,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """No runtime_info -> no project dir to store into; the turn still ends."""
+    stored_calls: list[object] = []
+
+    def fake_store(*args: object, **kwargs: object) -> str:
+        stored_calls.append(args)
+        return "/fake/path.json"
+
+    monkeypatch.setattr(
+        "mcp_coder.icoder.core.app_core.store_session",
+        fake_store,
+    )
+    list(app_core.stream_llm("hello"))
+    assert stored_calls == []
+    assert any(e.event == "llm_request_end" for e in event_log.entries)
+
+
+def test_stream_llm_stores_into_project_dir_not_cwd(
+    fake_llm: FakeLLMService,
+    event_log: EventLog,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The real store writes under runtime_info.project_dir, whatever the cwd."""
+    monkeypatch.setattr(
+        "mcp_coder.icoder.core.app_core.store_session",
+        session_storage.store_session,
+    )
+    proj = tmp_path / "proj"
+    proj.mkdir()
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    monkeypatch.chdir(elsewhere)
+    core = AppCore(
+        llm_service=fake_llm,
+        event_log=event_log,
+        runtime_info=replace(FAKE_RUNTIME_INFO, project_dir=str(proj)),
+    )
+
+    list(core.stream_llm("hello"))
+
+    stored = list((proj / ".mcp-coder" / "responses").iterdir())
+    assert len(stored) == 1
+    data = json.loads(stored[0].read_text(encoding="utf-8"))
+    assert data["metadata"]["working_directory"] == str(proj)
+    assert data["response_data"]["provider"] == "claude"
+    assert list(elsewhere.iterdir()) == []
 
 
 def test_prompt_color_default(app_core: AppCore) -> None:

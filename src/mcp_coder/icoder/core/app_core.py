@@ -11,6 +11,7 @@ must consciously preserve this gate. Full threat model: I5.6 / #1056.
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Iterator, Mapping
 from dataclasses import replace
 from pathlib import Path
@@ -55,6 +56,8 @@ if TYPE_CHECKING:
     # reach of the three. ``llm_service`` guards its own copy for the same
     # reason; both are needed, since ``AppCore`` imports that module eagerly.
     from mcp_coder.icoder.permissions.gateway import LangchainEnforcementGateway
+
+logger = logging.getLogger(__name__)
 
 
 class AppCore:
@@ -225,7 +228,9 @@ class AppCore:
 
         Called by the UI layer when dispatching a ``SendToLLM`` action.
         Emits events for each stream phase. After streaming completes,
-        stores the response so ``--continue-session`` can find it.
+        stores the response under ``runtime_info.project_dir`` so
+        ``--continue-session`` can find it; without ``runtime_info`` nothing
+        is stored.
 
         Looks up the pre-built :class:`SkillFrame` for ``skill_name`` in the
         startup snapshot (``None`` for a plain message or an unknown skill),
@@ -292,10 +297,16 @@ class AppCore:
 
         self._event_log.emit("llm_request_end")
 
-        # Auto-store response for --continue-session
-        response_data = assembler.result()
+        # Auto-store response for --continue-session, into the project's own
+        # folder so a resume from another project never picks it up.
+        if self._runtime_info is None:
+            logger.debug("No runtime_info, response not stored")
+            return
         store_session(
-            response_data, text, log_file_path=str(self._event_log.current_path)
+            assembler.result(),
+            text,
+            log_file_path=str(self._event_log.current_path),
+            project_dir=self._runtime_info.project_dir,
         )
 
     @property

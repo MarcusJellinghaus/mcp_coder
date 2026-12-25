@@ -5,12 +5,16 @@ particularly for identifying the most recent session for continuation.
 """
 
 import glob
+import json
 import logging
 import os
 import re
 from datetime import datetime
+from pathlib import Path
+from typing import Any
 
-from ...utils.user_app_data import get_user_app_data_dir
+from ...utils.log_utils import OUTPUT
+from .session_storage import RESPONSES_SUBDIR
 
 logger = logging.getLogger(__name__)
 
@@ -19,126 +23,94 @@ __all__ = [
 ]
 
 
-def _find_latest_langchain_session() -> str | None:
-    """Find the most recent langchain session file by modification time.
-
-    Searches ~/.mcp_coder/sessions/langchain/ for JSON files and returns
-    the most recently modified one. Filenames are UUIDs, so mtime is used
-    for ordering.
-
-    Returns:
-        Path to latest langchain session file, or None if none found
-    """
-    session_dir = get_user_app_data_dir("mcp_coder") / "sessions" / "langchain"
-    logger.debug("Searching for langchain sessions in: %s", session_dir)
-
-    if not session_dir.exists():
-        logger.debug("Langchain sessions directory does not exist: %s", session_dir)
-        return None
-
-    try:
-        json_files = list(session_dir.glob("*.json"))
-        if not json_files:
-            logger.debug("No langchain session files found in: %s", session_dir)
-            return None
-
-        # Sort by modification time, newest first
-        json_files.sort(key=lambda p: p.stat().st_mtime, reverse=True)
-        latest = json_files[0]
-
-        num_sessions = len(json_files)
-        print(
-            f"Found {num_sessions} previous langchain sessions, "
-            f"continuing from: {latest.name}"
-        )
-
-        logger.debug("Selected latest langchain session: %s", latest)
-        return str(latest)
-
-    except OSError as e:
-        logger.debug("Error accessing langchain sessions directory: %s", e)
-        return None
-
-
-def find_latest_session(
-    responses_dir: str = ".mcp-coder/responses",
-    provider: str = "claude",
-) -> str | None:
-    """Find the most recent session file.
-
-    For claude provider: searches responses_dir for timestamp-named response files.
-    For langchain provider: searches ~/.mcp_coder/sessions/langchain/ by mtime.
+def _read_provider(file_path: str) -> str | None:
+    """Return ``response_data.provider`` of a stored response file.
 
     Args:
-        responses_dir: Directory containing response files (used for claude)
-        provider: LLM provider ("claude" or "langchain")
+        file_path: Path to a stored response file
 
     Returns:
-        Path to latest session file, or None if none found
+        The provider name, or None when the file cannot be read as JSON or
+        has no string ``response_data.provider``.
+    """
+    data: Any
+    try:
+        with open(file_path, encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError) as e:
+        logger.debug("Cannot read response file %s: %s", file_path, e)
+        return None
+
+    response_data = data.get("response_data") if isinstance(data, dict) else None
+    provider = (
+        response_data.get("provider") if isinstance(response_data, dict) else None
+    )
+    if not isinstance(provider, str):
+        logger.debug("No response_data.provider in %s", file_path)
+        return None
+    return provider
+
+
+def _valid_response_files(responses_dir: str) -> list[str]:
+    """Return response files whose names carry a valid ISO timestamp.
+
+    Args:
+        responses_dir: Folder with stored response files
+
+    Returns:
+        Paths of files named response_YYYY-MM-DDTHH-MM-SS.json, unsorted.
+    """
+    pattern = os.path.join(responses_dir, "response_*.json")
+    timestamp_pattern = r"^response_(\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2})\.json$"
+
+    valid_files = []
+    for file_path in glob.glob(pattern):
+        filename = os.path.basename(file_path)
+        match = re.match(timestamp_pattern, filename)
+        if not match:
+            logger.debug("Skipping invalid filename format: %s", filename)
+            continue
+        try:
+            datetime.strptime(match.group(1), "%Y-%m-%dT%H-%M-%S")
+        except ValueError:
+            logger.debug("Invalid timestamp in filename: %s", filename)
+            continue
+        valid_files.append(file_path)
+    return valid_files
+
+
+def find_latest_session(project_dir: str | Path, provider: str) -> str | None:
+    """Find the newest stored response of *provider* in *project_dir*.
+
+    Reads the timestamp-named files in <project_dir>/.mcp-coder/responses
+    newest first and returns the first whose ``response_data.provider`` is
+    *provider*. That file is returned even when it has no session id, so the
+    caller can warn instead of resuming an older conversation.
+
+    Args:
+        project_dir: Project folder whose stored responses are searched
+        provider: LLM provider the response must come from
+
+    Returns:
+        Path to the newest matching response file, or None if none found
 
     Example:
-        >>> path = find_latest_session()
+        >>> path = find_latest_session("/repo", "claude")
         >>> print(path)
-        .mcp-coder/responses/response_2025-10-02T14-30-00.json
+        /repo/.mcp-coder/responses/response_2025-10-02T14-30-00.json
     """
-    if provider == "langchain":
-        return _find_latest_langchain_session()
-    logger.debug("Searching for response files in: %s", responses_dir)
+    responses_dir = os.path.join(project_dir, RESPONSES_SUBDIR)
+    logger.debug("Searching for %s response files in: %s", provider, responses_dir)
 
-    # Check if responses directory exists
-    if not os.path.exists(responses_dir):
-        logger.debug("Responses directory does not exist: %s", responses_dir)
-        return None
+    # Lexicographic order of ISO timestamps is chronological order
+    for file_path in sorted(_valid_response_files(responses_dir), reverse=True):
+        if _read_provider(file_path) == provider:
+            logger.log(
+                OUTPUT,
+                "Continuing from previous session: %s",
+                os.path.basename(file_path),
+            )
+            return file_path
 
-    try:
-        # Use glob to find response files with the expected pattern
-        pattern = os.path.join(responses_dir, "response_*.json")
-        response_files = glob.glob(pattern)
-
-        if not response_files:
-            logger.debug("No response files found in: %s", responses_dir)
-            return None
-
-        # ISO timestamp pattern: response_YYYY-MM-DDTHH-MM-SS.json
-        timestamp_pattern = r"^response_(\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2})\.json$"
-
-        # Validate each file matches strict ISO timestamp pattern
-        valid_files = []
-        for file_path in response_files:
-            filename = os.path.basename(file_path)
-            match = re.match(timestamp_pattern, filename)
-            if match:
-                timestamp_str = match.group(1)  # Extract the timestamp part
-                try:
-                    # Use datetime.strptime for robust validation
-                    datetime.strptime(timestamp_str, "%Y-%m-%dT%H-%M-%S")
-                    valid_files.append(file_path)
-                except ValueError:
-                    logger.debug("Invalid timestamp in filename: %s", filename)
-            else:
-                logger.debug("Skipping invalid filename format: %s", filename)
-
-        if not valid_files:
-            logger.debug("No valid response files found with ISO timestamp format")
-            return None
-
-        # Sort validated filenames by timestamp (lexicographic sort works for ISO format)
-        valid_files.sort()
-        latest_file = valid_files[-1]  # Last file after sorting is the latest
-
-        # Provide user feedback showing count and selected file
-        num_sessions = len(valid_files)
-        selected_filename = os.path.basename(latest_file)
-        print(
-            f"Found {num_sessions} previous sessions, continuing from: {selected_filename}"
-        )
-
-        logger.debug("Selected latest response file: %s", latest_file)
-        return latest_file
-
-    except OSError as e:
-        logger.debug("Error accessing response directory %s: %s", responses_dir, e)
-        return None
-    except Exception as e:  # pylint: disable=broad-exception-caught  # TODO: narrow exception type
-        logger.debug("Unexpected error finding response files: %s", e)
-        return None
+    logger.debug("No %s response file in %s", provider, responses_dir)
+    return None
