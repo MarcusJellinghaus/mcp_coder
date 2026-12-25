@@ -13,7 +13,13 @@ from mcp_coder.hub.core import ui_registry, view_modes
 from mcp_coder.hub.core.actions.base import Action, ActionContext
 from mcp_coder.hub.core.engine_futures import resolved
 from mcp_coder.hub.core.filters import Filters
-from mcp_coder.hub.core.model import HubSnapshot, RepoName, RowView, ViewMode
+from mcp_coder.hub.core.model import (
+    HubSnapshot,
+    RepoName,
+    RepoState,
+    RowView,
+    ViewMode,
+)
 from mcp_coder.hub.core.options import HubOptions
 from mcp_coder.hub.core.results import ActionResult, RefreshOutcome
 from mcp_coder.hub.core.ui_registry import (
@@ -445,6 +451,120 @@ def test_refresh_button_sits_at_the_right_end_of_the_toolbar(
     assert spacer.sizePolicy().horizontalPolicy() == QSizePolicy.Policy.Expanding
     assert toolbar.widgetForAction(window.refresh_action).text() == "⟳"
     assert window.refresh_action.toolTip() == "Refresh all (F5)"
+
+
+def _repos(*names: str) -> dict[RepoName, RepoState]:
+    """Return the ``HubSnapshot.repos`` of the shown repos ``names``, in order."""
+    return {RepoName(name): RepoState() for name in names}
+
+
+def _menu_entries(window: Any) -> list[tuple[str, Any]]:
+    """Emit ``aboutToShow`` on the New session menu; return ``(text, data)`` pairs."""
+    menu = window.new_session_menu
+    menu.aboutToShow.emit()
+    return [(act.text(), act.data()) for act in menu.actions()]
+
+
+def test_new_session_button_sits_before_the_spacer(
+    make_hub_window: Callable[..., Any],
+) -> None:
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QPushButton, QSizePolicy
+
+    from mcp_coder.hub.ui.window_chrome import NEW_SESSION_TEXT
+
+    window = make_hub_window()
+    toolbar = window.toolbar
+    actions = toolbar.actions()
+    button = window.new_session_button
+    assert isinstance(button, QPushButton)
+    assert button.text() == NEW_SESSION_TEXT == "New session"
+    assert button.menu() is window.new_session_menu
+    assert button.focusPolicy() == Qt.FocusPolicy.NoFocus
+    assert toolbar.widgetForAction(actions[-3]) is button
+    assert actions[-4].isSeparator()
+    spacer = toolbar.widgetForAction(actions[-2])
+    assert spacer.sizePolicy().horizontalPolicy() == QSizePolicy.Policy.Expanding
+    assert actions[-1] is window.refresh_action
+
+
+def test_new_session_button_is_enabled_by_shown_repos(
+    qtbot: Any, make_hub_window: Callable[..., Any], tmp_path: Path
+) -> None:
+    engine = FakeEngine(
+        [make_snapshot(), make_snapshot(repos=_repos("a"))],
+        settings_path=tmp_path / "hub.json",
+    )
+    window = make_hub_window(engine)
+    button = window.new_session_button
+    assert not button.isEnabled()
+
+    engine.emit_next()
+    qtbot.waitUntil(lambda: window.model.snapshot is not None, timeout=2000)
+    assert not button.isEnabled()
+
+    engine.emit_next()
+    qtbot.waitUntil(button.isEnabled, timeout=2000)
+    assert button.toolTip() == "Open a session without an issue in a shown repo"
+
+
+def test_new_session_button_is_disabled_with_no_launch(
+    qtbot: Any, make_hub_window: Callable[..., Any], tmp_path: Path
+) -> None:
+    from mcp_coder.hub.ui.window_chrome import NEW_SESSION_NO_LAUNCH_TIP
+
+    engine = FakeEngine(
+        [make_snapshot(repos=_repos("a"))], settings_path=tmp_path / "hub.json"
+    )
+    window = make_hub_window(engine, HubOptions(no_launch=True))
+    engine.emit_next()
+    qtbot.waitUntil(lambda: window.model.snapshot is not None, timeout=2000)
+
+    button = window.new_session_button
+    assert not button.isEnabled()
+    assert button.toolTip() == NEW_SESSION_NO_LAUNCH_TIP
+    assert NEW_SESSION_NO_LAUNCH_TIP == "New session: disabled (--no-launch)"
+
+
+def test_new_session_menu_lists_the_shown_repos_of_the_last_snapshot(
+    qtbot: Any, make_hub_window: Callable[..., Any], tmp_path: Path
+) -> None:
+    engine = FakeEngine(
+        [make_snapshot(repos=_repos("b", "a")), make_snapshot(repos=_repos("c"))],
+        settings_path=tmp_path / "hub.json",
+    )
+    window = make_hub_window(engine)
+    assert not _menu_entries(window)
+
+    first = engine.emit_next()
+    qtbot.waitUntil(lambda: window.model.snapshot is first, timeout=2000)
+    assert _menu_entries(window) == [("b", "b"), ("a", "a")]
+
+    second = engine.emit_next()
+    qtbot.waitUntil(lambda: window.model.snapshot is second, timeout=2000)
+    assert _menu_entries(window) == [("c", "c")]
+
+
+def test_new_session_entry_runs_open_repo_session(
+    qtbot: Any, make_hub_window: Callable[..., Any], tmp_path: Path
+) -> None:
+    engine = FakeEngine(
+        [make_snapshot(repos=_repos("a", "b"))], settings_path=tmp_path / "hub.json"
+    )
+    window = make_hub_window(engine)
+    calls: list[tuple[Any, ...]] = []
+
+    def record(*args: Any) -> None:
+        calls.append(args)
+
+    window.run_action = record
+    snapshot = engine.emit_next()
+    qtbot.waitUntil(lambda: window.model.snapshot is snapshot, timeout=2000)
+    _menu_entries(window)
+    entry = next(a for a in window.new_session_menu.actions() if a.text() == "b")
+    entry.trigger()
+
+    assert calls == [("open_repo_session", None, "b")]
 
 
 def test_refresh_actions_route_to_engine_refresh(
