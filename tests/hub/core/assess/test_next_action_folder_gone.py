@@ -11,11 +11,13 @@ from typing import Any
 
 import pytest
 
-from mcp_coder.hub.core.assess.next_action import (
+from mcp_coder.hub.core.assess.session_action import (
     GONE_REMOVED,
     GONE_RESTART,
     LINK_BRANCH,
     QUEUED_NO_SLOT,
+)
+from mcp_coder.hub.core.assess.turn import (
     TURN_BOT_WAIT,
     TURN_CELL,
     TURN_DONE,

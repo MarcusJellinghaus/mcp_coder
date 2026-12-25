@@ -8,16 +8,15 @@ from typing import Any
 import pytest
 
 from mcp_coder.hub.core.assess.base import RowDraft
-from mcp_coder.hub.core.assess.next_action import (
+from mcp_coder.hub.core.assess.session_action import (
     NEW_PROBLEM_CLOSE,
     NEW_PROBLEM_TYPE,
     OLD_SESSION_BLOCKS,
     OLD_SESSION_BLOCKS_REASON,
     SUPERSEDED_OFF_WHY,
-    TURN_CELL,
-    TURN_ME,
     _closed_stale_action,
 )
+from mcp_coder.hub.core.assess.turn import TURN_CELL, TURN_ME
 from mcp_coder.hub.core.model import Attention, Fact, PartKey, RowView
 from mcp_coder.hub.core.settings import Settings
 from mcp_coder.hub.core.sources.issue_cache import LAUNCH_PREVIEW, LaunchPreview

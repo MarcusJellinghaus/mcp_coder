@@ -36,7 +36,7 @@ def has_active_session(facts: RowFacts) -> bool:
 
     Live: not ``.to_be_deleted``. The session's folder exists (not the
     stray-window case), its issue facts are known and say closed: the same
-    sessions ``next_action._superseded_action`` marks ``merged`` / ``closed``,
+    sessions ``session_action._superseded_action`` marks ``merged`` / ``closed``,
     read from the same ``issue_state``, so a row still reading ``continue in
     VS Code`` is never treated as kept.
     """

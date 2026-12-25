@@ -10,11 +10,8 @@ from mcp_coder.hub.core.assess.interactive_session import (
     FIVE_MINUTE_RULE,
     decision_lines,
 )
-from mcp_coder.hub.core.assess.next_action import (
-    TURN_CELL,
-    TURN_DONE,
-    _removal_text,
-)
+from mcp_coder.hub.core.assess.session_action import _removal_text
+from mcp_coder.hub.core.assess.turn import TURN_CELL, TURN_DONE
 from mcp_coder.hub.core.columns.session import SESSION_COLUMN
 from mcp_coder.workflows.vscodeclaude.status import DIRTY_REASON_TEXT
 from mcp_coder.workflows.vscodeclaude.types import SessionAssessment

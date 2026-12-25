@@ -16,7 +16,6 @@ from .assess.attention import (
     review_problems,
     untrusted_reasons,
 )
-from .assess.next_action import TURN_CELL, TURN_ME, TURN_OTHERS
 from .assess.pr_cell import (
     DRAFT_FLAG,
     PR_CELL,
@@ -28,6 +27,7 @@ from .assess.pr_cell import (
     merge_ready,
 )
 from .assess.status import ASSIGNEES, assignee_names, assignment_of
+from .assess.turn import TURN_CELL, TURN_ME, TURN_OTHERS
 from .favourite_entries import local_favourite_keys
 from .memory import RowMemory
 from .model import AssessContext, Attention, CellKey, CellMap, RowView

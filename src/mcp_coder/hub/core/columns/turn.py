@@ -7,7 +7,7 @@ Rows without the cell show an empty cell and sort last.
 
 from __future__ import annotations
 
-from ..assess.next_action import (
+from ..assess.turn import (
     TURN_BOT,
     TURN_BOT_WAIT,
     TURN_CELL,

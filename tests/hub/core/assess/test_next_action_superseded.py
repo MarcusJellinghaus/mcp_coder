@@ -8,11 +8,8 @@ from dataclasses import replace
 import pytest
 
 from mcp_coder.hub.core.assess.kept_merged import KEPT_RANK
-from mcp_coder.hub.core.assess.next_action import (
-    SUPERSEDED_OFF_WHY,
-    TURN_CELL,
-    TURN_ME,
-)
+from mcp_coder.hub.core.assess.session_action import SUPERSEDED_OFF_WHY
+from mcp_coder.hub.core.assess.turn import TURN_CELL, TURN_ME
 from mcp_coder.hub.core.columns.basic import STATUS_COLUMN
 from mcp_coder.hub.core.memory import RowMemory
 from mcp_coder.hub.core.model import AssessContext, Attention, RowFacts
