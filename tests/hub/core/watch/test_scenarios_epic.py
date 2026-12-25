@@ -8,11 +8,15 @@ Every test checks that each key set the watch asks for holds the epic's key.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import replace
 from datetime import datetime, timedelta
 from pathlib import Path
 
+import pytest
+
 from mcp_coder.jenkins_operations.models import ExecutorSummary
+from mcp_coder.utils import watch_follow
 from tests.hub.core.watch.epic_helpers import (
     IMPL,
     K43,
@@ -45,6 +49,7 @@ from tests.hub.core.watch.harness import (
     START,
     WatchHarness,
     make_build,
+    normalise,
     waiting_since,
 )
 
@@ -57,7 +62,8 @@ def empty_block(log_dir: Path, number: int, issue: int) -> str:
     )
 
 
-def test_wc71_log_label_then_read_gives_an_event(make_harness: MakeHarness) -> None:
+def _wc71_scenario(make_harness: MakeHarness) -> WatchHarness:
+    """Run WC-71: #43's build logs a label change, then a read confirms it."""
     harness = make_harness()
     set_epic(harness)
     harness.cache.set_issue(43, [PLANNING])
@@ -76,6 +82,11 @@ def test_wc71_log_label_then_read_gives_an_event(make_harness: MakeHarness) -> N
     harness.cache.set_issue(43, [PLAN_REVIEW])
     harness.wait_for("EVENT:", LONG)
     run_for(harness, LONG)
+    return harness
+
+
+def test_wc71_log_label_then_read_gives_an_event(make_harness: MakeHarness) -> None:
+    harness = _wc71_scenario(make_harness)
 
     assert harness.lines() == [
         ts(line43("running", step="create-plan")),
@@ -87,6 +98,24 @@ def test_wc71_log_label_then_read_gives_an_event(make_harness: MakeHarness) -> N
         event(f"your-turn 43 {PLAN_REVIEW}"),
         event("nothing-left 43,44"),
         QUIET,
+    ]
+
+
+def test_noise_hides_the_running_label_and_quiet_lines(
+    make_harness: MakeHarness,
+) -> None:
+    # watch_follow.NOISE must keep matching what the watcher prints, or
+    # --important-only lets the noise through.
+    harness = _wc71_scenario(make_harness)
+
+    assert [
+        normalise(line) for line in harness.out if not watch_follow.NOISE.match(line)
+    ] == [
+        ts("watching 43; 1 builds known"),
+        ts(line43("success", step="create-plan")),
+        ts("43 next: /plan_review_supervisor"),
+        event(f"your-turn 43 {PLAN_REVIEW}"),
+        event("nothing-left 43,44"),
     ]
 
 
@@ -260,13 +289,19 @@ def _grow(harness: WatchHarness, until: timedelta, step: timedelta) -> None:
         assert harness.exit_code is None
 
 
-def test_wc74_heartbeat_once_per_interval(make_harness: MakeHarness) -> None:
+def _wc74_scenario(make_harness: MakeHarness) -> WatchHarness:
+    """Run WC-74: #43's build runs for 245 min with a growing log."""
     harness = make_harness(report=timedelta(minutes=120))
     set_epic(harness, (K43,))
     harness.cache.set_issue(43, [IMPL])
     harness.jenkins.builds = [make_build(1, status="running", minutes_ago=0)]
     harness.start()
     _grow(harness, timedelta(minutes=245), 5 * MINUTE)
+    return harness
+
+
+def test_wc74_heartbeat_once_per_interval(make_harness: MakeHarness) -> None:
+    harness = _wc74_scenario(make_harness)
 
     assert harness.lines() == [
         ts(line43("running")),
@@ -328,13 +363,19 @@ def test_wc96_unnamed_build_gets_no_heartbeat_or_stalled_line(
 WAITING_IDLE = "waiting: nothing running or queued"
 
 
-def test_wc75_waiting_event_once_per_wait(make_harness: MakeHarness) -> None:
+def _wc75_scenario(make_harness: MakeHarness) -> WatchHarness:
+    """Run WC-75 up to its first wait: #43 at a ready-pr label, nothing running."""
     harness = make_harness(idle=timedelta(minutes=5))
     set_epic(harness, (K43,))
     harness.cache.set_issue(43, [READY_PR])
     harness.start()
     harness.wait_for("EVENT: waiting", LONG)
     run_for(harness, 10 * MINUTE)
+    return harness
+
+
+def test_wc75_waiting_event_once_per_wait(make_harness: MakeHarness) -> None:
+    harness = _wc75_scenario(make_harness)
 
     assert harness.lines() == [
         ts(f"43 label: {READY_PR}"),
@@ -347,6 +388,41 @@ def test_wc75_waiting_event_once_per_wait(make_harness: MakeHarness) -> None:
     harness.wait_for(f"43 label: {PLAN_READY}", LONG)
     harness.cache.set_issue(43, [READY_PR])
     wait_count(harness, f"EVENT: waiting 43 {READY_PR}", 2)
+
+
+def _is_still(line: str) -> bool:
+    return normalise(line).startswith(ts("still "))
+
+
+def _is_waiting(line: str) -> bool:
+    # ``EVENT: waiting … (waiting: …)`` quotes the reason; only the
+    # ``waiting:`` line itself counts.
+    return "waiting:" in line and "EVENT: " not in line
+
+
+@pytest.mark.parametrize(
+    ("scenario", "hidden"),
+    [
+        pytest.param(_wc74_scenario, _is_still, id="heartbeat"),
+        pytest.param(_wc75_scenario, _is_waiting, id="waiting"),
+    ],
+)
+def test_noise_hides_still_and_waiting_lines_but_not_their_events(
+    make_harness: MakeHarness,
+    scenario: Callable[[MakeHarness], WatchHarness],
+    hidden: Callable[[str], bool],
+) -> None:
+    # watch_follow.NOISE must keep matching the watcher's ``still …`` and
+    # ``waiting:`` lines while every EVENT: line passes.
+    harness = scenario(make_harness)
+    raw = harness.out
+    shown = [line for line in raw if not watch_follow.NOISE.match(line)]
+
+    assert any(hidden(line) and watch_follow.NOISE.match(line) for line in raw), raw
+    assert not any(_is_still(line) or _is_waiting(line) for line in shown), shown
+    events = [line for line in raw if "EVENT: " in line]
+    assert events
+    assert [line for line in shown if "EVENT: " in line] == events
 
 
 def test_wc76_waiting_event_names_busy_executors(make_harness: MakeHarness) -> None:

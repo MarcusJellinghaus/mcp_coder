@@ -372,7 +372,7 @@ Watch issues' Jenkins builds and GitHub labels, print one line per event, and en
 
 ```bash
 mcp-coder watch [--issue N | --issues LIST] [--epic N] [--repo NAME] [OPTIONS]
-mcp-coder watch --follow FILE
+mcp-coder watch --follow FILE [--important-only]
 ```
 
 | Mode | Option | Ends on |
@@ -389,6 +389,7 @@ mcp-coder watch --follow FILE
 - `--epic N` keeps its run folder `.scratch/epic_run_<N>/` (an epic in another repo than the git remote: `.scratch/epic_run_<owner>_<repo>_<N>/`), created at start: `run.toml` (written by `/epic_run`), `status.md` and the saved logs. `--issues`, `--watch-only` and `--since` are not allowed with `--epic`, nor `--log-dir` unless it is the default.
 - Needs a GitHub token and the Jenkins settings. Engine log records stay off stdout.
 - `--follow FILE` prints the event lines (`[HH:MM:SS] …` and `  label:` lines) of a watch's `--output` FILE as it grows, resuming from `FILE.cursor`, and ends after the `RESULT:` line; no other watch option allowed. Exit codes: 0 after `RESULT:`, 1 FILE gone or stdout failed, 3 its parent process is gone or 35 min without a new line.
+- `--important-only` (only with `--follow`, else exit 2) also hides the quiet and heartbeat `still …` lines, `running` build lines, `label:` and `waiting:` lines; `EVENT:` and `RESULT:` lines always pass, and hidden lines still count as new lines for the 35-min limit.
 
 Exit codes: 0 a result, 2 bad arguments / no GitHub token / config problem / `--output` exists / an entry not in the issue cache, 3 Jenkins not configured or failing for 5 minutes (not in epic mode), 1 crash.
 

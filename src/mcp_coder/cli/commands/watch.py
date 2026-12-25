@@ -140,6 +140,11 @@ def configure_watch(parser: argparse.ArgumentParser) -> None:
         metavar="FILE",
         help="Print the event lines of a --output FILE until its RESULT: line",
     )
+    parser.add_argument(
+        "--important-only",
+        action="store_true",
+        help="With --follow: hide quiet, label, waiting and build-start lines",
+    )
 
 
 def validate_watch(args: argparse.Namespace, parser: argparse.ArgumentParser) -> None:
@@ -152,6 +157,8 @@ def validate_watch(args: argparse.Namespace, parser: argparse.ArgumentParser) ->
         ]
         if others:
             parser.error("argument --follow: not allowed with other watch options")
+    if args.important_only and args.follow is None:
+        parser.error("argument --important-only: needs --follow")
     if args.issue is not None and args.epic is not None:
         parser.error("argument --epic: not allowed with argument --issue")
     if args.epic is not None:
@@ -445,7 +452,7 @@ def execute_watch(args: argparse.Namespace) -> int:
     logging.disable(logging.ERROR)
     try:
         if args.follow is not None:
-            return follow(args.follow)
+            return follow(args.follow, important_only=args.important_only)
         return _watch(args)
     except Exception as exc:  # pylint: disable=broad-exception-caught  # exit 1, not run_command's 2
         print(f"{_PROG}: crashed: {exc}", file=sys.stderr)

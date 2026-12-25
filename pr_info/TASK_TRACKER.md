@@ -31,9 +31,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 2: `mcp-coder watch --follow FILE --important-only` — [step_2.md](./steps/step_2.md)
 
-- [ ] Implementation: tests (follower filter, idle limit with hidden lines, CLI flag, `NOISE` contract tests) + `NOISE` filter in `watch_follow.py` + `--important-only` CLI flag + docs (watch contract `--follow` row and follower paragraph, CLI reference)
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: tests (follower filter, idle limit with hidden lines, CLI flag, `NOISE` contract tests) + `NOISE` filter in `watch_follow.py` + `--important-only` CLI flag + docs (watch contract `--follow` row and follower paragraph, CLI reference)
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 3: Skills — `/epic_run` follows with `--important-only`; `/jenkins_watch` "too old" rule — [step_3.md](./steps/step_3.md)
 

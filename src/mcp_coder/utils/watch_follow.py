@@ -5,6 +5,11 @@ event: a ``[HH:MM:SS] `` timestamped line or a ``  label: `` line. Log-scan
 lines stay in the file. The file is opened once per poll and closed again at
 once, so Windows can delete the run folder while this runs.
 
+With ``important_only`` (``--important-only``) the lines ``NOISE`` matches
+are hidden too: quiet and heartbeat ``still …`` lines, ``running`` build
+lines, ``label:`` and ``waiting:`` lines. Hidden lines still move the cursor,
+so they count as new lines for the idle limit.
+
 Progress is kept in ``<FILE>.cursor``: the byte offset of the first unread
 byte, saved once per poll that read new lines (temp file + ``os.replace``, a
 Windows lock retried briefly). A restarted follower resumes there, so it
@@ -23,7 +28,7 @@ Uses only the standard library and imports nothing from ``mcp_coder``, so it
 can be loaded by file path.
 
 Usage:
-    mcp-coder watch --follow FILE
+    mcp-coder watch --follow FILE [--important-only]
 """
 
 import contextlib
@@ -43,6 +48,10 @@ T = TypeVar("T")
 
 EVENT = re.compile(r"^(?:\[\d\d:\d\d:\d\d\] |  label: )")
 RESULT = re.compile(r"^\[\d\d:\d\d:\d\d\] RESULT: ")
+NOISE = re.compile(
+    r"^(?:\[\d\d:\d\d:\d\d\] (?:still |running |(?:\S+ )?(?:label|waiting): )|  label: )"
+)
+"""Lines ``--important-only`` hides: quiet and heartbeat lines, build starts, label and waiting lines."""
 POLL_SECONDS = 1.0
 # Above every Monitor timeout (the skills' ``timeout_ms`` 1800000, 10-min cap
 # under -p), so only an orphan reaches it; change it with them.
@@ -201,8 +210,13 @@ def follow(
     file: Path,
     sleep: Callable[[float], None] = time.sleep,
     parent_alive: Callable[[], bool] | None = None,
+    *,
+    important_only: bool = False,
 ) -> int:
     """Follow ``file`` until its ``RESULT:`` line.
+
+    ``important_only`` also hides the lines ``NOISE`` matches; the cursor
+    still moves past them.
 
     Returns:
         The exit code: 0, 1 or 3 (see the module docstring).
@@ -236,7 +250,7 @@ def follow(
         # Only complete lines: a half-written last line is read again next poll.
         for raw in data[: data.rfind(b"\n") + 1].split(b"\n")[:-1]:
             line = raw.decode("utf-8", "replace").rstrip("\r")
-            if EVENT.match(line):
+            if EVENT.match(line) and not (important_only and NOISE.match(line)):
                 try:
                     print(line, flush=True)
                 except OSError:
