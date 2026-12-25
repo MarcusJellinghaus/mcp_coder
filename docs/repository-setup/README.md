@@ -233,7 +233,7 @@ What a repo must declare about itself to be installed into and driven by mcp-cod
 |---|---|---|
 | ships `.mcp.json` (`.mcp.macos.json` on macOS, `.mcp.linux.json` on Linux) | `workspace._MCP_CONFIG_FILES`, `validate_mcp_json` | `FileNotFoundError` at launch — fatal |
 | setup steps | [`[tool.mcp-coder.setup]`](../configuration/setup.md), default `python` built-in when `pyproject.toml` exists | invalid table warned at launch; `mcp-coder setup` fails |
-| extras to install | `[tool.mcp-coder.install] extras`, default `dev` | `uv sync` error — warn |
+| extras to install | `[tool.mcp-coder.install] extras`, default `dev` when the project defines it, else plain `uv sync` ([details](../configuration/setup.md#built-in-python)) | packaged project without `[project]` and no declared extras: `uv sync` error — warn |
 | `[tool.mcp-coder.install-from-github]` for sibling pinning | `pyproject_config.get_github_install_config` | silently no overrides — warn |
 | venv at `<repo>/.venv` | installer, `uv sync`, `session_setup` | two venvs / empty venv — warn |
 | post-install checks | `[tool.mcp-coder.install] post_install_checks`, optional | install exits 1; malformed value warned at launch |

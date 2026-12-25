@@ -51,9 +51,9 @@ See [step_3.md](./steps/step_3.md)
 
 See [step_4.md](./steps/step_4.md)
 
-- [ ] Implementation (docs edits; `docs/cli-reference.md` stays at or under 750 lines)
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (docs edits; `docs/cli-reference.md` stays at or under 750 lines)
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ## Pull Request
 

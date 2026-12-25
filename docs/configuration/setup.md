@@ -93,6 +93,19 @@ Steps run in order; the first failure stops the run and `setup` exits non-zero.
 - Applies the `[tool.mcp-coder.install-from-github]` overrides (skipped with
   `--skip-overrides`), `[tool.mcp-coder.install]` `extras` and
   `post_install_checks`, all read from `pyproject.toml`. `--refresh` is passed on.
+- With no extras declared (no `--extras`, no `[tool.mcp-coder.install] extras`),
+  `dev` is requested when the project may define it: no `pyproject.toml`, a
+  `[project]` with a static `dev` extra or `dynamic` listing
+  `optional-dependencies`, or a uv workspace root. Otherwise plain `uv sync`;
+  it installs a `dev` dependency group when uv's default groups include it.
+  A packaged project without `[project]` (`[build-system]`, `[tool.poetry]`,
+  `setup.py`, `setup.cfg` with `[metadata]`/`[options]`) still gets `dev` and
+  fails: declare its extras.
+- The editable install (`uv pip install -e <dir> --no-deps`) at the end is
+  skipped, with a log line, for `[tool.uv] package = false`, and without
+  `[project]` for a workspace root or a project that is not packaged. With
+  `[project]` but no `[build-system]` it is tried; a failure is logged and
+  setup continues.
 - uv install/sync commands are retried once, after 10 s, on a transient PyPI network
   error or a uv-cache "Access is denied" — only when stderr is not a terminal (e.g. Jenkins).
 - Steps after it run with the project venv's bin directory first on `PATH` and
