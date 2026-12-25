@@ -309,13 +309,13 @@ After a PR is created (`status-10:pr-created`), the Jenkins coordinator checks i
 | `status-71:merge-conflict` | PR no longer mergeable; picked up by the bot for `fix-conflict` |
 | `status-72:fixing-merge-conflict` | Rebase in progress to resolve merge conflict (auto/in-progress) |
 | `status-73:merge-conflict-failed` | The rebase job died without finishing (crash watchdog) — needs a human |
-| `status-74:pr-merge-conflict` | fix-conflict could not get the PR mergeable (the LLM rebase failed or the PR is still conflicting, or no open PR) — needs a human |
+| `status-74:pr-merge-conflict` | fix-conflict could not get the PR mergeable (the LLM rebase failed, checks could not run or still fail after the LLM rebase, the PR is still conflicting, or no open or merged PR) — needs a human |
 | `status-81:failing-ci` | PR's CI is failing; picked up by the bot for `fix-ci` |
 | `status-82:fixing-ci` | CI auto-fix loop in progress (auto/in-progress) |
 | `status-83:ci-fix-failed` | The CI-fix job crashed (crash watchdog) — needs a human |
 | `status-84:pr-ci-failed` | Fix attempts exhausted, LLM timeout / MCP unavailable, or branch moved during the CI fix (see the comment's Category line) — needs a human. Branch moved: check the new commit on the branch, then set `status-10:pr-created` |
 | `status-91:pr-review-comments` | Outstanding review feedback (unresolved thread, untriaged changes-requested review, new PR comment; ❌-first-line comments ignored; trusted authors on trusted-author PRs only) or open code-scanning alerts (trusted-author PRs only) — human triage via `/pr_comment_triage` |
-| `status-99:merged` | PR squash-merged by `auto_merge`, or by `/epic_run` after [`gh-tool merge-pr`](../cli-reference.md#gh-tool-merge-pr) (display-only) |
+| `status-99:merged` | PR squash-merged by `auto_merge`, or by `/epic_run` after [`gh-tool merge-pr`](../cli-reference.md#gh-tool-merge-pr); also set by `fix-conflict` when the PR was merged during its run (display-only) |
 | `status-99f:merge-failed` | `auto_merge` could not merge (refused, error, failed rebase, failed alert check) — needs a human via `/check_branch_status` |
 
 Successful automated fixes return the issue to `status-10:pr-created`, or — with [`auto_merge`](../configuration/config.md#auto-merge) on — to `status-99` / `status-99f`. Like the other bot labels, `71`/`81` wait unprocessed if Jenkins is not configured for the repo.

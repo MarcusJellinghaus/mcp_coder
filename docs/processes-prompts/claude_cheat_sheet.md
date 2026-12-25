@@ -183,9 +183,9 @@ Once the conflict or CI problem is fixed by hand, hand the PR back with `mcp-cod
 | Failure label | Reason |
 |---------------|--------|
 | `status-73:merge-conflict-failed` | `fix-conflict` crashed, or the Jenkins job died |
-| `status-74:pr-merge-conflict` | LLM rebase failed or the PR is still conflicting, or no open PR found (see the issue comment) |
+| `status-74:pr-merge-conflict` | LLM rebase failed, checks could not run or still fail, the PR is still conflicting, or no open or merged PR found (see the issue comment) |
 | `status-83:ci-fix-failed` | `fix-ci` crashed, or the job died |
 | `status-84:pr-ci-failed` | Fix attempts exhausted, LLM timeout, MCP unavailable, formatter-config error, or branch moved (see the comment's Category line; branch moved: check the new commit on the branch, then set `status-10:pr-created`) |
 | `status-99f:merge-failed` | `auto_merge` could not merge: refused, error, failed rebase, or failed alert check (see the issue comment) |
 
-`status-99:merged` means `auto_merge` squash-merged the PR, or `/epic_run` set it after [`gh-tool merge-pr`](../cli-reference.md#gh-tool-merge-pr) merged it — nothing to do.
+`status-99:merged` means `auto_merge` squash-merged the PR, or `/epic_run` set it after [`gh-tool merge-pr`](../cli-reference.md#gh-tool-merge-pr) merged it, or `fix-conflict` found the PR already merged — nothing to do.
