@@ -19,7 +19,7 @@ The bots review plans and code. Everything runs without asking except the "Stops
 
 "Sub-issues" are the run's members: in epic mode the run set (linked sub-issues, `owner/repo#N` refs under the epic's `## Children in other repos`, `added` in `run.toml`); in list mode the listed issues.
 
-Pointers: `/jenkins_watch` for the watcher mechanics; `watch_list_mode.md` in this folder for the watcher's lines in both modes and the list-mode rules; each step skill's `SKILL.md` for its procedure; `vscodeclaude.commands` in `src/mcp_coder/config/labels.json` in the mcp-coder repository for which skill a status runs (the watcher's `next:` line shows it too). A file named "in the mcp-coder repository" (`watch-contract.md`, `failure-handling.md`, `labels.json`) is read locally in the mcp_coder checkout; in any other repo with `read_reference_file` from the mcp_coder reference project.
+Pointers: `/jenkins_watch` for the watcher mechanics; `watch_list_mode.md` in this folder for the watcher's lines in both modes and the list-mode rules; each step skill's `SKILL.md` for its procedure; `vscodeclaude.commands` in `src/mcp_coder/config/labels.json` in the mcp-coder repository for which skill a status runs (the watcher's `next:` line shows it too). A file named "in the mcp-coder repository" (`watch-contract.md`, `failure-handling.md`, `labels.json`, `github.md`) is read locally in the mcp_coder checkout; in any other repo with `read_reference_file` from the mcp_coder reference project.
 
 ## Epic mode
 
@@ -147,7 +147,15 @@ Once per `/epic_run` invocation, before the first status table, run exactly `mcp
   - `github_search("<N> is:pull-request is:merged")`, then `github_pr_view` each candidate. Match the head branch `<N>-…` or the body naming the issue. An untrusted PR author's body is withheld → match by head branch `<N>-…` only.
   - While the branch exists: `github_search("head:<branch> is:pull-request")`.
   - Nothing found → ask once ("Unexpected state").
-- **End:** `RESULT: done <epic>` → report, listing the held sub-issues; offer to close the epic only when none are held and no member has a non-default base ("Issues with a non-default base"); clean up ("Watching").
+- **End:** `RESULT: done <epic>` → report, listing the held sub-issues, then:
+  - Run branch `main` → offer to close the epic only when none are held and no member has a non-default base ("Issues with a non-default base").
+  - Run branch not `main`, none held → offer: "open the final PR <run branch> → main? yes / no". Yes:
+    1. Follow the `rebase` skill with base `main`; skip its base detection and confirmation (detection can't find `main` for an epic branch). It runs the checks and pushes; its stops apply; its permission prompts are expected.
+    2. `github_pr_create(title=…, base="main", head=<run branch>, body=…)`, not `mcp-coder create-pr`. Body: `Closes #<epic>`, plus `Closes #N` for each sub-issue of this repo still open. The run has members in other repos → leave out `Closes #<epic>`: only the last final PR names the epic (section "Epic Branches" of `docs/repository-setup/github.md` in the mcp-coder repository).
+    3. Report the PR URL. Never merge it: the user reviews it.
+  - Run branch not `main`, some held → no offer (neither close-epic nor final PR); one line: the final PR from the feature branch (<run branch>) to `main` is still open and closes the epic, once the held sub-issues are done.
+  - Each other repo with members → one line: its final PR is still open; without `Closes #<epic>` here, also that the last final PR names the epic.
+  - Then clean up ("Watching"; it switches back to `main`).
 
 ## Issues with a non-default base
 
@@ -161,7 +169,7 @@ Once per `/epic_run` invocation, before the first status table, run exactly `mcp
   `issue_analyse_supervisor` stays unchanged.
 - **Close after the merge:** `merge-pr` (and the bot) close the issue with a comment. An operator report quoting a line with `close it by hand` → one line to the user ("close #N by hand") and a journal line; no stop; `status-99:merged` is still set.
 - **Merged but still open:** a PR merged into a non-default base whose issue is still open outside a finished own `merge-pr` run (withdrawn task, merge found by the Merged-PR lookup, a resumed run) → one line: "close #N by hand".
-- **End:** a member with a non-default base → don't offer to close the epic; one line: the final PR from the feature branch to `main` is still open and closes the epic. `/epic_run` neither creates that PR nor closes the epic.
+- **End:** a member whose base is neither `main` nor the run branch → don't offer to close the epic; one line: the final PR from the feature branch to `main` is still open and closes the epic. `/epic_run` neither creates that PR nor closes the epic. Base = the run branch → End's final-PR offer ("Per sub-issue").
 
 ## Merging
 
