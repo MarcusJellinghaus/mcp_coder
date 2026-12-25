@@ -31,7 +31,12 @@ from pathlib import Path
 from typing import IO, Any
 
 from ..utils.log_utils import OUTPUT
-from ..utils.pyproject_config import get_install_extras, get_post_install_checks
+from ..utils.pyproject_config import (
+    EditableMode,
+    get_install_extras,
+    get_post_install_checks,
+    get_python_install_defaults,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -49,8 +54,9 @@ REPORT_BINARIES: tuple[str, ...] = (
 REPORT_PACKAGES: tuple[str, ...] = ("mcp-coder-utils",)
 
 # Used when neither --extras nor the [tool.mcp-coder.install] section in the
-# pyproject.toml at --local-path declares anything. This is the only
-# fallback site.
+# pyproject.toml at --local-path declares anything, except on the
+# `--source local --use-sync` route when the project is known not to define a
+# dev extra (then no extras are passed). This is the only fallback site.
 _DEFAULT_EXTRAS = "dev"
 
 # (id, regexes): a signature matches when every regex is found in the text.
@@ -77,10 +83,13 @@ _UV_RETRY_DELAY_SECONDS = 10
 class InstallConfig:
     """Fully resolved inputs for one install run.
 
-    ``local_path`` and ``extras`` are always resolved, so no phase ever sees
-    a sentinel: ``local_path`` defaults to ``target`` and ``extras`` falls
-    back to the declared policy in the pyproject.toml at ``local_path``,
-    then to ``"dev"``.
+    ``local_path``, ``extras`` and ``editable`` are always resolved, so no
+    phase ever sees a sentinel: ``local_path`` defaults to ``target`` and
+    ``extras`` falls back to the declared policy in the pyproject.toml at
+    ``local_path``, then to ``"dev"`` -- or, on the ``--source local
+    --use-sync`` route, to ``""`` when the project is known not to define a
+    dev extra. ``editable`` is ``"required"`` everywhere except that route,
+    where it follows the project's shape.
     """
 
     target: Path
@@ -88,6 +97,7 @@ class InstallConfig:
     ref: str
     local_path: Path
     extras: str
+    editable: EditableMode
     extra_packages: str
     use_sync: bool
     skip_overrides: bool
@@ -138,12 +148,20 @@ class InstallConfig:
         # here rather than being swallowed by the lax override reader later.
         declared = get_install_extras(local_path, strict=True)
         post_install_checks = get_post_install_checks(local_path, strict=True)
+        editable: EditableMode
+        if args.source == "local" and args.use_sync:
+            defaults = get_python_install_defaults(local_path)
+            fallback = "" if defaults.extras_outcome == "none" else _DEFAULT_EXTRAS
+            editable = defaults.editable
+        else:
+            fallback = _DEFAULT_EXTRAS
+            editable = "required"
         if args.extras is not None:
             extras = str(args.extras)
         elif declared is not None:
             extras = declared
         else:
-            extras = _DEFAULT_EXTRAS
+            extras = fallback
 
         return cls(
             target=target,
@@ -151,6 +169,7 @@ class InstallConfig:
             ref=args.ref,
             local_path=local_path,
             extras=extras,
+            editable=editable,
             extra_packages=args.extra_packages,
             use_sync=args.use_sync,
             skip_overrides=args.skip_overrides,

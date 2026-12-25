@@ -159,10 +159,12 @@ def phase_overrides(
 
     Replaces transient PyPI versions of sibling MCP packages with their
     GitHub HEAD versions (or whatever revision is specified in the
-    declaring project's pyproject.toml). Always re-finalizes the
-    editable link afterwards when ``is_editable`` is True — a fresh
-    mcp-coder wheel may have been pulled in transitively and shadowed
-    the editable install.
+    declaring project's pyproject.toml). Re-finalizes the editable link
+    afterwards when ``is_editable`` is True — a fresh mcp-coder wheel may
+    have been pulled in transitively and shadowed the editable install.
+    ``config.editable`` decides how: ``"required"`` exits on failure,
+    ``"try"`` logs a failure and continues, ``"skip"`` logs that the
+    project declares no installable package and runs nothing.
 
     Skipped entirely for ``--source pypi`` (PyPI-only install) or when
     ``--skip-overrides`` is set (caller opts out of GitHub HEAD). When the
@@ -213,9 +215,19 @@ def phase_overrides(
         )
 
     if is_editable:
+        # Both messages stay at OUTPUT: Jenkins marks WARNING builds
+        # UNSTABLE, and a tolerated path is not a warning.
+        if config.editable == "skip":
+            logger.log(
+                OUTPUT,
+                "--- skipping editable install of %s: "
+                "pyproject.toml declares no installable package",
+                config.local_path,
+            )
+            return
         # The override step may have pulled a fresh mcp-coder wheel in
         # as a transitive dep, replacing the editable install. Re-link.
-        run(
+        returncode = run(
             [
                 uv_bin,
                 "pip",
@@ -226,9 +238,18 @@ def phase_overrides(
                 "--python",
                 str(py_v),
             ],
+            check=config.editable == "required",
             dry=config.check,
             retry_on=UV_TRANSIENT_SIGNATURES,
         )
+        if returncode != 0:
+            logger.log(
+                OUTPUT,
+                "--- editable install of %s failed (exit %d); continuing: "
+                "[project] has no [build-system]",
+                config.local_path,
+                returncode,
+            )
 
 
 def phase_report_versions(
