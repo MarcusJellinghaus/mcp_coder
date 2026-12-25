@@ -393,17 +393,63 @@ def _push_rejected(ns: SimpleNamespace, _mp: pytest.MonkeyPatch) -> None:
     ns.push.return_value = {"success": False, "error": "stale info"}
 
 
+def _verification_fails(ns: SimpleNamespace, _mp: pytest.MonkeyPatch) -> None:
+    ns.checks.side_effect = CheckRunError("pylint: failed to run")
+
+
+def _toolkit_load_fails(ns: SimpleNamespace, _mp: pytest.MonkeyPatch) -> None:
+    ns.binding.side_effect = ValueError("bad toolkit config")
+
+
 @pytest.mark.parametrize(
-    ("setup", "reason", "needs_human", "detail_part"),
+    ("setup", "reason", "needs_human", "detail_part", "check_problem"),
     [
-        (_preflight_fails, "rebase_failed", False, "Pre-flight failed: dirty tree"),
-        (_baseline_fails, "rebase_failed", True, "Baseline checks failed to run"),
-        (_markers_remain, "rebase_failed", True, "conflict markers remain in src/a.py"),
-        (_binary_conflict, "rebase_failed", True, "binary conflict in img.png"),
-        (_unfixed_regressions, "rebase_failed", True, "1 unfixed regression(s)"),
-        (_not_corroborated, "rebase_failed", True, "does not corroborate"),
-        (_llm_timeout, "rebase_failed", True, "LLMTimeoutError"),
-        (_push_rejected, "push_failed", False, "force-push rejected"),
+        (
+            _preflight_fails,
+            "rebase_failed",
+            False,
+            "Pre-flight failed: dirty tree",
+            None,
+        ),
+        (
+            _baseline_fails,
+            "rebase_failed",
+            True,
+            "Baseline checks failed to run",
+            "could_not_run",
+        ),
+        (
+            _verification_fails,
+            "rebase_failed",
+            True,
+            "Verification checks failed to run",
+            "could_not_run",
+        ),
+        (
+            _toolkit_load_fails,
+            "rebase_failed",
+            True,
+            "Verification checks failed to run: toolkit",
+            "could_not_run",
+        ),
+        (
+            _markers_remain,
+            "rebase_failed",
+            True,
+            "conflict markers remain in src/a.py",
+            None,
+        ),
+        (_binary_conflict, "rebase_failed", True, "binary conflict in img.png", None),
+        (
+            _unfixed_regressions,
+            "rebase_failed",
+            True,
+            "1 unfixed regression(s)",
+            "still_failing",
+        ),
+        (_not_corroborated, "rebase_failed", True, "does not corroborate", None),
+        (_llm_timeout, "rebase_failed", True, "LLMTimeoutError", None),
+        (_push_rejected, "push_failed", False, "force-push rejected", None),
     ],
 )
 def test_outcome_reason_and_detail(  # pylint: disable=too-many-arguments
@@ -414,8 +460,12 @@ def test_outcome_reason_and_detail(  # pylint: disable=too-many-arguments
     reason: str,
     needs_human: bool,
     detail_part: str,
+    check_problem: str | None,
 ) -> None:
-    """Each abort path carries a non-empty detail; only push rejection is push_failed."""
+    """Each abort path carries a non-empty detail; only push rejection is push_failed.
+
+    Only check stops (could not run, still failing) carry a ``check_problem``.
+    """
     setup(patched, monkeypatch)
 
     result = _run(tmp_path)
@@ -423,6 +473,7 @@ def test_outcome_reason_and_detail(  # pylint: disable=too-many-arguments
     assert (result.reason, result.needs_human) == (reason, needs_human)
     assert result.llm_detail
     assert detail_part in result.llm_detail
+    assert result.check_problem == check_problem
 
 
 def test_success_outcome_has_detail(patched: SimpleNamespace, tmp_path: Path) -> None:
@@ -432,6 +483,7 @@ def test_success_outcome_has_detail(patched: SimpleNamespace, tmp_path: Path) ->
     assert result.reason == "ok"
     assert result.llm_detail == "Force-pushed feature (with lease)"
     assert result.needs_human is False
+    assert result.check_problem is None
 
 
 def test_success_stats_count_no_regression_as_zero(

@@ -24,6 +24,7 @@ from mcp_coder.workflow_steps.rebase.fallback import (
     _mcp_coder_dir_problem,
     rebase_with_llm_fallback,
 )
+from mcp_coder.workflow_steps.rebase.git_only import CheckProblem
 from tests.conftest import BareRemote
 
 from .conftest import setup_git_config
@@ -37,10 +38,15 @@ def _engine(
     *,
     needs_human: bool = False,
     stats: LlmRebaseStats | None = None,
+    check_problem: CheckProblem | None = None,
 ) -> RebaseOutcome:
     """Build an outcome shaped like the one ``run_llm_rebase`` returns."""
     return RebaseOutcome(
-        reason, llm_detail=text, needs_human=needs_human, llm_stats=stats
+        reason,
+        llm_detail=text,
+        needs_human=needs_human,
+        llm_stats=stats,
+        check_problem=check_problem,
     )
 
 
@@ -370,6 +376,42 @@ def test_llm_needs_human_only_adds_llm_detail(
     result = _call(tmp_path)
 
     assert result == replace(git_only, llm_detail="binary conflict in img.png")
+    assert result.check_problem is None
+    mocks.push.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("git_only_reason", "check_problem"),
+    [
+        ("conflict", "could_not_run"),
+        ("conflict", "still_failing"),
+        ("rebase_failed", "could_not_run"),
+        ("rebase_failed", "still_failing"),
+    ],
+)
+def test_llm_check_problem_carried_with_git_only_reason(
+    tmp_path: Path,
+    mocks: SimpleNamespace,
+    git_only_reason: RebaseReason,
+    check_problem: CheckProblem,
+) -> None:
+    """A check stop of the LLM rebase keeps the git-only reason and its check problem."""
+    git_only = RebaseOutcome(git_only_reason, "main", "abc1234", ("a.py",))
+    mocks.attempt.return_value = git_only
+    mocks.run.side_effect = None
+    mocks.run.return_value = _engine(
+        "rebase_failed",
+        "1 unfixed regression(s); pre-rebase state restored",
+        needs_human=True,
+        check_problem=check_problem,
+    )
+
+    result = _call(tmp_path)
+
+    assert result.reason == git_only_reason
+    assert result.files == ("a.py",)
+    assert result.check_problem == check_problem
+    assert result.llm_detail == "1 unfixed regression(s); pre-rebase state restored"
     mocks.push.assert_not_called()
 
 

@@ -250,6 +250,7 @@ def test_baseline_check_run_error_needs_human_without_push(
     assert _verdict(result) == _NEEDS_HUMAN
     assert result.llm_detail is not None
     assert result.llm_detail.startswith("Baseline checks failed to run")
+    assert result.check_problem == "could_not_run"
     assert not any(
         r.levelno == logging.ERROR
         and r.getMessage().startswith("Verification checks failed to run")
@@ -265,7 +266,9 @@ def test_dirty_tree_before_baseline_needs_human_and_restores(
     patched.checks.side_effect = [_checked(*_REGRESSION)]
     patched.status.return_value = {**_CLEAN_STATUS, "clean": False}
 
-    assert _verdict(_run(tmp_path)) == _NEEDS_HUMAN
+    result = _run(tmp_path)
+    assert _verdict(result) == _NEEDS_HUMAN
+    assert result.check_problem is None
     assert _resets(patched) == [(tmp_path, "presha")]
     patched.push.assert_not_called()
 
@@ -277,7 +280,9 @@ def test_failed_baseline_reset_needs_human_without_push(
     patched.checks.side_effect = [_checked(*_REGRESSION)]
     patched.reset.return_value = _GIT_FAIL
 
-    assert _verdict(_run(tmp_path)) == _NEEDS_HUMAN
+    result = _run(tmp_path)
+    assert _verdict(result) == _NEEDS_HUMAN
+    assert result.check_problem is None
     patched.push.assert_not_called()
 
 

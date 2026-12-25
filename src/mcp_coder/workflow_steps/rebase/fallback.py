@@ -125,7 +125,11 @@ def rebase_with_llm_fallback(
                 branch_unchanged=False,
             )
         if not result.ok:
-            return replace(outcome, llm_detail=result.llm_detail)
+            return replace(
+                outcome,
+                llm_detail=result.llm_detail,
+                check_problem=result.check_problem,
+            )
         if not push_changes(project_dir):
             logger.warning("LLM rebase succeeded, but the plain push was rejected")
             return replace(
