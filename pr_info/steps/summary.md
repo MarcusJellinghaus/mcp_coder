@@ -87,7 +87,8 @@ Plus: label description of `status-99:merged` becomes "PR merged", and the docs 
 
 Tests modified: `tests/workflow_steps/rebase/test_check_loop.py`, `test_engine.py`,
 `test_engine_regression.py`, `test_fallback.py`, `tests/workflows/fix_conflict/test_core.py`,
-`test_phase_lines.py` (and `test_output_lines.py` only if it needs new patches to stay green).
+`test_steps.py`, `test_phase_lines.py`, `test_output_lines.py` (step 2 changes its expected
+failure message; step 4 adds patches only if a no-PR path now reaches GitHub).
 
 No new modules or packages are created.
 

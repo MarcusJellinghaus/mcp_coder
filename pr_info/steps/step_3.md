@@ -57,4 +57,8 @@ Unchanged return types.
   - `test_dirty_state_logs_merge_verdict_error` (ok outcome, always `dirty`) now sees two
     `merge_verdict` pairs: first `ok`, second `error`;
   - new: `dirty` then `clean` → both `merge_verdict` pairs `ok`, no phase with `status=error`.
+- `tests/workflows/fix_conflict/test_steps.py`:
+  - `test_merge_verdict_phase`: new case `merge_verdict(_run(), BRANCH, _OK, retry=True)` with
+    `dirty` → returns `("dirty", "still conflicting")` and the phase ends `ok`;
+  - new: `log_second_round` logs the second-round line once at OUTPUT.
 - Integration tests: none.

@@ -64,4 +64,15 @@ Unchanged return types: `verdict_for -> str | None`, `verdict_abort -> WorkflowA
   failure message starts with the verdict and contains the reason, and neither the comment's
   Verdict/Reason nor the message contains "still conflicting" or "rebase stopped on conflicts".
 - Existing cases without `check_problem` stay unchanged.
+- `tests/workflows/fix_conflict/test_steps.py`:
+  - `test_verdict_for`: add `("dirty", <outcome with check_problem="could_not_run">, "checks could not run, branch reset")`
+    and the same for `"still_failing"`;
+  - next to the `test_verdict_abort_*` tests: one test per `check_problem` value — Reason field
+    is the table's reason, the message is `"<verdict> - <reason> - <llm_detail>"`, the Files
+    label/Base/LLM rebase fields are unchanged, and neither contains "rebase stopped on conflicts".
+- `tests/workflows/fix_conflict/test_output_lines.py`:
+  `test_conflict_then_llm_failed_line_set` (real engine → fallback → verdict, the end-to-end check
+  that the new wording reaches the log message) now expects
+  `"Error: checks still fail, branch reset - checks still fail after the LLM's fixes - 1 unfixed regression(s); pre-rebase state restored"`
+  instead of `"Error: still conflicting - rebase stopped on conflicts - ..."`.
 - Integration tests: none.

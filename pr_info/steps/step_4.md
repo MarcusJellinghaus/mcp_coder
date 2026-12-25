@@ -37,7 +37,9 @@ it does not, write one line to `pr_info/.blocked.txt` and stop.
 - `steps.py` imports `PullRequestManager` from `mcp_coder.mcp_workspace_github`,
   `get_remote_branch_commit_sha` from `mcp_coder.mcp_workspace_git`, `apply_final_label` from
   `mcp_coder.workflow_utils.label_transitions`, `manager_kwargs` from
-  `mcp_coder.workflow_utils.github_target`.
+  `mcp_coder.workflow_utils.github_target`, `raise_if_rate_limited` from
+  `mcp_coder.workflow_utils.rate_limit` (a rate limit is not swallowed by the per-SHA
+  `except`, as in the label code).
 - `core.py` imports `get_latest_commit_sha` from `mcp_coder.mcp_workspace_git` (full SHA or None,
   never raises).
 - `PullRequestManager(**manager_kwargs(project_dir))`, as `poll_mergeable_state` does.
@@ -49,7 +51,9 @@ find_merged_pr:
   candidates = dict.fromkeys(s for s in [*shas, get_remote_branch_commit_sha(project_dir, branch)] if s)
   for sha in candidates:
       try: number = PullRequestManager(**manager_kwargs(project_dir)).find_merged_pr_by_head_sha(sha)
-      except Exception as exc: logger.warning("Merged-PR lookup failed for %s: %s", sha[:7], exc); continue
+      except Exception as exc:
+          raise_if_rate_limited(exc)
+          logger.warning("Merged-PR lookup failed for %s: %s", sha[:7], exc); continue
       if number: return number
   return None
 
@@ -84,6 +88,16 @@ end_as_merged:
     today;
   - no SHA available (all None) → `find_merged_pr_by_head_sha` not called, status-74;
   - `apply_final_label` returns 1 → exit 1.
+- `tests/workflows/fix_conflict/test_steps.py`:
+  - `test_merge_verdict_phase` (line 80) changes for the new required `shas` argument and the
+    3-value return: `merge_verdict(_run(), BRANCH, _OK, [SHA]) == (state, verdict, None)`;
+    new case: `state None` + merged PR found → `(None, None, 7)`, phase `ok`;
+  - `find_merged_pr`: deduplicates SHAs and skips None; adds `origin/<branch>`; first hit wins;
+    a raising lookup is skipped with a warning; a rate-limit error propagates; no SHA → no
+    `PullRequestManager` call;
+  - `end_as_merged`: issue number from the branch → `apply_final_label(PROJECT_DIR, "fixing_merge_conflict", "merged", 123)`
+    and its exit code returned; branch without number → warning, no label, 0;
+    `update_issue_labels=False` → no label, 0.
 - `tests/workflows/fix_conflict/test_phase_lines.py`: no open PR + merged found →
   `merge_verdict` ends `ok`.
 - `tests/workflows/fix_conflict/test_output_lines.py`: keep green; add patches only if a no-PR
