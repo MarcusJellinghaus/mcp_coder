@@ -431,6 +431,38 @@ def test_wc114_read_error_after_nothing_left_sends_it_once(
     assert _count(harness, "nothing-left") == 1, harness.lines()
 
 
+def test_wc114_new_member_list_after_nothing_left_waits_for_a_newer_read(
+    make_harness: MakeHarness,
+) -> None:
+    harness = make_harness()
+    set_epic(harness)
+    harness.cache.set_issue(43, [PLAN_REVIEW])
+    harness.cache.set_issue(44, [PLAN_REVIEW])
+    _start(harness)
+    harness.wait_for("EVENT: nothing-left", LONG)
+    first = _nothing_left_since(harness)
+
+    harness.cache.clock = FakeClock(harness.clock())  # no read newer than now
+    harness.cache.set_issue(44, [PLAN_REVIEW], state="closed")
+    end = harness.clock() + LONG
+    while _nothing_left_since(harness) == first:
+        assert harness.clock() < end, harness.lines()
+        harness.advance()
+    changed = _nothing_left_since(harness)
+    assert changed is not None
+    run_for(harness, 5 * timedelta(minutes=1))
+    assert _events(harness) == [event("nothing-left 43,44")]
+
+    harness.cache.clock = harness.clock
+    end = harness.clock() + LONG
+    while _events(harness)[-1] != event("nothing-left 43"):
+        assert harness.clock() < end, harness.lines()
+        harness.advance()
+
+    assert harness.clock() - changed >= NOTHING_LEFT_HOLD
+    assert _events(harness)[-1] == event("nothing-left 43")
+
+
 def test_wc100_jenkins_down_at_start_still_gives_decisions_and_status(
     make_harness: MakeHarness,
 ) -> None:

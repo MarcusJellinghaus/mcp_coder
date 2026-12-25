@@ -144,7 +144,9 @@ class EpicWatch(Watch):  # pylint: disable=too-many-instance-attributes
         self._status_text: str | None = None
         """The text of the last written ``status.md``."""
         self._nothing_left_since: datetime | None = None
-        """When the plan first showed nothing left in the current spell; ``None``: work pending."""
+        """When the plan first showed ``_nothing_left_state``; ``None``: work pending."""
+        self._nothing_left_state: tuple[object, ...] | None = None
+        """The last waiting state the plan showed; ``None``: work pending."""
 
     # ------------------------------------------------------------------ step
 
@@ -484,8 +486,8 @@ class EpicWatch(Watch):  # pylint: disable=too-many-instance-attributes
 
         A key without a pending decision (held, moved on) is cleared, so its
         return fires again; ``nothing-left`` is kept under the epic's key and
-        is pending once ``_nothing_left_confirmed`` and stays so while nothing
-        is left.
+        is pending once ``_nothing_left_confirmed`` and stays so while its
+        state (members, outside blockers) holds; a new state is held again.
         """
         prs: dict[IssueKey, PrCell] = {}
         for row in snapshot.rows:
@@ -502,19 +504,23 @@ class EpicWatch(Watch):  # pylint: disable=too-many-instance-attributes
             self._labels,
         )
         pending = [(d, self._entry(d.key)) for d in result.decisions]
-        if result.waiting is None:
-            self._nothing_left_since = None
-        elif self._nothing_left_since is None:
-            self._nothing_left_since = out.now
-        # The hold gates only the first send: a later read error must not
-        # clear the sent state, or the next good read sends it again.
-        if result.waiting is not None and (
-            self._sent.get(self._epic) is not None
-            or self._nothing_left_confirmed(snapshot, out.now)
+        state = None if result.waiting is None else (NOTHING_LEFT, *result.waiting)
+        if state != self._nothing_left_state:
+            # A new waiting state (other members) restarts the hold.
+            self._nothing_left_state = state
+            self._nothing_left_since = None if state is None else out.now
+        # The state already sent skips the hold: a later read error must not
+        # clear it, or the next good read sends it again.
+        if (
+            result.waiting is not None
+            and state is not None
+            and (
+                self._sent.get(self._epic) == state
+                or self._nothing_left_confirmed(snapshot, out.now)
+            )
         ):
             members, outside = result.waiting
             detail = f"(outside: {','.join(outside)})" if outside else ""
-            state = (NOTHING_LEFT, *result.waiting)
             pending.append(
                 (
                     Decision(NOTHING_LEFT, self._epic, detail, state),
