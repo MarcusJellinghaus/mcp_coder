@@ -230,7 +230,7 @@ Restart runs only for sessions the assessment decided to restart. Unknown issue 
 2. If status-04/07:
    a. Get linked branch from GitHub API
    b. If no linked branch or the lookup failed → skip: `No branch`; if the lookup is ambiguous → skip: `Multi-branch`
-   c. Dirty folders never get here: the assessment skips them (`!! dirty`, see [Session States](#session-states))
+   c. Check the folder is clean. The assessment already skips dirty folders (`!! dirty`, see [Session States](#session-states)), so this fails only when the folder became dirty after the assessment → skip: `Dirty`
    d. git checkout <linked_branch>
    e. git pull
    f. If checkout or pull fails → skip: `Git error`
@@ -245,6 +245,7 @@ A skipped restart names one reason. It appears in the log, in the hub (after a r
 - `No branch`: the status needs a linked branch (`requires_branch` in `labels.json`), and no linked branch was found or the lookup failed
 - `Multi-branch`: the lookup is ambiguous. Three causes: several linked branches, several open PRs, or several branch names matching the issue number. Removing a link helps only for the first
 - `Git error`: fetch, checkout or pull failed
+- `Dirty` (shown as `branch check: Dirty`): rare; the folder became dirty after the assessment, which skips dirty folders before restart
 - `issue data missing`
 - `repo … not in config`
 - `workspace file missing`
