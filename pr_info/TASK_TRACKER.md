@@ -23,6 +23,39 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ## Tasks
 
-<!-- Tasks populated from pr_info/steps/ by prepare_task_tracker -->
+### Step 1: `LinkIndex.closed_groups` — the closed-issue → group map
+
+See [step_1.md](./steps/step_1.md).
+
+- [ ] Implementation (tests + production code)
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared
+
+### Step 2: the grouper places closed rows by `closed_groups`
+
+See [step_2.md](./steps/step_2.md).
+
+- [ ] Implementation (tests + production code)
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared
+
+### Step 3: a collapsed closed-epic group stays collapsed
+
+See [step_3.md](./steps/step_3.md). The new tests carry `hub_ui_integration`; run `tests/hub/ui/test_expansion.py` with that marker.
+
+- [ ] Implementation (tests + production code)
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared
+
+### Step 4: docs
+
+See [step_4.md](./steps/step_4.md).
+
+- [ ] Implementation (docs)
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared
 
 ## Pull Request
+
+- [ ] PR review: review the full branch diff against the base branch and fix findings
+- [ ] PR summary prepared
