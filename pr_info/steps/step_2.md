@@ -64,6 +64,8 @@ Accepted: `list[tuple[str, Path, str | None]]`, argument order. Rejected unchang
   lookup keeps the explicit URL for a non-git dir):
   - `url=https://github.com/Owner/Repo.git` → `"Owner/Repo"`
   - `url=git@github.com:owner/repo.git` → `"owner/repo"`
+  - `url=https://user:token@github.com/o/r.git` → `"o/r"` (the raw URL with credentials
+    is never returned)
   - unparseable `url=` (e.g. `ssh://host/x`) → accepted, third element `None`, no exception
 - New printer tests: returns the accepted list; returns `[]` when the lookup raises.
 
