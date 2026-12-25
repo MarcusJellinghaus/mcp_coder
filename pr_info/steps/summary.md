@@ -42,13 +42,15 @@ Every closed cached issue gets a group by the first rule that matches:
   - `_closed_links(...)`: per closed cached issue, the smallest open cached
     issue directly linked by blocked-by, from both directions (the closed
     issue's own `blocked_by`, and the `blocked_by` of open issues naming it).
-  - `_closed_groups(...)`: per closed issue, a walk up its chain of closed
-    parents. It stops at an open parent (rule 1), at a missing or uncached
-    parent (rules 3/4 for the issue reached), or at a parent already seen on
-    this walk (a loop). On a loop the result is that parent's own key, which
-    gives loop members their own key and the issues hanging off a loop the
-    key of the loop member they reach. Each walk visits only the issue's
-    closed ancestors (no scan over all issues per closed issue), and the
+  - `_loop_members(...)`: one linear pass that finds the cached issues on a
+    `parent` loop, open or closed, so a loop that closes through an open
+    issue is found too.
+  - `_closed_groups(...)`: a closed loop member skips rules 1 and 2 (and,
+    being a parent, rule 3) and keeps its own key. Any other closed issue
+    walks up its chain of closed parents. The walk stops at a closed loop
+    member (its own key), at an open parent (rule 1), or at a missing or
+    uncached parent (rules 3/4 for the issue reached). Each walk visits only
+    the issue's ancestors (no scan over all issues per closed issue), and the
     result does not depend on issue order.
 - **Grouper** (`hub/core/groups.py`, `WorkGroupGrouper.group`): a row's group
   is `components`, then `closed_groups`, then its own key. Closed **rows** are
@@ -71,7 +73,7 @@ Modified:
 
 - `src/mcp_coder/hub/core/model.py`: `LinkIndex.closed_groups` + docstring
 - `src/mcp_coder/hub/core/links.py`: `_parent_key`, `_closed_links`,
-  `_closed_groups`; `_children` uses `_parent_key`; `build_work_groups` fills
+  `_loop_members`, `_closed_groups`; `_children` uses `_parent_key`; `build_work_groups` fills
   `closed_groups` + docstring
 - `src/mcp_coder/hub/core/groups.py`: `WorkGroupGrouper.group` + docstring
 - `src/mcp_coder/hub/ui/expansion.py`: `prune_collapsed` + module/func docstring

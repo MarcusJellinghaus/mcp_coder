@@ -41,6 +41,12 @@ def _closed_links(
 ) -> dict[IssueKey, IssueKey]:
     """Return each closed cached issue's smallest open cached issue linked by blocked-by, either direction."""
 
+def _loop_members(
+    issues: Mapping[IssueKey, IssueData],
+    parent_of: Mapping[IssueKey, IssueKey],
+) -> frozenset[IssueKey]:
+    """Return the cached issues on a ``parent`` loop, open or closed."""
+
 def _closed_groups(
     issues: Mapping[IssueKey, IssueData],
     nodes: frozenset[IssueKey],
@@ -77,23 +83,37 @@ and not in `nodes` → link(closed=ref key, open=key). For each cached key not i
 `nodes`, each own `blocked_by` ref whose key is in `nodes` → link(closed=key,
 open=ref key). `link` keeps `min(existing, new)`.
 
+`_loop_members`: one pass over the cached issues. Follow `parent_of` from each
+unvisited issue, keeping the current path; stop at a missing or uncached
+parent or at an issue visited earlier. Reaching an issue on the current path
+marks that issue and every later one on the path as loop members. Every issue
+is followed once, so the pass is linear, and the set does not depend on issue
+order. A `seen` set inside the per-issue walk can't do this job: a loop that
+closes through an open issue (closed 1 `parent=2`, open 2 `parent=1`) reaches
+the open parent, and so rule 1, before the walk comes back to 1.
+
 `_closed_groups`:
 
 ```
 parents = frozenset(parent_of.values())          # issues that are someone's parent
+loops = _loop_members(issues, parent_of)
 fallback(k) = k if k in parents else components[linked[k]] if k in linked else k
-resolve(start): seen = {start}; key = start
+resolve(start):
+  if start in loops: return fallback(start)                    # loop: skip rules 1 and 2
+  key = start
   loop: p = parent_of.get(key)
     if p is None or p not in issues: return fallback(key)     # rules 3/4
+    if p in loops and p not in nodes: return p                  # closed loop member: own key
     if p in nodes: return components[p]                         # rule 1
-    if p in seen: return p                                      # parent loop → own key
-    seen.add(p); key = p                                        # rule 2
+    key = p                                                     # rule 2
 return {k: resolve(k) for k in issues if k not in nodes}
 ```
 
-Add a comment at the loop return: a loop member walks back to itself, and an
-issue hanging off a loop stops at the first loop member, which keeps its own
-key (it is a parent, so rule 3 does not apply to it).
+Add a comment at the loop checks: a loop member skips rules 1 and 2 and, being
+a parent, rule 3, so it keeps its own key; an issue hanging off a loop takes
+the group of the first loop member it reaches (its own key when closed, its
+work group when open). A walk from an issue off a loop ends at the latest
+when it enters a loop, so it needs no `seen` set.
 
 ## DATA
 
@@ -119,9 +139,10 @@ New `tests/hub/core/test_links_closed.py`, using the `build` style of
 - `blocked_by_own`: closed 2 `blocked_by=[ref(5)]`, open 5 → `2 → 5`
 - `blocked_by_from_open`: open 5 `blocked_by=[ref(2, "closed")]`, closed 2 →
   `2 → 5`
-- `several_matches`: open epic 4 with open 5 `parent=4`; open 5 and open 7 both
-  `blocked_by=[ref(2, "closed")]`; closed 2 → `2 → 4` (smallest key 5 wins,
-  its group is 4)
+- `several_matches`: issues in this order: open 7, open epic 9, open 5
+  `parent=9`, closed 2; open 7 and open 5 both `blocked_by=[ref(2, "closed")]`
+  → `2 → 9` (the smallest linked key 5 wins, its group is 9; the smallest
+  group key would give 7, and so would the first link found)
 - `no_link`: closed 2 → `2 → 2`
 - `parent_other_case`: open 1, closed 2 `parent=("Owner/Repo", 1)` → `2 → 1`
 
@@ -130,6 +151,11 @@ Separate tests:
 - parent loop: closed 1 `parent=2`, closed 2 `parent=1`, closed 3 `parent=2`,
   1 also `blocked_by=[ref(9)]` with open 9 → `{1: 1, 2: 2, 3: 2}`; built once
   in this order and once reversed, same result.
+- parent loop through an open issue: closed 1 `parent=2`, open 2 `parent=1`,
+  closed 3 `parent=1`, 1 also `blocked_by=[ref(9)]` with open 9 →
+  `{1: 1, 3: 1}` (1 skips rule 1 although its parent 2 is open, and skips
+  rule 3 as a parent; 3 takes the group 1 resolves to); built once in this
+  order and once reversed, same result.
 - existing fields unchanged: an index built with closed issues covering the
   rules has no closed key in `components`, `headers`, `blocking`,
   `open_blockers`, `work_order` (run `build_work_order` too) or
