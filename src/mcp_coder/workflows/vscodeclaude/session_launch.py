@@ -14,9 +14,11 @@ from ...mcp_workspace_github import (
     IssueManager,
 )
 from ...utils.pyproject_config import (
+    ExtrasOutcome,
     get_github_install_config,
     get_install_extras,
     get_post_install_checks,
+    get_python_install_defaults,
 )
 from ...utils.setup_config import load_setup_config
 from ...utils.subprocess_runner import launch_process
@@ -62,6 +64,17 @@ _SETUP_COMMAND_KEYS: dict[str, tuple[str, ...]] = {
     "Windows": ("setup_commands_windows",),
     "Linux": ("setup_commands_linux",),
     "Darwin": ("setup_commands_macos", "setup_commands_linux"),
+}
+
+# One %s: the pyproject.toml path. Keyed by what setup does without declared extras.
+_NO_EXTRAS_WARNINGS: dict[ExtrasOutcome, str] = {
+    "dev": "%s declares no [tool.mcp-coder.install] extras; "
+    "setup installs the 'dev' extra",
+    "none": "%s declares no [tool.mcp-coder.install] extras and defines no "
+    "'dev' extra; setup runs plain `uv sync`",
+    "dev_fails": "%s declares no [tool.mcp-coder.install] extras and has no "
+    "[project] table; setup will fail on `uv sync --extra dev`, "
+    "so declare the extras",
 }
 
 __all__ = [
@@ -120,6 +133,7 @@ def _warn_python_policy(folder_path: Path) -> None:
 
     try:
         declared_extras = get_install_extras(folder_path, strict=True)
+        defaults = get_python_install_defaults(folder_path)
         github_config = get_github_install_config(folder_path)
         get_post_install_checks(folder_path, strict=True)
     except ValueError as exc:
@@ -134,10 +148,7 @@ def _warn_python_policy(folder_path: Path) -> None:
         )
     else:
         if declared_extras is None:
-            logger.warning(
-                "%s declares no [tool.mcp-coder.install] extras; falling back to 'dev'",
-                pyproject,
-            )
+            logger.warning(_NO_EXTRAS_WARNINGS[defaults.extras_outcome], pyproject)
         if not github_config.packages and not github_config.packages_no_deps:
             logger.warning(
                 "%s declares no [tool.mcp-coder.install-from-github] packages; "

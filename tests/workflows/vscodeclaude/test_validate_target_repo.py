@@ -108,7 +108,7 @@ class TestWarnOnlyRows:
     def test_no_extras_declared(
         self, tmp_path: Path, caplog: pytest.LogCaptureFixture
     ) -> None:
-        """A missing extras key warns about the 'dev' fallback."""
+        """No extras and no package: setup runs plain `uv sync`."""
         _make_compliant_repo(tmp_path)
         (tmp_path / "pyproject.toml").write_text(
             '[tool.mcp-coder.install-from-github]\npackages = ["mcp-tools-py"]\n',
@@ -120,8 +120,48 @@ class TestWarnOnlyRows:
 
         messages = _warnings(caplog)
         assert len(messages) == 1
-        assert "extras" in messages[0]
-        assert "dev" in messages[0]
+        assert "declares no [tool.mcp-coder.install] extras" in messages[0]
+        assert "plain `uv sync`" in messages[0]
+
+    def test_no_extras_declared_with_dev_extra(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """A [project] offering a dev extra: setup installs the 'dev' extra."""
+        _make_compliant_repo(tmp_path)
+        (tmp_path / "pyproject.toml").write_text(
+            '[project]\nname = "demo"\nversion = "0.1"\n\n'
+            '[project.optional-dependencies]\ndev = ["pytest"]\n\n'
+            '[tool.mcp-coder.install-from-github]\npackages = ["mcp-tools-py"]\n',
+            encoding="utf-8",
+        )
+
+        with caplog.at_level(logging.WARNING, logger=_LOGGER_NAME):
+            validate_target_repo(tmp_path)
+
+        messages = _warnings(caplog)
+        assert len(messages) == 1
+        assert "declares no [tool.mcp-coder.install] extras" in messages[0]
+        assert "setup installs the 'dev' extra" in messages[0]
+
+    def test_no_extras_declared_packaged_without_project(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """A package without [project] metadata: setup will fail, declare extras."""
+        _make_compliant_repo(tmp_path)
+        (tmp_path / "pyproject.toml").write_text(
+            '[build-system]\nrequires = ["setuptools"]\n\n'
+            '[tool.mcp-coder.install-from-github]\npackages = ["mcp-tools-py"]\n',
+            encoding="utf-8",
+        )
+
+        with caplog.at_level(logging.WARNING, logger=_LOGGER_NAME):
+            validate_target_repo(tmp_path)
+
+        messages = _warnings(caplog)
+        assert len(messages) == 1
+        assert "declares no [tool.mcp-coder.install] extras" in messages[0]
+        assert "setup will fail" in messages[0]
+        assert "declare the extras" in messages[0]
 
     def test_no_github_install_section(
         self, tmp_path: Path, caplog: pytest.LogCaptureFixture
