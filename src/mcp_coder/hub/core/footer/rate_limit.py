@@ -9,14 +9,14 @@ from __future__ import annotations
 from datetime import datetime
 
 from mcp_coder.mcp_workspace_github import RateLimitStatus
-
-from ..model import Attention, FooterItem, HubSnapshot
-from ..rate_budget import (
+from mcp_coder.workflow_utils.rate_budget import (
     COUNTED_RESOURCES,
     lowest_ratio,
-    snapshot_status,
     stretch_factor,
 )
+
+from ..model import Attention, FooterItem, HubSnapshot
+from ..rate_budget import snapshot_status
 from ..sources.issue_cache import IssueCacheSource
 from .base import FooterSegment, hhmm
 

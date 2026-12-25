@@ -1,4 +1,4 @@
-"""Tests for hub.core.rate_budget: budget tiers, interval policy."""
+"""Tests for hub.core.rate_budget: the ``RATE_LIMIT`` fact and the interval policy."""
 
 from __future__ import annotations
 
@@ -11,9 +11,7 @@ from mcp_coder.hub.core.model import Fact, HubSnapshot
 from mcp_coder.hub.core.rate_budget import (
     RATE_LIMIT,
     BudgetIntervalPolicy,
-    lowest_ratio,
     snapshot_status,
-    stretch_factor,
 )
 from mcp_coder.hub.core.scheduler import current_intervals
 from mcp_coder.mcp_workspace_github import RateLimitStatus
@@ -36,72 +34,6 @@ def _snapshot(status: Mapping[str, RateLimitStatus] | None) -> HubSnapshot:
     if status is None:
         return make_snapshot()
     return make_snapshot(global_facts={RATE_LIMIT: Fact(status, NOW)})
-
-
-@pytest.mark.parametrize(
-    ("remaining", "expected"),
-    [
-        (2500, 1.0),
-        (2499, 2.0),
-        (1500, 2.0),
-        (1000, 2.0),
-        (999, 4.0),
-        (500, 4.0),
-        (250, 4.0),
-        (249, None),
-        (100, None),
-    ],
-)
-def test_stretch_factor_tiers(remaining: int, expected: float | None) -> None:
-    assert stretch_factor({"core": _status(remaining)}, NOW) == expected
-
-
-@pytest.mark.parametrize(
-    "reset_at", [NOW, NOW - timedelta(minutes=1)], ids=["reset-now", "reset-past"]
-)
-def test_expired_record_counts_as_full_budget(reset_at: datetime) -> None:
-    assert stretch_factor({"core": _status(100, reset_at=reset_at)}, NOW) == 1.0
-
-
-@pytest.mark.parametrize(
-    "status",
-    [None, {}, {"core": _status(0, limit=0)}],
-    ids=["none", "empty", "limit-zero"],
-)
-def test_unknown_budget_keeps_interval(
-    status: Mapping[str, RateLimitStatus] | None,
-) -> None:
-    assert stretch_factor(status, NOW) == 1.0
-    assert lowest_ratio(status, NOW) is None
-
-
-def test_unknown_resource_is_ignored() -> None:
-    status = {"core": _status(0, limit=0), "graphql": _status(500)}
-
-    assert stretch_factor(status, NOW) == 4.0
-
-
-def test_lowest_ratio_decides() -> None:
-    status = {"core": _status(1500), "graphql": _status(500)}
-
-    low = lowest_ratio(status, NOW)
-
-    assert low is not None
-    assert low[0] == "graphql"
-    assert stretch_factor(status, NOW) == 4.0
-
-
-def test_expired_resource_counts_as_full() -> None:
-    status = {
-        "core": _status(50, reset_at=NOW - timedelta(seconds=1)),
-        "graphql": _status(1500),
-    }
-
-    low = lowest_ratio(status, NOW)
-
-    assert low is not None
-    assert low[0] == "graphql"
-    assert stretch_factor(status, NOW) == 2.0
 
 
 def test_snapshot_status_reads_fact() -> None:
