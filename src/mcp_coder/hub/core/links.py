@@ -281,24 +281,40 @@ def _closed_groups(
             return components[linked[key]]
         return key
 
+    resolved: dict[IssueKey, GroupKey] = {}
+
     def resolve(start: IssueKey) -> GroupKey:
         # A loop member skips rules 1 and 2 and, being a parent, rule 3, so it
         # keeps its own key. An issue hanging off a loop takes the group of
         # the first loop member it reaches (its own key when closed, its work
         # group when open), so a walk ends at the latest when it enters a loop
-        # and needs no ``seen`` set.
+        # and needs no ``seen`` set. Every closed issue on a walk resolves to
+        # the walk's result, so all of them are stored in ``resolved`` and a
+        # later walk stops at the first stored ancestor: each issue is walked
+        # once.
         if start in loops:
             return fallback(start)
+        path: list[IssueKey] = []
         key = start
         while True:
+            if key in resolved:
+                group = resolved[key]
+                break
+            path.append(key)
             parent = parent_of.get(key)
             if parent is None or parent not in issues:
-                return fallback(key)
+                group = fallback(key)
+                break
             if parent in loops and parent not in nodes:
-                return parent
+                group = parent
+                break
             if parent in nodes:
-                return components[parent]
+                group = components[parent]
+                break
             key = parent
+        for walked in path:
+            resolved[walked] = group
+        return group
 
     return {key: resolve(key) for key in issues if key not in nodes}
 

@@ -113,6 +113,26 @@ def test_closed_groups(items: list[Item], expected: dict[IssueKey, GroupKey]) ->
     assert links.closed_groups == expected
 
 
+@pytest.mark.parametrize("top_state", ["open", "closed"])
+def test_closed_parent_chain_maps_every_issue_in_any_order(top_state: str) -> None:
+    # 2..6 is a closed chain below 1, 7 branches off 4; 8 (uncached parent,
+    # blocked by open 20) is a closed epic, so 8 and 9 keep 8's key.
+    items = [
+        issue(R, 1, state=top_state),
+        *(issue(R, n, state="closed", parent=(R, n - 1)) for n in range(2, 7)),
+        issue(R, 7, state="closed", parent=(R, 4)),
+        issue(R, 8, state="closed", parent=(R, 99), blocked_by=[ref(R, 20)]),
+        issue(R, 9, state="closed", parent=(R, 8)),
+        issue(R, 20),
+    ]
+    chain: dict[IssueKey, GroupKey] = {(R, n): (R, 1) for n in range(2, 8)}
+    if top_state == "closed":
+        chain[(R, 1)] = (R, 1)
+    expected = {**chain, (R, 8): (R, 8), (R, 9): (R, 8)}
+    assert build(*items).closed_groups == expected
+    assert build(*reversed(items)).closed_groups == expected
+
+
 def test_parent_loop_members_keep_own_key() -> None:
     items = [
         issue(R, 1, state="closed", parent=(R, 2), blocked_by=[ref(R, 9)]),
