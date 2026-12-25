@@ -90,6 +90,8 @@ def reopen_refusal(
         if blockers:
             return f"on hold: blocked by {', '.join(blockers)}"
         return "on hold: blocked by an open issue"
+    if state.no_status_label:
+        return "no status label"
     return None
 
 

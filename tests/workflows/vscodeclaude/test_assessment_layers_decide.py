@@ -15,8 +15,10 @@ from mcp_coder.workflow_utils.issue_helpers import BLOCKED_BY_DEPENDENCY
 from mcp_coder.workflows.vscodeclaude.assessment_layers import (
     CONFIRMING_REASON,
     INACTIVE_CONFIRM_SECONDS,
+    NO_STATUS_LABEL_REASON,
     NO_WINDOW_REASON,
     UNKNOWN_FACTS_REASON,
+    IssueFacts,
     assess_issue_state,
     assess_session,
     decide,
@@ -282,6 +284,74 @@ class TestDecide:
         assert "title" in decision.reason
 
 
+_NO_STATUS = replace(make_eligible_state(), no_status_label=True)
+
+
+class TestDecideNoStatusLabel:
+    """A RESTART for an issue without any status label becomes a SKIP."""
+
+    def test_confirmed_inactive_clean_skips(self) -> None:
+        decision = decide(make_inactive(), _NO_STATUS, NO_FLIP, "Clean", False)
+        assert decision.action == SessionAction.SKIP
+        assert decision.reason == NO_STATUS_LABEL_REASON
+        assert decision.destructive is False
+
+    def test_comes_before_the_time_guard(self) -> None:
+        decision = decide(
+            make_inactive(), _NO_STATUS, make_transition(None), "Clean", False
+        )
+        assert decision.action == SessionAction.SKIP
+        assert decision.reason == NO_STATUS_LABEL_REASON
+
+    def test_user_requested_still_skips(self) -> None:
+        decision = decide(
+            make_inactive(),
+            _NO_STATUS,
+            make_transition(None),
+            "Clean",
+            False,
+            user_requested=True,
+        )
+        assert decision.action == SessionAction.SKIP
+        assert decision.reason == NO_STATUS_LABEL_REASON
+
+    def test_dependency_blocked_holds_once_the_guard_passes(self) -> None:
+        state = replace(_NO_STATUS, dependency_blocked=True)
+        waiting = decide(make_inactive(), state, make_transition(None), "Clean", False)
+        assert waiting.action == SessionAction.SKIP
+        assert waiting.reason == CONFIRMING_REASON
+        decision = decide(make_inactive(), state, NO_FLIP, "Clean", False)
+        assert decision.action == SessionAction.HOLD
+        assert decision.reason == BLOCKED_BY_DEPENDENCY
+
+    @pytest.mark.parametrize(
+        "facts",
+        [
+            make_issue_facts(is_closed=True),
+            make_issue_facts(is_blocked=True, blocked_label="wait"),
+        ],
+        ids=["closed", "label-blocked"],
+    )
+    def test_delete_stays_delete(self, facts: IssueFacts) -> None:
+        state = replace(assess_issue_state(facts), no_status_label=True)
+        decision = decide(make_inactive(), state, NO_FLIP, "Clean", False)
+        assert decision.action == SessionAction.DELETE
+        assert decision.destructive is True
+
+    def test_unknown_wins(self) -> None:
+        state = replace(_NO_STATUS, unknown=True)
+        decision = decide(make_inactive(), state, NO_FLIP, "Clean", False)
+        assert decision.action == SessionAction.SKIP
+        assert decision.reason == UNKNOWN_FACTS_REASON
+
+    def test_decision_after_wait_skips(self) -> None:
+        decision = decision_after_wait(
+            _closed_session(eligible=True, no_status_label=True)
+        )
+        assert decision.action == SessionAction.SKIP
+        assert decision.reason == NO_STATUS_LABEL_REASON
+
+
 class TestDestructiveInvariant:
     """No Decision is destructive unless git_status is Clean OR directory_empty."""
 
@@ -315,6 +385,7 @@ def _closed_session(
     eligible: bool = False,
     unknown: bool = False,
     dependency_blocked: bool = False,
+    no_status_label: bool = False,
     inactive_seconds: float | None = None,
 ) -> SessionAssessment:
     """A closed session: past grace, no title match, folder present."""
@@ -329,6 +400,8 @@ def _closed_session(
         facts = replace(facts, unknown=True)
     if dependency_blocked:
         facts = replace(facts, dependency_blocked=True)
+    if no_status_label:
+        facts = replace(facts, no_status_label=True)
     return assess_session(
         folder="C:/work/issue-42",
         signals=signals,

@@ -1,13 +1,13 @@
 """Tests for the IO-boundary IssueFacts producer (``_issue_facts``).
 
-Cached issue data -> frozen IssueFacts. Mirrors ``get_stale_sessions``
+Loaded issue data -> frozen IssueFacts. Mirrors ``get_stale_sessions``
 eligibility incl. the staleness short-circuit (closed/blocked/unassigned/
-ineligible never reach ``is_session_stale``) and the individual-issue API
-fallback when the issue is missing from the cache.
+ineligible never reach ``is_session_stale``). The individual-issue API
+fallback for an issue missing from the cache lives in ``_known_issue``.
 """
 
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import pytest
 
@@ -16,6 +16,10 @@ from mcp_coder.mcp_workspace_github import IssueData
 from mcp_coder.workflows.vscodeclaude.assessment import (
     _issue_facts as _produce_issue_facts,
 )
+from mcp_coder.workflows.vscodeclaude.assessment import (
+    _known_issue,
+    build_assessments,
+)
 from mcp_coder.workflows.vscodeclaude.assessment_layers import (
     IssueFacts,
     assess_issue_state,
@@ -23,12 +27,21 @@ from mcp_coder.workflows.vscodeclaude.assessment_layers import (
 )
 from mcp_coder.workflows.vscodeclaude.types import SessionAction, VSCodeClaudeSession
 from tests.github_factories import BLOCKER_CASES, make_issue_data
-from tests.workflows.vscodeclaude.conftest import NO_FLIP, make_inactive, make_session
+from tests.workflows.vscodeclaude.conftest import (
+    NO_FLIP,
+    make_inactive,
+    make_session,
+    make_signals,
+)
 
 _STALE = "mcp_coder.workflows.vscodeclaude.assessment.is_session_stale"
 _GET_ALL = "mcp_coder.workflows.vscodeclaude.assessment.get_all_cached_issues"
 _ISSUE_MANAGER = "mcp_coder.workflows.vscodeclaude.assessment.IssueManager"
 _REPO_ID = "mcp_coder.workflows.vscodeclaude.assessment.RepoIdentifier"
+_SNAP = "mcp_coder.workflows.vscodeclaude.assessment.capture_detection_snapshot"
+_GATHER = "mcp_coder.workflows.vscodeclaude.assessment.gather_signals"
+_GIT_STATUS = "mcp_coder.workflows.vscodeclaude.assessment.get_folder_git_state"
+_USERNAME = "mcp_coder.workflows.vscodeclaude.assessment.get_github_username"
 
 
 def _make_issue(
@@ -50,11 +63,11 @@ def _make_issue(
 
 
 class TestIssueFacts:
-    """The IO-boundary producer: cached issue data -> frozen IssueFacts.
+    """The IO-boundary producer: loaded issue data -> frozen IssueFacts.
 
     Mirrors ``get_stale_sessions`` eligibility incl. the staleness short-circuit
-    (closed/blocked/unassigned/ineligible never reach ``is_session_stale``) and
-    the individual-issue API fallback when the issue is missing from the cache.
+    (closed/blocked/unassigned/ineligible never reach ``is_session_stale``); a
+    failed individual-issue fallback gives unknown facts.
     """
 
     @patch(_STALE)
@@ -64,9 +77,9 @@ class TestIssueFacts:
         facts = _produce_issue_facts(
             make_session(),
             issue,
+            {42: issue},
             github_username="testuser",
             labels=load_label_catalogue(),
-            cached_for_stale_check={42: issue},
         )
         assert facts.is_closed is True
         assert facts.is_stale is False
@@ -79,9 +92,9 @@ class TestIssueFacts:
         facts = _produce_issue_facts(
             make_session(),
             issue,
+            {42: issue},
             github_username="testuser",
             labels=load_label_catalogue(),
-            cached_for_stale_check={42: issue},
         )
         assert facts.is_blocked is True
         assert facts.is_stale is False
@@ -94,9 +107,9 @@ class TestIssueFacts:
         facts = _produce_issue_facts(
             make_session(),
             issue,
+            {42: issue},
             github_username="testuser",
             labels=load_label_catalogue(),
-            cached_for_stale_check={42: issue},
         )
         assert facts.is_ineligible is True
         assert facts.is_stale is False
@@ -109,9 +122,9 @@ class TestIssueFacts:
         facts = _produce_issue_facts(
             make_session(),
             issue,
+            {42: issue},
             github_username="testuser",
             labels=load_label_catalogue(),
-            cached_for_stale_check={42: issue},
         )
         assert facts.is_unassigned is True
         assert facts.is_stale is False
@@ -124,9 +137,9 @@ class TestIssueFacts:
         facts = _produce_issue_facts(
             make_session(),
             issue,
+            {42: issue},
             github_username="testuser",
             labels=load_label_catalogue(),
-            cached_for_stale_check={42: issue},
         )
         mock_stale.assert_called_once()  # type: ignore[attr-defined]
         assert facts.is_stale is True
@@ -139,9 +152,9 @@ class TestIssueFacts:
         facts = _produce_issue_facts(
             make_session(),
             issue,
+            {42: issue},
             github_username="testuser",
             labels=load_label_catalogue(),
-            cached_for_stale_check={42: issue},
         )
         mock_stale.assert_called_once()  # type: ignore[attr-defined]
         assert facts.is_stale is False
@@ -154,61 +167,49 @@ class TestIssueFacts:
             stale_target="status-07:code-review",
         )
 
-    @patch(_STALE, return_value=False)
     @patch(_REPO_ID)
     @patch(_ISSUE_MANAGER)
     @patch(_GET_ALL)
     def test_missing_from_cache_triggers_fallback(
         self,
-        mock_get_all: object,
+        mock_get_all: Mock,
         mock_issue_manager: object,
         mock_repo_id: object,
-        mock_stale: object,
     ) -> None:
         """Issue missing from cache -> individual-issue API fallback is invoked."""
         issue = _make_issue(labels=["status-07:code-review"], assignees=["testuser"])
-        mock_get_all.return_value = [issue]  # type: ignore[attr-defined]
-        facts = _produce_issue_facts(
-            make_session(),
-            None,
-            github_username="testuser",
-            labels=load_label_catalogue(),
-            cached_for_stale_check=None,
-        )
-        mock_get_all.assert_called_once()  # type: ignore[attr-defined]
-        _, kwargs = mock_get_all.call_args  # type: ignore[attr-defined]
+        mock_get_all.return_value = [issue]
+        found = _known_issue(make_session(), {"owner/repo": {}}, fetch_missing=True)
+        mock_get_all.assert_called_once()
+        _, kwargs = mock_get_all.call_args
         assert kwargs["additional_issues"] == [42]
-        # The fetched issue flows through into the facts.
-        assert facts.is_closed is False
-        assert facts.stale_target == "status-07:code-review"
+        # The fetched issue flows through.
+        assert found == (issue, {42: issue})
 
-    @patch(_STALE, return_value=False)
+    @patch(_GIT_STATUS, return_value=("Clean", None))
+    @patch(_GATHER, return_value=make_signals(folder_exists=True))
+    @patch(_SNAP)
+    @patch(_USERNAME, return_value="testuser")
     @patch(_REPO_ID)
     @patch(_ISSUE_MANAGER)
     @patch(_GET_ALL, side_effect=RuntimeError("network down"))
-    def test_fallback_failure_leaves_facts_clear(
+    def test_fallback_failure_gives_unknown_facts(
         self,
         mock_get_all: object,
         mock_issue_manager: object,
         mock_repo_id: object,
-        mock_stale: object,
+        mock_username: object,
+        mock_snap: object,
+        mock_gather: object,
+        mock_git: object,
     ) -> None:
-        """A failed fallback skips eligibility checks (all flags default False)."""
-        facts = _produce_issue_facts(
-            make_session(),
-            None,
-            github_username="testuser",
-            labels=load_label_catalogue(),
-            cached_for_stale_check=None,
-        )
-        assert facts == IssueFacts(
-            is_closed=False,
-            is_stale=False,
-            is_blocked=False,
-            is_unassigned=False,
-            is_ineligible=False,
-            stale_target=None,
-        )
+        """A failed fallback gives unknown facts, never all-clear ones."""
+        session = make_session()
+        result = build_assessments([session], {"owner/repo": {}}, user_requested=True)
+        assessment = result[session["folder"]]
+        assert assessment.issue_state.unknown is True
+        assert assessment.issue_state.no_status_label is False
+        assert assessment.decision.action == SessionAction.SKIP
 
     @patch(_STALE)
     def test_closed_round_trips_to_issue_state(self, mock_stale: object) -> None:
@@ -217,9 +218,9 @@ class TestIssueFacts:
         facts = _produce_issue_facts(
             make_session(),
             issue,
+            {42: issue},
             github_username="testuser",
             labels=load_label_catalogue(),
-            cached_for_stale_check={42: issue},
         )
         state = assess_issue_state(facts)
         assert state.is_open is False
@@ -232,13 +233,39 @@ class TestIssueFacts:
         facts = _produce_issue_facts(
             make_session(),
             issue,
+            {42: issue},
             github_username="testuser",
             labels=load_label_catalogue(),
-            cached_for_stale_check={42: issue},
         )
         state = assess_issue_state(facts)
         assert state.is_open is True
         assert state.is_eligible is True
+
+
+class TestIssueFactsNoStatusLabel:
+    """``no_status_label`` is set only when the issue has no ``status-*`` label."""
+
+    @pytest.mark.parametrize(
+        ("labels", "expected"),
+        [
+            ([], True),
+            (["status-07:code-review", "status-08:ready-pr"], False),
+            (["status-xx:foo"], False),
+            (["status-07:code-review"], False),
+        ],
+        ids=["no labels", "two status labels", "unknown status", "one status"],
+    )
+    @patch(_STALE, return_value=False)
+    def test_flag(self, mock_stale: object, labels: list[str], expected: bool) -> None:
+        issue = _make_issue(labels=labels, assignees=["testuser"])
+        facts = _produce_issue_facts(
+            make_session(),
+            issue,
+            {42: issue},
+            github_username="testuser",
+            labels=load_label_catalogue(),
+        )
+        assert facts.no_status_label is expected
 
 
 class TestIssueFactsBlockers:
@@ -269,9 +296,9 @@ class TestIssueFactsBlockers:
         facts = _produce_issue_facts(
             make_session(),
             issue,
+            {42: issue},
             github_username="testuser",
             labels=load_label_catalogue(),
-            cached_for_stale_check={42: issue},
         )
         assert facts.is_blocked is bool(extra_labels)
         assert facts.blocked_label == ("blocked" if extra_labels else None)
@@ -292,9 +319,9 @@ class TestIssueFactsBlockers:
         facts = _produce_issue_facts(
             make_session(),
             issue,
+            {42: issue},
             github_username="testuser",
             labels=load_label_catalogue(),
-            cached_for_stale_check={42: issue},
         )
         mock_stale.assert_called_once()  # type: ignore[attr-defined]
         assert facts.is_stale is True
@@ -315,9 +342,9 @@ class TestIssueFactsBlockers:
         facts = _produce_issue_facts(
             make_session(),
             issue,
+            {42: issue},
             github_username="testuser",
             labels=load_label_catalogue(),
-            cached_for_stale_check={42: issue},
         )
         assert facts.is_unassigned is True
         assert facts.dependency_blocked is True
@@ -326,7 +353,7 @@ class TestIssueFactsBlockers:
 class TestCreatedSessionAfterApproval:
     """A 01 session is cleaned up whichever status approval sets.
 
-    Uses the real ``is_session_stale``; ``cached_for_stale_check`` avoids API calls.
+    Uses the real ``is_session_stale``; the repo issues passed in avoid API calls.
     """
 
     @staticmethod
@@ -347,9 +374,9 @@ class TestCreatedSessionAfterApproval:
         facts = _produce_issue_facts(
             self._created_session(),
             issue,
+            {42: issue},
             github_username="testuser",
             labels=load_label_catalogue(),
-            cached_for_stale_check={42: issue},
         )
         assert facts.is_ineligible is False
         assert facts.is_stale is True
@@ -371,9 +398,9 @@ class TestCreatedSessionAfterApproval:
         facts = _produce_issue_facts(
             self._created_session(),
             issue,
+            {42: issue},
             github_username="testuser",
             labels=load_label_catalogue(),
-            cached_for_stale_check={42: issue},
         )
         assert facts.is_ineligible is True
 

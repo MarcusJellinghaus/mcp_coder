@@ -21,6 +21,7 @@ from mcp_coder.hub.core.model import (
     PartKey,
 )
 from mcp_coder.hub.core.settings import Settings
+from mcp_coder.hub.core.sources.issue_cache import LAUNCH_PREVIEW, LaunchPreview
 from mcp_coder.hub.core.sources.sessions import (
     SESSIONS_SUMMARY,
 )
@@ -30,7 +31,9 @@ from mcp_coder.workflows.vscodeclaude.types import (
     SessionAssessment,
 )
 from tests.hub.builders import (
+    DEFAULT_REPO,
     NOW,
+    make_issue,
 )
 from tests.hub.core.assess.next_action_rows import (
     BLOCKER,
@@ -186,6 +189,24 @@ SESSION_CASES = [
         ),
         id="skip",
     ),
+    pytest.param(
+        SessionCase(
+            _assessment(no_status_label=True, reason="no status label"),
+            "session skipped: no status label",
+            Attention.YELLOW,
+            settings=ON,
+        ),
+        id="no_status_label_on",
+    ),
+    pytest.param(
+        SessionCase(
+            _assessment(git="Dirty", no_status_label=True, reason="dirty"),
+            "session skipped: dirty",
+            Attention.YELLOW,
+            settings=ON,
+        ),
+        id="dirty_no_status_label_on",
+    ),
 ]
 
 
@@ -202,21 +223,41 @@ def _gone(**kwargs: Any) -> SessionAssessment:
     return _assessment(git="Missing", action=SessionAction.REMOVE_MISSING, **kwargs)
 
 
+LISTS_KEY: dict[PartKey[Any], Fact[Any]] = {
+    SESSIONS_SUMMARY: Fact(1, NOW),
+    LAUNCH_PREVIEW: Fact(LaunchPreview(eligible=((DEFAULT_REPO, make_issue(1)),)), NOW),
+}
+"""Global facts whose launch preview lists ``KEY`` as eligible."""
+
+
 @pytest.mark.parametrize(
-    ("assessment", "settings", "text", "turn"),
+    ("assessment", "settings", "global_facts", "text", "turn"),
     [
-        (_gone(), OFF, GONE_OFF, TURN_DONE),
-        (_gone(), ON, GONE_RESTART, TURN_BOT_WAIT),
-        (_gone(dependency_blocked=True), ON, GONE_REMOVED, TURN_DONE),
-        (_gone(is_open=False, eligible=False), ON, GONE_REMOVED, TURN_DONE),
-        (_gone(unknown=True), ON, GONE_REMOVED, TURN_DONE),
+        (_gone(), OFF, None, GONE_OFF, TURN_DONE),
+        (_gone(), ON, LISTS_KEY, GONE_RESTART, TURN_BOT_WAIT),
+        (_gone(dependency_blocked=True), ON, LISTS_KEY, GONE_REMOVED, TURN_DONE),
+        (
+            _gone(is_open=False, eligible=False),
+            ON,
+            LISTS_KEY,
+            GONE_REMOVED,
+            TURN_DONE,
+        ),
+        (_gone(unknown=True), ON, LISTS_KEY, GONE_REMOVED, TURN_DONE),
     ],
     ids=["off", "on eligible", "on blocked", "on closed issue", "on unknown"],
 )
 def test_folder_gone(
-    assessment: SessionAssessment, settings: Settings, text: str, turn: str
+    assessment: SessionAssessment,
+    settings: Settings,
+    global_facts: dict[PartKey[Any], Fact[Any]] | None,
+    text: str,
+    turn: str,
 ) -> None:
-    row = _row(_facts(sessions=_sessions(_part(assessment))), _ctx(settings=settings))
+    row = _row(
+        _facts(sessions=_sessions(_part(assessment))),
+        _ctx(settings=settings, global_facts=global_facts),
+    )
     assert row.next_action == text
     assert row.cells.get(TURN_CELL) == turn
     assert row.attention is Attention.NONE

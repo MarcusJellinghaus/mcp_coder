@@ -105,6 +105,17 @@ def _closed_session(
             "issue closed",
         ),
         (_closed_session(), 42, None),
+        (_closed_session(no_status_label=True), 42, "no status label"),
+        (
+            _closed_session(git_status="Dirty", no_status_label=True),
+            42,
+            "no status label",
+        ),
+        (
+            _closed_session(is_open=False, is_eligible=False, no_status_label=True),
+            42,
+            "issue closed",
+        ),
     ],
     ids=[
         "active",
@@ -121,6 +132,9 @@ def _closed_session(
         "dirty_eligible_is_reopenable",
         "dirty_closed_is_refused",
         "eligible_clean_is_reopenable",
+        "no_status_label",
+        "dirty_no_status_label",
+        "closed_no_status_label",
     ],
 )
 def test_reopen_refusal(
@@ -284,6 +298,23 @@ def test_reopen_refused_calls_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
     result = reopen_closed_session(make_session_at(folder), assessment, CACHE)
 
     assert result == ReopenResult(False, "issue closed")
+    assert not fake.called()
+
+
+def test_reopen_dirty_without_status_label_is_refused(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A dirty folder whose issue has no status label is not launched."""
+    fake = _FakeReopen(monkeypatch)
+    folder = "C:/work/issue-42"
+    assessment = replace(
+        _reopenable(folder, git_status="Dirty"),
+        issue_state=replace(_ELIGIBLE, no_status_label=True),
+    )
+
+    result = reopen_closed_session(make_session_at(folder), assessment, CACHE)
+
+    assert result == ReopenResult(False, "no status label")
     assert not fake.called()
 
 

@@ -16,6 +16,15 @@ from tests.github_factories import make_issue_data
 from tests.workflows.vscodeclaude.conftest import make_assessment, patch_branch_cache
 
 
+def _cache(
+    repo: str = "owner/repo", number: int = 123
+) -> dict[str, dict[int, IssueData]]:
+    """Cached issues holding the session's issue."""
+    return {
+        repo: {number: make_issue_data(number=number, labels=["status-07:code-review"])}
+    }
+
+
 class TestRestartClosedSessionsLifecycle:
     """Tests for orphan, liveness and relaunch handling in restart_closed_sessions()."""
 
@@ -46,7 +55,8 @@ class TestRestartClosedSessionsLifecycle:
         restarted = restart_closed_sessions(
             assessments={
                 folder: make_assessment(folder, action=SessionAction.REMOVE_MISSING)
-            }
+            },
+            cached_issues_by_repo=_cache(),
         )
 
         # No sessions restarted
@@ -90,7 +100,8 @@ class TestRestartClosedSessionsLifecycle:
         sessions_file.write_text(json.dumps(store))
 
         restarted = restart_closed_sessions(
-            assessments={str(working_folder): make_assessment(str(working_folder))}
+            assessments={str(working_folder): make_assessment(str(working_folder))},
+            cached_issues_by_repo=_cache("owner/unconfigured"),
         )
 
         # No sessions restarted because repo not in config
@@ -203,7 +214,8 @@ class TestRestartClosedSessionsLifecycle:
         sessions_file.write_text(json.dumps(store))
 
         restarted = restart_closed_sessions(
-            assessments={folder: make_assessment(folder, active=True)}
+            assessments={folder: make_assessment(folder, active=True)},
+            cached_issues_by_repo=_cache(),
         )
 
         # No sessions restarted since vscode is running
@@ -244,7 +256,9 @@ class TestRestartClosedSessionsLifecycle:
             ),
         )
         with caplog.at_level(logging.WARNING):
-            restarted = restart_closed_sessions(assessments={folder: assessment})
+            restarted = restart_closed_sessions(
+                assessments={folder: assessment}, cached_issues_by_repo=_cache()
+            )
 
         # Not restarted, warning names the signal keeping it alive, session retained.
         assert restarted == []
