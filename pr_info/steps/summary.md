@@ -18,8 +18,14 @@ Text-only change: skill, agent and doc files. No Python code, no new tool grants
    - New Start step (before the watcher): work out the run branch; if it is not `main`,
      switch to it with update through `epic-run-operator`.
    - Cleanup (at End and when the user stops the run): switch back to `main`.
-   - "Issues with a non-default base" (#1997) stays, rescoped by one sentence: it applies
-     when an issue's base differs from the run branch (mixed bases, other repos, list mode).
+   - "Issues with a non-default base" (#1997) stays, rescoped per bullet: the local-update,
+     analysis-round (`origin/<base>`) and End handling applies when an issue's base differs
+     from the run branch (mixed bases, other repos, list mode); the close-after-merge
+     handling ("Close after the merge", "Merged but still open") applies to any base other
+     than `main`, the epic branch included.
+   - "This repo" = the checkout's git remote: members are the epic's linked sub-issues in this
+     repo plus `## Children in other repos` refs naming it, also when the epic is in another
+     repo.
 2. **Final PR** — at End, when the run branch is not `main` and no sub-issue is held:
    offer it. Yes → follow the `rebase` skill with base `main` (it already runs the checks
    and force-pushes), then `github_pr_create(base="main", head=<run branch>)` with

@@ -31,6 +31,9 @@ No code. Text edits:
         has members in other repos → leave out `Closes #<epic>` (only the last final PR names
         the epic, `docs/repository-setup/github.md`, "Epic Branches"). Not `mcp-coder create-pr`;
      3. report the PR URL; never merge it — the user reviews it;
+   - run branch not `main`, some held → no offer (neither close-epic nor final PR); one line:
+     the final PR from the feature branch (<run branch>) to `main` is still open and closes
+     the epic, once the held sub-issues are done;
    - each other repo with members → one line: its final PR is still open (and, without
      `Closes #<epic>` here, that the last final PR names the epic);
    - then clean up ("Watching"; it switches back to `main`).

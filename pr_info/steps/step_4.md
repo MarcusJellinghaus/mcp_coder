@@ -22,8 +22,9 @@ No code. Text edits:
    a closed list, so no round starts for this.
 2. **`issue-analyst.md`** — new delta bullet: "**Same kind** — for each error you find, search
    for every case of the same kind and report them together in this report, not one per
-   round." Place it after "Claims marked \"unverified\"". In a scoped follow-up round the
-   search for same-kind cases may go beyond the changed sections.
+   round. In a scoped follow-up round the search for same-kind cases may go beyond the
+   changed sections: for this search it overrides \"Scoped follow-up round\" (\"check claims
+   only in those sections\")." Place it after "Claims marked \"unverified\"".
 
 ## HOW / ALGORITHM / DATA
 

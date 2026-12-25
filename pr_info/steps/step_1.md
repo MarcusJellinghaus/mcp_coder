@@ -23,9 +23,16 @@ No code. Text edits:
      `main`; all the same and not `main` → that branch, else `main`;
    - list mode: always `main`.
 2. **Start** — new step after "Trust check", before "Watcher" (renumber the later steps):
-   **Run branch**: members in this repo = the epic's linked sub-issues (`github_subissue_list`,
-   open and closed) plus `## Children in other repos` refs naming this repo; work out the run
-   branch (definition above). Not `main` → the `git status --branch` check of "Updating the
+   **Run branch**: "this repo" = the checkout's git remote. Members in this repo = the epic's
+   linked sub-issues (`github_subissue_list`, open and closed; `reference_name` when the
+   epic is in another repo) whose repository is this repo, plus the `owner/repo#N` refs under
+   the epic's `## Children in other repos` that name this repo. Linked sub-issues in other
+   configured repos are left out. The epic in another repo (`--repo`, run folder
+   `epic_run_<owner>_<repo>_<N>`) → its linked sub-issues count only where they sit in this
+   repo; often only the `## Children in other repos` refs remain; none at all → run branch
+   `main`. Read the epic with `reference_name` for its repo (as in "Trust check"); read each
+   member's `### Base Branch` with `github_issue_view` on this repo (no `reference_name`).
+   Work out the run branch (definition above). Not `main` → the `git status --branch` check of "Updating the
    base branch" (showing `main` or the run branch, clean tree), then `epic-run-operator`
    `switch <run branch>` with update; not updated → stop. Journal `run branch <name>`.
 3. **Replace `main` by "the run branch"** in these rules:
@@ -45,9 +52,21 @@ No code. Text edits:
    - "Watching": "Start the watcher and re-arm its Monitor only from `main`";
    - "Writes without asking": "Fast-forwarding the base branch, only for a default base" →
      "Fast-forwarding the run branch".
-4. **"Issues with a non-default base", Scope** — "Base `main` (the default branch) → the usual
-   rules." → "Base = the run branch → the usual rules; any other base (mixed bases, other
-   repos, list mode) → the rules of this section." Its other bullets stay (End: step 2).
+4. **"Issues with a non-default base", Scope** — split it by bullet, not for the whole section:
+   - "After a merge into it" (no local update) and "Every analysis round" (`git fetch`,
+     `origin/<base>` in the launch prompt) → only for an issue whose base is not the run
+     branch (mixed bases, other repos, list mode). Base = the run branch → the usual rules
+     (local update, analysis reads the checkout). "End" → the same split (step 2).
+   - "Close after the merge" (`close it by hand` → one line, journal, no stop) and "Merged but
+     still open" ("close #N by hand") → unchanged: any base other than `main`, merges into
+     the epic branch (the run branch) included.
+   - Reword "Scope" to say this: "Base `main` → the usual rules. The local-update and
+     analysis-round bullets, and End, apply when the base is not the run branch; the close
+     bullets apply to any base other than `main`."
+   - The references to this section in "Per sub-issue" (01b→02 note: such blockers are
+     normally closed after the merge) and in "Merged blocker still open" (stops and
+     `watch_list_mode.md`) stay as they are: they point to the close bullets, which still
+     apply.
 5. **Cleanup** ("Watching") — first action, at End and when the user stops the run: run branch
    not `main` → `epic-run-operator` `switch main` with update. Never delete the run branch.
 6. **`watch_list_mode.md`** — "Back on `main` after a branch step" → "Back on the run branch
@@ -62,7 +81,10 @@ allows `git_branch`); no new grant.
 ## ALGORITHM
 
 ```
-members = in-repo sub-issues of the epic (linked + "Children in other repos" refs for this repo)
+this_repo = checkout's git remote          # the epic may live in another repo
+linked = subissue_list(epic, reference_name=epic_repo if epic_repo != this_repo)
+members = [s for s in linked if s.repo == this_repo]
+        + [r for r in children_in_other_repos_refs(epic) if r.repo == this_repo]
 pool = open members, or all members if none open
 bases = {trusted "### Base Branch" of each, else "main"}
 run_branch = the one base if len(bases) == 1 else "main"
