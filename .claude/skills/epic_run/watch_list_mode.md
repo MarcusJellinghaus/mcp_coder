@@ -83,11 +83,11 @@ Not applied in list mode: the `Epic` ignore label and assignment ("Flow"), the m
 - The watcher with `--issues` on the open listed issues at a bot step or at `status-10` (an open `status-99:merged` one is not listed), plus the related issues. Entries are `N` or `owner/repo#N`, comma-separated.
 - **Related issues:** open native blockers of the listed issues that aren't part of the run, issues the user skipped at "Issues the run creates", and issues the user names. Read them from the `Blocked by:` lines of the status table's reads; add them to `--issues` at each watcher start, so the run sees their progress without being told. The run doesn't analyse, approve or merge them; a related issue at `status-10` → one line per issue per session — "#R holds up #X; its PR is ready" — the user merges it or adds it to the run.
 - Rebuild the watch list on every event. Restart the watcher (`/jenkins_watch` step 1) if the list isn't empty and it differs from the running watcher's list (e.g. an issue moved onto a bot step by an approval or a retry label), or after a `RESULT:` line, a crash or a session resume; a list that goes from empty to non-empty starts a watcher. A `PR created` line alone leaves the list unchanged, so it never restarts the watcher: each new watcher prints that line again.
-- Back on `main` after a branch step: rebuild the watch list and restart or start the watcher as above.
+- Back on the run branch (`main` in list mode) after a branch step: rebuild the watch list and restart or start the watcher as above.
 - The watch ends at the first entry's result. Restart the watcher with the list rebuilt from the status table, including the entry just acted on.
 - `status-10` never times out in list mode; the watch keeps watching it. Its PR reads give `your-turn <entry> status-10:pr-created (no open PR)` when the PR merged or closed, or `(PR lookup ambiguous)` when several branches or open PRs match.
 - Empty list (only human steps): don't start the watcher. Only a user message or a restart of `/epic_run` triggers the re-read.
-- No restart after a fast-forward of `main`. One watcher at a time: `TaskStop` the watcher task and its Monitor before a restart and before deleting the run folder. A restart never stops a running operator `merge` task.
+- No restart after a fast-forward of the run branch. One watcher at a time: `TaskStop` the watcher task and its Monitor before a restart and before deleting the run folder. A restart never stops a running operator `merge` task.
 - Resume: `--since <listed>` from the last `RESULT:` line if it is under ~23 h old (combinable with `--watch-only`), else `--watch-only` alone.
 
 ## Results
