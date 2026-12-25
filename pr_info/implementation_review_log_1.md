@@ -18,3 +18,23 @@ tasks
 applied
 applied
 applied
+
+## Round 2 — 2026-12-25
+
+**Findings**:
+
+`src/mcp_coder/hub/core/watch/epic_watch.py:511` — low — Once one `nothing-left` has gone out, any later `nothing-left`, even one with a different member list, skips the hold. `_nothing_left_since` keeps the first sighting time, so the 2-minute and newer-read checks pass at once. A lagging blocker count at that point can still give `nothing-left`, then `final-round`. Fix: restart `_nothing_left_since` whenever the waiting state changes, and skip the hold only when the state equals `_sent[epic]`.
+`docs/hub/watch-contract.md:405` — low — The WC-114 row lists cases (a) to (c) but not the read-error case that `test_wc114_read_error_after_nothing_left_sends_it_once` covers: after `nothing-left` is sent, a read error and then recovery give exactly one `nothing-left`. The contract changes only through rows, so the row should get a (d) case.
+
+**Decisions**:
+
+tasks
+
+- In src/mcp_coder/hub/core/watch/epic_watch.py (around line 511), skip the nothing-left hold only when the new waiting state equals the state already in `_sent[epic]`. Whenever the waiting state (for example the member list) differs from the last one seen, reset `_nothing_left_since` so the 2-minute wait and the newer-read confirmation start again. Add a WC-114 test: `nothing-left` is sent, a `nothing-left` with a different member list follows, and the second one is not emitted until a newer read confirms it.
+- In docs/hub/watch-contract.md (WC-114 row, around line 405), add a case (d): after `nothing-left` is sent, a watched repo has a read error and then recovers, and exactly one `nothing-left` is emitted. This matches `test_wc114_read_error_after_nothing_left_sends_it_once`. If the member-list-change case from the other task is added, list it as case (e).
+
+**Changes**:
+
+applied
+applied
+applied
