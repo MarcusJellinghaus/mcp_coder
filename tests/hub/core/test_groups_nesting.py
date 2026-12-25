@@ -30,11 +30,19 @@ TOP: IssueKey = (DEFAULT_REPO, 1)
 FAV = ("active", "pinned")
 
 
-def _row(number: int, *, favourite: bool = False, **overrides: Any) -> RowView:
+def _row(
+    number: int,
+    *,
+    favourite: bool = False,
+    selected_by: tuple[str, ...] | None = None,
+    **overrides: Any,
+) -> RowView:
+    if selected_by is None:
+        selected_by = FAV if favourite else ("active",)
     return make_row(
         key=(DEFAULT_REPO, number),
         title=f"Issue {number}",
-        selected_by=FAV if favourite else ("active",),
+        selected_by=selected_by,
         **overrides,
     )
 
@@ -222,8 +230,14 @@ def _shape(node: GroupNode) -> Any:
     return (name, [_shape(child) for child in node.children])
 
 
-def _group(rows: list[RowView], links: LinkIndex | None = None) -> list[GroupNode]:
-    return WorkGroupGrouper().group(rows, links or _links(), _issues())
+def _group(
+    rows: list[RowView],
+    links: LinkIndex | None = None,
+    issues: dict[IssueKey, IssueData] | None = None,
+) -> list[GroupNode]:
+    return WorkGroupGrouper().group(
+        rows, links or _links(), _issues() if issues is None else issues
+    )
 
 
 def test_grouper_epic_sub_epic_tasks_give_three_levels() -> None:
@@ -368,3 +382,82 @@ def test_header_attention_after_grouper_reaches_inner_label_only_node() -> None:
     assert inner.attention == Attention.RED
     assert inner.attention_lines == ("repo#3 Issue 3 — failed",)
     assert top.attention == Attention.RED
+
+
+def _kept(number: int) -> RowView:
+    """Return the kept merged row of closed issue ``number``."""
+    return _row(number, context=True, selected_by=("kept_merged",))
+
+
+def _with_closed(*numbers: int) -> dict[IssueKey, IssueData]:
+    """Return ``_issues()`` plus the closed issues ``numbers``."""
+    return {**_issues(), **{_key(n): make_issue(n, state="closed") for n in numbers}}
+
+
+def test_grouper_closed_row_nests_under_open_parent_last() -> None:
+    links = _links(
+        epics={EPIC: (SUB, _key(5), _key(7)), SUB: (_key(3), _key(4))},
+        closed_groups={_key(7): EPIC},
+        work_order=_positions(n5=1),
+    )
+    rows = [_row(1), _row(5), _kept(7)]
+    nodes = _group(rows, links, _with_closed(7))
+    assert [_shape(node) for node in nodes] == [("1", ["5", "7"])]
+
+
+def test_grouper_closed_row_nests_under_open_sub_epic_last() -> None:
+    links = _links(
+        epics={EPIC: (SUB, _key(5)), SUB: (_key(3), _key(4), _key(7))},
+        closed_groups={_key(7): EPIC},
+        work_order=_positions(n3=1),
+    )
+    rows = [_row(1), _row(2), _row(3), _kept(7)]
+    nodes = _group(rows, links, _with_closed(7))
+    assert [_shape(node) for node in nodes] == [("1", [("2", ["3", "7"])])]
+
+
+def test_grouper_closed_blocked_by_member_sits_at_top_level() -> None:
+    links = _links(closed_groups={_key(8): EPIC})
+    rows = [_row(1), _row(5), _kept(8)]
+    nodes = _group(rows, links, _with_closed(8))
+    assert [_shape(node) for node in nodes] == [("1", ["5", "8"])]
+
+
+def test_grouper_closed_epic_not_a_row_gives_label_only_group() -> None:
+    epic = _key(10)
+    links = _links(closed_groups={epic: epic, _key(11): epic, _key(12): epic})
+    rows = [_kept(11), _kept(12)]
+    nodes = _group(rows, links, _with_closed(10, 11, 12))
+    assert [_shape(node) for node in nodes] == [("#10", ["11", "12"])]
+    assert nodes[0].key == epic
+    assert nodes[0].label == "#10 Issue 10"
+    assert nodes[0].summary is None
+
+
+def test_grouper_closed_epic_row_heads_its_group() -> None:
+    epic = _key(10)
+    links = _links(closed_groups={epic: epic, _key(11): epic, _key(12): epic})
+    rows = [_kept(10), _kept(11), _kept(12)]
+    nodes = _group(rows, links, _with_closed(10, 11, 12))
+    assert [_shape(node) for node in nodes] == [("10", ["11", "12"])]
+    assert nodes[0].key == epic
+    assert nodes[0].label == "#10 Issue 10"
+
+
+def test_grouper_closed_session_row_sits_in_its_group() -> None:
+    links = _links(
+        epics={EPIC: (SUB, _key(5), _key(7)), SUB: (_key(3), _key(4))},
+        closed_groups={_key(7): EPIC},
+    )
+    session = _row(7, attention=Attention.RED)
+    rows = [_row(1), session, _row(5)]
+    nodes = _group(rows, links, _with_closed(7))
+    assert len(nodes) == 1
+    assert nodes[0].key == EPIC
+    assert session in [child.row for child in nodes[0].children]
+
+
+def test_grouper_closed_row_without_link_stays_a_leaf() -> None:
+    closed = _kept(13)
+    links = _links(closed_groups={_key(13): _key(13)})
+    assert _group([closed], links, _with_closed(13)) == [leaf(closed)]

@@ -75,7 +75,9 @@ class FlatGrouper:
 class WorkGroupGrouper:
     """Maps the rows onto the LinkIndex components, nested by sub-issue parent.
 
-    Group membership comes from ``links.components``; inside a group every
+    Group membership comes from ``links.components`` for open issues and
+    from ``links.closed_groups`` for closed rows; closed issues that are not
+    rows never become members. Inside a group every
     member sits under its parent from ``nest_group`` (sub-issue edges only,
     blocked-by never nests). A parent that is not a row but has rows below
     becomes a label-only node ``#N <title>``. Siblings at every level are
@@ -101,9 +103,18 @@ class WorkGroupGrouper:
         members_of: dict[GroupKey, list[IssueKey]] = {}
         for key, group_key in links.components.items():
             members_of.setdefault(group_key, []).append(key)
+        for row in rows:
+            closed_group = links.closed_groups.get(row.key)
+            if closed_group is not None:
+                members_of.setdefault(closed_group, []).append(row.key)
         by_group: dict[GroupKey, None] = {}
         for row in rows:
-            by_group.setdefault(links.components.get(row.key, row.key), None)
+            row_group = links.components.get(row.key)
+            if row_group is None:
+                row_group = links.closed_groups.get(row.key)
+            if row_group is None:
+                row_group = row.key
+            by_group.setdefault(row_group, None)
         tree = _TreeBuilder(
             links=links,
             issues=issues,
