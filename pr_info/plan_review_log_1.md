@@ -20,3 +20,23 @@ tasks
 applied
 applied
 applied — a seen check before rule 1 can't catch this loop: the walk reaches open parent 2, and so rule 1, before it gets back to 1. The step now finds loop members first, in one linear pass (_loop_members), and a closed issue on a loop skips rules 1 and 2. Added the test "parent loop through an open issue" ({1: 1, 3: 1}, same result in both issue orders). Updated summary.md to match.
+
+## Round 2 — 2026-12-25
+
+**Findings**:
+
+`pr_info/steps/step_3.md:65` — high — The plan says the step 3 tests "carry no integration marker" and lists "Slow or integration tests: none". That is wrong: `tests/hub/ui/test_expansion.py` sets `pytestmark = pytest.mark.hub_ui_integration` for the whole file. The unit filter in CLAUDE.md excludes that marker, so both new tests (the prune test and the window test) would be deselected and step 3 would finish with its TESTS never run. Fix: state the file-level marker and require running this file with `markers=["hub_ui_integration"]`. It needs only local Qt, so it is allowed under CLAUDE.md.
+`pr_info/steps/step_2.md:64` — low — The step 2 tests can't be built with the helpers as the plan describes them. `_row(n, selected_by=("kept_merged",))` raises a TypeError, because `_row` already passes `selected_by` to `make_row`. `_group` always passes `_issues()`, which only has open issues 1–6, so closed issue 10 is missing and the expected label `#10 Issue 10` would come out as `#10`. Fix: name the needed helper changes (a `selected_by` parameter for `_row`, an `issues` argument for `_group` that includes the closed issues).
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_3.md (around line 65), remove the claims that the step 3 tests carry no integration marker and that there are no slow or integration tests. State that tests/hub/ui/test_expansion.py sets a file-level `pytestmark = pytest.mark.hub_ui_integration`. Require running that file with `markers=["hub_ui_integration"]` so the new prune and window tests actually run. They need only local Qt.
+- In pr_info/steps/step_2.md (around line 64), list the test-helper changes the step 2 tests need. Give `_row` a `selected_by` parameter that it passes on to `make_row` instead of its fixed value. Give `_group` an `issues` argument so a test can pass a list that includes closed issue 10, which makes the expected label `#10 Issue 10` reachable.
+
+**Changes**:
+
+applied
+applied
+applied
