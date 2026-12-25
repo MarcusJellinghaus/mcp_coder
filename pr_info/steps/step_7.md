@@ -22,6 +22,12 @@ recorded and shown; median / max over successful polls).
   `docs/hub/data-model.md` (footer row: `JenkinsExecutors.polls`, the source's live history),
   `docs/hub/data-inventory/snapshot-footer.md` (executors segment text and tooltip; CPU
   tooltip), `docs/hub/architecture.md` (Jenkins source row: times the executor summary)
+- Docs, `docs/hub/architecture.md` (next to "The engine produces an immutable snapshot")
+  and `docs/hub/data-model.md` (`JenkinsExecutors.polls`): state that the `PollHistory`
+  inside the published `JenkinsExecutors` fact is a deliberate, mutable exception to the
+  immutable-snapshot rule. Reason: a failed poll raises and cannot publish a new value,
+  so the footer has to read the source's live history during an outage to count the
+  failed polls. Readers read `polls.values` (an immutable tuple) once per render.
 - Tests: `tests/hub/core/sources/test_jenkins.py`, `tests/hub/core/footer/test_jenkins.py`
 
 ## WHAT

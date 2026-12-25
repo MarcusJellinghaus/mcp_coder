@@ -67,6 +67,8 @@ first. The other steps do not depend on each other.
 | "New session ▾" | Button text `New session`; the ▾ is the menu indicator Qt draws for a button with a menu |
 | First "new problem" text | Also requires the session to be stale (`IssueState.is_stale`): only then is the status one a session is started for, and the issue assigned |
 | Launch interactive off + failure status | The failure texts return before `SUPERSEDED_OFF_WHY` is added |
+| Mutable `PollHistory` in the snapshot | Deliberate exception to the immutable-snapshot rule, documented in `architecture.md` and `data-model.md` (step 7): a failed poll cannot publish a new value, so the footer reads the source's live history during an outage |
+| Ignore-labelled issue (`is_blocked`) in a failure status, open session | Known gap: `is_stale` is not computed for label-blocked issues, so the hub cannot tell whether the status changed since the session started; the row keeps `continue in VS Code` (as today) instead of `new problem — type /check_branch_status <N> in the session`. Question for the issue author: accept this, or show the text for every label-blocked failure status? |
 
 ## Files created or modified
 

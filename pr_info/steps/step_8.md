@@ -48,6 +48,9 @@ def _new_problem_action(
 - The open-session texts keep 👤 and raise no attention (the failure status colours the row).
 - An unassigned issue is neither stale nor ineligible, so it keeps `continue in VS Code`
   without extra code.
+- Known gap: an ignore-labelled issue (`is_blocked`) is never stale (`is_stale` is not
+  computed for it), so a failure status there also keeps `continue in VS Code`. No code
+  for it in this step; see the summary's "Decisions" (open question for the issue author).
 
 ## ALGORITHM
 
