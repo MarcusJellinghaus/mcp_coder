@@ -308,10 +308,12 @@ def test_builder_replaces_stale_fields() -> None:
         open_blockers={(R, 8): ((R, 9),)},
         next_in_epic=frozenset({(R, 9)}),
         next_to_pick=frozenset({(R, 9)}),
+        closed_groups={(R, 9): (R, 9)},
     )
     links = build_work_groups(
         start, dict([issue(R, 1)]), make_catalogue(), make_registry("repo")
     )
+    assert not links.closed_groups
     assert not links.blocking
     assert not links.open_blockers
     assert not links.next_in_epic
