@@ -89,6 +89,7 @@ Write or flip first:
 - `test_cleanup_session.py`:
   - `test_dry_run_remove_missing_returns_none` flips: `"deleted"`, file removed, record removed, one `removed_missing` outcome, `Removed session (folder missing)` printed.
   - New: a locked workspace file (unlink raises `PermissionError`) for `REMOVE_MISSING` → a warning is logged, the record is removed and the call returns `"deleted"`, in both a dry run and a real run.
+- `test_session_restart_closed_sessions.py`: `TestRestartClosedSessionsOutcomes::test_records_restarted_and_removed_missing` changes. Restart now records only the `restarted` outcome; the `REMOVE_MISSING` session stays in the store and gets no `removed_missing` outcome. Rename the test to match.
 - `test_session_restart_lifecycle.py`: `test_restart_closed_sessions_removes_orphans` flips. Restart keeps the `REMOVE_MISSING` session in the store, restarts nothing and records no outcome. Rename the test to match.
 - `test_cycle_audit.py`, new test: "orphan removal writes an audit block". Run `run_launch_cycle(..., cleanup=False)` with the real `cleanup_stale_sessions`:
   - patch `cleanup.load_sessions` and `cleanup.remove_session` onto the in-memory store

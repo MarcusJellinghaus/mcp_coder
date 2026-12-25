@@ -42,7 +42,7 @@ Implements item 3 (Docs) of #1996. Documentation only, no code.
    - Dirty rows: the action is the assessment's skip (`!! dirty`), and Git Fetch is `-`, because fetch never runs for them.
 5. **Scenario 4.** Display `!! dirty`, skipped by the assessment.
 6. **Scenario 5 and Scenario 8.** Keep the reason and drop the `Display: "!! …"` line, e.g. `Reason: No branch (in the log, hub, Open session message)`.
-7. **Scenario 6.** Its fix contradicts decision 5. Name the three causes, and say unlinking helps only when several branches are linked.
+7. **Scenario 6.** Its fix contradicts decision 5. Name the three causes, and say unlinking helps only when several branches are linked. Drop the `Display: "!! Multi-branch"` line, so only the reason remains.
 8. **Scenario 2.** A running VS Code shows `(active)`. Delete appears only after the window is closed and the 5-minute wait is over (`-> Delete (with --cleanup)`).
 9. **State transitions.** The `!! Multi-branch` / `!! No branch` / `!! Dirty` entries name reasons; dirty shows `!! dirty`.
 10. **"Status changes (01→04): Auto-switch to linked branch".** Replace it: in the normal cycle a changed status makes the session stale. A clean folder is deleted (only listed without `--cleanup`), and a dirty one is kept. "Open session" in the hub does switch the branch.
@@ -50,7 +50,7 @@ Implements item 3 (Docs) of #1996. Documentation only, no code.
 
     ```
     active
-    ignore label / stale -> Delete
+    ignore label / stale -> Delete (clean) / Skip (dirty)
     native blocker -> Hold
     Restart -> restart skip reasons
     ```
