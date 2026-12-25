@@ -3,8 +3,11 @@
 ## LLM prompt
 
 Read `pr_info/steps/summary.md`, then implement this step (`pr_info/steps/step_3.md`).
-Write the tests first (they fail against step 2's fall-through), then change
-`_prepare_restart`, `_fetch_missing_issue` and `_restart_session`. One commit.
+Write the tests first, then change `_prepare_restart`, `_fetch_missing_issue`,
+`_restart_session` and `launch_session_window`. Most new tests fail against
+step 2's fall-through; `test_rate_limit_in_each_preparation_step_propagates` and
+`test_status_is_stored_before_the_branch_check` already pass and pin existing
+behaviour. One commit.
 
 ## WHERE
 
@@ -25,7 +28,10 @@ def launch_session_window(session) -> str | None                          # PID 
 
 ## HOW
 
-- `_fetch_missing_issue`: wrap the fetch in `try`; on error
+- `_fetch_missing_issue`: wrap the fetch in `try`, covering both the
+  `IssueManager(repo_url=...)` construction and the `get_all_cached_issues` call,
+  so a constructor failure (e.g. a missing token) gives `issue fetch failed` and
+  does not reach `_prepare_restart` as `restart preparation failed: …`; on error
   `raise_if_rate_limited(e)`, `logger.warning("Failed to fetch issue #%d, skipping restart: %s", n, e)`,
   return None (→ `"issue fetch failed"` from `_restart_issue`).
 - `_prepare_restart`: one `try` with a `step` label (see ALGORITHM). Above the
