@@ -56,3 +56,20 @@ tasks
 applied
 applied
 applied
+
+## Round 3 — 2026-12-25
+
+**Findings**:
+
+`pr_info/steps/step_1.md:67` — high — Test 1 waits for `43 label: none`, but the watcher prints that line only on the second read in a row without a status label (the gap rule tested by WC-19). So the wait returns at the second gap read, about 70 s after the first one. The next read is due about 140 s after the first one. At 120 s, the gap has held for 2 minutes and a newer read (the second one) still shows the gap, so the new code correctly sends `nothing-left` and the test fails after the change. Fix: detect the first gap read without that line, e.g. wait until `harness.watch._nothing_left_since is not None`, or until the cache's `last_fetched` passes the moment of `set_issue(43, [])`. Then set the bot label.
+
+**Decisions**:
+
+tasks
+
+- pr_info/steps/step_1.md:67 (Test 1): stop waiting for `43 label: none`. That line only prints on the second gap read in a row, so by then the gap has lasted about 2 minutes and the new code correctly sends `nothing-left`, which makes the test fail. Detect the first gap read directly instead (e.g. wait until `harness.watch._nothing_left_since is not None`, or until the issue cache's `last_fetched` is later than the `set_issue(43, [])` time), then set the bot label.
+
+**Changes**:
+
+applied
+applied
