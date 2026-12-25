@@ -2,8 +2,15 @@
 
 import logging
 import time
+from collections.abc import Sequence
+from pathlib import Path
 
-from mcp_coder.mcp_workspace_git import extract_issue_number_from_branch
+from mcp_coder.mcp_workspace_git import (
+    extract_issue_number_from_branch,
+    get_latest_commit_sha,
+    get_remote_branch_commit_sha,
+)
+from mcp_coder.mcp_workspace_github import PullRequestManager
 from mcp_coder.utils.log_utils import OUTPUT
 from mcp_coder.workflow_steps.notices import post_branch_moved_notice
 from mcp_coder.workflow_steps.rebase import (
@@ -18,7 +25,10 @@ from mcp_coder.workflow_utils.failure_handling import (
     WorkflowAbort,
     format_elapsed_time,
 )
+from mcp_coder.workflow_utils.github_target import manager_kwargs
+from mcp_coder.workflow_utils.label_transitions import apply_final_label
 from mcp_coder.workflow_utils.phase_log import log_phase
+from mcp_coder.workflow_utils.rate_limit import raise_if_rate_limited
 from mcp_coder.workflow_utils.runtime import RunContext
 
 logger = logging.getLogger(__name__)
@@ -71,11 +81,62 @@ def verdict_for(state: str | None, outcome: RebaseOutcome) -> str | None:
     return None
 
 
+def head_sha(run: RunContext) -> str | None:
+    """Return the full SHA of HEAD, or None when it cannot be read.
+
+    Args:
+        run: The run context.
+
+    Returns:
+        The full SHA of HEAD, or None.
+    """
+    return get_latest_commit_sha(run.project_dir)
+
+
+def find_merged_pr(
+    project_dir: Path, branch: str, shas: Sequence[str | None]
+) -> int | None:
+    """Return the number of a merged PR whose head is one of ``shas`` or ``origin/<branch>``.
+
+    Each distinct SHA is looked up on its own; a failed lookup is a warning
+    and the next SHA may still find the PR. A rate limit propagates.
+
+    Args:
+        project_dir: Path to the project directory.
+        branch: The PR's head branch.
+        shas: Full commit SHAs to try; ``None`` entries are skipped.
+
+    Returns:
+        The PR number of the first hit, or None when none is found or every
+        lookup failed.
+    """
+    remote = get_remote_branch_commit_sha(project_dir, branch)
+    candidates = dict.fromkeys(sha for sha in [*shas, remote] if sha)
+    for sha in candidates:
+        try:
+            number = PullRequestManager(
+                **manager_kwargs(project_dir)
+            ).find_merged_pr_by_head_sha(sha)
+        except Exception as exc:  # pylint: disable=broad-exception-caught  # another SHA may still answer
+            raise_if_rate_limited(exc)
+            logger.warning("Merged-PR lookup failed for %s: %s", sha[:7], exc)
+            continue
+        if number:
+            return number
+    return None
+
+
 def merge_verdict(
-    run: RunContext, branch: str, outcome: RebaseOutcome, retry: bool = False
-) -> tuple[str | None, str | None]:
+    run: RunContext,
+    branch: str,
+    outcome: RebaseOutcome,
+    shas: Sequence[str | None],
+    retry: bool = False,
+) -> tuple[str | None, str | None, int | None]:
     """Poll the PR's merge state and judge it, inside the ``merge_verdict`` phase.
 
+    When no open PR exists, a merged PR with one of ``shas`` (or
+    ``origin/<branch>``) as head is looked up; a found PR leaves no verdict.
     The phase ends with ``error`` when a verdict remains and no retry
     follows, so a successful second round shows no failed phase.
 
@@ -83,18 +144,52 @@ def merge_verdict(
         run: The run context.
         branch: The PR's head branch.
         outcome: The rebase outcome.
+        shas: Full HEAD SHAs seen during the run, for the merged-PR lookup.
         retry: A ``dirty`` state is followed by a second rebase round.
 
     Returns:
-        The settled ``mergeable_state`` (``None`` when no open PR exists) and
-        the verdict (``None`` when the conflict counts as resolved).
+        The settled ``mergeable_state`` (``None`` when no open PR exists),
+        the verdict (``None`` when the conflict counts as resolved or the PR
+        is merged) and the merged PR's number (set only when no open PR
+        exists and a merged one was found).
     """
+    merged_pr: int | None = None
     with log_phase("merge_verdict") as phase:
         state = poll_mergeable_state(run.project_dir, branch)
         verdict = verdict_for(state, outcome)
+        if state is None:
+            merged_pr = find_merged_pr(run.project_dir, branch, shas)
+            if merged_pr:
+                verdict = None
         if verdict and not (retry and state == "dirty"):
             phase.fail()
-    return state, verdict
+    return state, verdict, merged_pr
+
+
+def end_as_merged(run: RunContext, branch: str, pr_number: int) -> int:
+    """End the run for a PR that is already merged: ``merged`` label, no auto-merge.
+
+    The issue number comes from the branch name and is passed explicitly, so
+    the branch-linkage check (which fails after a merge) is skipped.
+
+    Args:
+        run: The run context.
+        branch: The PR's head branch.
+        pr_number: The merged PR's number.
+
+    Returns:
+        0, or ``apply_final_label``'s exit code (1 after its retry).
+    """
+    logger.log(OUTPUT, "Fix conflict: PR #%d is already merged", pr_number)
+    issue = extract_issue_number_from_branch(branch)
+    if issue is None:
+        logger.warning("No issue number in branch %s - merged label skipped", branch)
+        return 0
+    if not run.update_issue_labels:
+        return 0
+    return apply_final_label(
+        run.project_dir, run.definition.busy_label_id, "merged", issue
+    )
 
 
 def log_second_round(run: RunContext) -> None:
