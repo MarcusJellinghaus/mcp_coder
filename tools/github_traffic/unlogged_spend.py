@@ -6,22 +6,31 @@ GitHub returned, which counts the requests of all processes and machines of the
 account. A jump of ``used`` by more than one between two lines is spend that no
 logging process made.
 
+The last section books spend by second of the minute. An unlogged peak that the
+logged column does not share points to a scheduled job elsewhere. Where both
+peak together it says nothing: gaps are only timed next to logged lines.
+
 Usage::
 
     python tools/github_traffic/unlogged_spend.py
     python tools/github_traffic/unlogged_spend.py --days 3 --bucket 30
+    python tools/github_traffic/unlogged_spend.py --hours 2 --resource search
 """
 
 import argparse
 import sys
 from collections import Counter
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
+from itertools import pairwise
 from pathlib import Path
 
 DEFAULT_DIR = Path.home() / ".mcp_coder" / "logs" / "github_traffic"
 # GitHub's reset value drifts by a second or so between responses of one window.
 RESET_TOLERANCE_S = 5
+# Lines further apart do not tell in which second the requests between them ran.
+RHYTHM_MAX_GAP_S = 5
+RHYTHM_SLOT_S = 5
 
 
 @dataclass(frozen=True)
@@ -29,6 +38,7 @@ class Request:
     """One traffic-log line with rate-limit headers."""
 
     ts: datetime
+    token: str
     process: str
     resource: str
     used: int
@@ -45,6 +55,7 @@ class Window:
     logged: Counter[datetime] = field(default_factory=Counter)
     unlogged: Counter[datetime] = field(default_factory=Counter)
     processes: Counter[str] = field(default_factory=Counter)
+    tokens: Counter[str] = field(default_factory=Counter)
 
 
 def parse_line(raw: str) -> Request | None:
@@ -66,6 +77,7 @@ def parse_line(raw: str) -> Request | None:
         return None
     return Request(
         ts=ts,
+        token=parts[3],
         process=f"{parts[4] or '(library caller)'} {parts[1]}:{parts[2]}",
         resource=parts[7].split(" ")[0],
         used=int(parts[8]),
@@ -78,8 +90,47 @@ def slot_of(ts: datetime, minutes: int) -> datetime:
     return ts.replace(minute=ts.minute - ts.minute % minutes, second=0, microsecond=0)
 
 
+def group_by_reset(requests: list[Request]) -> list[list[Request]]:
+    """Group requests of one resource into budget windows.
+
+    Args:
+        requests: Requests of one resource.
+
+    Returns:
+        Groups ordered by reset time, each ordered by the ``used`` counter:
+        lines of parallel requests can land in the log out of order.
+    """
+    groups: list[list[Request]] = []
+    for req in sorted(requests, key=lambda r: r.reset):
+        if groups and req.reset - groups[-1][0].reset <= RESET_TOLERANCE_S:
+            groups[-1].append(req)
+        else:
+            groups.append([req])
+    return [sorted(group, key=lambda r: (r.used, r.ts)) for group in groups]
+
+
+def unlogged_rhythm(requests: list[Request]) -> Counter[int]:
+    """Book unlogged spend by second of the minute.
+
+    Args:
+        requests: Requests of one resource.
+
+    Returns:
+        Unlogged requests per start second of a slot. Only gaps between lines
+        at most ``RHYTHM_MAX_GAP_S`` apart count; longer ones have no known time.
+    """
+    slots: Counter[int] = Counter()
+    for group in group_by_reset(requests):
+        for before, after in pairwise(group):
+            missing = after.used - before.used - 1
+            apart = abs((after.ts - before.ts).total_seconds())
+            if missing > 0 and apart <= RHYTHM_MAX_GAP_S:
+                slots[after.ts.second - after.ts.second % RHYTHM_SLOT_S] += missing
+    return slots
+
+
 def build_windows(requests: list[Request], minutes: int) -> list[Window]:
-    """Group requests of one resource into budget windows and split their spend.
+    """Split the spend of each budget window into logged and unlogged requests.
 
     Args:
         requests: Requests of one resource.
@@ -89,22 +140,15 @@ def build_windows(requests: list[Request], minutes: int) -> list[Window]:
         Windows ordered by reset time. Unlogged spend is booked in the slot of
         the line that revealed it.
     """
-    groups: list[list[Request]] = []
-    for req in sorted(requests, key=lambda r: r.reset):
-        if groups and req.reset - groups[-1][0].reset <= RESET_TOLERANCE_S:
-            groups[-1].append(req)
-        else:
-            groups.append([req])
-
     windows = []
-    for group in groups:
+    for group in group_by_reset(requests):
         window = Window(reset=group[0].reset)
         highest: int | None = None
-        # Lines of parallel requests can land out of order: walk by counter.
-        for req in sorted(group, key=lambda r: (r.used, r.ts)):
+        for req in group:
             slot = slot_of(req.ts, minutes)
             window.logged[slot] += 1
             window.processes[req.process] += 1
+            window.tokens[req.token] += 1
             if highest is None:
                 window.before_first = max(req.used - 1, 0)
             elif req.used > highest + 1:
@@ -124,6 +168,7 @@ def print_window(window: Window) -> None:
         f"\n## Window ending {end:%m-%d %H:%M:%S}: spent {window.spent}, "
         f"logged {logged} ({share})"
     )
+    print(f"  tokens: {', '.join(f'{t} {n}' for t, n in window.tokens.most_common())}")
     for process, count in window.processes.most_common(5):
         print(f"  {count:5d}  {process}")
     print(f"  {'slot':11s} {'logged':>7s} {'unlogged':>9s}")
@@ -132,6 +177,31 @@ def print_window(window: Window) -> None:
         print(
             f"  {slot:%m-%d %H:%M} {window.logged[slot]:7d} {window.unlogged[slot]:9d}"
         )
+
+
+def print_rhythm(requests: list[Request]) -> None:
+    """Print logged and unlogged spend by second of the minute."""
+    slots = unlogged_rhythm(requests)
+    logged = Counter(r.ts.second - r.ts.second % RHYTHM_SLOT_S for r in requests)
+    total = sum(slots.values())
+    print(f"\n## Spend by second of the minute ({total} unlogged requests timed)")
+    print("  unlogged spend is only seen next to logged lines: compare the columns")
+    print(f"  {'sec':3s} {'logged':>7s} {'unlogged':>9s}")
+    for second in range(0, 60, RHYTHM_SLOT_S):
+        share = slots[second] / total if total else 0
+        print(
+            f"  :{second:02d} {logged[second]:7d} {slots[second]:9d}"
+            f" {share:4.0%} {'#' * round(share * 60)}"
+        )
+
+
+def read_requests(folder: Path, days: int) -> list[Request]:
+    """Read the last ``days`` daily files; empty when there are none."""
+    requests = []
+    for path in sorted(folder.glob("github_requests_*.log"))[-days:]:
+        with path.open(encoding="utf-8", errors="replace") as fh:
+            requests += [r for raw in fh if (r := parse_line(raw)) is not None]
+    return requests
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -150,20 +220,21 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--bucket", type=int, default=10, choices=[5, 10, 15, 30, 60], help="minutes"
     )
+    parser.add_argument("--hours", type=float, help="only the last N hours")
     args = parser.parse_args(argv)
 
-    files = sorted(args.dir.glob("github_requests_*.log"))[-args.days :]
-    if not files:
-        print(f"No traffic-log files in {args.dir}", file=sys.stderr)
+    requests = read_requests(args.dir, args.days)
+    if not requests:
+        print(f"No traffic-log lines in {args.dir}", file=sys.stderr)
         return 1
-    requests = []
-    for path in files:
-        with path.open(encoding="utf-8", errors="replace") as fh:
-            requests += [r for raw in fh if (r := parse_line(raw)) is not None]
     requests = [r for r in requests if r.resource == args.resource]
-    print(f"# {args.resource}: {len(requests)} logged requests in {len(files)} files")
+    if args.hours is not None:
+        cutoff = datetime.now().astimezone() - timedelta(hours=args.hours)
+        requests = [r for r in requests if r.ts >= cutoff]
+    print(f"# {args.resource}: {len(requests)} logged requests")
     for window in build_windows(requests, args.bucket):
         print_window(window)
+    print_rhythm(requests)
     return 0
 
 
