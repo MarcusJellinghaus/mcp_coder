@@ -2,11 +2,12 @@
 
 import logging
 from collections import defaultdict
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import NamedTuple
 
-from ...config.label_config import load_label_catalogue
+from ...config.label_config import LabelCatalogue, load_label_catalogue
 from ...mcp_workspace_git import checkout_branch, fetch_remote, pull
 from ...mcp_workspace_github import (
     BranchLookupCache,
@@ -60,8 +61,41 @@ class BranchPrepResult(NamedTuple):
 
 
 __all__ = [
+    "launch_session_window",
     "restart_closed_sessions",
 ]
+
+
+@dataclass
+class _RestartRun:
+    """Run-wide data of one restart_closed_sessions call."""
+
+    configured_repos: set[str]
+    labels: LabelCatalogue
+    # The caller's dict: fetched issues are written back into it.
+    cached_issues_by_repo: dict[str, dict[int, IssueData]]
+    branch_caches: dict[str, BranchLookupCache] = field(default_factory=dict)
+
+    def branch_cache(self, repo_full_name: str) -> BranchLookupCache:
+        """Return the repo's branch lookup cache, loading it on first use.
+
+        One cache per repo, saved once at the end of the run, so a rate limit
+        in one repo keeps the other repos' lookups.
+        """
+        cache = self.branch_caches.get(repo_full_name)
+        if cache is None:
+            cache = BranchLookupCache.load(
+                IssueBranchManager(repo_url=f"https://github.com/{repo_full_name}")
+            )
+            self.branch_caches[repo_full_name] = cache
+        return cache
+
+
+class _RestartResult(NamedTuple):
+    """Result of restarting one session."""
+
+    session: VSCodeClaudeSession | None = None  # reloaded from the store
+    skip_reason: str = ""
 
 
 def _prepare_restart_branch(
@@ -206,7 +240,266 @@ def _build_cached_issues_by_repo(
     return cached_issues_by_repo
 
 
-def restart_closed_sessions(  # noqa: C901  # complexity baseline, #1893
+def _skip_non_restart(
+    session: VSCodeClaudeSession,
+    assessment: SessionAssessment | None,
+    outcomes: list[LaunchOutcome] | None,
+) -> bool:
+    """Return True when the session is no restart candidate.
+
+    Removes the session of a missing folder (``REMOVE_MISSING``) and records
+    its ``removed_missing`` outcome.
+    """
+    if assessment is None:
+        return True
+
+    # Skip active sessions. KEEP_ACTIVE and the zombie INVESTIGATE_ZOMBIE
+    # both report verdict.active; a zombie (window or process still live,
+    # folder gone) is kept tracked and warned, never restarted.
+    if assessment.verdict.active:
+        if assessment.decision.action == SessionAction.INVESTIGATE_ZOMBIE:
+            logger.warning(
+                "Zombie session for issue #%d: %s; keeping tracked, not restarting",
+                session["issue_number"],
+                assessment.decision.reason,
+            )
+        return True
+
+    # Folder missing -> remove the orphaned session (gated by the assessment
+    # instead of a local folder-existence check).
+    if assessment.decision.action == SessionAction.REMOVE_MISSING:
+        remove_session(session["folder"])
+        logger.info(
+            "Removed orphaned session for issue #%d (folder missing)",
+            session["issue_number"],
+        )
+        record_outcome(
+            outcomes,
+            session["repo"],
+            session["issue_number"],
+            "removed_missing",
+            "folder missing",
+        )
+        return True
+
+    # Only RESTART candidates proceed; SKIP / DELETE are cleanup's job,
+    # HOLD is kept as is (not restarted, not cleaned up).
+    return assessment.decision.action != SessionAction.RESTART
+
+
+def _fetch_missing_issue(
+    session: VSCodeClaudeSession, run: _RestartRun
+) -> IssueData | None:
+    """Fetch an issue missing from the cache through the caching layer.
+
+    Replaces the repo's entry in ``run.cached_issues_by_repo`` with all fetched
+    issues, also when the requested issue is not among them: the caller's
+    launch phase reads the whole entry.
+
+    Returns:
+        The issue, or None when the fetch did not return it.
+    """
+    repo_full_name = session["repo"]
+    issue_number = session["issue_number"]
+    # Unexpected, since _build_cached_issues_by_repo uses additional_issues to
+    # include all session issues.
+    logger.warning(
+        "Issue #%d missing from cache for %s, fetching individually",
+        issue_number,
+        repo_full_name,
+    )
+    issue_manager = IssueManager(repo_url=f"https://github.com/{repo_full_name}")
+    fetched = get_all_cached_issues(
+        RepoIdentifier.from_full_name(repo_full_name),
+        issue_manager=issue_manager,
+        additional_issues=[issue_number],
+    )
+    fetched_dict: dict[int, IssueData] = {i["number"]: i for i in fetched}
+    run.cached_issues_by_repo[repo_full_name] = fetched_dict
+    if issue_number not in fetched_dict:
+        logger.warning("Failed to fetch issue #%d, skipping restart", issue_number)
+        return None
+    return fetched_dict[issue_number]
+
+
+def _restart_issue(
+    session: VSCodeClaudeSession, run: _RestartRun
+) -> tuple[IssueData, str] | str:
+    """Look up the session's issue and check that it still needs a session.
+
+    Returns:
+        ``(issue, current_status)``, or the skip reason.
+    """
+    issue_number = session["issue_number"]
+    repo_cached_issues = run.cached_issues_by_repo.get(session["repo"])
+    if repo_cached_issues and issue_number in repo_cached_issues:
+        issue: IssueData | None = repo_cached_issues[issue_number]
+    else:
+        issue = _fetch_missing_issue(session, run)
+    if issue is None:
+        return "issue fetch failed"
+
+    if issue["number"] == 0:
+        logger.warning(
+            "Failed to fetch issue #%d, skipping file regeneration", issue_number
+        )
+        return "issue fetch failed"
+
+    # Closed issues are not restarted, but still appear in the status display
+    # with a (Closed) marker.
+    if issue["state"] != "open":
+        logger.info("Skipping closed issue #%d for restart", issue_number)
+        return "issue closed"
+
+    current_status = get_issue_status(issue)
+    if not is_status_eligible_for_session(current_status):
+        logger.info(
+            "Skipping issue #%d: status %s doesn't need session",
+            issue_number,
+            current_status,
+        )
+        return f"status {current_status} needs no session"
+
+    # Ignore label (blocked/wait) or an open native blocker
+    blocked_reason = ignore_reason(issue, run.labels)
+    if blocked_reason:
+        logger.info(
+            "Skipping blocked session for issue #%d (%s)",
+            issue_number,
+            blocked_reason,
+        )
+        return f"on hold: {blocked_reason}"
+
+    return issue, current_status
+
+
+def _prepare_restart(session: VSCodeClaudeSession, run: _RestartRun) -> str | None:
+    """Prepare the session folder for the relaunch.
+
+    Checks the repo and the issue, stores a changed status, prepares the
+    branch and rewrites the session files. An unexpected error is logged and
+    the preparation ends without a skip reason.
+
+    Returns:
+        The skip reason, or None when the window can be launched.
+    """
+    repo_full_name = session["repo"]
+    issue_number = session["issue_number"]
+    if repo_full_name not in run.configured_repos:
+        logger.info(
+            "Skipping session for issue #%d: repo %s not in config",
+            issue_number,
+            repo_full_name,
+        )
+        return f"repo {repo_full_name} not in config"
+
+    try:
+        checked = _restart_issue(session, run)
+        if isinstance(checked, str):
+            return checked
+        issue, current_status = checked
+
+        # The status is stored before the branch check, so the session shows
+        # the issue's current status also when the branch check skips it.
+        if current_status != session["status"]:
+            update_session_status(session["folder"], current_status)
+            logger.debug(
+                "Updated session status for #%d: %s -> %s",
+                issue_number,
+                session["status"],
+                current_status,
+            )
+
+        branch_result = _prepare_restart_branch(
+            folder_path=Path(session["folder"]),
+            current_status=current_status,
+            branch_cache=run.branch_cache(repo_full_name),
+            issue=issue,
+        )
+        if not branch_result.should_proceed:
+            logger.warning(
+                "Skipping restart for issue #%d: %s",
+                issue_number,
+                branch_result.skip_reason,
+            )
+            return f"branch check: {branch_result.skip_reason}"
+
+        regenerate_session_files(session, issue)
+    except Exception as e:  # pylint: disable=broad-exception-caught  # TODO: narrow exception type
+        raise_if_rate_limited(e)
+        logger.warning(
+            "Failed to regenerate files for issue #%d: %s", issue_number, str(e)
+        )
+    return None
+
+
+def launch_session_window(session: VSCodeClaudeSession) -> str | None:
+    """Open the session's VS Code window and store the new PID.
+
+    Returns:
+        The failure reason, or None when the window was opened and the PID
+        stored.
+    """
+    folder_path = Path(session["folder"])
+    workspace_file = get_workspace_file_path(str(folder_path.parent), folder_path.name)
+    if not workspace_file.exists():
+        logger.warning(
+            "Workspace file missing for session #%d: %s",
+            session["issue_number"],
+            workspace_file,
+        )
+        return "workspace file missing"
+
+    try:
+        new_pid = launch_vscode(workspace_file, folder_path)
+        update_session_pid(
+            session["folder"],
+            new_pid,
+            restarted_at=datetime.now(UTC).isoformat(),
+        )
+    except Exception as e:  # pylint: disable=broad-exception-caught  # TODO: narrow exception type
+        logger.error(
+            "Failed to restart session for issue #%d: %s",
+            session["issue_number"],
+            str(e),
+        )
+        return f"launch failed: {e}"
+    return None
+
+
+def _restart_session(session: VSCodeClaudeSession, run: _RestartRun) -> _RestartResult:
+    """Prepare, launch and reload one session.
+
+    Returns:
+        The restarted session as stored, or the skip reason.
+    """
+    reason = _prepare_restart(session, run) or launch_session_window(session)
+    if reason:
+        return _RestartResult(skip_reason=reason)
+
+    # update_session_pid() wrote the PID and its create time atomically;
+    # reloading makes the returned dict match the persisted store.
+    try:
+        stored = next(
+            s for s in load_sessions()["sessions"] if s["folder"] == session["folder"]
+        )
+    except Exception as e:  # pylint: disable=broad-exception-caught  # TODO: narrow exception type
+        logger.error(
+            "Failed to restart session for issue #%d: %s",
+            session["issue_number"],
+            str(e),
+        )
+        return _RestartResult(skip_reason=f"launch failed: {e}")
+
+    logger.debug(
+        "Restarted VSCode for issue #%d (PID: %s)",
+        session["issue_number"],
+        stored.get("vscode_pid"),
+    )
+    return _RestartResult(session=stored)
+
+
+def restart_closed_sessions(
     assessments: dict[str, SessionAssessment],
     cached_issues_by_repo: dict[str, dict[int, IssueData]] | None = None,
     restarted: list[VSCodeClaudeSession] | None = None,
@@ -273,255 +566,31 @@ def restart_closed_sessions(  # noqa: C901  # complexity baseline, #1893
     if cached_issues_by_repo is None:
         cached_issues_by_repo = _build_cached_issues_by_repo(store["sessions"])
 
-    # Load configured repos from config file (fresh read on each start)
+    # Configured repos are read fresh on each run
     configured_repos = _get_configured_repos()
     logger.debug("Configured repos from config: %s", configured_repos)
 
-    labels = load_label_catalogue()
-
-    # One run-scoped branch cache per repo, loaded on first use and saved once
-    # at the end, so a rate limit in one repo keeps the others' lookups.
-    branch_caches: dict[str, BranchLookupCache] = {}
+    run = _RestartRun(configured_repos, load_label_catalogue(), cached_issues_by_repo)
 
     try:
         for session in store["sessions"]:
-            folder_path = Path(session["folder"])
-
-            assessment = assessments.get(session["folder"])
-            if assessment is None:
+            folder = session["folder"]
+            if _skip_non_restart(session, assessments.get(folder), outcomes):
                 continue
-
-            # Skip active sessions. KEEP_ACTIVE and the zombie INVESTIGATE_ZOMBIE
-            # both report verdict.active; a zombie (window or process still live,
-            # folder gone) is kept tracked and warned, never restarted.
-            if assessment.verdict.active:
-                if assessment.decision.action == SessionAction.INVESTIGATE_ZOMBIE:
-                    logger.warning(
-                        "Zombie session for issue #%d: %s; keeping tracked, "
-                        "not restarting",
-                        session["issue_number"],
-                        assessment.decision.reason,
-                    )
+            result = _restart_session(session, run)
+            if result.session is None:
+                skip_reasons[folder] = result.skip_reason
                 continue
-
-            # Folder missing -> remove the orphaned session (the existing
-            # orphan-cleanup path, now gated by the assessment instead of a local
-            # folder-existence check).
-            if assessment.decision.action == SessionAction.REMOVE_MISSING:
-                remove_session(session["folder"])
-                logger.info(
-                    "Removed orphaned session for issue #%d (folder missing)",
-                    session["issue_number"],
-                )
-                record_outcome(
-                    outcomes,
-                    session["repo"],
-                    session["issue_number"],
-                    "removed_missing",
-                    "folder missing",
-                )
-                continue
-
-            # Only RESTART candidates proceed; SKIP / DELETE are cleanup's job,
-            # HOLD is kept as is (not restarted, not cleaned up).
-            if assessment.decision.action != SessionAction.RESTART:
-                continue
-
-            # Check if repo is still configured (skip sessions for unconfigured repos)
-            repo_full_name = session["repo"]
-            if repo_full_name not in configured_repos:
-                logger.info(
-                    "Skipping session for issue #%d: repo %s not in config",
-                    session["issue_number"],
-                    repo_full_name,
-                )
-                skip_reasons[session["folder"]] = f"repo {repo_full_name} not in config"
-                continue
-
-            # Get cached issues for this repo (if available)
-            repo_cached_issues: dict[int, IssueData] | None = None
-            if cached_issues_by_repo is not None:
-                repo_cached_issues = cached_issues_by_repo.get(repo_full_name)
-
-            # Get issue data from cache or fetch through caching layer
-            issue_number = session["issue_number"]
-            repo_url = f"https://github.com/{repo_full_name}"
-
-            try:
-                if repo_cached_issues and issue_number in repo_cached_issues:
-                    issue = repo_cached_issues[issue_number]
-                else:
-                    # Issue missing from cache — unexpected, since
-                    # _build_cached_issues_by_repo uses additional_issues to include
-                    # all session issues. Fetch through the caching layer to
-                    # populate and avoid double API calls.
-                    logger.warning(
-                        "Issue #%d missing from cache for %s, fetching individually",
-                        issue_number,
-                        repo_full_name,
-                    )
-                    issue_manager = IssueManager(repo_url=repo_url)
-                    fetched = get_all_cached_issues(
-                        RepoIdentifier.from_full_name(repo_full_name),
-                        issue_manager=issue_manager,
-                        additional_issues=[issue_number],
-                    )
-                    fetched_dict: dict[int, IssueData] = {
-                        i["number"]: i for i in fetched
-                    }
-                    if cached_issues_by_repo is not None:
-                        cached_issues_by_repo[repo_full_name] = fetched_dict
-                    repo_cached_issues = fetched_dict
-                    if issue_number not in fetched_dict:
-                        logger.warning(
-                            "Failed to fetch issue #%d, skipping restart",
-                            issue_number,
-                        )
-                        skip_reasons[session["folder"]] = "issue fetch failed"
-                        continue
-                    issue = fetched_dict[issue_number]
-
-                if issue["number"] == 0:
-                    logger.warning(
-                        "Failed to fetch issue #%d, skipping file regeneration",
-                        issue_number,
-                    )
-                    skip_reasons[session["folder"]] = "issue fetch failed"
-                    continue
-
-                # Skip closed issues for restart (they shouldn't be restarted)
-                # but they should still appear in status display with (Closed) marker
-                if issue["state"] != "open":
-                    logger.info("Skipping closed issue #%d for restart", issue_number)
-                    skip_reasons[session["folder"]] = "issue closed"
-                    continue
-
-                # Check if status is eligible for session
-                current_status = get_issue_status(issue)
-                if not is_status_eligible_for_session(current_status):
-                    logger.info(
-                        "Skipping issue #%d: status %s doesn't need session",
-                        issue_number,
-                        current_status,
-                    )
-                    skip_reasons[session["folder"]] = (
-                        f"status {current_status} needs no session"
-                    )
-                    continue
-
-                # Check if issue has an ignore label (blocked/wait) or an open native blocker
-                blocked_reason = ignore_reason(issue, labels)
-                if blocked_reason:
-                    logger.info(
-                        "Skipping blocked session for issue #%d (%s)",
-                        issue_number,
-                        blocked_reason,
-                    )
-                    skip_reasons[session["folder"]] = f"on hold: {blocked_reason}"
-                    continue
-
-                # Update session status if changed (current_status computed above)
-                if current_status != session["status"]:
-                    update_session_status(session["folder"], current_status)
-                    logger.debug(
-                        "Updated session status for #%d: %s -> %s",
-                        issue_number,
-                        session["status"],
-                        current_status,
-                    )
-
-                # Branch preparation: fetch, check, switch if needed
-                branch_cache = branch_caches.get(repo_full_name)
-                if branch_cache is None:
-                    branch_cache = BranchLookupCache.load(
-                        IssueBranchManager(repo_url=repo_url)
-                    )
-                    branch_caches[repo_full_name] = branch_cache
-                branch_result = _prepare_restart_branch(
-                    folder_path=folder_path,
-                    current_status=current_status,
-                    branch_cache=branch_cache,
-                    issue=issue,
-                )
-
-                if not branch_result.should_proceed:
-                    logger.warning(
-                        "Skipping restart for issue #%d: %s",
-                        issue_number,
-                        branch_result.skip_reason,
-                    )
-                    skip_reasons[session["folder"]] = (
-                        f"branch check: {branch_result.skip_reason}"
-                    )
-                    continue
-
-                # Regenerate all session files with fresh data
-                regenerate_session_files(session, issue)
-
-            except Exception as e:  # pylint: disable=broad-exception-caught  # TODO: narrow exception type
-                raise_if_rate_limited(e)
-                logger.warning(
-                    "Failed to regenerate files for issue #%d: %s",
-                    issue_number,
-                    str(e),
-                )
-
-            # Find the workspace file
-            workspace_base = folder_path.parent
-            folder_name = folder_path.name
-            workspace_file = get_workspace_file_path(str(workspace_base), folder_name)
-
-            if not workspace_file.exists():
-                logger.warning(
-                    "Workspace file missing for session #%d: %s",
-                    session["issue_number"],
-                    workspace_file,
-                )
-                skip_reasons[session["folder"]] = "workspace file missing"
-                continue
-
-            # Relaunch VSCode
-            try:
-                new_pid = launch_vscode(workspace_file, folder_path)
-                update_session_pid(
-                    session["folder"],
-                    new_pid,
-                    restarted_at=datetime.now(UTC).isoformat(),
-                )
-                logger.debug(
-                    "Restarted VSCode for issue #%d (PID: %d)",
-                    session["issue_number"],
-                    new_pid,
-                )
-
-                # Update session with new PID for return value.
-                # update_session_pid() already wrote vscode_pid_create_time
-                # atomically; re-loading ensures the returned dict matches the
-                # persisted store.
-                refreshed_store = load_sessions()
-                updated_session = next(
-                    s
-                    for s in refreshed_store["sessions"]
-                    if s["folder"] == session["folder"]
-                )
-                restarted.append(updated_session)
-                record_outcome(
-                    outcomes,
-                    updated_session["repo"],
-                    updated_session["issue_number"],
-                    "restarted",
-                    updated_session["status"],
-                )
-
-            except Exception as e:  # pylint: disable=broad-exception-caught  # TODO: narrow exception type
-                logger.error(
-                    "Failed to restart session for issue #%d: %s",
-                    session["issue_number"],
-                    str(e),
-                )
-                skip_reasons[session["folder"]] = f"launch failed: {e}"
+            restarted.append(result.session)
+            record_outcome(
+                outcomes,
+                result.session["repo"],
+                result.session["issue_number"],
+                "restarted",
+                result.session["status"],
+            )
     finally:
-        for cache in branch_caches.values():
+        for cache in run.branch_caches.values():
             cache.save()
 
     return restarted
