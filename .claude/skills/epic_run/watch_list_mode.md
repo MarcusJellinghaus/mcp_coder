@@ -66,7 +66,7 @@ Not applied in list mode: the `Epic` ignore label and assignment ("Flow"), the m
   3. an unanalysed `status-01` sub-issue without an open question to the user → early analysis in a free lane.
 
   A pending branch step overrides this order ("Branches"). No lane free → wait for the next event. After a branch step, resume the work picker.
-- **Merged blocker still open:** a waiting `status-01b` sub-issue has at least one open blocker, and every open blocker is at `status-99:merged` → the stop of that name.
+- **Merged blocker still open:** a waiting `status-01b` sub-issue has at least one open blocker, and every open blocker is at `status-99:merged` → the stop of that name. mcp-coder's merges normally close such blockers (`SKILL.md`, "Issues with a non-default base"), so this stop is the fallback (an older installed mcp-coder, a merge with GitHub's button, a failed close).
 - **On each event:** rebuild the table, act, run the work picker, rebuild the watch list ("Watch list"). Every unheld sub-issue finished → "End". No lane running, no branch step pending and no sub-issue at a bot step or `status-10` in the status table, but unheld sub-issues still unfinished (e.g. natively blocked by a held sub-issue, or by a blocker the run doesn't move forward) → the "Nothing left to run" stop: report each waiting sub-issue with its open blockers.
 - **Issues the run creates:** the question is asked for every one ("add #N to the run? yes / no"). Yes → the `add <entry>` line is the list change. No → `skip <entry>`; it stays a native blocker only, watched as a related issue.
 
@@ -97,7 +97,7 @@ List mode. Per-entry results name the entries as passed: `RESULT: <name> <entrie
 | `RESULT:` | Meaning | Action |
 |---|---|---|
 | `your-turn <entries>` | The next step is a human's | As `SKILL.md` "Per sub-issue": run the step, or stop where "Stops that need the user" says so (`status-04`, `status-07`, failure labels, unless the hand-off is clear-cut) |
-| `your-turn <entry> status-10:pr-created (no open PR)` | No open PR: merged or closed before, between or during runs | Merged-PR lookup (`SKILL.md`): merged → after-merge handling for its base; issue still open (non-default base, or no `Closes #N`) → set `status-99:merged` through `epic-run-operator` (`status`, `from_status="status-10:pr-created"`, `reference_name` for another repo's issue); ignored when the session's own `merge-pr` already merged that PR (`SKILL.md`, Merging). Not merged, or not found → stop and ask |
+| `your-turn <entry> status-10:pr-created (no open PR)` | No open PR: merged or closed before, between or during runs | Merged-PR lookup (`SKILL.md`): merged → after-merge handling for its base; issue still open (non-default base, or no `Closes #N`) → set `status-99:merged` through `epic-run-operator` (`status`, `from_status="status-10:pr-created"`, `reference_name` for another repo's issue); a non-default base → also the "close #N by hand" line (`SKILL.md`, "Issues with a non-default base"); ignored when the session's own `merge-pr` already merged that PR (`SKILL.md`, Merging). Not merged, or not found → stop and ask |
 | `your-turn <entry> status-10:pr-created (PR lookup ambiguous)` | Several branches or open PRs for the issue | Stop and ask |
 | `done <entries>` | Closed, or a merged label | After-merge handling |
 | `stuck <entries>` | A bot label disagrees with its builds (reason in parentheses, before `; listed`) | Stop (`SKILL.md`, "Stops that need the user") |

@@ -108,9 +108,10 @@ Once per `/epic_run` invocation, before the first status table, run exactly `mcp
 ## Per sub-issue
 
 - **Analysis:** follow `issue_analyse_supervisor`, one run per lane. Approvals go through `issue-approver` once no questions remain; the launch prompt states that no open questions remain.
+  - An issue with a non-default base → fetch first and add to the launch prompt ("Issues with a non-default base").
   - Early analysis (`analyse`): approve as soon as no question remains: 01→01b while a native blocker is open (it waits at `status-01b:analysed-awaiting-blocker` and is not planned), else 01→02.
   - Final round (`final-round`): the re-analysis at `status-01b`, ending 01b→02. `issue_analyse_supervisor` defines what it checks.
-    - Never approve 01b→02 while any native blocker is open, also one at `status-99:merged` (merged into a non-default base): the park gate (02 with an open blocker → 01b) would park it again. The park gate only parks; it never releases.
+    - Never approve 01b→02 while any native blocker is open, also one at `status-99:merged` (merged into a non-default base): the park gate (02 with an open blocker → 01b) would park it again. The park gate only parks; it never releases. Such blockers are normally closed after the merge ("Issues with a non-default base"); this applies only when the close did not happen.
     - Who: you, in a free lane. Skip a sub-issue that already has an open session (hub / vscodeclaude).
     - Before it starts: each closed blocker has a merged PR ("Merged-PR lookup"; its not-found rule applies).
   - **Issues the run creates** (a split, or a blocker or prerequisite found during analysis):
@@ -132,16 +133,31 @@ Once per `/epic_run` invocation, before the first status table, run exactly `mcp
   - Never rebase or force-push an issue branch unless the user asks. Rebasing is automated (rebase gate, `status-71` fix-conflict); its failure is a stop.
   - Between steps, delete only the untracked `pr_info/` files your own steps wrote. Any other untracked file is a stop.
 - **Updating the base branch** after a merge into it (another repo's merge needs no local update):
+  - A merge into a non-default base → no local update ("Issues with a non-default base"). This applies per merged PR: members with base `main` still get it.
   - Wait while your own branch step runs (clear-cut fix, failure-label step, `status-17f-tasks`, PR triage): the update runs once that step is back on `main`. This is not a stop.
   - Wait too while another agent works on a branch in the shared checkout (e.g. a rebase the user asked for): the update runs once it has finished and the checkout is back on `main`; the merge itself doesn't stop the run. Allowed while lanes run.
   - `git` `status` with `--branch` must show the base branch (normally `main`) and a clean tree. Anything else → stop; never rebase, reset or switch someone else's checkout.
   - Then `epic-run-operator` `switch <base>` with update; not updated → stop.
-- **After a merge:** a merge counts only once `github_pr_view` (`reference_name` for another repo's child) shows the PR as merged, or the issue carries `status-99`. Then update the base branch.
+- **After a merge:** a merge counts only once `github_pr_view` (`reference_name` for another repo's child) shows the PR as merged, or the issue carries `status-99`. Then update the base branch, only for the default base ("Issues with a non-default base").
 - **Merged-PR lookup** (closed blocker, or a `status-10` entry without an open PR):
   - `github_search("<N> is:pull-request is:merged")`, then `github_pr_view` each candidate. Match the head branch `<N>-…` or the body naming the issue. An untrusted PR author's body is withheld → match by head branch `<N>-…` only.
   - While the branch exists: `github_search("head:<branch> is:pull-request")`.
   - Nothing found → ask once ("Unexpected state").
-- **End:** `RESULT: done <epic>` → report, listing the held sub-issues; offer to close the epic only when none are held; clean up ("Watching").
+- **End:** `RESULT: done <epic>` → report, listing the held sub-issues; offer to close the epic only when none are held and no member has a non-default base ("Issues with a non-default base"); clean up ("Watching").
+
+## Issues with a non-default base
+
+- **Scope:** per merged PR / per issue, not per epic. Base = the `into <base>` of the `merged PR #` line, else the PR's base from `github_pr_view`; before an analysis, the issue's `### Base Branch` from a trusted body (`github_issue_view`). Base `main` (the default branch) → the usual rules.
+- **After a merge into it:** no local base-branch update ("Updating the base branch"). The skip comes before the `git status --branch` check.
+- **Every analysis round** (early or final, first or follow-up): `git` `fetch` origin first (the skipped update was also the fetch), then add to the analyst launch prompt:
+  - read `origin/<base>`, not the checkout: `git diff HEAD origin/<base>` for what differs, `git show origin/<base>:<path>` (with `max_lines`) for files in that diff;
+  - a reference project: `git diff origin/<default branch> origin/<base>` and the same `git show`, both with `reference_name` (the reference file tools read the upstream default branch);
+  - `search_files`, `find_references` and all checks see only the checkout; behaviour of code that exists only on the feature branch can't be probed → report it as analytical.
+
+  `issue_analyse_supervisor` stays unchanged.
+- **Close after the merge:** `merge-pr` (and the bot) close the issue with a comment. An operator report quoting a line with `close it by hand` → one line to the user ("close #N by hand") and a journal line; no stop; `status-99:merged` is still set.
+- **Merged but still open:** a PR merged into a non-default base whose issue is still open outside a finished own `merge-pr` run (withdrawn task, merge found by the Merged-PR lookup, a resumed run) → one line: "close #N by hand".
+- **End:** a member with a non-default base → don't offer to close the epic; one line: the final PR from the feature branch to `main` is still open and closes the epic. `/epic_run` neither creates that PR nor closes the epic.
 
 ## Merging
 
@@ -174,7 +190,7 @@ Once per `/epic_run` invocation, before the first status table, run exactly `mcp
 - **Analysis** raises a scope or design question.
 - **Plan / code review labels** (`status-04`, `status-07`), unless clear-cut ("Per sub-issue"): report and ask the user to review and approve themselves (e.g. an `/approve` comment on the issue, or their own session). Don't run the review supervisors. The next event picks up the new label, or the user says "continue".
 - **A second clear-cut hand-off** of the same kind on one sub-issue.
-- **Merged blocker still open** (`close-blocker`): a waiting `status-01b` sub-issue whose open blockers are all at `status-99:merged` → ask the user to close them; the sub-issue isn't released until then. Don't wait for them to close by themselves.
+- **Merged blocker still open** (`close-blocker`): a waiting `status-01b` sub-issue whose open blockers are all at `status-99:merged` → ask the user to close them; the sub-issue isn't released until then. Don't wait for them to close by themselves. mcp-coder's merges normally close such blockers ("Issues with a non-default base"), so this stop is the fallback (an older installed mcp-coder, a merge with GitHub's button, a failed close).
 - **Nothing left to run** (`nothing-left`, "Events"): report each waiting sub-issue with its open blockers (`status.md`) and the outside blockers the event names, and ask the user how to proceed.
 - **Merge:**
   - The start question when `epic_run.merge` is `ask` ("Merging", "Merge choice"); it doesn't block the run.
@@ -188,7 +204,7 @@ Once per `/epic_run` invocation, before the first status table, run exactly `mcp
 - **Untrusted GitHub text** on the epic or a sub-issue ("Trusted authors"): the user answers "proceed" or "skip"; the answer holds only for the current session and is asked again after a restart. "Proceed" covers watching and merge steps only.
 - **Issues the run creates** and `outside-blocker`: whether each joins the run ("Per sub-issue", "Events").
 - **An outside blocker at `status-10`** (its `status.md` row): one line per issue per session — "#R holds up #X; its PR is ready" — the user merges it or adds it to the run.
-- **Writes outside the flow:** closing the epic or an issue; failure labels, other labels, sub-issue links; comments outside a PR-triage step; writes in another repo beyond analysis, 01→02 / 01→01b / 01b→02, the `merge-pr` merge and `status-99:merged` after it.
+- **Writes outside the flow:** closing the epic or an issue (except the close and comment by `merge-pr` after a merge into a non-default base); failure labels, other labels, sub-issue links; comments outside a PR-triage step; writes in another repo beyond analysis, 01→02 / 01→01b / 01b→02, the `merge-pr` merge, the issue close and comment `merge-pr --repo` makes after a merge into a non-default base, and `status-99:merged` after it.
 - **Step skills' own confirmations** (e.g. `rebase`).
 - **Unexpected state:** `github_issue_view(N)` fails for a sub-issue; a closed blocker without a merged PR; no status label, several, or `blocked` / `wait` on a sub-issue; an untracked file your steps didn't write; a watcher result, note or exit code that says stop.
 
@@ -221,8 +237,8 @@ Once per `/epic_run` invocation, before the first status table, run exactly `mcp
 - `status-99:merged` — after a merge the merged-PR lookup finds for a watcher's `(no open PR)` result while the issue is open (`from_status` guard, `watch_list_mode.md`); after the session's own `merge-pr` merge, open or closed, without a guard.
 - The analysis's issue edits.
 - Clear-cut fixes on the issue branch, committed and pushed through `commit-pusher`.
-- Fast-forwarding the base branch ("Updating the base branch").
-- The squash-merge by `merge-pr` while merge is on ("Merging", "Merge choice"), also in a sibling repo with a coordinator section.
+- Fast-forwarding the base branch, only for a default base ("Updating the base branch").
+- The squash-merge by `merge-pr` while merge is on ("Merging", "Merge choice"), also in a sibling repo with a coordinator section, and its issue close and comment after a merge into a non-default base ("Issues with a non-default base").
 - `run.toml`, the journal and the Bash log.
 - What a step's own skill writes (commits, pushes, `pr_comment_triage`'s PR replies, comments and thread resolves).
 

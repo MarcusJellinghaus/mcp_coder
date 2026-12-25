@@ -8,11 +8,14 @@ rule (no unresolved thread, no standing changes-requested review, a readable
 review state) as the bot, but no rebase and no checkout. Only ``merged`` /
 ``merge_failed`` write a label (and, for ``merge_failed``, a comment); every
 not-merged result is ``ok=False`` with a reason text the status bar shows.
+After a merge into a non-default branch, ``MERGE`` also closes the PR's issues
+and comments on each, through ``squash_merge``; the label rule stays.
 
 ``merge_pr`` (``MERGE_PR``) merges a PR row without an issue through the same
-chain: menu only, same-repo PRs only, and it writes no label, no comment and no
-issue fact. It forces a ``pr_health`` refresh of the row key, so a merged PR
-row goes away.
+chain: menu only, same-repo PRs only, and it writes no label and no issue fact.
+The close and comment after a merge into a non-default branch come from the
+shared ``squash_merge``. It forces a ``pr_health`` refresh of the row key, so a
+merged PR row goes away.
 """
 
 from __future__ import annotations
@@ -390,7 +393,10 @@ def _applies_pr(
 
 
 def _run_pr(ctx: ActionContext, row: RowView | None) -> ActionResult:
-    """Merge the PR row's PR at its verified head SHA; no label, comment or issue.
+    """Merge the PR row's PR at its verified head SHA; no label, no issue fact.
+
+    After a merge into a non-default branch the shared ``squash_merge``
+    closes the PR's issues and comments on each.
 
     Returns:
         ``ok=True`` once the PR is merged, otherwise ``ok=False`` with the
