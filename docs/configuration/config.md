@@ -709,6 +709,8 @@ Per-repository settings for the coordinator and `vscodeclaude`: which repositori
 
 Each repository needs its own nested section: `[coordinator.repos.repo_name]`
 
+The sections are the list of repos mcp-coder manages. The hub, `watch`, `/epic_run` and `merge-pr` use them too. `coordinator --all` dispatches for every repo with a section, and `vscodeclaude launch` picks up every such repo. A section needs `repo_url`, `executor_job_path` and `github_credentials_id`; one incomplete section stops `coordinator --all` for every repo. `mcp-coder verify` warns in COORDINATOR about the checkout and the reference projects without a section (see [verify](../cli-details.md#verify)).
+
 `update_issue_labels` and `post_issue_comments` are **on by default** for every repository that has a section. The status label advances after each workflow, and failures are reported as a comment on the issue. Set one to `false` to opt out of label updates or failure comments for that repository.
 
 The workflow commands (`implement`, `create-plan`, `create-pr`, `fix-ci`, the reviews, `analyse-issue`) read these two settings from the section whose `repo_url` matches the checkout's git remote, in the `config.toml` of the machine they run on (the Jenkins executor for coordinator runs). A checkout with no matching section has both **off**, so a manual run in an unconfigured repository never touches GitHub labels or comments. The `--update-issue-labels` / `--no-update-issue-labels` and `--post-issue-comments` / `--no-post-issue-comments` flags override the config. The coordinator itself does not pass them.
