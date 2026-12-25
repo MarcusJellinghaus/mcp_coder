@@ -63,5 +63,8 @@ Unchanged: `set[GroupKey]`.
   → `(R, 10)` stays collapsed and stays in `window.expansion.collapsed`.
 
 These tests need a Qt window (`qtbot`, `make_hub_window`) like the existing
-tests of this file; they carry no integration marker. Slow or integration
-tests: none.
+tests of this file. `tests/hub/ui/test_expansion.py` sets a file-level
+`pytestmark = pytest.mark.hub_ui_integration`, so the unit filter deselects
+both new tests. Run this file with `markers=["hub_ui_integration"]`
+(`extra_args=["tests/hub/ui/test_expansion.py"]`) so the new prune and window
+tests actually run; they need only local Qt.

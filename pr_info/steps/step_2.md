@@ -67,6 +67,17 @@ In `tests/hub/core/test_groups_nesting.py`, reusing `_row`, `_links`,
 selected_by=("kept_merged",))`; a closed session row is `_row(n)` (selected by
 `active`, `context=False`) with its own `attention`.
 
+Test-helper changes these tests need:
+
+- `_row`: add a `selected_by` parameter (default: the current fixed value,
+  `FAV` when `favourite`, else `("active",)`) and pass it on to `make_row`
+  instead of the fixed value; passing `selected_by` through `**overrides`
+  today raises a `TypeError` (duplicate keyword).
+- `_group`: add an `issues` argument (default `_issues()`) passed to
+  `WorkGroupGrouper().group`, so a test can pass issues that include the
+  closed ones (e.g. `{**_issues(), _key(10): make_issue(10, state="closed")}`);
+  without issue 10 the label is `#10`, not `#10 Issue 10`.
+
 - closed row nested under its open parent: closed 7 in
   `epics={EPIC: (SUB, 5, 7), SUB: (3, 4)}`, `closed_groups={7: EPIC}`; rows
   `[1, 5, kept 7]` with a work-order position for 5 → `("1", ["5", "7"])`; the
