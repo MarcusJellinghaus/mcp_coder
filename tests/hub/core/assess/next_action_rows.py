@@ -182,15 +182,12 @@ def _assessment(  # pylint: disable=too-many-arguments
     unknown: bool = False,
     no_status_label: bool = False,
     inactive_seconds: float | None = None,
+    rule: LivenessRule = LivenessRule.NO_MATCH,
 ) -> SessionAssessment:
     base = make_assessment("C:/w/repo_1")
     return replace(
         base,
-        verdict=(
-            base.verdict
-            if active
-            else LivenessVerdict(active=False, rule=LivenessRule.NO_MATCH)
-        ),
+        verdict=(base.verdict if active else LivenessVerdict(active=False, rule=rule)),
         issue_state=IssueState(
             is_open=is_open,
             is_stale=stale,

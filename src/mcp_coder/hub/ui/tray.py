@@ -1,8 +1,10 @@
 """UI extension: the hub's system tray icon, its menu and close-to-tray.
 
-The icon shows the worst attention level over the rows the window lists as its
-colour and the number of red and dark red rows (issues plus PRs) as its text;
-the tooltip carries the sentence split into issues and PRs, then the reasons.
+The icon is the hub's mark in grey with a badge for the worst attention level
+over the rows the window lists: a yellow dot, or a red or dark red badge with
+the number of red and dark red rows (issues plus PRs), capped at ``9+`` or
+``99+`` by size (``icon.tray_icon``). The tooltip carries the exact counts,
+split into issues and PRs, then the reasons.
 While "Close to tray" is on, closing the window hides it and the hub keeps
 running; the action is in the tray menu and the window's File menu. Without a
 system tray nothing of this is created and the window closes as usual.
@@ -22,8 +24,8 @@ from collections.abc import Sequence
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
-from PySide6.QtCore import QObject, Qt
-from PySide6.QtGui import QAction, QIcon, QPainter, QPixmap
+from PySide6.QtCore import QObject
+from PySide6.QtGui import QAction, QIcon
 from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 
 from ..core.model import Attention, HubSnapshot, IssueKey
@@ -36,7 +38,7 @@ from ..core.notify import (
     worst_level,
 )
 from .base import HubEngineLike
-from .tree_model import ATTENTION_COLOURS, GREY
+from .icon import tray_icon
 
 if TYPE_CHECKING:
     from .adapter import QtSnapshotBridge
@@ -75,8 +77,6 @@ NOTIFY_TITLE = "mcp-coder hub"
 
 CLOSE_TO_TRAY_KEY = "tray.close_to_tray"
 
-_ICON_SIZE = 32
-_MAX_SHOWN_COUNT = 99
 _SHOW_REASONS = (
     QSystemTrayIcon.ActivationReason.Trigger,
     QSystemTrayIcon.ActivationReason.DoubleClick,
@@ -89,29 +89,12 @@ def tray_available() -> bool:
 
 
 def paint_icon(level: Attention, count: int) -> QIcon:
-    """Return a round icon coloured by ``level`` showing ``count`` when above 0.
+    """Return the tray icon: the grey mark with the badge of ``level``.
 
-    Counts above 99 show as ``99+``; levels without a colour paint grey.
+    ``count`` (red and dark red rows) shows in a red or dark red badge; see
+    ``icon.tray_icon``.
     """
-    pixmap = QPixmap(_ICON_SIZE, _ICON_SIZE)
-    pixmap.fill(Qt.GlobalColor.transparent)
-    painter = QPainter(pixmap)
-    try:
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(ATTENTION_COLOURS.get(level, GREY))
-        painter.drawEllipse(1, 1, _ICON_SIZE - 2, _ICON_SIZE - 2)
-        if count > 0:
-            text = f"{_MAX_SHOWN_COUNT}+" if count > _MAX_SHOWN_COUNT else str(count)
-            font = painter.font()
-            font.setBold(True)
-            font.setPixelSize(16 if len(text) < 3 else 12)
-            painter.setFont(font)
-            painter.setPen(Qt.GlobalColor.black)
-            painter.drawText(pixmap.rect(), Qt.AlignmentFlag.AlignCenter, text)
-    finally:
-        painter.end()
-    return QIcon(pixmap)
+    return tray_icon(level, count)
 
 
 def attention_text(issues: int, prs: int) -> str:

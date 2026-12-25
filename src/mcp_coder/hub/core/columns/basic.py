@@ -10,8 +10,8 @@ from ..actions.open_pr import OPEN_PR
 from ..actions.refresh_issue import REFRESH_ISSUE
 from ..assess.epic import PROGRESS, progress_text
 from ..assess.hold import BlockerHold, LabelHold
-from ..assess.next_action import TURN_HOLD
 from ..assess.status import IGNORED_STATUS, NO_STATUS_REASON, is_status_reason
+from ..assess.turn import TURN_HOLD
 from ..assess.work_order import WORK_ORDER
 from ..model import ISSUE, HoldReason, RowView
 from ..pr_rows import FOR_ISSUES

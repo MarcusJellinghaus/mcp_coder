@@ -9,7 +9,6 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from mcp_coder.hub.core.assess.next_action import TURN_CELL, TURN_ME, TURN_OTHERS
 from mcp_coder.hub.core.assess.pr_cell import (
     DRAFT_FLAG,
     PR_CELL,
@@ -19,6 +18,7 @@ from mcp_coder.hub.core.assess.pr_cell import (
     PrFlag,
 )
 from mcp_coder.hub.core.assess.status import ASSIGNEES
+from mcp_coder.hub.core.assess.turn import TURN_CELL, TURN_ME, TURN_OTHERS
 from mcp_coder.hub.core.memory import RowMemory
 from mcp_coder.hub.core.model import AssessContext, Attention, RowView
 from mcp_coder.hub.core.options import HubOptions

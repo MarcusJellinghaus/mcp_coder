@@ -120,6 +120,8 @@ class HubMainWindow(WindowChrome):
         self.toolbar.setObjectName("toolbar")
         # View → Columns; added to View (after Theme) by _build_view_entries.
         self.columns_menu = QMenu("Columns", self)
+        # Toolbar → New session; filled from the last snapshot on every show.
+        self.new_session_menu = QMenu(self)
         self.view_mode_combo = QComboBox(self.toolbar)
         self.prs_combo = QComboBox(self.toolbar)
         self._unlinked_actions = {}
@@ -463,10 +465,11 @@ class HubMainWindow(WindowChrome):
     # -------------------------------------------------------------- snapshots
 
     def _on_snapshot(self, snapshot: HubSnapshot) -> None:
-        """Apply ``snapshot`` to the model, the footer and the launch tooltips."""
+        """Apply ``snapshot`` to the model, footer, launch tooltips and New session."""
         self.model.apply_snapshot(snapshot)
         self._render_footer(snapshot.footer)
         self.update_launch_tooltips(snapshot)
+        self.update_new_session(snapshot)
 
     def _render_footer(self, items: Sequence[FooterItem]) -> None:
         """Update the footer's labels in place from ``items``."""

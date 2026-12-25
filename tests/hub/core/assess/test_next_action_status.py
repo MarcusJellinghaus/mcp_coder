@@ -20,13 +20,10 @@ from mcp_coder.hub.core.assess.next_action import (
     READY_TO_MERGE,
     REANALYSIS_WHY,
     REVIEW_FOLLOW_UP,
-    TURN_CELL,
-    TURN_HOLD,
-    TURN_ME,
-    TURN_OTHERS,
     WAITS_FOR_BOT_WHY,
 )
 from mcp_coder.hub.core.assess.status import NO_STATUS_REASON
+from mcp_coder.hub.core.assess.turn import TURN_CELL, TURN_HOLD, TURN_ME, TURN_OTHERS
 from mcp_coder.hub.core.assess.unowned import UNOWNED_REASON
 from mcp_coder.hub.core.columns.basic import NEXT_ACTION_COLUMN
 from mcp_coder.hub.core.cycles.interactive_launch import (

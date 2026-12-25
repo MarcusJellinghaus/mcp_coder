@@ -6,7 +6,7 @@ from dataclasses import dataclass, replace
 
 import pytest
 
-from mcp_coder.hub.core.assess.next_action import (
+from mcp_coder.hub.core.assess.turn import (
     TURN_BOT,
     TURN_BOT_WAIT,
     TURN_CELL,

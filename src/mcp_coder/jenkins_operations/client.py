@@ -325,7 +325,7 @@ class JenkinsClient(JenkinsClientBase):
         fetch = max(limit, BUILDS_CAP) if name_pattern is not None else limit
         try:
             tree = self._client.get_info(item=item, query=build_tree_query(fetch))
-            found = flatten_builds(tree)
+            found = flatten_builds(tree, self.base_url)
         except JenkinsException as e:
             raise self._wrap_jenkins_error(e, context, job_path=path) from None
         except Exception as e:  # pylint: disable=broad-exception-caught  # TODO: narrow exception type
@@ -357,7 +357,13 @@ class JenkinsClient(JenkinsClientBase):
             # Unencoded on purpose: get_info applies quote() to item itself.
             item = "/".join(f"job/{part}" for part in path.split("/") if part)
             context = f"Failed to list builds under '{path}'"
-            found = self._get_json(item, query, context, flatten_builds, path)
+            found = self._get_json(
+                item,
+                query,
+                context,
+                lambda tree: flatten_builds(tree, self.base_url),
+                path,
+            )
             result += select_overview(found, recent_limit)
         return result
 
@@ -384,7 +390,11 @@ class JenkinsClient(JenkinsClientBase):
         query = f"?tree=fullName,allBuilds[{PARAMETER_BUILD_FIELDS}]{{{start},{end}}}"
         context = f"Failed to list builds {start}-{end} of '{job_path}'"
         return self._get_json(
-            _info_item(job_path), query, context, flatten_builds, job_path
+            _info_item(job_path),
+            query,
+            context,
+            lambda tree: flatten_builds(tree, self.base_url),
+            job_path,
         )
 
     # No @log_function_call: the hub polls this every 10 s; the caller logs.
@@ -507,7 +517,7 @@ class JenkinsClient(JenkinsClientBase):
             _info_item(job_path, build_number),
             BUILD_QUERY,
             f"Failed to get build '{job_path}' #{build_number}",
-            lambda build: parse_build(build, job_path),
+            lambda build: parse_build(build, job_path, self.base_url),
             job_path,
             build_number,
         )

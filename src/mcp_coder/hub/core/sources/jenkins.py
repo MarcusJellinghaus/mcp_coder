@@ -25,14 +25,19 @@ its own (not waiting for an agent), gets its console log checked for
 growth every ``CHECK_EVERY`` (``LogGrowth``); the tail and since when the log
 is quiet travel as ``JenkinsPart.log_tail``. Progress errors are logged and
 never fail the source.
+
+Response time: ``get_executor_summary`` is timed; the last ``POLL_HISTORY``
+polls (``None`` = failed poll) are kept in a ``PollHistory`` the published
+``JenkinsExecutors.polls`` refers to. It is cleared when the client is rebuilt.
 """
 
 from __future__ import annotations
 
 import dataclasses
 import logging
+import time
 from collections.abc import Callable, Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any, Literal
 
@@ -82,6 +87,33 @@ KEEP_FINISHED = timedelta(hours=2)
 
 _NOT_FINISHED = ("running", "unknown")
 
+POLL_HISTORY = 30
+"""Polls kept for the footer's response-time statistics."""
+
+
+class PollHistory:
+    """Response times of the last ``POLL_HISTORY`` polls, oldest first, in ms.
+
+    ``None`` = a failed poll. Owned and written by the ``jenkins`` source only.
+
+    Live object: the published ``JenkinsExecutors`` holds a reference to it, and
+    the engine keeps that value when a poll raises, so polls that fail during an
+    outage are visible to the footer. ``values`` is an immutable tuple replaced
+    as a whole on each change (one reference swap), so a reader on another
+    thread always sees a consistent history.
+    """
+
+    def __init__(self) -> None:
+        self.values: tuple[float | None, ...] = ()
+
+    def append(self, ms: float | None) -> None:
+        """Add one poll; keep the newest ``POLL_HISTORY``."""
+        self.values = (*self.values, ms)[-POLL_HISTORY:]
+
+    def clear(self) -> None:
+        """Forget every poll."""
+        self.values = ()
+
 
 @dataclass(frozen=True)
 class JenkinsPart:
@@ -108,6 +140,12 @@ class JenkinsExecutors:
     """Oldest running build still without a display name of its own."""
     capacity: int | None = None
     """Configured ``coordinator.executor_capacity``; ``None`` when unset or invalid."""
+    polls: PollHistory | None = field(default=None, compare=False)
+    """The source's live poll history; read ``polls.values`` once per render.
+
+    Not compared: it is the same live object across polls, so equality of two
+    published values must not depend on it.
+    """
 
 
 JENKINS: PartKey[JenkinsPart] = PartKey(SOURCE_NAME)
@@ -365,10 +403,13 @@ class JenkinsSource:
         log_cache_factory: Callable[[], LogCache] = open_log_cache,
         capacity_reader: Callable[[], int | None] = user_config.get_executor_capacity,
         quiet_after: timedelta = QUIET_AFTER,
+        timer: Callable[[], float] = time.monotonic,
     ) -> None:
         self._client_factory = client_factory
         self._config_mtime = config_mtime
         self._clock = clock
+        self._timer = timer
+        self._polls = PollHistory()
         self._log_cache_factory = log_cache_factory
         self._capacity_reader = capacity_reader
         # A source never runs concurrently with itself, so no lock.
@@ -398,7 +439,8 @@ class JenkinsSource:
         """Return the client; rebuilt only when config.toml's mtime changed.
 
         The executor capacity is re-read at the same time; an invalid value
-        reads as ``None``.
+        reads as ``None``. A rebuild clears the poll history: the new client
+        may talk to another server.
 
         Returns:
             The client, or ``None`` when Jenkins is not configured.
@@ -406,6 +448,7 @@ class JenkinsSource:
         mtime = self._config_mtime()
         if self._loaded and mtime == self._mtime:
             return self._cached
+        self._polls.clear()
         try:
             self._cached = self._client_factory()
         except ValueError:
@@ -539,8 +582,11 @@ class JenkinsSource:
         )
         self._seen = frozenset(current)
 
-    def poll(self, ctx: PollContext) -> SourceResult:  # pylint: disable=too-many-locals
+    def poll(self, ctx: PollContext) -> SourceResult:
         """Read executors, queue and builds; map the builds to their issues.
+
+        Any exception of a configured poll is recorded as a failed poll in the
+        poll history before it propagates.
 
         Returns:
             ``JENKINS`` per issue with a build or a queue item, ``EXECUTORS``,
@@ -564,7 +610,26 @@ class JenkinsSource:
             return SourceResult(
                 global_facts=not_configured, memory=self._clear_overlays(ctx)
             )
+        try:
+            return self._poll_client(client, ctx, now)
+        except Exception:
+            self._polls.append(None)
+            raise
+
+    def _poll_client(  # pylint: disable=too-many-locals
+        self, client: JenkinsClient, ctx: PollContext, now: datetime
+    ) -> SourceResult:
+        """Poll a configured client.
+
+        Only ``get_executor_summary`` is timed; the time is recorded once the
+        rest of the poll has succeeded.
+
+        Returns:
+            The result described in ``poll``.
+        """
+        started = self._timer()
         summary = client.get_executor_summary()
+        summary_ms = (self._timer() - started) * 1000
         paths = _shown_paths(ctx)
         builds = client.get_builds_overview(paths, RECENT_LIMIT) if paths else []
 
@@ -620,9 +685,15 @@ class JenkinsSource:
 
         self._previous = builds
         self._previous_paths = frozenset(paths)
+        self._polls.append(summary_ms)
         global_facts: dict[PartKey[Any], Fact[Any]] = {
             EXECUTORS: Fact(
-                JenkinsExecutors(summary, _waiting(builds), capacity=self._capacity),
+                JenkinsExecutors(
+                    summary,
+                    _waiting(builds),
+                    capacity=self._capacity,
+                    polls=self._polls,
+                ),
                 now,
             ),
             FINISHED_BUILDS: Fact(tuple(self._finished), now),

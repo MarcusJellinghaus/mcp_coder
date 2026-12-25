@@ -14,7 +14,7 @@ from collections.abc import Mapping
 
 from mcp_coder.mcp_workspace_github import IssueData
 
-from ..assess.next_action import is_merged_issue
+from ..assess.session_action import is_merged_issue
 from ..model import AssessContext, IssueKey, RowFacts, RowView
 from .base import RowSelector
 

@@ -7,13 +7,8 @@ state; Next Action says what to do or what happens next (issue #1661 §2):
 
 - sessions unknown / error → ``retrying — see tooltip`` (yellow)
 - 2+ live sessions → ``close the extra sessions`` (dark red)
-- one live session → the session texts of ``_session_action``; an active
-  session of a closed, merged or moved-on issue → ``merged — close VS Code``
-  / ``closed — …`` / ``status moved on — …`` plus what happens to the folder;
-  a closed session whose folder is gone, with Launch interactive on, follows
-  the launch preview and the free slots: ``link a branch`` (yellow),
-  ``queued: no free session slot``, ``new session starts shortly``, else
-  ``nothing to do — removed shortly``
+- one live session → the session texts of ``session_action`` (module
+  ``session_action``)
 - unknown or 2+ status labels → ``fix status labels``; no status label →
   ``no status label — add status-01``
 - ``status-11q`` not held or held only by blockers → ``your turn: answer or
@@ -40,72 +35,37 @@ Context rows get no next action; a held context row still gets ``TURN_HOLD``.
 
 from __future__ import annotations
 
-import math
-from collections.abc import Sequence
-from typing import Literal
-
-from mcp_coder.config.label_config import LabelCatalogue, status_labels
-from mcp_coder.mcp_workspace_github import IssueData
-from mcp_coder.workflows.vscodeclaude.assessment_layers import (
-    INACTIVE_CONFIRM_SECONDS,
-    would_delete,
-)
-from mcp_coder.workflows.vscodeclaude.types import (
-    ISSUE_YOUR_TURN_ID,
-    IssueState,
-    SessionAction,
-    StatusRow,
-)
+from mcp_coder.workflows.vscodeclaude.types import ISSUE_YOUR_TURN_ID, StatusRow
 
 from ..cycles.base import cycle_repos
-from ..cycles.interactive_launch import InteractiveLaunchCycle
-from ..memory import RowMemory
-from ..model import (
-    AssessContext,
-    Attention,
-    CellKey,
-    Fact,
-    HoldReason,
-    IssueKey,
-    RowFacts,
-)
-from ..sources.issue_cache import LAUNCH_PREVIEW, LaunchPreview
+from ..model import AssessContext, Attention, Fact, RowFacts
 from ..sources.pr_health import PR
 from ..sources.sessions import SESSIONS, SESSIONS_SUMMARY, SessionPart
 from .awaiting_blocker import AWAITING_BLOCKER_ID
 from .base import RowDraft
-from .hold import BlockerHold, LabelHold, blocker_refs, only_blocker_holds
-from .interactive_session import NO_LAUNCH_REFUSAL, SESSION_CELL, SessionCell
+from .hold import BlockerHold, only_blocker_holds
+from .interactive_session import SESSION_CELL, SessionCell
 from .jenkins_mismatch import LAUNCH_BOT_OFF
 from .pr_cell import PR_CELL, PrCell
+from .session_action import (
+    LINK_BRANCH,
+    LINKED_BRANCH_MISSING,
+    MERGED_ID,
+    QUEUED_NO_SLOT,
+    session_action,
+)
 from .status import IGNORED_STATUS, NO_STATUS_REASON
-
-TURN_CELL: CellKey[str] = CellKey("turn")
-"""The row's Turn glyph; absent when no turn applies."""
-
-TURN_ME = "👤"
-"""Your turn (assigned to you, or to nobody)."""
-
-TURN_OTHERS = "👥"
-"""Someone else's turn."""
-
-TURN_BOT_WAIT = "⏳"
-"""Waiting for the bot."""
-
-TURN_BOT = "🤖"
-"""Bot working."""
-
-TURN_HOLD = "⏸"
-"""On hold."""
-
-TURN_DONE = "✓"
-"""Nothing to do."""
-
-Next = tuple[str, str]
-"""``(next action text, turn glyph)``; ``""`` = no turn."""
-
-MERGED_ID = "merged"
-"""``internal_id`` of the ``status-99`` label."""
+from .turn import (
+    TURN_BOT,
+    TURN_BOT_WAIT,
+    TURN_CELL,
+    TURN_DONE,
+    TURN_HOLD,
+    TURN_ME,
+    TURN_OTHERS,
+    Next,
+    hold_text,
+)
 
 PR_CREATED_ID = "pr_created"
 """``internal_id`` of the ``status-10`` label."""
@@ -139,28 +99,6 @@ _BOT_FIX = {
 REANALYSIS_WHY = "re-analysis once it closes"
 """Why-line of a ``status-01b`` row held by an open blocker."""
 
-GONE_OFF = "nothing to do — removed when Launch interactive is on"
-"""Next action of a closed session whose folder is gone, Launch interactive off."""
-
-GONE_RESTART = "new session starts shortly"
-"""Next action of a folder-gone session (Launch interactive on) of an eligible,
-unblocked issue with known facts that the launch preview lists as eligible,
-while a session slot is free."""
-
-GONE_REMOVED = "nothing to do — removed shortly"
-"""Next action of a folder-gone session that no new session replaces: the issue
-is ineligible, blocked or unknown, or the launch preview (or its absence) does
-not list it."""
-
-LINK_BRANCH = "link a branch"
-"""Next action of an issue that needs a linked branch before a session starts."""
-
-LINKED_BRANCH_MISSING = "linked branch missing"
-"""Yellow attention reason that comes with ``LINK_BRANCH``."""
-
-QUEUED_NO_SLOT = "queued: no free session slot"
-"""Next action of a launchable issue while all session slots are taken."""
-
 WAITS_FOR_BOT_WHY = "waits for the Launch bot"
 
 NO_ACTION = "—"
@@ -172,250 +110,10 @@ CLOSE_EPIC = "close the epic"
 NO_STATUS_ACTION = "no status label — add status-01"
 """Next action of an open issue without any status label."""
 
-SUPERSEDED_OFF_WHY = (
-    "Launch interactive is off — remove the folder by right-click after closing VS Code"
-)
-"""Why-line of an out-of-date active session whose folder the hub will not remove."""
-
-_SHOWN_BLOCKERS = 3
-"""Blockers named in the hold text; the rest are counted as ``+K``."""
-
-
-def _hold_text(key: IssueKey, reasons: Sequence[HoldReason]) -> str:
-    """Return ``on hold: blocked by #N[, #M]``, ``on hold: label <name>`` or the reason.
-
-    At most ``_SHOWN_BLOCKERS`` refs are named; ``+K`` counts the other open
-    blockers, known refs and a ``+K more`` remainder alike.
-    """
-    refs = blocker_refs(key, reasons)
-    if refs:
-        more = sum(r.more for r in reasons if isinstance(r, BlockerHold))
-        extra = max(len(refs) - _SHOWN_BLOCKERS, 0) + more
-        text = "on hold: blocked by " + ", ".join(refs[:_SHOWN_BLOCKERS])
-        return text + (f" +{extra}" if extra > 0 else "")
-    first = reasons[0] if reasons else None
-    if isinstance(first, LabelHold):
-        return f"on hold: label {first.text}"
-    if first is not None:
-        return f"on hold: {first.text}"
-    return "on hold"
-
 
 def _your_turn(step: str | None) -> str:
     """Return ``your turn: <step>``, or ``your turn`` without a step."""
     return f"your turn: {step}" if step else "your turn"
-
-
-def is_merged_issue(
-    issue: IssueData, memory: RowMemory | None, catalogue: LabelCatalogue
-) -> bool:
-    """Return whether the issue counts as merged; its state is not checked.
-
-    Merged: a PR number is remembered for it, or its single status label is
-    the catalogue's ``merged`` status. The status label of an issue with an
-    ``ignore_status`` label is not counted.
-    """
-    if memory is not None and memory.last_pr_number is not None:
-        return True
-    if catalogue.ignore_status_label(issue["labels"]) is not None:
-        return False
-    labels = status_labels(issue["labels"])
-    info = catalogue.status(labels[0]) if len(labels) == 1 else None
-    return info is not None and info.internal_id == MERGED_ID
-
-
-def _superseded_action(
-    part: SessionPart,
-    cell: SessionCell | None,
-    draft: RowDraft,
-    facts: RowFacts,
-    ctx: AssessContext,
-) -> Next | None:
-    """Return the text of an active session whose issue closed, merged or moved on.
-
-    The tail says what happens to the folder once VS Code is closed: kept
-    (dirty), removed (Launch interactive on and clean or empty), else nothing
-    plus ``SUPERSEDED_OFF_WHY`` when Launch interactive is off.
-
-    Returns:
-        ``None`` when the issue facts are unknown or the session is up to date.
-    """
-    a = part.assessment
-    st = a.issue_state
-    issue = facts.issue.value
-    if st.unknown:
-        return None
-    if not st.is_open:
-        merged = issue is not None and is_merged_issue(
-            issue, ctx.memory.get(facts.key), ctx.labels
-        )
-        what = "merged" if merged else "closed"
-    elif st.is_stale or st.is_ineligible:
-        what = "status moved on"
-    else:
-        return None
-    on = cell is not None and cell.launch_interactive
-    if a.git_status == "Dirty":
-        tail = "; folder kept (local work)"
-    elif on and (a.git_status == "Clean" or a.signals.directory_empty):
-        tail = "; folder is then removed"
-    else:
-        tail = ""
-        if not on:
-            draft.why.append(SUPERSEDED_OFF_WHY)
-    return f"{what} — close VS Code{tail}", TURN_ME
-
-
-def _active_session_action(
-    part: SessionPart,
-    cell: SessionCell | None,
-    draft: RowDraft,
-    facts: RowFacts,
-    ctx: AssessContext,
-) -> Next:
-    """Return the text of the sole live, active session.
-
-    The out-of-date text when the issue closed, merged or moved on, else
-    ``continue in VS Code`` (👤).
-    """
-    superseded = _superseded_action(part, cell, draft, facts, ctx)
-    return superseded if superseded is not None else ("continue in VS Code", TURN_ME)
-
-
-def _preview_kind(
-    ctx: AssessContext, key: IssueKey
-) -> Literal["needs_branch", "eligible"] | None:
-    """Return where the launch preview lists the issue.
-
-    The repo full name is compared ignoring case.
-
-    Returns:
-        ``"needs_branch"`` or ``"eligible"``; ``None`` when the issue is not
-        listed or there is no ``LaunchPreview``.
-    """
-    fact = ctx.global_facts.get(LAUNCH_PREVIEW)
-    preview = fact.value if fact is not None else None
-    if not isinstance(preview, LaunchPreview):
-        return None
-    wanted = (key[0].casefold(), key[1])
-    if any(
-        (repo.casefold(), number) == wanted for repo, number in preview.needs_branch
-    ):
-        return "needs_branch"
-    if any(
-        (repo.casefold(), issue["number"]) == wanted for repo, issue in preview.eligible
-    ):
-        return "eligible"
-    return None
-
-
-def _folder_gone_action(
-    st: IssueState,
-    cell: SessionCell | None,
-    key: IssueKey,
-    ctx: AssessContext,
-    draft: RowDraft,
-) -> Next:
-    """Return the text of a closed session whose folder no longer exists.
-
-    The cycle removes the entry. With Launch interactive on, a new session is
-    promised only for an eligible, unblocked issue with known facts that the
-    launch preview lists as eligible while a session slot is free; one the
-    preview lists as needing a branch reads ``LINK_BRANCH`` (yellow). Without
-    a preview no launch is promised. Only ``LINK_BRANCH`` raises attention
-    here; label problems keep the attention the status contributor raised.
-
-    Returns:
-        ``GONE_OFF`` (✓) while Launch interactive is off, else ``LINK_BRANCH``
-        (👤), ``QUEUED_NO_SLOT`` (⏳), ``GONE_RESTART`` (⏳) or
-        ``GONE_REMOVED`` (✓).
-    """
-    if cell is None or not cell.launch_interactive:
-        return GONE_OFF, TURN_DONE
-    if not st.is_eligible or st.dependency_blocked or st.unknown:
-        return GONE_REMOVED, TURN_DONE
-    kind = _preview_kind(ctx, key)
-    if kind == "needs_branch":
-        draft.raise_attention(Attention.YELLOW, LINKED_BRANCH_MISSING)
-        return LINK_BRANCH, TURN_ME
-    if kind is None:
-        return GONE_REMOVED, TURN_DONE
-    cap = cell.capacity
-    if cap is not None and cap.current >= cap.max_sessions:
-        return QUEUED_NO_SLOT, TURN_BOT_WAIT
-    return GONE_RESTART, TURN_BOT_WAIT
-
-
-def _removal_text(seconds: float | None) -> str:
-    """Return when the Launch interactive cycle removes a closed, clean folder.
-
-    The cycle deletes once the session has been inactive for
-    ``INACTIVE_CONFIRM_SECONDS``, on its next run, so the estimate adds one
-    cycle interval to the remaining wait.
-
-    Returns:
-        ``folder removed after 5 min closed`` without an inactive stamp,
-        ``folder removed on the next run`` once the wait is over, else
-        ``folder removed within ~N min``.
-    """
-    if seconds is None:
-        return "folder removed after 5 min closed"
-    if seconds >= INACTIVE_CONFIRM_SECONDS:
-        return "folder removed on the next run"
-    cycle = InteractiveLaunchCycle.interval.total_seconds()
-    minutes = math.ceil((INACTIVE_CONFIRM_SECONDS - seconds + cycle) / 60)
-    return f"folder removed within ~{minutes} min"
-
-
-def _session_action(  # pylint: disable=too-many-return-statements
-    part: SessionPart,
-    cell: SessionCell | None,
-    draft: RowDraft,
-    facts: RowFacts,
-    ctx: AssessContext,
-) -> Next:
-    """Return the text and turn of a row with exactly one live session.
-
-    A stale clean closed session is both reopenable and no longer needed:
-    with Launch interactive on, ``folder removed …`` (``_removal_text``) wins
-    (the cycle deletes it); off, it reads ``double-click Session to reopen``.
-    """
-    a = part.assessment
-    st = a.issue_state
-    on = cell is not None and cell.launch_interactive
-    reopenable = cell is not None and cell.refusal in (None, NO_LAUNCH_REFUSAL)
-    if a.decision.action == SessionAction.INVESTIGATE_ZOMBIE:
-        draft.raise_attention(Attention.RED, "stray VS Code window")
-        return "close the stray VS Code window", TURN_ME
-    if a.verdict.active:
-        return _active_session_action(part, cell, draft, facts, ctx)
-    if a.git_status == "Missing":
-        return _folder_gone_action(st, cell, facts.key, ctx, draft)
-    if st.dependency_blocked and st.is_eligible:
-        return _hold_text(facts.key, draft.hold_reasons), TURN_HOLD
-    if a.git_status == "Dirty":
-        if reopenable:
-            return "double-click Session to reopen", TURN_ME
-        if not st.unknown and not st.is_eligible:
-            draft.raise_attention(Attention.YELLOW, "session folder has local work")
-            if a.dirty_reason in (None, "uncommitted"):
-                return "commit/push or discard changes", TURN_ME
-            return "push or drop local commits/stash", TURN_ME
-    if would_delete(a):
-        if on:
-            return _removal_text(a.transition.inactive_seconds), TURN_DONE
-        if not reopenable:
-            return "remove folder (right-click)", TURN_ME
-    if reopenable:
-        return (
-            ("reopens automatically", TURN_BOT_WAIT)
-            if on
-            else ("double-click Session to reopen", TURN_ME)
-        )
-    if a.decision.action == SessionAction.SKIP:
-        draft.raise_attention(Attention.YELLOW, "session skipped")
-        return f"session skipped: {a.decision.reason}", TURN_ME
-    return f"session: {a.decision.reason}", TURN_ME
 
 
 def _bot_queued_why(facts: RowFacts, ctx: AssessContext, draft: RowDraft) -> None:
@@ -580,7 +278,7 @@ def _action(  # pylint: disable=too-many-arguments,too-many-positional-arguments
         draft.raise_attention(Attention.DARK_RED, "2+ sessions for this issue")
         return "close the extra sessions", TURN_ME
     if len(parts) == 1:
-        return _session_action(parts[0], cell, draft, facts, ctx)
+        return session_action(parts[0], cell, draft, facts, ctx)
     if (problem := _label_problem(draft)) is not None:
         return problem
     if (your_turn := _issue_your_turn_action(facts, draft)) is not None:
@@ -593,7 +291,7 @@ def _action(  # pylint: disable=too-many-arguments,too-many-positional-arguments
             and any(isinstance(reason, BlockerHold) for reason in draft.hold_reasons)
         ):
             draft.why.append(REANALYSIS_WHY)
-        return _hold_text(facts.key, draft.hold_reasons), TURN_HOLD
+        return hold_text(facts.key, draft.hold_reasons), TURN_HOLD
     # Not held → a parent: an epic label holds an issue without sub-issues.
     if draft.cells.get(IGNORED_STATUS.name) is not None:
         progress = ctx.links.progress.get(facts.key)

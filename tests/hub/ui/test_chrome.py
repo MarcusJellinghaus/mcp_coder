@@ -119,10 +119,80 @@ def test_toggle_colours_follow_the_palette(
     fill, text, switch_fill, switch_text = chrome.toggle_colours(palette)
 
     expected_fill, expected_text = getattr(chrome, switch_colours_name)
-    assert fill == palette.color(QPalette.ColorRole.Mid)
-    assert text == palette.color(QPalette.ColorRole.ButtonText)
+    mid = palette.color(QPalette.ColorRole.Mid)
+    assert fill == mid
+    assert text == chrome.readable_text(mid)
     assert switch_fill.name() == expected_fill
     assert switch_text.name() == expected_text
+
+
+@pytest.mark.parametrize(
+    ("background", "expected"),
+    [("#f0f0f0", "#000000"), ("#2d2d2d", "#ffffff")],
+    ids=["light", "dark"],
+)
+def test_readable_text(qapp: Any, background: str, expected: str) -> None:
+    from PySide6.QtGui import QColor
+
+    from mcp_coder.hub.ui.chrome import readable_text
+
+    del qapp
+    assert readable_text(QColor(background)).name() == expected
+
+
+def _misleading_palette(window: str, button: str, mid: str, button_text: str) -> Any:
+    """A palette whose ``ButtonText`` is unreadable on its ``Button``."""
+    from PySide6.QtGui import QColor, QPalette
+
+    palette = _palette(window, mid)
+    palette.setColor(QPalette.ColorRole.Button, QColor(button))
+    palette.setColor(QPalette.ColorRole.ButtonText, QColor(button_text))
+    return palette
+
+
+@pytest.mark.parametrize(
+    ("window", "button", "mid", "button_text"),
+    [
+        ("#f0f0f0", "#e0e0e0", "#a0a0a0", "#ffffff"),
+        ("#2d2d2d", "#3a3a3a", "#505050", "#000000"),
+    ],
+    ids=["light", "dark"],
+)
+def test_enabled_button_text_is_readable_pressed_and_unpressed(
+    hub_window: Any, window: str, button: str, mid: str, button_text: str
+) -> None:
+    """The text colour comes from the background, not from ``ButtonText``."""
+    from PySide6.QtGui import QColor
+
+    from mcp_coder.hub.ui.chrome import apply_chrome, readable_text
+
+    hub_window.setPalette(_misleading_palette(window, button, mid, button_text))
+    apply_chrome(hub_window, hub_window.toolbar)
+
+    sheet = hub_window.toolbar.styleSheet()
+    unpressed = readable_text(QColor(button))
+    pressed = readable_text(QColor(mid))
+    assert f"QToolBar QPushButton:enabled {{ color: {unpressed.name()}; }}" in sheet
+    assert (
+        f"QToolBar QPushButton:checked:enabled {{ color: {pressed.name()}; }}" in sheet
+    )
+    assert unpressed.name() != button_text
+    assert abs(unpressed.lightness() - QColor(button).lightness()) >= 100
+    assert abs(pressed.lightness() - QColor(mid).lightness()) >= 100
+
+
+def test_switch_rule_comes_after_the_checked_enabled_rule(hub_window: Any) -> None:
+    from mcp_coder.hub.ui.chrome import apply_chrome
+
+    hub_window.setPalette(_palette("#2d2d2d", "#505050"))
+    apply_chrome(hub_window, hub_window.toolbar)
+
+    sheet = hub_window.toolbar.styleSheet()
+    enabled = sheet.index("QPushButton:enabled {")
+    checked = sheet.index("QPushButton:checked {")
+    checked_enabled = sheet.index("QPushButton:checked:enabled {")
+    switch = sheet.index('QPushButton[kind="switch"]:checked {')
+    assert enabled < checked < checked_enabled < switch
 
 
 @pytest.mark.parametrize("window", ["#f0f0f0", "#2d2d2d"], ids=["light", "dark"])

@@ -40,6 +40,8 @@ from .window_actions import WindowActions
 __all__ = [
     "BUSY_TEXT",
     "EXIT_SHORTCUT",
+    "NEW_SESSION_NO_LAUNCH_TIP",
+    "NEW_SESSION_TEXT",
     "PINNED_GROUP_TOGGLE",
     "REFRESH_GLYPH",
     "REFRESH_TOOLTIP",
@@ -60,6 +62,17 @@ BUSY_TEXT = "refreshing…"
 """Footer busy text while a manual refresh runs."""
 EXIT_SHORTCUT = "Ctrl+Q"
 """Shortcut of File → Exit."""
+
+NEW_SESSION_TEXT = "New session"
+"""Text of the toolbar button.
+
+The ▾ is the menu indicator Qt draws for a button with a menu.
+"""
+NEW_SESSION_NO_LAUNCH_TIP = "New session: disabled (--no-launch)"
+"""Tooltip of the New session button under ``--no-launch``."""
+_NEW_SESSION_TIP = "Open a session without an issue in a shown repo"
+_OPEN_REPO_SESSION = "open_repo_session"
+"""Action a New session entry runs, with the entry's repo."""
 
 _UNLINKED_MENU_TITLE = "Pull requests without issue"
 UNLINKED_LABELS: tuple[tuple[UnlinkedMode, str], ...] = (
@@ -125,6 +138,8 @@ class WindowChrome(WindowActions):
     prs_combo: QComboBox
     _unlinked_actions: dict[str, QAction]
     toggle_actions: dict[str, QPushButton]
+    new_session_button: QPushButton
+    new_session_menu: QMenu
     _menus: dict[str, QMenu]
     refresh_action: QAction
     full_refresh_action: QAction
@@ -182,11 +197,12 @@ class WindowChrome(WindowActions):
         )
 
     def _build_toolbar(self) -> None:
-        """Add the view mode and PR mode combos, the toggles and the refresh button.
+        """Add the view mode and PR mode combos, the toggles, New session, refresh.
 
         Toggles are grouped by ``group`` in order of first appearance; each
         group starts with a separator and, when named, a ``<group>:`` label.
-        An expanding spacer pushes the refresh button to the right end.
+        New session follows the toggles. An expanding spacer pushes the
+        refresh button to the right end.
         """
         toolbar = self.toolbar
         self.addToolBar(Qt.ToolBarArea.TopToolBarArea, toolbar)
@@ -216,6 +232,8 @@ class WindowChrome(WindowActions):
                 toolbar.addWidget(button)
                 self.toggle_actions[toggle.id] = button
 
+        self._build_new_session_button()
+
         spacer = QWidget(toolbar)
         spacer.setSizePolicy(
             QSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
@@ -224,6 +242,66 @@ class WindowChrome(WindowActions):
         toolbar.addAction(self.refresh_action)
         refresh_button = toolbar.widgetForAction(self.refresh_action)
         refresh_button.setObjectName(REFRESH_BUTTON_NAME)
+
+    def _build_new_session_button(self) -> None:
+        """Add a separator and the New session button with its repo menu.
+
+        The button is disabled until a snapshot with shown repos arrives
+        (``update_new_session``). The menu is refilled on every show from the
+        last snapshot, so opening it reads no file.
+        """
+        self.toolbar.addSeparator()
+        button = QPushButton(NEW_SESSION_TEXT)
+        button.setMenu(self.new_session_menu)
+        button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        button.setEnabled(False)
+        button.setToolTip(self._new_session_tip())
+        # pylint: disable-next=no-member  # inherited Qt signal
+        self.new_session_menu.aboutToShow.connect(self._fill_new_session_menu)
+        # The menu's signal, not ``partial`` on each entry's ``triggered``:
+        # PySide6 does not pass ``checked`` to a ``partial`` slot.
+        # pylint: disable-next=no-member  # inherited Qt signal
+        self.new_session_menu.triggered.connect(self._on_new_session_entry)
+        self.toolbar.addWidget(button)
+        self.new_session_button = button
+
+    def _new_session_tip(self) -> str:
+        """Return the New session tooltip for the window's options."""
+        if self._options.no_launch:
+            return NEW_SESSION_NO_LAUNCH_TIP
+        return _NEW_SESSION_TIP
+
+    def _fill_new_session_menu(self) -> None:
+        """Replace the menu's entries with one per shown repo of the last snapshot."""
+        menu = self.new_session_menu
+        menu.clear()
+        snapshot = self.model.snapshot
+        for repo in snapshot.repos if snapshot is not None else ():
+            act = menu.addAction(repo)
+            act.setData(repo)
+
+    def _on_new_session_entry(self, act: QAction) -> None:
+        """Slot of the menu's ``triggered``: open a session in the entry's repo.
+
+        The action itself reports a repo without a folder; nothing is checked here.
+        """
+        repo = act.data()
+        if isinstance(repo, str):
+            self.run_action(_OPEN_REPO_SESSION, None, RepoName(repo))
+
+    def update_new_session(self, snapshot: HubSnapshot) -> None:
+        """Enable New session when launching is allowed and a repo is shown.
+
+        Only a change is applied, so an open tooltip does not flicker on
+        every publish.
+        """
+        enabled = not self._options.no_launch and bool(snapshot.repos)
+        button = self.new_session_button
+        if button.isEnabled() != enabled:
+            button.setEnabled(enabled)
+        tip = self._new_session_tip()
+        if button.toolTip() != tip:
+            button.setToolTip(tip)
 
     def _build_prs_combo(self) -> None:
         """Add ``PRs:`` and the Mine / All / None combo for ``prs.unlinked``.

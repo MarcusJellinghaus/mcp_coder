@@ -133,6 +133,17 @@ def test_paint_icon_is_not_null(qapp: Any, level: Attention, count: int) -> None
     assert not paint_icon(level, count).isNull()
 
 
+def test_paint_icon_holds_the_tray_sizes(qapp: Any) -> None:
+    from mcp_coder.hub.ui.icon import TRAY_SIZES
+    from mcp_coder.hub.ui.tray import paint_icon
+
+    assert qapp is not None
+    sizes = [
+        (s.width(), s.height()) for s in paint_icon(Attention.RED, 3).availableSizes()
+    ]
+    assert sorted(sizes) == [(s, s) for s in TRAY_SIZES]
+
+
 @pytest.mark.parametrize(
     ("issues", "prs", "text"),
     [

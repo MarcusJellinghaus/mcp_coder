@@ -7,14 +7,12 @@ from typing import Any
 
 import pytest
 
-from mcp_coder.hub.core.assess.next_action import (
+from mcp_coder.hub.core.assess.session_action import (
     GONE_OFF,
     GONE_REMOVED,
     GONE_RESTART,
-    TURN_BOT_WAIT,
-    TURN_CELL,
-    TURN_DONE,
 )
+from mcp_coder.hub.core.assess.turn import TURN_BOT_WAIT, TURN_CELL, TURN_DONE
 from mcp_coder.hub.core.model import (
     Attention,
     Fact,
