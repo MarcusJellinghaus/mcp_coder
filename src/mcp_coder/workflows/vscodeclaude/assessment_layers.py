@@ -41,9 +41,11 @@ class IssueFacts:
     blocked_label: str | None = None  # matching ignore label, as written on the issue
     dependency_blocked: bool = False  # open native "blocked by" issue
     unknown: bool = False  # issue facts not available (fetch_missing=False)
+    no_status_label: bool = False  # the issue has no ``status-*`` label at all
 
 
 UNKNOWN_FACTS_REASON = "issue facts unknown"
+NO_STATUS_LABEL_REASON = "no status label"
 
 
 def assess_liveness(signals: DetectionSignals) -> LivenessVerdict:
@@ -111,6 +113,7 @@ def assess_issue_state(issue_facts: IssueFacts) -> IssueState:
         dependency_blocked=issue_facts.dependency_blocked,
         unknown=issue_facts.unknown,
         is_ineligible=issue_facts.is_ineligible,
+        no_status_label=issue_facts.no_status_label,
     )
 
 
@@ -219,23 +222,28 @@ def decide(
     *,
     user_requested: bool = False,
 ) -> Decision:
-    """Pure: the decision matrix of :func:`_decide_unguarded`, then the guards.
+    """Pure: the decision matrix of :func:`_decide_unguarded`, then the checks.
 
-    A DELETE or RESTART from :func:`_decide_unguarded` is turned into a SKIP
-    when :func:`guard_reason` holds it back: the ``NO_WINDOW`` override, or the
-    time guard (inactive for less than :data:`INACTIVE_CONFIRM_SECONDS`), which
-    ``user_requested`` skips. Existing SKIP reasons (dirty,
-    unverified git status) keep precedence because those branches never return
-    DELETE or RESTART. DELETE is still produced only in
+    A DELETE or RESTART from :func:`_decide_unguarded` goes through these
+    checks, in order:
+
+    1. Unknown issue facts turn it into a SKIP with
+       :data:`UNKNOWN_FACTS_REASON`.
+    2. A RESTART for an issue without any ``status-*`` label and without an
+       open native blocker becomes a SKIP with :data:`NO_STATUS_LABEL_REASON`,
+       also with ``user_requested``. A DELETE is unchanged.
+    3. :func:`guard_reason` may hold it back as a SKIP: the ``NO_WINDOW``
+       override, or the time guard (inactive for less than
+       :data:`INACTIVE_CONFIRM_SECONDS`), which ``user_requested`` skips.
+    4. A RESTART that passes the guards becomes HOLD when the issue has an
+       open native blocker: the session is kept but not restarted until the
+       blocker closes.
+
+    Every other decision is unchanged, so a natively blocked session that is
+    stale, closed, unassigned or label-blocked is still deleted. Existing SKIP
+    reasons (dirty, unverified git status) keep precedence because those
+    branches never return DELETE or RESTART. DELETE is still produced only in
     :func:`_decide_unguarded`.
-
-    A RESTART that passes the guards becomes HOLD when the issue has an open
-    native blocker: the session is kept but not restarted until the blocker
-    closes. Every other decision is unchanged, so a natively blocked session
-    that is stale, closed, unassigned or label-blocked is still deleted.
-
-    Unknown issue facts turn any DELETE or RESTART (and so any HOLD) into a
-    SKIP with :data:`UNKNOWN_FACTS_REASON`, ahead of the guards.
 
     Returns:
         A frozen :class:`Decision` carrying the resolved :class:`SessionAction`,
@@ -249,6 +257,14 @@ def decide(
     if issue_state.unknown:
         return Decision(
             action=SessionAction.SKIP, reason=UNKNOWN_FACTS_REASON, destructive=False
+        )
+    if (
+        decision.action == SessionAction.RESTART
+        and issue_state.no_status_label
+        and not issue_state.dependency_blocked
+    ):
+        return Decision(
+            action=SessionAction.SKIP, reason=NO_STATUS_LABEL_REASON, destructive=False
         )
     reason = guard_reason(
         verdict, transition, decision.action, user_requested=user_requested

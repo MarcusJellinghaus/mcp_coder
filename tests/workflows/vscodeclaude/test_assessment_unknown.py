@@ -262,3 +262,24 @@ class TestFlattenUnknown:
         record = assessment.to_audit_record(make_session_at("C:/w", 1))
         assert record["issue_state"]["unknown"] is True
         assert "  unknown: True" in assessment.to_explain()
+
+
+class TestFlattenNoStatusLabel:
+    """``no_status_label`` appears in the serialized issue state only when set."""
+
+    def test_sample_assessment_has_no_flag(self) -> None:
+        """Default output is unchanged: no ``no_status_label`` key or line."""
+        assessment = make_sample_assessment()
+        record = assessment.to_audit_record(make_session_at("C:/w", 1))
+        assert "no_status_label" not in record["issue_state"]
+        assert "no_status_label" not in assessment.to_explain()
+
+    def test_flag_serialized(self) -> None:
+        """A set flag shows as ``no_status_label: True``."""
+        sample = make_sample_assessment()
+        assessment = replace(
+            sample, issue_state=replace(sample.issue_state, no_status_label=True)
+        )
+        record = assessment.to_audit_record(make_session_at("C:/w", 1))
+        assert record["issue_state"]["no_status_label"] is True
+        assert "  no_status_label: True" in assessment.to_explain()

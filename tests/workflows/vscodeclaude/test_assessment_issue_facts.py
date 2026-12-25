@@ -241,6 +241,53 @@ class TestIssueFacts:
         assert state.is_eligible is True
 
 
+class TestIssueFactsNoStatusLabel:
+    """``no_status_label`` is set only when the issue has no ``status-*`` label."""
+
+    @pytest.mark.parametrize(
+        ("labels", "expected"),
+        [
+            ([], True),
+            (["status-07:code-review", "status-08:ready-pr"], False),
+            (["status-xx:foo"], False),
+            (["status-07:code-review"], False),
+        ],
+        ids=["no labels", "two status labels", "unknown status", "one status"],
+    )
+    @patch(_STALE, return_value=False)
+    def test_flag(self, mock_stale: object, labels: list[str], expected: bool) -> None:
+        issue = _make_issue(labels=labels, assignees=["testuser"])
+        facts = _produce_issue_facts(
+            make_session(),
+            issue,
+            github_username="testuser",
+            labels=load_label_catalogue(),
+            cached_for_stale_check={42: issue},
+        )
+        assert facts.no_status_label is expected
+
+    @patch(_STALE, return_value=False)
+    @patch(_REPO_ID)
+    @patch(_ISSUE_MANAGER)
+    @patch(_GET_ALL, side_effect=RuntimeError("network down"))
+    def test_no_issue_is_not_flagged(
+        self,
+        mock_get_all: object,
+        mock_issue_manager: object,
+        mock_repo_id: object,
+        mock_stale: object,
+    ) -> None:
+        """Without an issue there are no labels to judge, so no flag."""
+        facts = _produce_issue_facts(
+            make_session(),
+            None,
+            github_username="testuser",
+            labels=load_label_catalogue(),
+            cached_for_stale_check=None,
+        )
+        assert facts.no_status_label is False
+
+
 class TestIssueFactsBlockers:
     """Label blockers and open native blockers are recorded separately.
 

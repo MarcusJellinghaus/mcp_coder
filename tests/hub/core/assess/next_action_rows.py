@@ -180,6 +180,7 @@ def _assessment(  # pylint: disable=too-many-arguments
     dirty_reason: DirtyReason | None = None,
     is_ineligible: bool = False,
     unknown: bool = False,
+    no_status_label: bool = False,
     inactive_seconds: float | None = None,
 ) -> SessionAssessment:
     base = make_assessment("C:/w/repo_1")
@@ -200,6 +201,7 @@ def _assessment(  # pylint: disable=too-many-arguments
             dependency_blocked=dependency_blocked,
             unknown=unknown,
             is_ineligible=is_ineligible,
+            no_status_label=no_status_label,
         ),
         transition=Transition(
             flipped_to_inactive=False,

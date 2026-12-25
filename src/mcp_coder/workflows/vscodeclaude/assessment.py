@@ -516,4 +516,5 @@ def _issue_facts(
         stale_target=stale_target,
         blocked_label=blocked_label,
         dependency_blocked=dependency_blocked,
+        no_status_label=issue is not None and not statuses,
     )

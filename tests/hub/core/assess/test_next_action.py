@@ -186,6 +186,24 @@ SESSION_CASES = [
         ),
         id="skip",
     ),
+    pytest.param(
+        SessionCase(
+            _assessment(no_status_label=True, reason="no status label"),
+            "session skipped: no status label",
+            Attention.YELLOW,
+            settings=ON,
+        ),
+        id="no_status_label_on",
+    ),
+    pytest.param(
+        SessionCase(
+            _assessment(git="Dirty", no_status_label=True, reason="dirty"),
+            "session skipped: dirty",
+            Attention.YELLOW,
+            settings=ON,
+        ),
+        id="dirty_no_status_label_on",
+    ),
 ]
 
 
