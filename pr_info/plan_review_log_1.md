@@ -32,3 +32,24 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-25
+
+**Findings**:
+
+pr_info/steps/step_4.md:43 — high — Step 4 has `core.py` import `get_latest_commit_sha` from `mcp_coder.mcp_workspace_git` and call it before and after each round (lines 28–29). The `workflow_scripts` import-linter contract (`.importlinter:92-114`) forbids `mcp_coder.workflows.fix_conflict.core` from importing `mcp_coder.mcp_workspace_git` directly, so lint-imports fails. Move the HEAD read into a step in `steps.py` (e.g. `head_sha(run) -> str | None`) and point the TESTS patch target `mcp_coder.workflows.fix_conflict.core.get_latest_commit_sha` (around line 72) at `steps` instead.
+pr_info/steps/summary.md:51 — medium — The summary also says the per-round HEAD SHAs are "read in `core.py` with `get_latest_commit_sha`". That contradicts the workflow-script layering (scripts never call git), so it has to change together with step 4.
+pr_info/steps/step_2.md:29 — low — Only the verdict paths get the check-problem wording. When the LLM rebase stopped on its checks and GitHub still reports the PR `clean`, `log_end_line` still prints "rebase did not complete (rebase stopped on conflicts - …)" through `plain_reason`. That is the misleading conflict wording the issue wants gone. It is an exit-0 path, though, and outside the acceptance list.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_4.md: core.py must not import get_latest_commit_sha from mcp_coder.mcp_workspace_git, because the workflow_scripts import-linter contract (.importlinter:92-114) forbids it. Add a step in steps.py (e.g. `head_sha(run) -> str | None`) that wraps get_latest_commit_sha, and have core.py call that step before and after each round (lines 28-29 and 43). In the TESTS item (around line 72), change the patch target from mcp_coder.workflows.fix_conflict.core.get_latest_commit_sha to the steps module.
+- In pr_info/steps/summary.md:51: say the per-round HEAD SHAs are read through the new steps.py step (e.g. head_sha), called from core.py, instead of being read in core.py with get_latest_commit_sha. This keeps the summary consistent with step 4 and the layering rule.
+
+**Changes**:
+
+applied
+applied
+applied
