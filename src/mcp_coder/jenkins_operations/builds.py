@@ -13,6 +13,7 @@ from collections.abc import Collection, Iterable
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from .diagnostics import job_url_path
 from .executor import is_unnamed
 from .models import BuildInfo, OfflineNode
 
@@ -179,16 +180,21 @@ def parse_queue(queue: dict[str, Any]) -> tuple[int, tuple[str, ...]]:
     return queued, tuple(labels)
 
 
-def parse_build(build: dict[str, Any], job_path: str) -> BuildInfo:
+def parse_build(build: dict[str, Any], job_path: str, base_url: str) -> BuildInfo:
     """Turn one raw Jenkins build dict into a BuildInfo.
+
+    The url is built from ``base_url``, not read from the dict: Jenkins builds
+    its own ``url`` from its "Jenkins URL" setting, which can be ``localhost``.
 
     Args:
         build: Build dict with the _BUILD_FIELDS keys, optionally ``actions``
         job_path: Jenkins fullName of the build's job
+        base_url: Configured server URL without a trailing slash
 
     Returns:
         BuildInfo; ``duration_ms`` is None while running or without a result,
-        ``label`` is None when the dict has no ``actions`` (as with BUILD_QUERY)
+        ``label`` is None when the dict has no ``actions`` (as with BUILD_QUERY),
+        ``url`` is ``<base_url>/job/.../<number>/``
     """
     folder, job_name = split_job_path(job_path)
     status = map_status(build)
@@ -202,18 +208,20 @@ def parse_build(build: dict[str, Any], job_path: str) -> BuildInfo:
         duration_ms=(
             None if status in ("running", "unknown") else build.get("duration")
         ),
-        url=build["url"],
+        url=f"{base_url}{job_url_path(job_path)}/{build['number']}/",
         display_name=build.get("displayName") or "",
         label=parameter_value(build.get("actions"), "LABEL"),
     )
 
 
-def flatten_builds(tree: dict[str, Any]) -> list[BuildInfo]:
+def flatten_builds(tree: dict[str, Any], base_url: str) -> list[BuildInfo]:
     """Flatten a ``tree=`` response into BuildInfo objects.
 
     Args:
         tree: JSON response: a job (own ``builds``) or a root/folder (nested
             ``jobs`` lists)
+        base_url: Configured server URL without a trailing slash; the build
+            urls are built from it (see parse_build)
 
     Returns:
         Builds in tree order (unsorted); [] when the tree has no builds
@@ -222,9 +230,9 @@ def flatten_builds(tree: dict[str, Any]) -> list[BuildInfo]:
     builds = tree.get("builds") or tree.get("allBuilds") or []
     if builds:
         job_path = tree["fullName"]
-        result.extend(parse_build(b, job_path) for b in builds)
+        result.extend(parse_build(b, job_path, base_url) for b in builds)
     for job in tree.get("jobs") or []:
-        result.extend(flatten_builds(job))
+        result.extend(flatten_builds(job, base_url))
     return result
 
 

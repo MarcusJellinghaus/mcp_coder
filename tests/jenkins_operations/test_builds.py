@@ -32,6 +32,8 @@ from mcp_coder.jenkins_operations.models import BuildInfo, OfflineNode
 from tests.jenkins_operations.build_helpers import NOW, watch_build
 
 BASE = "https://jenkins.example.com"
+# Jenkins builds its own ``url`` from its "Jenkins URL" setting, often localhost.
+REPORTED = "http://localhost:8080"
 
 
 def _build(
@@ -49,7 +51,7 @@ def _build(
         "result": result,
         "timestamp": timestamp_ms,
         "duration": duration,
-        "url": url or f"{BASE}/build/{number}/",
+        "url": url or f"{REPORTED}/build/{number}/",
     }
 
 
@@ -165,7 +167,7 @@ class TestParseBuild:
             **_build(5, 1_700_000_000_000, result="FAILURE", duration=750),
             "displayName": "proj - #3 - plan - #5",
         }
-        info = parse_build(build, "A/B/job")
+        info = parse_build(build, "A/B/job", BASE)
         assert info.job_path == "A/B/job"
         assert info.folder == "A/B"
         assert info.job_name == "job"
@@ -174,17 +176,26 @@ class TestParseBuild:
         assert info.duration_ms == 750
         assert info.timestamp == datetime.fromtimestamp(1_700_000_000, tz=UTC)
         assert info.timestamp.utcoffset() == timedelta(0)
-        assert info.url == f"{BASE}/build/5/"
+        assert info.url == f"{BASE}/job/A/job/B/job/job/5/"
         assert info.display_name == "proj - #3 - plan - #5"
+
+    def test_url_ignores_the_url_jenkins_reports(self) -> None:
+        build = _build(8, 8000, url=f"{REPORTED}/job/A/job/Executor/8/")
+        info = parse_build(build, "A/Executor", BASE)
+        assert info.url == f"{BASE}/job/A/job/Executor/8/"
+
+    def test_url_encodes_branch_segment(self) -> None:
+        info = parse_build(_build(3, 3000), "proj/feature%2Fx", BASE)
+        assert info.url == f"{BASE}/job/proj/job/feature%252Fx/3/"
 
     def test_running_build_has_no_duration(self) -> None:
         build = _build(6, 6000, result=None, building=True, duration=123)
-        info = parse_build(build, "job")
+        info = parse_build(build, "job", BASE)
         assert info.status == "running"
         assert info.duration_ms is None
 
     def test_no_display_name_and_no_actions(self) -> None:
-        info = parse_build(_build(1, 1000), "job")
+        info = parse_build(_build(1, 1000), "job", BASE)
         assert info.display_name == ""
         assert info.label is None
 
@@ -193,7 +204,7 @@ class TestParseBuild:
             **_build(2, 2000),
             "actions": [{}, _parameters_action(LABEL="proj - #4 - implement")],
         }
-        assert parse_build(build, "job").label == "proj - #4 - implement"
+        assert parse_build(build, "job", BASE).label == "proj - #4 - implement"
 
 
 def test_build_query() -> None:
@@ -217,14 +228,14 @@ class TestFlattenBuilds:
                 }
             ]
         }
-        result = flatten_builds(tree)
+        result = flatten_builds(tree, BASE)
         assert [b.number for b in result] == [2, 1]
         assert result[0].job_path == "job"
         assert result[0].folder == ""
         assert result[0].job_name == "job"
         assert result[0].status == "success"
         assert result[0].duration_ms == 1000
-        assert result[0].url == f"{BASE}/build/2/"
+        assert result[0].url == f"{BASE}/job/job/2/"
         assert result[0].display_name == ""
 
     def test_display_name(self) -> None:
@@ -232,7 +243,7 @@ class TestFlattenBuilds:
         tree = {
             "jobs": [{"fullName": "job", "url": f"{BASE}/job/job/", "builds": [build]}]
         }
-        result = flatten_builds(tree)
+        result = flatten_builds(tree, BASE)
         assert result[0].display_name == "proj - #12 - implement - #9"
         assert result[0].label is None
 
@@ -252,7 +263,7 @@ class TestFlattenBuilds:
             "url": f"{BASE}/job/A/job/Executor/",
             "builds": [named, unnamed_running],
         }
-        result = flatten_builds(tree)
+        result = flatten_builds(tree, BASE)
         assert [b.label for b in result] == [
             "proj - #12 - implement",
             "proj - #13 - plan",
@@ -276,12 +287,13 @@ class TestFlattenBuilds:
                 }
             ]
         }
-        result = flatten_builds(tree)
+        result = flatten_builds(tree, BASE)
         assert len(result) == 1
         assert result[0].job_path == "A/inner"
         assert result[0].folder == "A"
         assert result[0].job_name == "inner"
         assert result[0].status == "failure"
+        assert result[0].url == f"{BASE}/job/A/job/inner/7/"
 
     def test_multibranch_keeps_encoded_name(self) -> None:
         tree = {
@@ -304,10 +316,11 @@ class TestFlattenBuilds:
                 }
             ]
         }
-        result = flatten_builds(tree)
+        result = flatten_builds(tree, BASE)
         assert [b.job_path for b in result] == ["A/mb/feature%2Fx", "A/mb/main"]
         assert result[0].folder == "A/mb"
         assert result[0].job_name == "feature%2Fx"
+        assert result[0].url == f"{BASE}/job/A/job/mb/job/feature%252Fx/3/"
 
     def test_tree_is_job(self) -> None:
         tree = {
@@ -315,7 +328,7 @@ class TestFlattenBuilds:
             "url": f"{BASE}/job/A/job/exec/",
             "allBuilds": [_build(2, 2000), _build(1, 1000)],
         }
-        result = flatten_builds(tree)
+        result = flatten_builds(tree, BASE)
         assert [(b.job_path, b.number) for b in result] == [
             ("A/exec", 2),
             ("A/exec", 1),
@@ -327,11 +340,11 @@ class TestFlattenBuilds:
         tree = {
             "jobs": [{"fullName": "empty", "url": f"{BASE}/job/empty/", "builds": []}]
         }
-        assert flatten_builds(tree) == []
+        assert flatten_builds(tree, BASE) == []
 
     def test_empty_tree(self) -> None:
-        assert flatten_builds({}) == []
-        assert flatten_builds({"jobs": []}) == []
+        assert flatten_builds({}, BASE) == []
+        assert flatten_builds({"jobs": []}, BASE) == []
 
     def test_all_builds(self) -> None:
         tree = {
@@ -343,7 +356,7 @@ class TestFlattenBuilds:
                 }
             ]
         }
-        result = flatten_builds(tree)
+        result = flatten_builds(tree, BASE)
         assert [b.number for b in result] == [1]
 
     def test_timestamp_is_utc_aware(self) -> None:
@@ -356,7 +369,7 @@ class TestFlattenBuilds:
                 }
             ]
         }
-        ts = flatten_builds(tree)[0].timestamp
+        ts = flatten_builds(tree, BASE)[0].timestamp
         assert ts.tzinfo is not None
         assert ts.utcoffset() is not None
         assert ts == datetime.fromtimestamp(1_700_000_000, tz=UTC)
@@ -375,7 +388,7 @@ class TestFlattenBuilds:
                 }
             ]
         }
-        result = flatten_builds(tree)
+        result = flatten_builds(tree, BASE)
         assert [b.status for b in result] == ["running", "unknown", "success"]
         assert [b.duration_ms for b in result] == [None, None, 500]
 

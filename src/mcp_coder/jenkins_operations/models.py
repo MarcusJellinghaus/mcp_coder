@@ -117,7 +117,8 @@ class BuildInfo:
         status: One of builds.VALID_STATUSES
         timestamp: Build start time, timezone-aware UTC
         duration_ms: Duration in milliseconds (None while running or unknown)
-        url: Jenkins build URL
+        url: Build URL on the configured server, ``<base_url>/job/.../<number>/``
+            (not the one Jenkins reports, which can name ``localhost``)
         display_name: Jenkins displayName ("#<number>" unless the build set one)
         label: The ``LABEL`` build parameter; set only by the overview query,
             None without one

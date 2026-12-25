@@ -19,6 +19,7 @@ from mcp_coder.jenkins_operations.client_base import (
     JenkinsError,
     JenkinsTimeoutError,
 )
+from mcp_coder.jenkins_operations.models import BuildInfo
 
 from .conftest import (
     BASE_URL,
@@ -29,20 +30,30 @@ from .conftest import (
 )
 
 _JENKINS = "mcp_coder.jenkins_operations.client.Jenkins"
+# Jenkins builds its own ``url`` from its "Jenkins URL" setting, often localhost.
+_REPORTED = "http://localhost:8080"
 
 
 def _build(
     number: int, timestamp: int, result: str | None = "SUCCESS"
 ) -> dict[str, Any]:
-    """Build a raw Jenkins build dict."""
+    """Build a raw Jenkins build dict whose url names the reported server."""
     return {
         "number": number,
         "building": result is None,
         "result": result,
         "timestamp": timestamp,
         "duration": 1000,
-        "url": f"{BASE_URL}/job/x/{number}/",
+        "url": f"{_REPORTED}/job/x/{number}/",
     }
+
+
+def _assert_configured_urls(builds: list[BuildInfo]) -> None:
+    """Every url is built from BASE_URL and ends with the build number."""
+    assert builds
+    for build in builds:
+        assert build.url.startswith(BASE_URL)
+        assert build.url.endswith(f"/{build.number}/")
 
 
 def _tree() -> dict[str, Any]:
@@ -292,6 +303,68 @@ class TestGetRecentBuilds:
             client.get_recent_builds()
 
         assert excinfo.value.__cause__ is error
+
+
+class TestBuildUrlsUseConfiguredServer:
+    """BuildInfo.url names the configured server, not the one Jenkins reports."""
+
+    @patch(_JENKINS)
+    def test_get_recent_builds(self, mock_jenkins_class: MagicMock) -> None:
+        mock_client = _mock_jenkins(mock_jenkins_class)
+        mock_client.get_info.return_value = _tree()
+
+        client = JenkinsClient(BASE_URL, "user", "token")
+        builds = client.get_recent_builds()
+
+        _assert_configured_urls(builds)
+        assert {b.url for b in builds} == {
+            f"{BASE_URL}/job/top/2/",
+            f"{BASE_URL}/job/A/job/job/5/",
+            f"{BASE_URL}/job/top/1/",
+        }
+
+    @patch(_JENKINS)
+    def test_get_builds_overview(self, mock_jenkins_class: MagicMock) -> None:
+        mock_client = _mock_jenkins(mock_jenkins_class)
+        mock_client.get_info.return_value = {
+            "fullName": "A/Executor",
+            "url": f"{_REPORTED}/job/A/job/Executor/",
+            "builds": [_build(3, 3_000_000), _build(4, 4_000_000, None)],
+        }
+
+        client = JenkinsClient(BASE_URL, "user", "token")
+        builds = client.get_builds_overview(["A/Executor"], 5)
+
+        _assert_configured_urls(builds)
+        assert [b.url for b in builds] == [
+            f"{BASE_URL}/job/A/job/Executor/4/",
+            f"{BASE_URL}/job/A/job/Executor/3/",
+        ]
+
+    @patch(_JENKINS)
+    def test_get_job_builds(self, mock_jenkins_class: MagicMock) -> None:
+        mock_client = _mock_jenkins(mock_jenkins_class)
+        mock_client.get_info.return_value = {
+            "fullName": "A/Executor",
+            "allBuilds": [_build(101, 2_000_000), _build(100, 1_000_000)],
+        }
+
+        client = JenkinsClient(BASE_URL, "user", "token")
+        builds = client.get_job_builds("A/Executor", 100, 1000)
+
+        _assert_configured_urls(builds)
+        assert builds[0].url == f"{BASE_URL}/job/A/job/Executor/101/"
+
+    @patch(_JENKINS)
+    def test_get_build(self, mock_jenkins_class: MagicMock) -> None:
+        mock_client = _mock_jenkins(mock_jenkins_class)
+        mock_client.get_info.return_value = _build(7, 7_000_000)
+
+        client = JenkinsClient(BASE_URL, "user", "token")
+        build = client.get_build("A/mb/feature%2Fx", 7)
+
+        _assert_configured_urls([build])
+        assert build.url == f"{BASE_URL}/job/A/job/mb/job/feature%252Fx/7/"
 
 
 class TestGetConsoleOutput:
