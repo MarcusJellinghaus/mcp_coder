@@ -1,10 +1,13 @@
 """Tests for the pure parts of the tools/github_traffic scripts."""
 
+import importlib
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
-import hub_log_report  # type: ignore[import-not-found]
-import live_spenders  # type: ignore[import-not-found]
-import unlogged_spend  # type: ignore[import-not-found]
+# Loaded by name: conftest.py puts the tool folder on sys.path at runtime only.
+hub_log_report = importlib.import_module("hub_log_report")
+live_spenders = importlib.import_module("live_spenders")
+unlogged_spend = importlib.import_module("unlogged_spend")
 
 
 def _line(minute: int, used: str, reset: str = "1798184111") -> str:
@@ -14,7 +17,7 @@ def _line(minute: int, used: str, reset: str = "1798184111") -> str:
     )
 
 
-def _requests(*lines: str) -> list[unlogged_spend.Request]:
+def _requests(*lines: str) -> list[Any]:
     parsed = [unlogged_spend.parse_line(line) for line in lines]
     return [req for req in parsed if req is not None]
 
@@ -30,7 +33,9 @@ class TestUnloggedSpend:
     def test_jump_of_used_counts_as_unlogged(self) -> None:
         """Requests between two lines are booked in the slot revealing them."""
         requests = _requests(_line(1, "11"), _line(2, "12"), _line(13, "100"))
-        (window,) = unlogged_spend.build_windows(requests, 10)
+        windows = unlogged_spend.build_windows(requests, 10)
+        assert len(windows) == 1
+        window = windows[0]
         assert window.before_first == 10
         assert window.spent == 100
         assert sorted(window.logged.values()) == [1, 2]
@@ -39,8 +44,9 @@ class TestUnloggedSpend:
     def test_out_of_order_lines_add_no_unlogged_spend(self) -> None:
         """Parallel requests logged in swapped order still explain each other."""
         requests = _requests(_line(1, "5"), _line(1, "7"), _line(2, "6"))
-        (window,) = unlogged_spend.build_windows(requests, 10)
-        assert sum(window.unlogged.values()) == 0
+        windows = unlogged_spend.build_windows(requests, 10)
+        assert len(windows) == 1
+        assert sum(windows[0].unlogged.values()) == 0
 
     def test_reset_drift_stays_one_window(self) -> None:
         """Resets a second apart are one window, ten minutes apart are two."""
