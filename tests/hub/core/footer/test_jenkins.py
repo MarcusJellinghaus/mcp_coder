@@ -8,6 +8,7 @@ from typing import Any
 from mcp_coder.hub.core.footer.jenkins import (
     AGENTS_OFFLINE_SEGMENT,
     CPU_SEGMENT,
+    CPU_TOOLTIP,
     EXECUTORS_SEGMENT,
     render_agents_offline,
     render_cpu,
@@ -15,7 +16,11 @@ from mcp_coder.hub.core.footer.jenkins import (
 )
 from mcp_coder.hub.core.model import Attention, Fact, FooterItem, PartKey, SourceState
 from mcp_coder.hub.core.sources.cpu import CPU
-from mcp_coder.hub.core.sources.jenkins import EXECUTORS, JenkinsExecutors
+from mcp_coder.hub.core.sources.jenkins import (
+    EXECUTORS,
+    JenkinsExecutors,
+    PollHistory,
+)
 from mcp_coder.jenkins_operations.models import (
     BuildInfo,
     ExecutorSummary,
@@ -87,7 +92,7 @@ def test_executors_without_waiting_build_or_queue() -> None:
     )
 
 
-def test_executors_with_waiting_build_queue_and_cpu() -> None:
+def test_executors_with_waiting_build_queue_and_no_cpu_line() -> None:
     snapshot = make_snapshot(
         global_facts=_facts(
             executors=_executors(4, 4, 3, _waiting_build()), cpu=Fact(95.4, NOW)
@@ -100,10 +105,102 @@ def test_executors_with_waiting_build_queue_and_cpu() -> None:
                 _server_line(4, 4),
                 _queue_line(3),
                 "executor job busy: build #42 waiting for an agent",
-                "CPU 95 %",
             ]
         ),
         Attention.NONE,
+    )
+
+
+def _history(*values: float | None) -> PollHistory:
+    history = PollHistory()
+    for ms in values:
+        history.append(ms)
+    return history
+
+
+def _timed(history: PollHistory) -> Fact[JenkinsExecutors]:
+    return Fact(JenkinsExecutors(ExecutorSummary(2, 4, 1), None, 4, polls=history), NOW)
+
+
+def test_executors_reachable_shows_latest_response_time() -> None:
+    snapshot = make_snapshot(
+        global_facts=_facts(executors=_timed(_history(45.0)), cpu=Fact(10.0, NOW)),
+        sources={"jenkins": SourceState(last_ok=EARLIER)},
+    )
+    item = render_executors(snapshot)
+    assert item is not None
+    assert item.text == "Jenkins: 2/4 busy · queue 1 · 45 ms"
+    assert item.tooltip is not None
+    lines = item.tooltip.split("\n")
+    assert not any("CPU" in line for line in lines)
+    assert lines[-3:] == [
+        "Response time: median 45 ms, max 45 ms over the last 1 polls",
+        "Failed polls: 0 of 1",
+        f"Last success: {_hhmm(EARLIER)}",
+    ]
+
+
+def test_executors_two_successes_one_failure() -> None:
+    snapshot = make_snapshot(
+        global_facts=_facts(executors=_timed(_history(40.0, None, 60.0))),
+        sources={"jenkins": SourceState(last_ok=EARLIER)},
+    )
+    item = render_executors(snapshot)
+    assert item is not None
+    assert item.text.endswith("· 60 ms")
+    assert item.tooltip is not None
+    assert item.tooltip.split("\n")[-3:] == [
+        "Response time: median 50 ms, max 60 ms over the last 3 polls",
+        "Failed polls: 1 of 3",
+        f"Last success: {_hhmm(EARLIER)}",
+    ]
+
+
+def test_executors_latest_poll_failed_has_no_time_in_text() -> None:
+    snapshot = make_snapshot(
+        global_facts=_facts(executors=_timed(_history(40.0, None)))
+    )
+    item = render_executors(snapshot)
+    assert item is not None
+    assert item.text == "Jenkins: 2/4 busy · queue 1"
+
+
+def test_executors_unreachable_with_value_appends_timing_lines() -> None:
+    snapshot = make_snapshot(
+        global_facts=_facts(executors=_timed(_history(45.0, None))),
+        sources={"jenkins": SourceState(last_ok=EARLIER, last_error="timeout")},
+    )
+    assert render_executors(snapshot) == FooterItem(
+        f"Jenkins unreachable (last OK {_hhmm(EARLIER)})",
+        "\n".join(
+            [
+                "timeout",
+                "Response time: median 45 ms, max 45 ms over the last 2 polls",
+                "Failed polls: 1 of 2",
+                f"Last success: {_hhmm(EARLIER)}",
+            ]
+        ),
+        Attention.YELLOW,
+    )
+
+
+def test_executors_outage_counts_failed_polls_of_the_live_history() -> None:
+    history = _history(45.0)
+    snapshot = make_snapshot(
+        global_facts=_facts(executors=_timed(history)),
+        sources={"jenkins": SourceState(last_ok=EARLIER, last_error="refused")},
+    )
+    for _ in range(3):
+        history.append(None)
+    item = render_executors(snapshot)
+    assert item is not None
+    assert item.tooltip == "\n".join(
+        [
+            "refused",
+            "Response time: median 45 ms, max 45 ms over the last 4 polls",
+            "Failed polls: 3 of 4",
+            f"Last success: {_hhmm(EARLIER)}",
+        ]
     )
 
 
@@ -162,7 +259,7 @@ def test_executors_not_polled_yet_is_hidden() -> None:
 
 def test_cpu_text() -> None:
     snapshot = make_snapshot(global_facts=_facts(cpu=Fact(37.6, NOW)))
-    assert render_cpu(snapshot) == FooterItem("CPU 38 %")
+    assert render_cpu(snapshot) == FooterItem("CPU 38 %", CPU_TOOLTIP)
 
 
 def test_cpu_without_fact_is_hidden() -> None:

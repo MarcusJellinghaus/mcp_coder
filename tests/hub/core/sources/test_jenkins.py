@@ -17,11 +17,13 @@ from mcp_coder.hub.core.sources.base import PollContext
 from mcp_coder.hub.core.sources.jenkins import (
     BUILD_LIST,
     EXECUTORS,
+    POLL_HISTORY,
     RECENT_LIMIT,
     BuildList,
     JenkinsExecutors,
     JenkinsPart,
     JenkinsSource,
+    PollHistory,
     build_issue,
 )
 from mcp_coder.jenkins_operations.client import JenkinsClient
@@ -74,6 +76,7 @@ class FakeClient:
         self.builds = list(builds)
         self.summary = summary or ExecutorSummary(1, 4, 0)
         self.error = error
+        self.overview_error: Exception | None = None
         self.calls: list[tuple[Any, ...]] = []
 
     def get_executor_summary(self) -> ExecutorSummary:
@@ -86,8 +89,10 @@ class FakeClient:
     def get_builds_overview(
         self, paths: Iterable[str], recent_limit: int
     ) -> list[BuildInfo]:
-        """Record the paths and limit; return the scripted builds."""
+        """Record the paths and limit; raise ``overview_error`` or return the builds."""
         self.calls.append(("overview", list(paths), recent_limit))
+        if self.overview_error is not None:
+            raise self.overview_error
         return list(self.builds)
 
     def get_console_progress(
@@ -499,6 +504,97 @@ def test_capacity_read_once_per_config_mtime() -> None:
 
     assert reader.calls == 2
     assert _executors(result).capacity == 3
+
+
+class FakeTimer:
+    """Returns the scripted readings in turn, in seconds."""
+
+    def __init__(self, *readings: float) -> None:
+        self.readings = list(readings)
+
+    def __call__(self) -> float:
+        return self.readings.pop(0)
+
+
+def _timed_source(
+    client: FakeClient, timer: FakeTimer, mtime: Mtime | None = None
+) -> tuple[JenkinsSource, Factory]:
+    factory = Factory(client)
+    source = JenkinsSource(
+        client_factory=factory,
+        config_mtime=mtime or Mtime(),
+        clock=FakeClock(),
+        capacity_reader=lambda: None,
+        timer=timer,
+    )
+    return source, factory
+
+
+def _polls(result: Any) -> PollHistory:
+    polls = _executors(result).polls
+    assert polls is not None
+    return polls
+
+
+def test_summary_time_published_in_poll_history() -> None:
+    source, _ = _timed_source(FakeClient(), FakeTimer(0.000, 0.045))
+
+    result = source.poll(_ctx())
+
+    assert _polls(result).values == (45.0,)
+
+
+def test_failed_summary_appended_to_the_published_history() -> None:
+    client = FakeClient()
+    source, _ = _timed_source(client, FakeTimer(0.000, 0.045, 1.0))
+    history = _polls(source.poll(_ctx()))
+
+    client.error = JenkinsError("Failed to read Jenkins executors: 500")
+    with pytest.raises(JenkinsError):
+        source.poll(_ctx())
+
+    assert history.values == (45.0, None)
+
+
+def test_failed_overview_counts_as_failed_poll_without_time() -> None:
+    client = FakeClient()
+    source, _ = _timed_source(client, FakeTimer(0.000, 0.045, 1.000, 1.030))
+    history = _polls(source.poll(_ctx()))
+
+    client.overview_error = JenkinsError("Failed to read builds: 502")
+    with pytest.raises(JenkinsError, match="builds"):
+        source.poll(_ctx())
+
+    assert history.values == (45.0, None)
+
+
+def test_only_the_newest_polls_are_kept() -> None:
+    readings = [r for i in range(POLL_HISTORY + 1) for r in (0.0, (i + 1) / 1000)]
+    source, _ = _timed_source(FakeClient(), FakeTimer(*readings))
+
+    for _ in range(POLL_HISTORY + 1):
+        result = source.poll(_ctx())
+
+    values = _polls(result).values
+    assert POLL_HISTORY == 30
+    assert len(values) == POLL_HISTORY
+    assert values[0] == pytest.approx(2.0)
+    assert values[-1] == pytest.approx(31.0)
+
+
+def test_client_rebuild_clears_the_history() -> None:
+    mtime = Mtime()
+    source, factory = _timed_source(
+        FakeClient(), FakeTimer(0.0, 0.045, 1.0, 1.020), mtime
+    )
+    history = _polls(source.poll(_ctx()))
+
+    mtime.value = 2.0
+    result = source.poll(_ctx())
+
+    assert factory.calls == 2
+    assert _polls(result) is history
+    assert history.values == pytest.approx((20.0,))
 
 
 def test_capacity_not_configured_still_executors_none() -> None:

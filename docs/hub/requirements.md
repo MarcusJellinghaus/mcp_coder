@@ -84,7 +84,7 @@ The steps are the sub-issues of epic [#1561](https://github.com/MarcusJellinghau
 
 - **R-30** Jenkins column: build number and running time (`#412 · 23 min`). The step is not repeated (Status has it). Double-click opens the console in the browser.
 - **R-31** Warns when the issue label and the Jenkins build don't match (rules: D-05).
-- **R-32** Footer: busy executors / total, queue length, local CPU usage (Jenkins runs on this machine). Explains why bot runs don't start.
+- **R-32** Footer: busy executors / total, queue length, Jenkins response time (latest poll; tooltip: median and maximum over the recent successful polls, failed polls, last success), and the CPU usage of the machine the hub runs on (labelled as such; it is not Jenkins' load unless Jenkins runs there). Explains why bot runs don't start.
 - **R-33** Uses the Jenkins-watch logic and its console-log cache; finished logs are downloaded once.
 
 ### Pull requests

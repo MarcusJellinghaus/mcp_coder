@@ -1,15 +1,21 @@
 """Footer segments: Jenkins executors / queue, offline agents, the CPU load.
 
-Times are shown in local time.
+Times are shown in local time. The CPU load is the hub machine's, not Jenkins'.
 """
 
 from __future__ import annotations
+
+from collections.abc import Sequence
+from datetime import datetime
+from statistics import median
 
 from ..model import Attention, FooterItem, HubSnapshot
 from ..sources.cpu import CPU
 from ..sources.jenkins import EXECUTORS
 from ..sources.jenkins import SOURCE_NAME as JENKINS_SOURCE
 from .base import FooterSegment, hhmm
+
+CPU_TOOLTIP = "CPU load of this machine (the one the hub runs on)"
 
 
 def _cpu_text(snapshot: HubSnapshot) -> str | None:
@@ -20,25 +26,57 @@ def _cpu_text(snapshot: HubSnapshot) -> str | None:
     return f"CPU {fact.value:.0f} %"
 
 
+def _timing_lines(
+    poll_ms: Sequence[float | None], last_ok: datetime | None
+) -> list[str]:
+    """Return the response-time, failed-polls and last-success tooltip lines.
+
+    Median and maximum are over the successful polls (``None`` = failed poll).
+    """
+    ok = [ms for ms in poll_ms if ms is not None]
+    failed = len(poll_ms) - len(ok)
+    lines = []
+    if ok:
+        lines.append(
+            f"Response time: median {median(ok):.0f} ms, max {max(ok):.0f} ms"
+            f" over the last {len(poll_ms)} polls"
+        )
+    if poll_ms:
+        lines.append(f"Failed polls: {failed} of {len(poll_ms)}")
+    if last_ok is not None:
+        lines.append(f"Last success: {hhmm(last_ok)}")
+    return lines
+
+
 def render_executors(snapshot: HubSnapshot) -> FooterItem | None:
     """Render busy executors (against the capacity when set) and the queue.
 
     Returns:
-        ``Jenkins unreachable`` (yellow, the error as tooltip) while the
-        ``jenkins`` source fails, ``Jenkins: not configured`` without
-        credentials, else ``Jenkins: <busy> busy · queue <n>``, or
+        ``Jenkins unreachable`` (yellow) while the ``jenkins`` source fails,
+        its tooltip the error and, with a value published before, the timing
+        lines of the source's live poll history (failed polls of the outage
+        included); ``Jenkins: not configured`` without credentials, else
+        ``Jenkins: <busy> busy · queue <n>``, or
         ``Jenkins: <busy>/<capacity> busy · queue <n>`` with capacity
-        configured; the tooltip gives the server's busy / total executors
-        (online nodes, built-in node included), the queue, the capacity, the
-        waiting build and the CPU load; ``None`` before the first poll.
+        configured, plus `` · <ms> ms`` when the latest poll has a response
+        time; the tooltip gives the server's busy / total executors (online
+        nodes, built-in node included), the queue, the capacity, the waiting
+        build and the timing lines; ``None`` before the first poll.
     """
     state = snapshot.sources.get(JENKINS_SOURCE)
+    last_ok = state.last_ok if state is not None else None
+    fact = snapshot.global_facts.get(EXECUTORS)
+    polls = fact.value.polls if fact is not None and fact.value is not None else None
+    # Read once: the source swaps ``values`` on its own thread.
+    poll_ms = polls.values if polls is not None else ()
+    timing = _timing_lines(poll_ms, last_ok) if polls is not None else []
     if state is not None and state.last_error is not None:
         text = "Jenkins unreachable"
-        if state.last_ok is not None:
-            text += f" (last OK {hhmm(state.last_ok)})"
-        return FooterItem(text, state.last_error, Attention.YELLOW)
-    fact = snapshot.global_facts.get(EXECUTORS)
+        if last_ok is not None:
+            text += f" (last OK {hhmm(last_ok)})"
+        return FooterItem(
+            text, "\n".join([state.last_error, *timing]), Attention.YELLOW
+        )
     if fact is None:
         return None
     if fact.value is None:
@@ -62,24 +100,22 @@ def render_executors(snapshot: HubSnapshot) -> FooterItem | None:
             f"executor job busy: build #{fact.value.waiting.number}"
             " waiting for an agent"
         )
-    cpu = _cpu_text(snapshot)
-    if cpu is not None:
-        lines.append(cpu)
-    return FooterItem(
-        f"Jenkins: {count} busy · queue {summary.queued}",
-        "\n".join(lines),
-        Attention.NONE,
-    )
+    lines.extend(timing)
+    text = f"Jenkins: {count} busy · queue {summary.queued}"
+    latest = poll_ms[-1] if poll_ms else None
+    if latest is not None:
+        text += f" · {latest:.0f} ms"
+    return FooterItem(text, "\n".join(lines), Attention.NONE)
 
 
 def render_cpu(snapshot: HubSnapshot) -> FooterItem | None:
-    """Render the CPU load.
+    """Render the CPU load of the machine the hub runs on.
 
     Returns:
-        ``CPU <n> %``; ``None`` without a ``CPU`` reading.
+        ``CPU <n> %`` with ``CPU_TOOLTIP``; ``None`` without a ``CPU`` reading.
     """
     text = _cpu_text(snapshot)
-    return FooterItem(text) if text is not None else None
+    return FooterItem(text, CPU_TOOLTIP) if text is not None else None
 
 
 def render_agents_offline(snapshot: HubSnapshot) -> FooterItem | None:
