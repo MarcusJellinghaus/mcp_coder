@@ -2,7 +2,8 @@
 
 Provides the per-repo section reader (``load_repo_config``), its validation
 (``validate_repo_config``), the distinct executor jobs of all repos
-(``configured_executor_jobs``), per-repo boolean flags (``get_repo_flag``) and
+(``configured_executor_jobs``), whether any repo section exists
+(``has_repo_sections``), per-repo boolean flags (``get_repo_flag``) and
 the lookup of a section by section name or ``owner/repo``
 (``resolve_repo_section``, returning a ``RepoSection`` or raising
 ``RepoSectionNotFoundError``; ``resolve_repo_url`` returns only its
@@ -32,6 +33,7 @@ __all__ = [
     "RepoSectionNotFoundError",
     "configured_executor_jobs",
     "get_repo_flag",
+    "has_repo_sections",
     "load_repo_config",
     "resolve_repo_section",
     "resolve_repo_url",
@@ -171,6 +173,16 @@ def configured_executor_jobs() -> list[str]:
         return []
     paths = {r.get("executor_job_path") for r in repos.values() if isinstance(r, dict)}
     return sorted(p for p in paths if isinstance(p, str) and p.strip())
+
+
+def has_repo_sections() -> bool:
+    """Return True when [coordinator.repos] has at least one entry.
+
+    Any entry counts, also one without a usable repo_url. Errors loading the
+    config propagate as ValueError.
+    """
+    repos = load_config().get("coordinator", {}).get("repos", {})
+    return isinstance(repos, dict) and bool(repos)
 
 
 def resolve_repo_section(value: str) -> RepoSection:

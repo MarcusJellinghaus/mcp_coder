@@ -11,6 +11,7 @@ from mcp_coder.utils.repo_config import (
     RepoSectionNotFoundError,
     configured_executor_jobs,
     get_repo_flag,
+    has_repo_sections,
     load_repo_config,
     resolve_repo_section,
     resolve_repo_url,
@@ -356,6 +357,33 @@ class TestConfiguredExecutorJobs:
         """A non-table coordinator.repos value has no executor jobs."""
         monkeypatch.setattr(_LOAD_CONFIG, lambda: _with_repos("oops"))
         assert not configured_executor_jobs()
+
+
+class TestHasRepoSections:
+    """Tests for has_repo_sections."""
+
+    def test_no_coordinator_table(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """A config without [coordinator] has no repo sections."""
+        monkeypatch.setattr(_LOAD_CONFIG, dict)
+        assert has_repo_sections() is False
+
+    def test_empty_repos_table(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """An empty coordinator.repos table has no repo sections."""
+        monkeypatch.setattr(_LOAD_CONFIG, lambda: _with_repos({}))
+        assert has_repo_sections() is False
+
+    def test_entry_without_repo_url_counts(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Any entry counts, also one without a repo_url."""
+        config = _with_repos({"a": {"executor_job_path": "W/E"}})
+        monkeypatch.setattr(_LOAD_CONFIG, lambda: config)
+        assert has_repo_sections() is True
+
+    def test_repos_not_a_table(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """A non-table coordinator.repos value has no repo sections."""
+        monkeypatch.setattr(_LOAD_CONFIG, lambda: _with_repos("oops"))
+        assert has_repo_sections() is False
 
 
 class TestResolveRepoUrl:
