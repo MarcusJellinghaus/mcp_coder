@@ -358,6 +358,63 @@ class TestSoftDeleteAndRetry:
         assert result is True
         assert not folder.exists()
 
+    def test_delete_session_folder_folder_already_gone_removes_workspace_file(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Folder gone before the call -> workspace file and record removed."""
+        folder = tmp_path / "session-gone"
+        workspace_file = tmp_path / "session-gone.code-workspace"
+        workspace_file.write_text("{}")
+
+        session = _session(folder, issue_number=46)
+
+        removed_sessions: list[str] = []
+        monkeypatch.setattr(
+            "mcp_coder.workflows.vscodeclaude.cleanup.remove_session",
+            removed_sessions.append,
+        )
+
+        result = delete_session_folder(session, workspace_base=str(tmp_path))
+
+        assert result is True
+        assert not workspace_file.exists()
+        assert removed_sessions == [str(folder)]
+
+    def test_delete_session_folder_folder_gone_workspace_unlink_fails(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        """Folder gone, unlink raises PermissionError -> warning, record removed."""
+        folder = tmp_path / "session-gone-locked"
+        workspace_file = tmp_path / "session-gone-locked.code-workspace"
+        workspace_file.write_text("{}")
+
+        session = _session(folder, issue_number=47)
+
+        original_unlink = Path.unlink
+
+        def mock_unlink(self_path: Path, missing_ok: bool = False) -> None:
+            if self_path == workspace_file:
+                raise PermissionError("locked")
+            original_unlink(self_path, missing_ok=missing_ok)
+
+        monkeypatch.setattr(Path, "unlink", mock_unlink)
+
+        removed_sessions: list[str] = []
+        monkeypatch.setattr(
+            "mcp_coder.workflows.vscodeclaude.cleanup.remove_session",
+            removed_sessions.append,
+        )
+
+        with caplog.at_level("WARNING", logger="mcp_coder.workflows.vscodeclaude"):
+            result = delete_session_folder(session, workspace_base=str(tmp_path))
+
+        assert result is True
+        assert removed_sessions == [str(folder)]
+        assert "Failed to delete workspace file" in caplog.text
+
     def test_cleanup_soft_delete_then_retry_succeeds(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:

@@ -83,6 +83,20 @@ def get_stale_sessions(
     return stale_sessions
 
 
+def _remove_workspace_file(workspace_base: str, folder_name: str) -> None:
+    """Delete the session's ``.code-workspace`` file; a failure is logged, not raised.
+
+    Args:
+        workspace_base: Path to workspace directory.
+        folder_name: Session folder name (the workspace file's stem).
+    """
+    workspace_file = get_workspace_file_path(workspace_base, folder_name)
+    try:
+        workspace_file.unlink(missing_ok=True)
+    except OSError:
+        logger.warning("Failed to delete workspace file: %s", workspace_file)
+
+
 def delete_session_folder(
     session: VSCodeClaudeSession,
     workspace_base: str,
@@ -90,10 +104,11 @@ def delete_session_folder(
     """Delete session folder, then workspace file, then session record.
 
     Ordering fix + lock veto: the folder is deleted FIRST, and the
-    ``.code-workspace`` launcher only AFTER folder deletion succeeds. On a failed
-    delete (locked folder) the entry is queued in ``.to_be_deleted`` for retry and
-    the session is left tracked — ``remove_session`` is never called on a failed
-    delete and the workspace file is never unlinked (lock-failure veto).
+    ``.code-workspace`` launcher only once the folder is gone — whether this call
+    deleted it or it was already gone. On a failed delete (locked folder) the
+    entry is queued in ``.to_be_deleted`` for retry and the session is left
+    tracked — ``remove_session`` is never called on a failed delete and the
+    workspace file is never unlinked (lock-failure veto).
 
     Args:
         session: Session to delete.
@@ -129,12 +144,9 @@ def delete_session_folder(
             return False
         logger.info("Deleted folder: %s", folder_path)
 
-        # Only AFTER the folder is gone, remove the launcher file.
-        workspace_file = get_workspace_file_path(workspace_base, folder_name)
-        try:
-            workspace_file.unlink(missing_ok=True)
-        except OSError:
-            logger.warning("Failed to delete workspace file: %s", workspace_file)
+    # Only once the folder is gone (deleted above, or already gone), remove the
+    # launcher file.
+    _remove_workspace_file(workspace_base, folder_name)
 
     # Remove session from store.
     remove_session(session["folder"])
