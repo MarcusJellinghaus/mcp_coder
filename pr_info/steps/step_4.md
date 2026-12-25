@@ -8,13 +8,19 @@ already used by each file; keep each edit short. Commit once when the project's 
 
 ## WHERE / WHAT
 
-- `docs/cli-reference.md` (`install` options, ~line 120):
+- `docs/cli-reference.md` (`install` options, ~line 120). The file is at 749 of the 750-line
+  limit: both edits must replace existing text with no net new lines — one sentence each plus a
+  link to `docs/configuration/setup.md#built-in-python` for the detail. Before committing, run
+  `check_file_size` and confirm the file is still at or under 750 lines.
   - `--extras`: default `[tool.mcp-coder.install] extras`, else `dev`; with
-    `--source local --use-sync`, `dev` only when the project defines it (statically or as a
-    dynamic extra) or is a uv workspace root, else plain `uv sync`.
+    `--source local --use-sync`, `dev` is still requested when the project defines it
+    (statically or as a dynamic `optional-dependencies` extra), is a uv workspace root, or is
+    packaged without a `[project]` table (that case keeps failing); plain `uv sync` only when
+    the project is known not to define `dev`.
   - `--use-sync`: the editable install is skipped when the project is not a package.
-- `docs/configuration/project-config.md` (`install` row, ~line 23): default `extras` = `dev`,
-  with the `--use-sync` exception above.
+- `docs/configuration/project-config.md` (`install` row, ~line 23): default `extras` = `dev`;
+  on `--source local --use-sync`, plain `uv sync` only when the project is known not to define
+  `dev` (same rule as the `--extras` entry above).
 - `docs/configuration/setup.md`, section "Built-in `python`": add the fallback (`dev` → plain
   `uv sync` when no `dev` extra; a `dev` dependency group is then installed if uv's default
   groups include it; packaged projects without `[project]` still need declared extras) and the
