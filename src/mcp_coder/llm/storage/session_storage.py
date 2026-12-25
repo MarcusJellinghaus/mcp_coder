@@ -24,7 +24,11 @@ __all__ = [
     "load_langchain_history",
     "langchain_history_exists",
     "require_langchain_history",
+    "RESPONSES_SUBDIR",
 ]
+
+RESPONSES_SUBDIR = ".mcp-coder/responses"
+"""Folder for stored responses, relative to the project (or cwd)."""
 
 
 def store_session(
@@ -34,16 +38,22 @@ def store_session(
     step_name: str | None = None,
     branch_name: str | None = None,
     log_file_path: str | None = None,
+    project_dir: str | Path | None = None,
 ) -> str:
     """Store complete session data to .mcp-coder/responses/ directory.
 
     Args:
         response_data: Response dictionary from prompt_llm()
         prompt: Original user prompt
-        store_path: Optional custom path for storage directory
+        store_path: Optional custom path for storage directory; wins over
+            project_dir for the folder
         step_name: Optional step name; if provided, filename uses {timestamp}_{step_name}.json
         branch_name: Optional branch name added to metadata
         log_file_path: Optional event-log JSONL path added to metadata
+        project_dir: Optional project folder. Without store_path the file goes
+            to <project_dir>/.mcp-coder/responses; it is also recorded as
+            metadata.working_directory. Without it, the folder is relative to
+            the current directory and working_directory is os.getcwd().
 
     Returns:
         File path of stored session for potential user reference
@@ -55,7 +65,13 @@ def store_session(
         .mcp-coder/responses/response_2025-10-02T14-30-00.json
     """
     # Determine storage directory
-    storage_dir = ".mcp-coder/responses" if store_path is None else store_path
+    if store_path is not None:
+        storage_dir = store_path
+    elif project_dir is not None:
+        storage_dir = os.path.join(project_dir, RESPONSES_SUBDIR)
+    else:
+        storage_dir = RESPONSES_SUBDIR
+    working_directory = str(project_dir) if project_dir is not None else os.getcwd()
 
     # Create storage directory if it doesn't exist
     os.makedirs(storage_dir, exist_ok=True)
@@ -77,7 +93,7 @@ def store_session(
 
     metadata: dict[str, Any] = {
         "timestamp": datetime.now().isoformat() + "Z",
-        "working_directory": os.getcwd(),
+        "working_directory": working_directory,
         "model": model,
     }
     if branch_name is not None:
@@ -167,21 +183,40 @@ def _langchain_session_path(
     return root / f"{session_id}.json"
 
 
-def extract_langchain_session_id(file_path: str) -> str:
-    """Extract session ID from a langchain session file path.
+def extract_langchain_session_id(file_path: str) -> str | None:
+    """Extract a LangChain session ID from a stored response or history file.
 
-    Langchain session files are named {uuid}.json, so the stem is the session ID.
+    A stored response (a JSON object with ``response_data``) carries the id
+    inside it, so its file name says nothing about the session. Every other
+    file - a LangChain history file named {uuid}.json, another JSON value, an
+    unreadable or missing file - yields the file name stem. The fallbacks log
+    at DEBUG only: a stem is a valid answer, not an error.
 
     Args:
-        file_path: Path to the langchain session JSON file
+        file_path: Path to a stored response or a LangChain history file
 
     Returns:
-        Session ID string (the filename stem)
+        The session id of a stored response, None for a stored response
+        without one, otherwise the file name stem.
 
     Example:
         >>> extract_langchain_session_id("/path/to/abc-def-123.json")
         'abc-def-123'
     """
+    data: Any
+    try:
+        data = json.loads(Path(file_path).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        logger.debug("Cannot read %s as JSON, using file name: %s", file_path, e)
+        data = None
+
+    if isinstance(data, dict) and "response_data" in data:
+        response_data = data["response_data"]
+        session_id = (
+            response_data.get("session_id") if isinstance(response_data, dict) else None
+        )
+        return session_id if isinstance(session_id, str) and session_id else None
+
     return Path(file_path.replace("\\", "/")).stem
 
 
