@@ -69,22 +69,29 @@ class _UnionFind:
             self._parent[first_root] = second_root
 
 
+def _parent_key(issue: IssueData, registry: RepoRegistry) -> IssueKey | None:
+    """Return the issue's ``parent`` in the registry's spelling; ``None`` without one."""
+    parent = issue.get("parent")
+    if not parent:
+        return None
+    return ref_key(registry, parent["repo"], parent["number"])
+
+
 def _children(
     issues: Mapping[IssueKey, IssueData],
     open_keys: Sequence[IssueKey],
+    parent_of: Mapping[IssueKey, IssueKey],
     registry: RepoRegistry,
 ) -> dict[IssueKey, list[IssueRef]]:
     """Return each open issue's children.
 
     Sub-issue refs come first, then cached issues of any state whose
-    ``parent`` names the issue: the refs lag behind a fresh link.
+    ``parent`` names the issue (``parent_of``): the refs lag behind a fresh
+    link.
     """
     by_parent: dict[IssueKey, list[IssueKey]] = {}
-    for key, issue in issues.items():
-        parent = issue.get("parent")
-        if parent:
-            parent_key = ref_key(registry, parent["repo"], parent["number"])
-            by_parent.setdefault(parent_key, []).append(key)
+    for key, parent_key in parent_of.items():
+        by_parent.setdefault(parent_key, []).append(key)
     children: dict[IssueKey, list[IssueRef]] = {}
     for node in open_keys:
         refs = [
@@ -193,6 +200,125 @@ def _blockers(
     )
 
 
+def _closed_links(
+    issues: Mapping[IssueKey, IssueData],
+    open_keys: Sequence[IssueKey],
+    nodes: frozenset[IssueKey],
+    registry: RepoRegistry,
+) -> dict[IssueKey, IssueKey]:
+    """Return each closed cached issue's smallest open cached issue linked by blocked-by, either direction."""
+    linked: dict[IssueKey, IssueKey] = {}
+
+    def link(closed: IssueKey, open_key: IssueKey) -> None:
+        current = linked.get(closed)
+        linked[closed] = open_key if current is None else min(current, open_key)
+
+    for key in open_keys:
+        for ref in issues[key].get("blocked_by") or []:
+            other = ref_key(registry, ref["repo_full_name"], ref["number"])
+            if other in issues and other not in nodes:
+                link(other, key)
+    for key, issue in issues.items():
+        if key in nodes:
+            continue
+        for ref in issue.get("blocked_by") or []:
+            other = ref_key(registry, ref["repo_full_name"], ref["number"])
+            if other in nodes:
+                link(key, other)
+    return linked
+
+
+def _loop_members(
+    issues: Mapping[IssueKey, IssueData],
+    parent_of: Mapping[IssueKey, IssueKey],
+) -> frozenset[IssueKey]:
+    """Return the cached issues on a ``parent`` loop, open or closed.
+
+    Each issue is followed once: a walk stops at a missing or uncached parent
+    or at an issue visited earlier, so the pass is linear and the result does
+    not depend on issue order.
+    """
+    members: set[IssueKey] = set()
+    visited: set[IssueKey] = set()
+    for start in issues:
+        if start in visited:
+            continue
+        position: dict[IssueKey, int] = {}
+        path: list[IssueKey] = []
+        key: IssueKey | None = start
+        while key is not None and key in issues and key not in visited:
+            visited.add(key)
+            position[key] = len(path)
+            path.append(key)
+            key = parent_of.get(key)
+        if key is not None and key in position:
+            members.update(path[position[key] :])
+    return frozenset(members)
+
+
+def _closed_groups(
+    issues: Mapping[IssueKey, IssueData],
+    nodes: frozenset[IssueKey],
+    components: Mapping[IssueKey, GroupKey],
+    parent_of: Mapping[IssueKey, IssueKey],
+    linked: Mapping[IssueKey, IssueKey],
+) -> dict[IssueKey, GroupKey]:
+    """Return the group of every closed cached issue.
+
+    The first matching rule wins: (1) an open cached parent gives its work
+    group; (2) a closed cached parent gives the group it resolves to; (3) a
+    direct blocked-by link to an open cached issue gives that issue's group
+    (``linked``); (4) otherwise the issue's own key. An issue that is itself a
+    cached issue's parent skips rule 3. An uncached parent skips rules 1 and 2.
+    """
+    parents = frozenset(parent_of.values())
+    loops = _loop_members(issues, parent_of)
+
+    def fallback(key: IssueKey) -> GroupKey:
+        if key in parents:
+            return key
+        if key in linked:
+            return components[linked[key]]
+        return key
+
+    resolved: dict[IssueKey, GroupKey] = {}
+
+    def resolve(start: IssueKey) -> GroupKey:
+        # A loop member skips rules 1 and 2 and, being a parent, rule 3, so it
+        # keeps its own key. An issue hanging off a loop takes the group of
+        # the first loop member it reaches (its own key when closed, its work
+        # group when open), so a walk ends at the latest when it enters a loop
+        # and needs no ``seen`` set. Every closed issue on a walk resolves to
+        # the walk's result, so all of them are stored in ``resolved`` and a
+        # later walk stops at the first stored ancestor: each issue is walked
+        # once.
+        if start in loops:
+            return fallback(start)
+        path: list[IssueKey] = []
+        key = start
+        while True:
+            if key in resolved:
+                group = resolved[key]
+                break
+            path.append(key)
+            parent = parent_of.get(key)
+            if parent is None or parent not in issues:
+                group = fallback(key)
+                break
+            if parent in loops and parent not in nodes:
+                group = parent
+                break
+            if parent in nodes:
+                group = components[parent]
+                break
+            key = parent
+        for walked in path:
+            resolved[walked] = group
+        return group
+
+    return {key: resolve(key) for key in issues if key not in nodes}
+
+
 def _not_started(issue: IssueData, catalogue: LabelCatalogue) -> bool:
     """Return whether the issue has no status label or only the default one."""
     labels = status_labels(issue["labels"])
@@ -212,8 +338,11 @@ def build_work_groups(
 ) -> LinkIndex:
     """Fill epics, progress, work groups, headers, blockers and what to pick next.
 
-    Nodes are the open cached issues; closed cached issues only resolve the
-    state of refs. Parent -> child and blocker -> blocked edges join nodes.
+    Nodes are the open cached issues; parent -> child and blocker -> blocked
+    edges join nodes. Closed cached issues resolve the state of refs and get
+    a group in ``closed_groups``, by the first matching rule: an open parent's
+    work group, a closed parent's resolved group, the group of an open issue
+    linked by blocked-by, else their own key.
 
     An issue is ready when it is open, not started and has no open blocker by
     the ``blocked_by_open`` count. ``next_to_pick`` holds the ready issues
@@ -225,7 +354,12 @@ def build_work_groups(
     """
     open_keys = [key for key, issue in issues.items() if issue["state"] == "open"]
     nodes = frozenset(open_keys)
-    children = _children(issues, open_keys, registry)
+    parent_of = {
+        key: parent
+        for key, issue in issues.items()
+        if (parent := _parent_key(issue, registry)) is not None
+    }
+    children = _children(issues, open_keys, parent_of, registry)
     is_parent = frozenset(
         key
         for key in open_keys
@@ -239,6 +373,13 @@ def build_work_groups(
     ]
     components, headers = _groups(
         open_keys, is_parent, parent_edges, _block_edges(issues, open_keys, registry)
+    )
+    closed_groups = _closed_groups(
+        issues,
+        nodes,
+        components,
+        parent_of,
+        _closed_links(issues, open_keys, nodes, registry),
     )
     open_blockers, blocking = _blockers(issues, open_keys, registry)
     next_to_pick = (
@@ -271,6 +412,7 @@ def build_work_groups(
         },
         components=components,
         headers=headers,
+        closed_groups=closed_groups,
     )
 
 

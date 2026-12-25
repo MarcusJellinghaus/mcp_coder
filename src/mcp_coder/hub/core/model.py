@@ -154,6 +154,9 @@ class LinkIndex:
     ``(done, total)`` children; ``open_blockers`` lists an issue's blockers
     whose resolved state is open. ``work_order`` holds the ranking of each
     non-parent issue in a work group with at least two such issues.
+    ``closed_groups`` maps every closed cached issue to the group its row
+    joins (parent, else a direct blocked-by link to an open issue, else its
+    own key); closed issues are never in ``components``.
     """
 
     blocking: Mapping[IssueKey, tuple[IssueKey, ...]] = field(default_factory=dict)
@@ -166,6 +169,7 @@ class LinkIndex:
     headers: Mapping[GroupKey, IssueKey | None] = field(default_factory=dict)
     open_blockers: Mapping[IssueKey, tuple[IssueKey, ...]] = field(default_factory=dict)
     work_order: Mapping[IssueKey, WorkOrder] = field(default_factory=dict)
+    closed_groups: Mapping[IssueKey, GroupKey] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)

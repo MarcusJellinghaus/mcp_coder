@@ -327,6 +327,39 @@ def test_collapse_survives_a_refresh_and_a_sort(
     assert _expanded(window) == expected
 
 
+def _closed_epic(*extra: RowView) -> HubSnapshot:
+    """Label-only node of closed epic 10 with closed rows 11, 12; open ``extra`` top-level rows."""
+    issues = {(R, n): make_issue(n, state="closed") for n in (10, 11, 12)}
+    issues |= {row.key: make_issue(row.key[1]) for row in extra}
+    return _tree(
+        _label((R, 10), leaf(_row(11)), leaf(_row(12))),
+        *(leaf(row) for row in extra),
+        repos=TRUSTED,
+        issues=issues,
+    )
+
+
+def test_collapsed_closed_epic_group_survives_a_refresh_and_a_sort(
+    qtbot: Any, make_hub_window: Callable[..., Any], tmp_path: Path
+) -> None:
+    window, engine = _window(
+        make_hub_window, tmp_path, _closed_epic(), _closed_epic(_row(5))
+    )
+    _emit(qtbot, window, engine)
+    _collapse(window, (R, 10))
+    assert window.expansion.collapsed == {(R, 10)}
+
+    # a new top-level row: the refresh changes the structure (layoutChanged)
+    _emit(qtbot, window, engine)
+    assert window.model.index_of((R, 5)).isValid()
+    assert not window.tree.isExpanded(window.model.index_of((R, 10)))
+    assert window.expansion.collapsed == {(R, 10)}
+
+    window.model.sort(0)
+    assert not window.tree.isExpanded(window.model.index_of((R, 10)))
+    assert window.expansion.collapsed == {(R, 10)}
+
+
 def test_new_epic_in_a_later_snapshot_appears_expanded(
     qtbot: Any, make_hub_window: Callable[..., Any], tmp_path: Path
 ) -> None:
@@ -459,6 +492,12 @@ def _prune(keys: set[GroupKey], **overrides: Any) -> set[GroupKey]:
 def test_prune_drops_a_closed_issue() -> None:
     issues = {(R, 1): make_issue(1, state="closed")}
     assert _prune({(R, 1)}, issues=issues) == set()
+
+
+def test_prune_keeps_a_closed_issue_whose_node_is_in_the_tree() -> None:
+    issues = {(R, 1): make_issue(1), (R, 10): make_issue(10, state="closed")}
+    groups = (_label((R, 10), leaf(_row(11))),)
+    assert _prune({(R, 10)}, issues=issues, groups=groups) == {(R, 10)}
 
 
 def test_prune_drops_a_missing_issue() -> None:
