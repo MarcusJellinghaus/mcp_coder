@@ -21,7 +21,6 @@ _.get_issue_events
 _.add_comment
 _.edit_comment
 _.delete_comment
-_.close_issue
 _.reopen_issue
 _.get_available_labels
 

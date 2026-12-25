@@ -25,9 +25,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 1: Close the PR's issues after a merge into a non-default branch — [step_1.md](./steps/step_1.md)
 
-- [ ] Implementation: `tests/workflow_steps/test_merge_close.py`, `_close_merged_issues` called from `squash_merge`, docstrings / help text, vulture whitelist entry removed
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: `tests/workflow_steps/test_merge_close.py`, `_close_merged_issues` called from `squash_merge`, docstrings / help text, vulture whitelist entry removed
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 2: User docs for the close after a non-default merge — [step_2.md](./steps/step_2.md)
 

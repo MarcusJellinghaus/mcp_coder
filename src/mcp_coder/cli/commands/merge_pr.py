@@ -1,12 +1,13 @@
 """gh-tool merge-pr: squash-merge an issue's open PR unless a showstopper blocks it.
 
 Works only through the GitHub API on the PR's head SHA: never reads the local
-HEAD, never checks out, and writes nothing besides the merge itself (no labels,
-comments, rebase or push). Works on a local checkout (``--project-dir``) or,
-with ``--repo``, on a coordinator repo without any checkout. Prints one result
-line on stdout: ``merged PR #<pr> for issue #<N> into <base>`` (exit 0) or
-``refused: <token>`` (exit 1). Every error raises and ends at the top-level
-handler (exit 2).
+HEAD, never checks out, and writes nothing besides the merge itself, except
+that after a merge into a non-default branch it closes the issues the PR names
+and comments on each (no labels, rebase or push). Works on a local checkout
+(``--project-dir``) or, with ``--repo``, on a coordinator repo without any
+checkout. Prints one result line on stdout:
+``merged PR #<pr> for issue #<N> into <base>`` (exit 0) or ``refused: <token>``
+(exit 1). Every error raises and ends at the top-level handler (exit 2).
 """
 
 import argparse
@@ -243,7 +244,9 @@ def configure_merge_pr(parser: argparse.ArgumentParser) -> None:
     """Add the gh-tool merge-pr command's arguments."""
     parser.description = (
         "Squash-merge an issue's open PR through the GitHub API if no "
-        "showstopper blocks it; otherwise refuse. Writes nothing else."
+        "showstopper blocks it; otherwise refuse. Besides the merge, it only "
+        "closes and comments on the PR's issues after a merge into a "
+        "non-default branch; no labels, rebase or push."
     )
     parser.epilog = """Exit codes:
   0  Merged - "merged PR #N for issue #<issue> into <base>" printed to stdout

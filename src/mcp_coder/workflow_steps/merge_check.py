@@ -2,8 +2,10 @@
 
 Holds the pieces the three merge callers share: the PR lookup, the CI verdict
 on one commit, the review judgement, the head re-read and the squash-merge
-call. Results are neutral (a reason or an attempt kind); no labels, no
-comments. Callers map them to their own outcomes.
+call. Results are neutral (a reason or an attempt kind); no labels. After a
+merge into a non-default branch, ``squash_merge`` closes the issues the PR
+body names with a closing keyword and comments on each. Callers map the
+results to their own outcomes.
 """
 
 import logging
@@ -14,6 +16,7 @@ from typing import Literal
 from mcp_coder.mcp_workspace_github import (
     CIResultsManager,
     CIStatusData,
+    IssueManager,
     MergeResult,
     PRFeedback,
     PullRequestData,
@@ -22,6 +25,7 @@ from mcp_coder.mcp_workspace_github import (
 from mcp_coder.utils.log_utils import OUTPUT
 from mcp_coder.workflow_steps.ci_polling import _poll_for_ci_completion
 from mcp_coder.workflow_steps.merge_alerts import run_alert_gate
+from mcp_coder.workflow_steps.pr_description import closing_issue_numbers
 from mcp_coder.workflow_steps.rebase import poll_mergeable_state
 from mcp_coder.workflow_utils.failure_handling import exception_summary
 from mcp_coder.workflow_utils.github_target import Target, manager_kwargs
@@ -71,6 +75,9 @@ _ALERT_REASONS: dict[str, MergeReason] = {
     "rate_limited": "rate_limited",
 }
 _STATE_REASONS: dict[str, MergeReason] = {"dirty": "dirty", "behind": "behind"}
+
+_CLOSE_BY_HAND = "close it by hand"
+"""Fixed phrase of the failed-close warning; /epic_run's operator matches it."""
 
 
 @dataclass(frozen=True)
@@ -317,8 +324,100 @@ def _attempt_kind(result: MergeResult) -> AttemptKind:
     return "error"
 
 
+def _warn_not_closed(number: int, pr_number: int, base: str, reason: str) -> None:
+    """Log the failed-close warning, ending in the fixed phrase ``_CLOSE_BY_HAND``."""
+    logger.warning(
+        "Issue #%d not closed after merging PR #%d into %s: %s - %s",
+        number,
+        pr_number,
+        base,
+        reason,
+        _CLOSE_BY_HAND,
+    )
+
+
+def _comment_closed(
+    manager: IssueManager, number: int, pr_number: int, base: str, default: str
+) -> None:
+    """Comment on a closed issue why mcp-coder closed it. Never raises."""
+    body = (
+        f"Closed by mcp-coder: PR #{pr_number} was merged into `{base}`, not into "
+        f"the default branch `{default}`. The work is not on `{default}` yet."
+    )
+    try:
+        comment = manager.add_comment(number, body)
+        reason = None if comment.get("id") else "GitHub returned no comment"
+    except Exception as exc:  # pylint: disable=broad-exception-caught
+        reason = exception_summary(exc)
+    if reason is not None:
+        logger.warning(
+            "Issue #%d closed, but the comment explaining it failed: %s",
+            number,
+            reason,
+        )
+
+
+def _close_merged_issues(target: Target, pr: PullRequestData) -> None:
+    """Close the issues a PR merged into a non-default branch names. Never raises.
+
+    GitHub acts on closing keywords only for merges into the default branch;
+    for any other base the issues the PR body names with a closing keyword
+    are closed here and get a comment. A number that is a PR, or an issue
+    already closed, is skipped. Every failure becomes a warning.
+
+    Args:
+        target: Project directory or GitHub repo URL.
+        pr: The merged PR.
+    """
+    pr_number = pr["number"]
+    numbers = closing_issue_numbers(pr.get("body") or "")
+    if not numbers:
+        logger.info(
+            "PR #%d names no issue with a closing keyword - nothing to close",
+            pr_number,
+        )
+        return
+    base = pr["base_branch"]
+    try:
+        manager = IssueManager(**manager_kwargs(target))
+        default = manager.get_default_branch()
+    except Exception as exc:  # pylint: disable=broad-exception-caught
+        reason = exception_summary(exc)
+        for number in numbers:
+            _warn_not_closed(number, pr_number, base, reason)
+        return
+    if base == default:
+        return
+    for number in numbers:
+        try:
+            issue = manager.get_issue_or_raise(number)
+            if "/pull/" in (issue.get("url") or ""):
+                logger.info("#%d is a pull request, not an issue - not closed", number)
+                continue
+            if issue.get("state") == "closed":
+                logger.info("Issue #%d is already closed", number)
+                continue
+            closed = manager.close_issue(number)
+        except Exception as exc:  # pylint: disable=broad-exception-caught
+            _warn_not_closed(number, pr_number, base, exception_summary(exc))
+            continue
+        if closed.get("number") != number or closed.get("state") != "closed":
+            _warn_not_closed(
+                number, pr_number, base, "GitHub did not confirm the close"
+            )
+            continue
+        logger.log(
+            OUTPUT, "Closed issue #%d: PR #%d merged into %s", number, pr_number, base
+        )
+        _comment_closed(manager, number, pr_number, base, default)
+
+
 def squash_merge(target: Target, pr: PullRequestData, sha: str) -> MergeAttempt:
     """Squash-merge ``pr`` with the SHA guard and log the attempt.
+
+    After a successful merge into a non-default branch it closes the issues
+    the PR body names with a closing keyword and comments on each, on GitHub
+    (through ``_close_merged_issues``, which never raises).
 
     Args:
         target: Project directory or GitHub repo URL.
@@ -337,4 +436,5 @@ def squash_merge(target: Target, pr: PullRequestData, sha: str) -> MergeAttempt:
     )
     if result["outcome"] == "merged":
         logger.log(OUTPUT, "Auto-merge: PR #%d merged", pr["number"])
+        _close_merged_issues(target, pr)
     return MergeAttempt(_attempt_kind(result), result)
