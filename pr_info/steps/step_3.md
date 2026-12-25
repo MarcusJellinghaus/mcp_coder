@@ -24,6 +24,7 @@
 `.claude/skills/epic_run/watch_list_mode.md`, "Watch list" (list mode, `--issues`):
 - Where the watcher is started or restarted through `/jenkins_watch` step 1, arm its Monitor with `mcp-coder watch --follow <run folder>/watch_<n>.out --important-only`, the same command as epic mode; re-arm with the same command.
 - List mode still gets everything it acts on: `RESULT:` lines and the `<entry> PR created` line pass the filter.
+- Line 3 says `/jenkins_watch`'s watcher mechanics (run folder, n, Monitor, reading the output) "apply unchanged": qualify it, since both modes arm the Monitor with `--important-only`.
 
 `.claude/skills/jenkins_watch/SKILL.md`, "Notices while the watch runs", row "Follower non-zero exit":
 - Extend the "too old" match to: exit 2 with `unrecognized arguments: --follow` **or** `unrecognized arguments: --important-only` (or `invalid choice: 'watch'`) → the installed mcp-coder is too old, as today; don't re-arm.

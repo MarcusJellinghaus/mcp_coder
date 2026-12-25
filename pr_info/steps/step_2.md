@@ -86,7 +86,7 @@ idle = 0 if cursor > start else idle + 1   # unchanged
 
 `tests/hub/core/watch/test_scenarios_epic.py`, contract test next to `test_wc71_log_label_then_read_gives_an_event`:
 - Run the same scenario.
-- Assert `[normalise(l) for l in harness.out if not watch_follow.NOISE.match(l)]` equals: the `success` build line, `watching 43; 1 builds known`, `43 next: …`, the `your-turn` and `nothing-left` events.
+- Assert `[normalise(l) for l in harness.out if not watch_follow.NOISE.match(l)]` equals, in this order (as in `test_wc71_log_label_then_read_gives_an_event`): `watching 43; 1 builds known`, the `success` build line, `43 next: …`, the `your-turn` and `nothing-left` events.
 - So the `running` line, both `label:` lines and the quiet line are hidden.
 
 Second contract test, for the two patterns WC-71 does not print, parametrised over two existing scenarios run as their tests do:
