@@ -20,6 +20,7 @@ __all__ = [
     "SWITCH_COLOURS",
     "apply_chrome",
     "chrome_colours",
+    "readable_text",
     "toggle_colours",
 ]
 
@@ -65,15 +66,27 @@ def chrome_colours(palette: QPalette) -> tuple[QColor, QColor]:
     return tint, line
 
 
+def readable_text(background: QColor) -> QColor:
+    """Return black on a light background (lightness >= 128), else white.
+
+    Toolbar button text takes its colour from the background it sits on, not
+    from the palette's ``ButtonText``: on macOS dark mode ``ButtonText`` gave
+    black text on a dark button.
+    """
+    if background.lightness() >= 128:
+        return QColor("#000000")
+    return QColor("#ffffff")
+
+
 def toggle_colours(palette: QPalette) -> tuple[QColor, QColor, QColor, QColor]:
     """Return ``(checked fill, checked text, switch fill, switch text)``.
 
-    A checked toggle uses the palette's neutral ``Mid`` / ``ButtonText``, so
-    it does not look like a selected tree row; a checked switch the green of
-    the light or dark palette.
+    A checked toggle uses the palette's neutral ``Mid``, so it does not look
+    like a selected tree row, with ``readable_text`` of that fill as its text;
+    a checked switch the green of the light or dark palette.
     """
     fill = palette.color(QPalette.ColorRole.Mid)
-    text = palette.color(QPalette.ColorRole.ButtonText)
+    text = readable_text(fill)
     switch_fill, switch_text = (
         DARK_SWITCH_COLOURS if is_dark(palette) else SWITCH_COLOURS
     )
@@ -84,7 +97,13 @@ def apply_chrome(window: QMainWindow, toolbar: QToolBar) -> None:
     """Tint ``window``'s menu bar and ``toolbar``; draw a line under the toolbar.
 
     The toolbar stylesheet also fills checked toggle buttons; ``switch``
-    buttons (dynamic property ``kind``) get the green fill. Every toolbar
+    buttons (dynamic property ``kind``) get the green fill. Enabled buttons,
+    pressed and unpressed, get an explicit black or white text from
+    ``readable_text`` of their background (``Button`` / ``Mid``): the
+    palette's ``ButtonText`` gave black text on a dark button in macOS dark
+    mode. The rules match ``:enabled`` only, so disabled buttons keep the
+    style's disabled text colour. The switch rule comes last so that it wins
+    over the ``:checked:enabled`` rule of equal specificity. Every toolbar
     separator is a 1 px line with ``SEPARATOR_MARGIN`` on each side. The
     refresh button (object name ``REFRESH_BUTTON_NAME``) gets
     ``REFRESH_FONT_SCALE`` times the application font; the size never
@@ -92,14 +111,16 @@ def apply_chrome(window: QMainWindow, toolbar: QToolBar) -> None:
     """
     palette = window.palette()
     tint, line = chrome_colours(palette)
+    button_text = readable_text(palette.color(QPalette.ColorRole.Button))
     fill, text, switch_fill, switch_text = toggle_colours(palette)
     size = QApplication.font().pointSizeF() * REFRESH_FONT_SCALE
     window.menuBar().setStyleSheet(f"QMenuBar {{ background-color: {tint.name()}; }}")
     toolbar.setStyleSheet(
         f"QToolBar {{ background-color: {tint.name()}; border: none; "
         f"border-bottom: 1px solid {line.name()}; }}\n"
-        f"QToolBar QPushButton:checked {{ background-color: {fill.name()}; "
-        f"color: {text.name()}; }}\n"
+        f"QToolBar QPushButton:enabled {{ color: {button_text.name()}; }}\n"
+        f"QToolBar QPushButton:checked {{ background-color: {fill.name()}; }}\n"
+        f"QToolBar QPushButton:checked:enabled {{ color: {text.name()}; }}\n"
         f'QToolBar QPushButton[kind="switch"]:checked {{ '
         f"background-color: {switch_fill.name()}; color: {switch_text.name()}; }}\n"
         f"QToolBar::separator {{ width: 1px; background: {line.name()}; "
