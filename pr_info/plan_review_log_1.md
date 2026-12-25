@@ -25,3 +25,23 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-25
+
+**Findings**:
+
+`pr_info/steps/step_7.md:34` — medium — The new `PollHistory` is a live, mutable object placed inside the published `JenkinsExecutors` fact. This breaks the rule "the engine produces an immutable snapshot" (`docs/hub/architecture.md:68`): a snapshot that was already delivered changes when the source writes to the history. The plan never names this as a deliberate exception. Record it in `architecture.md` and `data-model.md`, both already on step 7's doc list, and say why: a failed poll cannot publish a new value. Without that, the next reader will "fix" it back to an immutable value.
+`pr_info/steps/step_8.md:41` — low — An open session whose issue carries an ignore label (`is_blocked`) and has moved to a failure status still reads `continue in VS Code`. The reason: `is_stale` is never computed for label-blocked issues (`assessment.py:500`), and `is_ineligible` is false. The issue wants "every other open session of a failure status" to read `new problem — type /check_branch_status <N> in the session`. Either list this case as a known gap in step 8 or summary "Decisions", or explain why it cannot occur.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_7.md (around line 34): add to step 7's changes for docs/hub/architecture.md and docs/hub/data-model.md a note that the `PollHistory` inside the published `JenkinsExecutors` fact is a deliberate, mutable exception to the immutable-snapshot rule. Give the reason: a failed poll cannot publish a new value, so the footer has to read the live history during an outage. Also name this exception in the summary's 'Decisions' section.
+- In pr_info/steps/step_8.md (around line 41) or the summary's 'Decisions' section: cover the case of an open session whose issue carries an ignore label (`is_blocked`) and is in a failure status. `is_stale` is not computed for it, so it still reads `continue in VS Code` instead of `new problem — type /check_branch_status <N> in the session`. Either explain why this case cannot occur, or record it as a known gap and a question for the issue author.
+
+**Changes**:
+
+applied
+applied
+applied
