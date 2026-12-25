@@ -152,7 +152,7 @@ class TestCleanupEmitters:
         assert folder.exists()
         assert _kinds(outcomes) == [("owner/repo", 1, "would_delete", "issue closed")]
 
-    def test_dry_run_remove_missing_records_nothing(
+    def test_dry_run_remove_missing_records_removed_missing(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         folder = tmp_path / "gone"
@@ -168,8 +168,10 @@ class TestCleanupEmitters:
             outcomes=outcomes,
         )
 
-        assert result == {"deleted": [], "skipped": []}
-        assert not outcomes
+        assert result == {"deleted": [str(folder)], "skipped": []}
+        assert _kinds(outcomes) == [
+            ("owner/repo", 3, "removed_missing", "folder missing")
+        ]
 
 
 class TestRetryDedupe:
@@ -328,9 +330,7 @@ class TestRemoveMissingOnceAcrossCleanupAndRestart:
         cleanup_stale_sessions(
             str(tmp_path), assessments, dry_run=dry_run, outcomes=outcomes
         )
-        restart_closed_sessions(
-            assessments, cached_issues_by_repo={}, outcomes=outcomes
-        )
+        restart_closed_sessions(assessments, cached_issues_by_repo={})
 
         assert _kinds(outcomes) == [
             ("owner/repo", 9, "removed_missing", "folder missing")

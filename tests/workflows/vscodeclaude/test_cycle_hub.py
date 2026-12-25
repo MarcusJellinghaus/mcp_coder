@@ -10,8 +10,10 @@ import pytest
 from mcp_coder.mcp_workspace_github import GitHubRateLimitError, IssueData
 from mcp_coder.utils.log_utils import OUTPUT
 from mcp_coder.workflows.vscodeclaude.cycle import run_launch_cycle
+from mcp_coder.workflows.vscodeclaude.session_restart import RestartResult
 from mcp_coder.workflows.vscodeclaude.types import (
     LaunchCycleResult,
+    LaunchOutcome,
     VSCodeClaudeConfig,
     VSCodeClaudeSession,
 )
@@ -127,7 +129,7 @@ class TestSuppliedCache:
             sessions, supplied, fetch_missing=False
         )
         passed = launch_mocks.build_assessments.call_args.args[1]
-        assert passed is not supplied
+        assert passed is supplied
 
     def test_caller_dict_unchanged_by_restart(
         self, launch_mocks: SimpleNamespace
@@ -138,14 +140,13 @@ class TestSuppliedCache:
 
         def restart(**kwargs: Any) -> None:
             received.append(kwargs["cached_issues_by_repo"])
-            kwargs["cached_issues_by_repo"]["x/y"] = {}
 
         launch_mocks.restart_closed_sessions.side_effect = restart
 
         _run(supplied)
 
+        assert received and received[0] is supplied
         assert supplied == snapshot
-        assert received and received[0] is not supplied
 
     def test_rate_limit_falls_back_offline_without_fetch(
         self, launch_mocks: SimpleNamespace, sessions: list[VSCodeClaudeSession]
@@ -377,10 +378,20 @@ class TestSkipIssues:
         assert skip_mocks.apply_assessments.call_args.args[0] == full_map
         assert set(supplied["owner/repo1"]) == {1, 2, 3}
 
-    def test_restart_skip_reasons_sink_is_passed_to_restart(
+    def test_restart_skip_reasons_sink_gets_skipped_results(
         self, skip_mocks: SimpleNamespace
     ) -> None:
+        def restart(**kwargs: Any) -> None:
+            kwargs["results"].append(
+                RestartResult("C:/w/b", skip_reason="branch check: Dirty")
+            )
+
+        skip_mocks.restart_closed_sessions.side_effect = restart
+        # No assessments: the HOLD pass records nothing, so any ``skipped``
+        # outcome could only come from the restart results.
+        skip_mocks.build_assessments.return_value = {}
         sink: dict[str, str] = {}
+        outcomes: list[LaunchOutcome] = []
 
         run_launch_cycle(
             ["repo1"],
@@ -390,11 +401,12 @@ class TestSkipIssues:
             repo_filter=None,
             skip_github_install=False,
             cached_issues_by_repo={"owner/repo1": {}},
+            outcomes=outcomes,
             restart_skip_reasons=sink,
         )
 
-        restart_kwargs = skip_mocks.restart_closed_sessions.call_args.kwargs
-        assert restart_kwargs["skip_reasons"] is sink
+        assert sink == {"C:/w/b": "branch check: Dirty"}
+        assert not any(o.kind == "skipped" for o in outcomes)
 
     def test_default_skips_nothing(self, skip_mocks: SimpleNamespace) -> None:
         issues: dict[int, Any] = {n: MagicMock(name=f"issue{n}") for n in (1, 2)}
@@ -439,7 +451,9 @@ class TestLogLevel:
         log_level: int | None,
     ) -> None:
         def restart(**kwargs: Any) -> None:
-            kwargs["restarted"].append(_session("C:/w/b", "owner/repo1", 3))
+            kwargs["results"].append(
+                RestartResult("C:/w/b", session=_session("C:/w/b", "owner/repo1", 3))
+            )
 
         launch_mocks.restart_closed_sessions.side_effect = restart
         launch_mocks.process_eligible_issues.return_value = [

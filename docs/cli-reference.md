@@ -433,7 +433,7 @@ mcp-coder vscodeclaude launch [OPTIONS]
 **Prerequisites:** trust the workspace base folder once in VS Code (File → Open Folder, select it, "Yes, I trust the authors"); a `[vscodeclaude]` section in `~/.mcp_coder/config.toml`; a `.mcp.json` (Windows) or the platform MCP file (`.mcp.macos.json`, `.mcp.linux.json`) in each repository ([which file](repository-setup/claude-code.md#platform-specific-configuration)).
 
 - `--repo NAME` limits it to one repository; `--max-sessions N` overrides the concurrent session limit (default from config, or 3).
-- `--cleanup` deletes stale clean session folders; without it they are only listed.
+- `--cleanup` deletes stale clean session folders; without it they are only listed. Records whose folder is missing (and their `.code-workspace` file) are removed even without `--cleanup`.
 - `--intervene --issue NUMBER` force-opens a `bot_busy` issue for debugging.
 - `--no-install-from-github` skips installing packages from GitHub even when configured in `pyproject.toml`.
 

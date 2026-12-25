@@ -464,10 +464,10 @@ class TestCleanup:
         assert removed_folders == [str(folder)]
         assert str(folder) in result.get("deleted", [])
 
-    def test_cleanup_missing_dry_run_keeps_orphan_workspace_file(
+    def test_cleanup_missing_dry_run_removes_orphan_workspace_file(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """Dry run reports REMOVE_MISSING without unlinking the orphan."""
+        """A dry run removes the orphan launcher and session record, too."""
         folder_name = "missing_folder"
         folder = tmp_path / folder_name
         session = _session(folder, issue_number=999)
@@ -475,18 +475,25 @@ class TestCleanup:
         orphan_workspace = tmp_path / f"{folder_name}.code-workspace"
         orphan_workspace.write_text("{}")
 
+        removed_folders: list[str] = []
         monkeypatch.setattr(
             "mcp_coder.workflows.vscodeclaude.cleanup.get_stale_sessions",
             lambda assessments: [
                 (session, _assessment(folder, action=SessionAction.REMOVE_MISSING))
             ],
         )
+        monkeypatch.setattr(
+            "mcp_coder.workflows.vscodeclaude.cleanup.remove_session",
+            removed_folders.append,
+        )
 
-        cleanup_stale_sessions(
+        result = cleanup_stale_sessions(
             workspace_base=str(tmp_path), assessments={}, dry_run=True
         )
 
-        assert orphan_workspace.exists()
+        assert not orphan_workspace.exists()
+        assert removed_folders == [str(folder)]
+        assert result == {"deleted": [str(folder)], "skipped": []}
 
     def test_cleanup_skips_no_git_folder(
         self,

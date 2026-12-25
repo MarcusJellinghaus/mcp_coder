@@ -3,21 +3,17 @@
 :func:`reopen_refusal` is pure: it decides whether a closed session may be
 reopened from its :class:`SessionAssessment` alone. :func:`reopen_copy` builds
 the session the caller re-assesses, and :func:`reopen_closed_session` runs the
-reopen: the restart flow for a RESTART decision, or a plain VS Code launch for
-a dirty folder.
+reopen: the restart flow for a RESTART decision, or for a dirty folder only the
+restart flow's window launch (:func:`launch_session_window`).
 """
 
 import logging
 from collections.abc import Sequence
-from datetime import UTC, datetime
-from pathlib import Path
 from typing import NamedTuple
 
 from ...mcp_workspace_github import IssueData
 from .config import _get_configured_repos
-from .session_launch import launch_vscode
-from .session_restart import restart_closed_sessions
-from .sessions import update_session_pid
+from .session_restart import launch_session_window, restart_closed_sessions
 from .status import DIRTY_REASON_TEXT
 from .types import (
     DirtyReason,
@@ -25,7 +21,6 @@ from .types import (
     SessionAssessment,
     VSCodeClaudeSession,
 )
-from .workspace import get_workspace_file_path
 
 logger = logging.getLogger(__name__)
 
@@ -95,6 +90,8 @@ def reopen_refusal(
         if blockers:
             return f"on hold: blocked by {', '.join(blockers)}"
         return "on hold: blocked by an open issue"
+    if state.no_status_label:
+        return "no status label"
     return None
 
 
@@ -129,10 +126,12 @@ def reopen_closed_session(
 ) -> ReopenResult:
     """Reopen a closed session: restart it, or open a dirty folder as is.
 
-    Refusals come first (:func:`reopen_refusal`). A dirty folder only gets VS
-    Code started on its workspace file: no git work, no regenerated session
-    files; like the restart flow it refuses a repo that is no longer
-    configured and reports a launch error as a failed result. Otherwise the
+    Refusals come first (:func:`reopen_refusal`). A dirty folder only gets the
+    restart flow's window launch (:func:`launch_session_window`: workspace
+    file check, VS Code start, PID store): no git work, no regenerated session
+    files, no session reload; like the restart flow it refuses a repo that is
+    no longer configured and reports a launch or PID-store error as a failed
+    result. Otherwise the
     session must decide RESTART and goes through ``restart_closed_sessions``.
     Either way a started session gets its restart time (``restarted_at``)
     stored, which resets its inactivity timer, so a waiting launch cycle does
@@ -157,28 +156,17 @@ def reopen_closed_session(
         repo_full_name = session["repo"]
         if repo_full_name not in _get_configured_repos():
             return ReopenResult(False, f"repo {repo_full_name} not in config")
-        folder_path = Path(folder)
-        workspace_file = get_workspace_file_path(
-            str(folder_path.parent), folder_path.name
-        )
-        if not workspace_file.exists():
-            return ReopenResult(False, "workspace file missing")
-        try:
-            pid = launch_vscode(workspace_file, folder_path)
-        except Exception as e:  # pylint: disable=broad-exception-caught  # same as the restart flow's relaunch
-            logger.error(
-                "Failed to reopen dirty session for issue #%d: %s", issue_number, e
-            )
-            return ReopenResult(False, f"launch failed: {e}")
-        update_session_pid(folder, pid, restarted_at=datetime.now(UTC).isoformat())
+        reason = launch_session_window(session)
+        if reason is not None:
+            return ReopenResult(False, reason)
         logger.info("Reopened dirty session for issue #%d as is", issue_number)
         return ReopenResult(True, dirty_reopen_message(assessment.dirty_reason))
     if assessment.decision.action != SessionAction.RESTART:
         return ReopenResult(False, assessment.decision.reason)
-    skips: dict[str, str] = {}
-    restarted = restart_closed_sessions(
-        {folder: assessment}, cached_issues_by_repo, skip_reasons=skips
-    )
-    if restarted:
+    results = restart_closed_sessions({folder: assessment}, cached_issues_by_repo)
+    result = next(iter(results), None)
+    if result is not None and result.session is not None:
         return ReopenResult(True, f"reopened session for #{issue_number}")
-    return ReopenResult(False, skips.get(folder, "not reopened — see hub.log"))
+    return ReopenResult(
+        False, result.skip_reason if result else "not reopened — see hub.log"
+    )

@@ -3,6 +3,7 @@
 import argparse
 import logging
 from types import SimpleNamespace
+from typing import cast
 from unittest.mock import MagicMock
 
 import pytest
@@ -12,6 +13,8 @@ from mcp_coder.cli.commands.coordinator.commands_vscodeclaude import (
     execute_coordinator_vscodeclaude_status,
 )
 from mcp_coder.mcp_workspace_github import GithubException, GitHubRateLimitError
+from mcp_coder.workflows.vscodeclaude.session_restart import RestartResult
+from mcp_coder.workflows.vscodeclaude.types import VSCodeClaudeSession
 
 _MOD = "mcp_coder.cli.commands.coordinator.commands_vscodeclaude"
 _CYCLE = "mcp_coder.workflows.vscodeclaude.cycle"
@@ -132,17 +135,19 @@ class TestLaunchRateLimit:
         self, launch_mocks: SimpleNamespace, caplog: pytest.LogCaptureFixture
     ) -> None:
         def restart_one_then_limit(**kwargs: object) -> None:
-            restarted = kwargs["restarted"]
-            assert isinstance(restarted, list)
-            restarted.append(
+            results = kwargs["results"]
+            assert isinstance(results, list)
+            session = cast(
+                VSCodeClaudeSession,
                 {
                     "folder": "C:/w/b",
                     "repo": "owner/repo1",
                     "issue_number": 7,
                     "status": "status-04:plan-review",
                     "vscode_pid": 4242,
-                }
+                },
             )
+            results.append(RestartResult("C:/w/b", session=session))
             raise _rest_rate_limit()
 
         launch_mocks.restart_closed_sessions.side_effect = restart_one_then_limit

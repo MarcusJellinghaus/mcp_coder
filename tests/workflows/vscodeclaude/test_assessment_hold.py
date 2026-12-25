@@ -170,9 +170,9 @@ def test_issue_data_to_decision(
     facts = _issue_facts(
         make_session(),
         issue,
+        {42: issue},
         github_username="testuser",
         labels=load_label_catalogue(),
-        cached_for_stale_check={42: issue},
     )
     decision = decide(
         make_inactive(), assess_issue_state(facts), NO_FLIP, "Clean", False

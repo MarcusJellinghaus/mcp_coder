@@ -1,14 +1,17 @@
 """Tests for the outcomes sink of run_launch_cycle."""
 
 from datetime import datetime
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
-from unittest.mock import MagicMock
+from unittest.mock import DEFAULT, MagicMock
 
 import pytest
 
 from mcp_coder.mcp_workspace_github import GithubException, GitHubRateLimitError
+from mcp_coder.workflows.vscodeclaude import cleanup as cleanup_module
 from mcp_coder.workflows.vscodeclaude.cycle import run_launch_cycle
+from mcp_coder.workflows.vscodeclaude.session_restart import RestartResult
 from mcp_coder.workflows.vscodeclaude.types import (
     LaunchCycleResult,
     LaunchOutcome,
@@ -17,8 +20,10 @@ from mcp_coder.workflows.vscodeclaude.types import (
     VSCodeClaudeSession,
     record_outcome,
 )
+from tests.workflows.vscodeclaude.conftest import make_assessment
 
 _MOD = "mcp_coder.workflows.vscodeclaude.cycle"
+_CLEANUP = "mcp_coder.workflows.vscodeclaude.cleanup"
 _CONFIG: VSCodeClaudeConfig = {"workspace_base": "/tmp", "max_sessions": 5}
 _HOLD_REASON = "blocked by open dependency #9"
 
@@ -102,12 +107,15 @@ def launch_mocks(
 def _run(
     outcomes: list[LaunchOutcome] | None,
     enabled_repos: list[str] | None = None,
+    restart_skip_reasons: dict[str, str] | None = None,
 ) -> LaunchCycleResult:
     kwargs: dict[str, Any] = {}
     if outcomes is not None:
         kwargs["outcomes"] = outcomes
     if enabled_repos is not None:
         kwargs["enabled_repos"] = enabled_repos
+    if restart_skip_reasons is not None:
+        kwargs["restart_skip_reasons"] = restart_skip_reasons
     return run_launch_cycle(
         ["repo1", "repo2"],
         _CONFIG,
@@ -154,7 +162,10 @@ class TestHoldOutcomes:
 
 
 class TestPassThrough:
-    """The caller's list reaches cleanup, restart and process_eligible_issues."""
+    """The caller's list reaches cleanup and process_eligible_issues.
+
+    Restart gets no outcomes: the cycle records them from restart's results.
+    """
 
     def test_same_list_passed_to_emitters(self, launch_mocks: SimpleNamespace) -> None:
         outcomes: list[LaunchOutcome] = []
@@ -164,7 +175,7 @@ class TestPassThrough:
         cleanup_kwargs = launch_mocks.cleanup_stale_sessions.call_args.kwargs
         assert cleanup_kwargs["outcomes"] is outcomes
         restart_kwargs = launch_mocks.restart_closed_sessions.call_args.kwargs
-        assert restart_kwargs["outcomes"] is outcomes
+        assert "outcomes" not in restart_kwargs
         assert launch_mocks.process_eligible_issues.call_count == 2
         for call in launch_mocks.process_eligible_issues.call_args_list:
             assert call.kwargs["outcomes"] is outcomes
@@ -194,11 +205,13 @@ def _retry_deletes(folder: str, repo: str, issue: int) -> Any:
     return cleanup
 
 
-def _restart_records_restarted(**kwargs: Any) -> list[VSCodeClaudeSession]:
-    """Fake restart: one ``restarted`` outcome per RESTART folder it is given."""
+def _restart_appends_restarted(**kwargs: Any) -> list[RestartResult]:
+    """Fake restart: one restarted result per RESTART folder it is given."""
     for folder, assessment in kwargs["assessments"].items():
         if assessment.decision.action == SessionAction.RESTART:
-            record_outcome(kwargs["outcomes"], "owner/repo1", 3, "restarted", folder)
+            kwargs["results"].append(
+                RestartResult(folder, session=_session(folder, "owner/repo1", 3))
+            )
     return []
 
 
@@ -224,7 +237,7 @@ class TestRetryDedupe:
         launch_mocks.cleanup_stale_sessions.side_effect = _retry_deletes(
             "C:/w/r1b", "owner/repo1", 3
         )
-        launch_mocks.restart_closed_sessions.side_effect = _restart_records_restarted
+        launch_mocks.restart_closed_sessions.side_effect = _restart_appends_restarted
         outcomes: list[LaunchOutcome] = []
 
         _run(outcomes)
@@ -239,12 +252,13 @@ class TestRetryDedupe:
     def test_restart_folder_not_retried_still_restarts(
         self, launch_mocks: SimpleNamespace
     ) -> None:
-        launch_mocks.restart_closed_sessions.side_effect = _restart_records_restarted
+        launch_mocks.restart_closed_sessions.side_effect = _restart_appends_restarted
         outcomes: list[LaunchOutcome] = []
 
-        _run(outcomes)
+        result = _run(outcomes)
 
         assert [o.kind for o in outcomes if o.issue == 3] == ["restarted"]
+        assert [s["folder"] for s in result.restarted] == ["C:/w/r1b"]
 
 
 class TestRateLimit:
@@ -266,6 +280,133 @@ class TestRateLimit:
         assert ("owner/repo1", 7, "started") in [
             (o.repo, o.issue, o.kind) for o in outcomes
         ]
+
+    @pytest.mark.parametrize("cleanup", [True, False])
+    def test_orphan_removed_after_cache_rate_limit(
+        self,
+        launch_mocks: SimpleNamespace,
+        monkeypatch: pytest.MonkeyPatch,
+        tmp_path: Path,
+        cleanup: bool,
+    ) -> None:
+        """Cleanup is disk-only: an orphan goes even when the cache build is limited."""
+        folder = str(tmp_path / "gone")
+        store: dict[str, Any] = {
+            "sessions": [_session(folder, "owner/repo1", 5)],
+            "last_updated": "",
+        }
+
+        def remove_session(path: str) -> bool:
+            store["sessions"] = [s for s in store["sessions"] if s["folder"] != path]
+            return True
+
+        launch_mocks.load_sessions.return_value = store
+        launch_mocks.build_cached_issues_by_repo.side_effect = GitHubRateLimitError(
+            "limited"
+        )
+        launch_mocks.build_assessments.return_value = {
+            folder: make_assessment(folder, action=SessionAction.REMOVE_MISSING)
+        }
+        monkeypatch.setattr(f"{_CLEANUP}.load_sessions", lambda: store)
+        monkeypatch.setattr(f"{_CLEANUP}.remove_session", remove_session)
+        monkeypatch.setattr(
+            f"{_MOD}.cleanup_stale_sessions", cleanup_module.cleanup_stale_sessions
+        )
+        outcomes: list[LaunchOutcome] = []
+
+        with pytest.raises(GitHubRateLimitError):
+            run_launch_cycle(
+                ["repo1"],
+                {"workspace_base": str(tmp_path), "max_sessions": 5},
+                max_sessions=5,
+                cleanup=cleanup,
+                repo_filter=None,
+                skip_github_install=False,
+                outcomes=outcomes,
+            )
+
+        # Only the offline assessment ran: no cache, so no GitHub calls.
+        assert launch_mocks.build_assessments.call_args.args[1] is None
+        assert store["sessions"] == []
+        assert [(o.repo, o.issue, o.kind) for o in outcomes] == [
+            ("owner/repo1", 5, "removed_missing")
+        ]
+        launch_mocks.restart_closed_sessions.assert_not_called()
+
+    @staticmethod
+    def _restart_then_raise(error: Exception) -> Any:
+        """Fake restart: one restarted and one skipped result, then ``error``."""
+
+        def restart(**kwargs: Any) -> list[RestartResult]:
+            kwargs["results"].append(
+                RestartResult(
+                    "C:/w/r1b", session=_session("C:/w/r1b", "owner/repo1", 3)
+                )
+            )
+            kwargs["results"].append(
+                RestartResult("C:/w/r9", skip_reason="branch check: Dirty")
+            )
+            raise error
+
+        return restart
+
+    def test_restart_results_kept_after_restart_rate_limit(
+        self, launch_mocks: SimpleNamespace
+    ) -> None:
+        launch_mocks.restart_closed_sessions.side_effect = self._restart_then_raise(
+            GitHubRateLimitError("limited")
+        )
+        outcomes: list[LaunchOutcome] = []
+        skips: dict[str, str] = {}
+
+        with pytest.raises(GitHubRateLimitError):
+            _run(outcomes, restart_skip_reasons=skips)
+
+        assert [(o.issue, o.kind) for o in outcomes if o.kind == "restarted"] == [
+            (3, "restarted")
+        ]
+        assert skips == {"C:/w/r9": "branch check: Dirty"}
+        launch_mocks.process_eligible_issues.assert_not_called()
+
+    def test_restart_results_kept_before_other_error_reraised(
+        self, launch_mocks: SimpleNamespace
+    ) -> None:
+        launch_mocks.restart_closed_sessions.side_effect = self._restart_then_raise(
+            RuntimeError("boom")
+        )
+        outcomes: list[LaunchOutcome] = []
+        skips: dict[str, str] = {}
+
+        with pytest.raises(RuntimeError, match="boom"):
+            _run(outcomes, restart_skip_reasons=skips)
+
+        assert [(o.issue, o.kind) for o in outcomes if o.kind == "restarted"] == [
+            (3, "restarted")
+        ]
+        assert skips == {"C:/w/r9": "branch check: Dirty"}
+
+
+class TestRestartResultsRead:
+    """The cycle reads its own ``results`` list, not restart's return value."""
+
+    def test_return_value_ignored(self, launch_mocks: SimpleNamespace) -> None:
+        def restart(**kwargs: Any) -> Any:
+            kwargs["results"].append(
+                RestartResult(
+                    "C:/w/r1b", session=_session("C:/w/r1b", "owner/repo1", 3)
+                )
+            )
+            return DEFAULT  # the mock returns its return_value, []
+
+        mock = launch_mocks.restart_closed_sessions
+        mock.side_effect = restart
+        outcomes: list[LaunchOutcome] = []
+
+        result = _run(outcomes)
+
+        assert mock.return_value == []
+        assert [s["folder"] for s in result.restarted] == ["C:/w/r1b"]
+        assert [o.issue for o in outcomes if o.kind == "restarted"] == [3]
 
 
 class TestOutcomeShape:

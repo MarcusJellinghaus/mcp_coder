@@ -5,13 +5,12 @@ from unittest.mock import MagicMock, Mock
 
 import pytest
 
-from mcp_coder.config.label_config import load_label_catalogue
 from mcp_coder.mcp_workspace_github import (
     GithubException,
     GitHubRateLimitError,
     create_empty_issue_data,
 )
-from mcp_coder.workflows.vscodeclaude.assessment import _issue_facts
+from mcp_coder.workflows.vscodeclaude.assessment import _known_issue
 from mcp_coder.workflows.vscodeclaude.status import (
     get_issue_current_status,
     is_issue_closed,
@@ -85,21 +84,19 @@ class TestUnknownState:
 
         assert is_issue_closed(make_session()) is False
 
-    def test_issue_facts_not_stale(self, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_failed_single_fetch_is_unknown_without_live_call(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         monkeypatch.setattr(
             f"{ASSESSMENT}._fetch_issue_individually", Mock(return_value=None)
         )
-        _patch_manager(monkeypatch, _failing_manager(side_effect=_auth_error()))
+        manager = _failing_manager(side_effect=_auth_error())
+        _patch_manager(monkeypatch, manager)
 
-        facts = _issue_facts(
-            make_session(),
-            None,
-            github_username=None,
-            labels=load_label_catalogue(),
-            cached_for_stale_check=None,
-        )
+        found = _known_issue(make_session(), {"owner/repo": {}}, fetch_missing=True)
 
-        assert facts.is_stale is False
+        assert found is None
+        manager.get_issue.assert_not_called()
 
 
 class TestRateLimitPropagates:

@@ -22,37 +22,25 @@ from mcp_coder.workflows.vscodeclaude.types import (
     VSCodeClaudeSession,
 )
 from tests.github_factories import make_issue_data
-from tests.workflows.vscodeclaude.conftest import make_assessment
+from tests.workflows.vscodeclaude.conftest import make_assessment, patch_branch_cache
 
 
 class TestClosedIssueIntegration:
     """Integration tests for closed issues handling."""
 
-    def test_closed_issue_session_not_restarted(
-        self, caplog: pytest.LogCaptureFixture
-    ) -> None:
+    def test_closed_issue_session_not_restarted(self) -> None:
         """Test that closed issue sessions are not restarted.
 
         Given:
         - Session exists for issue #414 (was open, now closed)
-        - VSCode is not running (PID check fails)
-        - Folder exists and is clean
-        When: Run restart_closed_sessions()
+        - The assessment decides DELETE for the closed issue
+        When: Run restart_closed_sessions() with the cache
         Then:
-        - Issue #414 is fetched via additional_issues parameter
-        - Issue #414 state is detected as "closed"
-        - Log message: "Skipping closed issue #414"
-        - Session is NOT restarted
+        - Session is NOT restarted and gives no result
         - No VSCode launch attempted
         """
-        import logging
-
         from mcp_coder.workflows.vscodeclaude.session_restart import (
             restart_closed_sessions,
-        )
-
-        caplog.set_level(
-            logging.INFO, logger="mcp_coder.workflows.vscodeclaude.session_restart"
         )
 
         # Mock session for closed issue
@@ -83,7 +71,11 @@ class TestClosedIssueIntegration:
             updated_at="2025-12-31T08:00:00Z",
         )
 
-        assessments = {s["folder"]: make_assessment(s["folder"]) for s in sessions}
+        # A closed issue's assessment decides DELETE (test_assessment_issue_rules).
+        assessments = {
+            s["folder"]: make_assessment(s["folder"], action=SessionAction.DELETE)
+            for s in sessions
+        }
 
         with (
             patch(
@@ -92,9 +84,6 @@ class TestClosedIssueIntegration:
             patch(
                 "mcp_coder.workflows.vscodeclaude.session_restart._get_configured_repos"
             ) as mock_repos,
-            patch(
-                "mcp_coder.workflows.vscodeclaude.session_restart._build_cached_issues_by_repo"
-            ) as mock_build_cache,
             patch("pathlib.Path.exists") as mock_exists,
             patch(
                 "mcp_coder.workflows.vscodeclaude.session_restart.launch_vscode"
@@ -103,20 +92,19 @@ class TestClosedIssueIntegration:
             # Setup mocks
             mock_load.return_value = {"sessions": sessions}
             mock_repos.return_value = {"owner/repo"}
-            mock_build_cache.return_value = {"owner/repo": {414: issue_414}}
             mock_exists.return_value = True  # Folder exists
 
             # Call restart_closed_sessions
-            result = restart_closed_sessions(assessments=assessments)
-
-            # Verify closed issue was skipped in logs
-            assert "Skipping closed issue #414" in caplog.text
+            result = restart_closed_sessions(
+                assessments=assessments,
+                cached_issues_by_repo={"owner/repo": {414: issue_414}},
+            )
 
             # Verify no VSCode launch attempted
             mock_launch.assert_not_called()
 
-            # Verify no sessions were restarted
-            assert len(result) == 0
+            # A DELETE decision never reaches the restart flow: no result
+            assert result == []
 
     def test_process_eligible_issues_excludes_closed(self) -> None:
         """Test that closed issues are excluded from eligible issue processing.
@@ -276,21 +264,33 @@ class TestClosedIssueIntegration:
             # Verify "(Closed)" appears in output
             assert "(Closed)" in printed_output
 
-    def test_cache_with_mixed_open_and_closed_sessions(self) -> None:
+    def test_cache_with_mixed_open_and_closed_sessions(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         """Test cache and restart with mix of open and closed issue sessions.
 
         Given:
         - Sessions: #414 (closed), #408 (closed), #100 (open)
-        - Cache fetched with additional_issues=[414, 408, 100]
-        When: Run restart_closed_sessions()
+        - The assessment decides DELETE for the closed issues, RESTART for #100
+        When: Run restart_closed_sessions() with the cache
         Then:
-        - All three issues are in cache
-        - Issues #414 and #408 are skipped (closed)
-        - Issue #100 is considered for restart (if VSCode closed and repo clean)
+        - Issues #414 and #408 never reach the restart flow
+        - Issue #100 is considered for restart (here skipped by the branch check)
+        - The cache is unchanged
         """
         from mcp_coder.workflows.vscodeclaude.session_restart import (
+            BranchPrepResult,
+            RestartResult,
             restart_closed_sessions,
         )
+
+        restart = "mcp_coder.workflows.vscodeclaude.session_restart"
+        patch_branch_cache(monkeypatch, restart)
+        monkeypatch.setattr(
+            f"{restart}._prepare_restart_branch",
+            lambda **kwargs: BranchPrepResult(False, "Dirty", None),
+        )
+        monkeypatch.setattr(f"{restart}.update_session_status", lambda *_args: True)
 
         # Mock sessions
         sessions: list[VSCodeClaudeSession] = [
@@ -364,9 +364,23 @@ class TestClosedIssueIntegration:
             updated_at="2025-12-31T08:00:00Z",
         )
 
-        cached_issues = {"owner/repo": {414: issue_414, 408: issue_408, 100: issue_100}}
+        cached_issues: dict[str, dict[int, IssueData]] = {
+            "owner/repo": {414: issue_414, 408: issue_408, 100: issue_100}
+        }
+        snapshot = {repo: dict(issues) for repo, issues in cached_issues.items()}
 
-        assessments = {s["folder"]: make_assessment(s["folder"]) for s in sessions}
+        open_folder = "/path/to/owner-repo-100"
+        assessments = {
+            s["folder"]: make_assessment(
+                s["folder"],
+                action=(
+                    SessionAction.RESTART
+                    if s["folder"] == open_folder
+                    else SessionAction.DELETE
+                ),
+            )
+            for s in sessions
+        }
 
         with (
             patch(
@@ -375,35 +389,27 @@ class TestClosedIssueIntegration:
             patch(
                 "mcp_coder.workflows.vscodeclaude.session_restart._get_configured_repos"
             ) as mock_repos,
-            patch(
-                "mcp_coder.workflows.vscodeclaude.session_restart._build_cached_issues_by_repo"
-            ) as mock_build_cache,
             patch("pathlib.Path.exists") as mock_exists,
             patch(
                 "mcp_coder.workflows.vscodeclaude.session_restart.launch_vscode"
-            ) as _mock_launch,
+            ) as mock_launch,
         ):
             # Setup mocks
             mock_load.return_value = {"sessions": sessions}
             mock_repos.return_value = {"owner/repo"}
-            mock_build_cache.return_value = cached_issues
             mock_exists.return_value = True
 
-            # Call restart_closed_sessions
-            _ = restart_closed_sessions(assessments=assessments)
+            result = restart_closed_sessions(
+                assessments=assessments,
+                cached_issues_by_repo=cached_issues,
+            )
 
-            # Verify cache was built with all three issues
-            assert 414 in cached_issues["owner/repo"]
-            assert 408 in cached_issues["owner/repo"]
-            assert 100 in cached_issues["owner/repo"]
+        # Only the open issue reached the restart flow
+        assert result == [RestartResult(open_folder, skip_reason="branch check: Dirty")]
+        mock_launch.assert_not_called()
+        assert cached_issues == snapshot
 
-            # Verify closed issues were skipped (not restarted)
-            # Only open issue #100 could be restarted
-            # (in this mock setup, it won't actually restart due to other conditions)
-
-    def test_end_to_end_closed_issue_workflow(
-        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
-    ) -> None:
+    def test_end_to_end_closed_issue_workflow(self, tmp_path: Path) -> None:
         """Test complete workflow from session creation -> close -> cleanup.
 
         Given:
@@ -411,24 +417,18 @@ class TestClosedIssueIntegration:
         - Action: Issue #414 gets closed on GitHub
         - Current state: Session still exists locally
         When:
-        1. Run restart_closed_sessions() (should skip #414)
+        1. Run restart_closed_sessions() with the closed issue's DELETE decision
         2. Run status display (should show "Closed")
         3. Verify cleanup eligibility (closed sessions eligible for cleanup)
         Then:
-        - Step 1: Issue #414 not restarted, log shows "Skipping closed issue"
+        - Step 1: Issue #414 not restarted, no VS Code launch
         - Step 2: Status shows "(Closed)"
         - Step 3: Session is eligible for cleanup
         """
-        import logging
-
         from mcp_coder.workflows.vscodeclaude.session_restart import (
             restart_closed_sessions,
         )
         from mcp_coder.workflows.vscodeclaude.status import display_status_table
-
-        caplog.set_level(
-            logging.INFO, logger="mcp_coder.workflows.vscodeclaude.session_restart"
-        )
 
         # Mock session
         sessions: list[VSCodeClaudeSession] = [
@@ -460,7 +460,11 @@ class TestClosedIssueIntegration:
 
         cached_issues = {"owner/repo": {414: issue_414}}
 
-        assessments = {s["folder"]: make_assessment(s["folder"]) for s in sessions}
+        # A closed issue's assessment decides DELETE (test_assessment_issue_rules).
+        assessments = {
+            s["folder"]: make_assessment(s["folder"], action=SessionAction.DELETE)
+            for s in sessions
+        }
 
         # Step 1: Test restart_closed_sessions
         with (
@@ -470,9 +474,6 @@ class TestClosedIssueIntegration:
             patch(
                 "mcp_coder.workflows.vscodeclaude.session_restart._get_configured_repos"
             ) as mock_repos,
-            patch(
-                "mcp_coder.workflows.vscodeclaude.session_restart._build_cached_issues_by_repo"
-            ) as mock_build_cache,
             patch("pathlib.Path.exists") as mock_exists,
             patch(
                 "mcp_coder.workflows.vscodeclaude.session_restart.launch_vscode"
@@ -480,15 +481,15 @@ class TestClosedIssueIntegration:
         ):
             mock_load.return_value = {"sessions": sessions}
             mock_repos.return_value = {"owner/repo"}
-            mock_build_cache.return_value = cached_issues
             mock_exists.return_value = True
 
             # Call restart
-            result = restart_closed_sessions(assessments=assessments)
+            result = restart_closed_sessions(
+                assessments=assessments, cached_issues_by_repo=cached_issues
+            )
 
-            # Verify issue #414 was not restarted
-            assert len(result) == 0
-            assert "Skipping closed issue #414" in caplog.text
+            # Verify issue #414 was not restarted: DELETE gives no result
+            assert result == []
             mock_launch.assert_not_called()
 
         # Step 2: Test status display

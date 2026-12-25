@@ -41,7 +41,11 @@ SESSIONS_SOURCE = "sessions"
 
 @dataclass(frozen=True)
 class LaunchPreview:
-    """Launchable issues without a session, as the pre-assess pass needs them."""
+    """Launchable issues, as the pre-assess pass and ``next_action`` read them.
+
+    ``next_action`` reads it for rows whose session folder is gone, so
+    ``eligible`` may include issues that still have a session record.
+    """
 
     eligible: tuple[tuple[str, IssueData], ...] = ()
     needs_branch: frozenset[IssueKey] = frozenset()

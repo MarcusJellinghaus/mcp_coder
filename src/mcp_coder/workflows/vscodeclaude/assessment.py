@@ -1,8 +1,10 @@
 """IO side of the vscodeclaude session assessment.
 
-The IssueFacts producer (:func:`_issue_facts`) is the one issue-data IO boundary
-here: it reuses the cached-issue eligibility logic of ``get_stale_sessions`` so the
-pure issue-state layer classifies issues identically to today's cleanup path.
+:func:`_known_issue` is the one issue-data IO boundary here: it finds the
+session's issue in the cache, fetches it singly when allowed, and decides when
+the facts are unknown. :func:`_issue_facts` then derives the facts from a loaded
+issue with the cached-issue eligibility logic of ``get_stale_sessions``, so the
+pure issue-state layer classifies issues identically to the cleanup path.
 """
 
 import logging
@@ -70,7 +72,7 @@ def build_assessments(
     decision_log_level: int = logging.INFO,
     user_requested: bool = False,
 ) -> dict[str, SessionAssessment]:
-    """READ-ONLY builder: snapshot once, then gather + assess each session.
+    """Snapshot once, then gather + assess each session.
 
     Captures a single :class:`DetectionSnapshot` (R4: all detection caches at
     one instant, no age-skew), then per session: gathers signals, derives frozen
@@ -79,16 +81,20 @@ def build_assessments(
     ``last_active`` baseline is read from the session dict and threaded into the
     transition layer. Performs NO disk writes — every mutation lives in
     :func:`apply_assessments`, so read-only consumers (status) can call this
-    safely.
+    safely. With ``fetch_missing=True`` an issue fetched singly is merged into
+    the caller's ``cached_issues_by_repo`` dict, so later readers of that dict
+    (restart, launch) use the same issue data as the assessment.
 
     Args:
         sessions: Sessions to assess (typically ``load_sessions()["sessions"]``).
         cached_issues_by_repo: Optional pre-fetched issues for issue-state facts.
-        fetch_missing: When True (default), an issue missing from the cache is
-            fetched individually; without a cache the facts default to
-            all-clear. When False, nothing is fetched: an issue missing from
-            the cache gets unknown facts, which :func:`decide` never deletes,
-            restarts or holds on.
+        fetch_missing: When True (default), an issue missing from a non-empty
+            cache is fetched individually. When False, nothing is fetched.
+            Whatever ``fetch_missing`` is, the facts are unknown (and
+            :func:`decide` never deletes, restarts or holds on them) for no
+            cache, an empty cache, a failed or empty fetch or one without the
+            issue, an empty issue (``number`` 0), or a state other than
+            ``open`` / ``closed``.
         decision_log_level: Log level of the per-session decision line and the
             active->inactive flip line.
         user_requested: When True, the decisions skip the inactivity time
@@ -108,33 +114,16 @@ def build_assessments(
     for session in sessions:
         signals = gather_signals(session, snapshot)
 
-        repo_issues = (cached_issues_by_repo or {}).get(session["repo"], {})
-        cached_issue = repo_issues.get(session["issue_number"])
-        # Mirror get_stale_sessions: issue-state facts (and the individual-issue
-        # API fallback inside _issue_facts) are derived ONLY when a cache is
-        # available. Without one, default to an all-clear (eligible) IssueFacts
-        # so the read-only liveness projection stays network-free. Without
-        # fetch_missing, a cache miss is unknown rather than fetched.
-        if not fetch_missing and cached_issue is None:
-            issue_facts = _UNKNOWN_FACTS
-        elif cached_issues_by_repo:
-            cached_for_stale_check = repo_issues if cached_issue is not None else None
-            issue_facts = _issue_facts(
-                session,
-                cached_issue,
-                github_username=github_username,
-                labels=labels,
-                cached_for_stale_check=cached_for_stale_check,
+        found = _known_issue(
+            session, cached_issues_by_repo, fetch_missing=fetch_missing
+        )
+        issue_facts = (
+            _UNKNOWN_FACTS
+            if found is None
+            else _issue_facts(
+                session, *found, github_username=github_username, labels=labels
             )
-        else:
-            issue_facts = IssueFacts(
-                is_closed=False,
-                is_stale=False,
-                is_blocked=False,
-                is_unassigned=False,
-                is_ineligible=False,
-                stale_target=None,
-            )
+        )
 
         git_status, dirty_reason = get_folder_git_state(Path(session["folder"]))
 
@@ -420,76 +409,91 @@ def _fetch_issue_individually(
         return None
 
 
+def _known_issue(
+    session: VSCodeClaudeSession,
+    cached_issues_by_repo: dict[str, dict[int, IssueData]] | None,
+    *,
+    fetch_missing: bool,
+) -> tuple[IssueData, dict[int, IssueData]] | None:
+    """The session's issue and its repo's issues, or None when the facts are unknown.
+
+    No cache or an empty one is unknown without a fetch. An issue missing from
+    a non-empty cache (also when the cache has no entry for the session's repo)
+    is fetched singly when ``fetch_missing`` is set; a failed fetch, or one
+    without the issue, is unknown and writes nothing. A fetch that finds the
+    issue is merged into ``cached_issues_by_repo[repo]`` as a new dict (entries
+    already there win), so restart and launch read the same data. An empty
+    issue (``number`` 0) or a state other than ``open`` / ``closed`` is unknown.
+
+    Returns:
+        ``(issue, repo_issues)``, or ``None`` when the issue could not be loaded.
+    """
+    if not cached_issues_by_repo:
+        return None
+    repo = session["repo"]
+    number = session["issue_number"]
+    repo_issues = cached_issues_by_repo.get(repo) or {}
+    issue = repo_issues.get(number)
+    if issue is None:
+        if not fetch_missing:
+            return None
+        fetched = _fetch_issue_individually(repo, number)
+        if not fetched or number not in fetched:
+            return None
+        repo_issues = {**fetched, **repo_issues}
+        cached_issues_by_repo[repo] = repo_issues
+        issue = repo_issues[number]
+    if issue["number"] == 0 or issue["state"] not in ("open", "closed"):
+        return None
+    return issue, repo_issues
+
+
 def _issue_facts(
     session: VSCodeClaudeSession,
-    cached_issue: IssueData | None,
+    issue: IssueData,
+    repo_issues: dict[int, IssueData],
     *,
     github_username: str | None,
     labels: LabelCatalogue,
-    cached_for_stale_check: dict[int, IssueData] | None,
 ) -> IssueFacts:
-    """Derive frozen :class:`IssueFacts` from cached issue data.
+    """Derive frozen :class:`IssueFacts` from a loaded issue.
 
     Replicates the eligibility logic of ``get_stale_sessions`` (cleanup.py):
     closed/blocked/ineligible/unassigned, plus ``is_session_stale`` — the inputs
     :func:`assess_issue_state` classifies. Reuses the existing helpers rather than
-    re-implementing them.
+    re-implementing them. ``repo_issues`` is passed to ``is_session_stale`` as its
+    cache, so it never makes a live call.
 
-    When ``cached_issue`` is ``None`` (the issue is missing from the cache) the
-    individual-issue API fallback is invoked to populate it. Staleness is computed
-    ONLY when the issue is not closed/blocked/unassigned/ineligible — calling
-    ``is_session_stale`` on such an issue triggers a spurious staleness warning the
-    current code explicitly guards against (cleanup.py short-circuit).
+    Staleness is computed ONLY when the issue is not closed/blocked/unassigned/
+    ineligible — calling ``is_session_stale`` on such an issue triggers a spurious
+    staleness warning the cleanup path guards against (cleanup.py short-circuit).
 
     Returns:
         A frozen :class:`IssueFacts` with the closed/stale/blocked/unassigned/
         ineligible flags and the optional stale target.
     """
-    issue = cached_issue
-    stale_cache = cached_for_stale_check
-
-    # Individual-issue API fallback when the issue is missing from the cache.
-    if issue is None:
-        fetched_dict = _fetch_issue_individually(
-            session["repo"], session["issue_number"]
-        )
-        if fetched_dict is not None:
-            issue = fetched_dict.get(session["issue_number"])
-            if issue is not None:
-                stale_cache = fetched_dict
-
-    is_closed = False
-    is_blocked = False
     is_ineligible = False
     is_unassigned = False
-    blocked_label: str | None = None
-    dependency_blocked = False
-    statuses: list[str] = []
 
-    if issue is not None:
-        # Issue is closed?
-        is_closed = issue["state"] == "closed"
-        # Has a blocked/ignore label?
-        blocked_label = next(iter(labels.ignore_labels_on(issue["labels"])), None)
-        is_blocked = blocked_label is not None
-        # Kept out of the is_unassigned / is_stale guards below on purpose, so a
-        # natively blocked session that is stale or unassigned is still deleted.
-        dependency_blocked = has_open_blocker(issue)
-        # Current status eligible for a session?
-        statuses = status_labels(issue["labels"])
-        if statuses:
-            current_status = statuses[0]
-            is_ineligible = not is_status_eligible_for_session(current_status)
-            # Assignment only matters for open, eligible statuses — if the issue
-            # is closed, blocked, or ineligible, assignment is irrelevant.
-            if (
-                github_username is not None
-                and not is_closed
-                and not is_blocked
-                and not is_ineligible
-                and is_status_eligible_for_session(current_status)
-            ):
-                is_unassigned = github_username not in issue["assignees"]
+    is_closed = issue["state"] == "closed"
+    blocked_label = next(iter(labels.ignore_labels_on(issue["labels"])), None)
+    is_blocked = blocked_label is not None
+    # Kept out of the is_unassigned / is_stale guards below on purpose, so a
+    # natively blocked session that is stale or unassigned is still deleted.
+    dependency_blocked = has_open_blocker(issue)
+    statuses = status_labels(issue["labels"])
+    if statuses:
+        current_status = statuses[0]
+        is_ineligible = not is_status_eligible_for_session(current_status)
+        # Assignment only matters for open, eligible statuses — if the issue
+        # is closed, blocked, or ineligible, assignment is irrelevant.
+        if (
+            github_username is not None
+            and not is_closed
+            and not is_blocked
+            and not is_ineligible
+        ):
+            is_unassigned = github_username not in issue["assignees"]
 
     # Short-circuit: compute staleness ONLY when the issue is otherwise eligible.
     # The ``and``-chain stops before ``is_session_stale`` for closed/blocked/
@@ -499,13 +503,8 @@ def _issue_facts(
         and not is_blocked
         and not is_unassigned
         and not is_ineligible
-        and is_session_stale(session, cached_issues=stale_cache)
+        and is_session_stale(session, cached_issues=repo_issues)
     )
-
-    # Stale target for the reason string, derived exactly as cleanup.py does.
-    stale_target: str | None = None
-    if stale_cache is not None and statuses:
-        stale_target = statuses[0]
 
     return IssueFacts(
         is_closed=is_closed,
@@ -513,7 +512,8 @@ def _issue_facts(
         is_blocked=is_blocked,
         is_unassigned=is_unassigned,
         is_ineligible=is_ineligible,
-        stale_target=stale_target,
+        stale_target=statuses[0] if statuses else None,
         blocked_label=blocked_label,
         dependency_blocked=dependency_blocked,
+        no_status_label=not statuses,
     )
