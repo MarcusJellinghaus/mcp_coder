@@ -12,6 +12,7 @@ import pytest
 from mcp_coder.cli.commands.verify.command import _run_verify
 from mcp_coder.cli.commands.verify.formatting import RecordingSectionBuilder
 from mcp_coder.cli.commands.verify.probes import VerifyProbes
+from mcp_coder.utils.repo_config import RepoSectionNotFoundError
 from mcp_coder.utils.toolkit import VerifyItem
 from mcp_coder.utils.verify_render import STATUS_SYMBOLS, Line, Row, render_rows
 
@@ -244,6 +245,11 @@ def fake_probes(**overrides: Any) -> VerifyProbes:
         "find_context_claude_md": MagicMock(return_value=[]),
         "package_version": MagicMock(return_value="1.0.0"),
         "issue_conversation": MagicMock(return_value=False),
+        "repository_identifier": MagicMock(return_value=None),
+        "has_repo_sections": MagicMock(return_value=False),
+        "resolve_repo_section": MagicMock(
+            side_effect=RepoSectionNotFoundError("no section")
+        ),
     }
     return VerifyProbes(**{**defaults, **overrides})
 

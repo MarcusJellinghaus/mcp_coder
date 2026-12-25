@@ -20,10 +20,19 @@ from ....llm.mlflow_verify import verify_mlflow
 from ....llm.providers.claude.claude_cli_verification import verify_claude
 from ....llm.providers.claude.claude_executable_finder import find_claude_executable
 from ....mcp_workspace import FileAccessVerification, verify_file_access
-from ....mcp_workspace_git import verify_git
-from ....mcp_workspace_github import github_security_rows, verify_github
+from ....mcp_workspace_git import get_repository_identifier, verify_git
+from ....mcp_workspace_github import (
+    RepoIdentifier,
+    github_security_rows,
+    verify_github,
+)
 from ....utils.mcp_verification import ClaudeMCPStatus, parse_claude_mcp_list
-from ....utils.repo_config import get_repo_flag
+from ....utils.repo_config import (
+    RepoSection,
+    get_repo_flag,
+    has_repo_sections,
+    resolve_repo_section,
+)
 from ....utils.setup_config import SetupConfig
 from ....utils.toolkit import VerifyItem
 from ....utils.toolkit_runner import verify_toolkit
@@ -72,6 +81,9 @@ class VerifyProbes:
     find_context_claude_md: Callable[[Path], list[Path]]
     package_version: Callable[[str], str]
     issue_conversation: Callable[[Path], bool]
+    repository_identifier: Callable[[Path], RepoIdentifier | None]
+    has_repo_sections: Callable[[], bool]
+    resolve_repo_section: Callable[[str], RepoSection]
 
 
 def _verify_langchain(**kwargs: Any) -> dict[str, Any]:
@@ -147,4 +159,7 @@ def real_probes() -> VerifyProbes:
         find_context_claude_md=find_context_claude_md,
         package_version=version,
         issue_conversation=partial(get_repo_flag, key="issue_conversation"),
+        repository_identifier=get_repository_identifier,
+        has_repo_sections=has_repo_sections,
+        resolve_repo_section=resolve_repo_section,
     )
