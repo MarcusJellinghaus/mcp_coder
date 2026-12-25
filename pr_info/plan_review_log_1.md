@@ -36,3 +36,23 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-25
+
+**Findings**:
+
+`pr_info/steps/step_2.md:89` — medium — The expected filtered output of the WC-71 contract test lists the `success` build line before `watching 43; 1 builds known`. The real WC-71 output prints `watching 43; 1 builds known` first, then the `success` line (see `test_wc71_log_label_then_read_gives_an_event`), so an exact-equality assertion written as specified fails. The order should be: `watching`, `success` line, `43 next:`, `your-turn`, `nothing-left`.
+`pr_info/steps/step_3.md:25` — low — `watch_list_mode.md:3` says `/jenkins_watch`'s watcher mechanics, including the Monitor, "apply unchanged" in list mode. Once list mode arms its Monitor with `--important-only`, that sentence contradicts the new rule. The planned edit should also qualify that line: the Monitor command differs.
+
+**Decisions**:
+
+tasks
+
+- pr_info/steps/step_2.md:89: reorder the expected filtered output of the WC-71 contract test to match the real watcher output (as in `test_wc71_log_label_then_read_gives_an_event`): `watching 43; 1 builds known`, then the `success` build line, then `43 next:`, `your-turn`, `nothing-left`.
+- pr_info/steps/step_3.md:25: extend the planned `watch_list_mode.md` edit to also qualify line 3 ('watcher mechanics, including the Monitor, apply unchanged'), noting that list mode arms the Monitor with `--important-only`.
+
+**Changes**:
+
+applied
+applied
+applied
