@@ -48,8 +48,9 @@ Plus: label description of `status-99:merged` becomes "PR merged", and the docs 
     `find_merged_pr`; a found PR means no verdict;
   - returns `(state, verdict, merged_pr)`.
 - `find_merged_pr(project_dir, branch, shas)`: deduplicated full SHAs — HEAD before round 1, HEAD
-  after each round (read in `core.py` with `get_latest_commit_sha`, which returns the full SHA or
-  `None` and never raises), and `origin/<branch>` (`get_remote_branch_commit_sha`). Calls
+  after each round (read through the new step `head_sha(run)` in `steps.py`, called from
+  `core.py`; it wraps `get_latest_commit_sha`, which returns the full SHA or `None` and never
+  raises — the workflow script itself must not import git helpers), and `origin/<branch>` (`get_remote_branch_commit_sha`). Calls
   `PullRequestManager.find_merged_pr_by_head_sha` per SHA. A failed lookup is a warning; another
   SHA may still find the PR. No SHA → no GitHub call.
 - `end_as_merged(run, branch, pr_number) -> int`: issue number from the branch name, passed
@@ -76,7 +77,7 @@ Plus: label description of `status-99:merged` becomes "PR merged", and the docs 
 | `src/mcp_coder/workflow_steps/rebase/check_loop.py` | `LoopResult.check_problem`; baseline `CheckRunError` caught in `verify_and_fix` |
 | `src/mcp_coder/workflow_steps/rebase/engine.py` | `_end(check_problem=...)`, set in `_verify` and the `CheckRunError` branch |
 | `src/mcp_coder/workflow_steps/rebase/fallback.py` | carry `check_problem` |
-| `src/mcp_coder/workflows/fix_conflict/steps.py` | `CHECK_PROBLEM_TEXTS`, `verdict_for`, `verdict_abort`, `merge_verdict` (retry, shas, merged), `log_second_round`, `find_merged_pr`, `end_as_merged` |
+| `src/mcp_coder/workflows/fix_conflict/steps.py` | `CHECK_PROBLEM_TEXTS`, `verdict_for`, `verdict_abort`, `merge_verdict` (retry, shas, merged), `log_second_round`, `head_sha`, `find_merged_pr`, `end_as_merged` |
 | `src/mcp_coder/workflows/fix_conflict/core.py` | two rounds, SHA list, merged end |
 | `src/mcp_coder/config/labels.json` | `status-99:merged` description |
 | `docs/processes-prompts/github_Issue_Workflow_Matrix.html` | `status-99:merged` description |

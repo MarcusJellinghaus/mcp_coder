@@ -24,9 +24,12 @@ it does not, write one line to `pr_info/.blocked.txt` and stop.
     — when `state is None`, calls `find_merged_pr` inside the phase; a found PR gives verdict
     `None` (phase ok). Returns `(state, verdict, merged_pr)`.
   - `end_as_merged(run: RunContext, branch: str, pr_number: int) -> int` — terminal outcome step.
+  - `head_sha(run: RunContext) -> str | None` — the full SHA of HEAD, or None; wraps
+    `get_latest_commit_sha(run.project_dir)`. A workflow script must not call git itself
+    (`workflow_scripts` import-linter contract), so `core.py` reads HEAD through this step.
 - `core.py`:
-  - `shas = [get_latest_commit_sha(run.project_dir)]` before round 1; append
-    `get_latest_commit_sha(run.project_dir)` after each `rebase_onto_base`.
+  - `shas = [head_sha(run)]` before round 1; append `head_sha(run)` after each
+    `rebase_onto_base`.
   - after the verdict(s): `if merged_pr: return end_as_merged(run, branch, merged_pr)` before
     `if verdict: raise ...`. This applies after either round and for any outcome (also
     `push_failed`).
@@ -40,8 +43,10 @@ it does not, write one line to `pr_info/.blocked.txt` and stop.
   `mcp_coder.workflow_utils.github_target`, `raise_if_rate_limited` from
   `mcp_coder.workflow_utils.rate_limit` (a rate limit is not swallowed by the per-SHA
   `except`, as in the label code).
-- `core.py` imports `get_latest_commit_sha` from `mcp_coder.mcp_workspace_git` (full SHA or None,
-  never raises).
+- `steps.py` also imports `get_latest_commit_sha` from `mcp_coder.mcp_workspace_git` (full SHA or
+  None, never raises) for `head_sha`.
+- `core.py` imports `head_sha` and `end_as_merged` from `.steps`; it imports nothing from
+  `mcp_coder.mcp_workspace_git` (forbidden by the `workflow_scripts` contract in `.importlinter`).
 - `PullRequestManager(**manager_kwargs(project_dir))`, as `poll_mergeable_state` does.
 
 ## ALGORITHM
@@ -75,7 +80,7 @@ end_as_merged:
 - `tests/workflows/fix_conflict/test_core.py` — extend `_patched`: patch
   `f"{STEPS}.PullRequestManager"` (mock with `find_merged_pr_by_head_sha.return_value = None` by
   default), `f"{STEPS}.get_remote_branch_commit_sha"`, `f"{STEPS}.apply_final_label"` and
-  `mcp_coder.workflows.fix_conflict.core.get_latest_commit_sha` (full 40-char SHAs). Cases:
+  `f"{STEPS}.get_latest_commit_sha"` (full 40-char SHAs; read by `head_sha`). Cases:
   - no open PR, merged PR found → `apply_final_label(PROJECT_DIR, "fixing_merge_conflict", "merged", 123)`
     with the explicit number, exit 0, no failure handling, no runtime success label, no
     auto-merge (with `auto_merge=True`: `run_auto_merge` not called);
@@ -97,7 +102,9 @@ end_as_merged:
     `PullRequestManager` call;
   - `end_as_merged`: issue number from the branch → `apply_final_label(PROJECT_DIR, "fixing_merge_conflict", "merged", 123)`
     and its exit code returned; branch without number → warning, no label, 0;
-    `update_issue_labels=False` → no label, 0.
+    `update_issue_labels=False` → no label, 0;
+  - `head_sha`: returns `get_latest_commit_sha(run.project_dir)` (full SHA, and None passed
+    through).
 - `tests/workflows/fix_conflict/test_phase_lines.py`: no open PR + merged found →
   `merge_verdict` ends `ok`.
 - `tests/workflows/fix_conflict/test_output_lines.py`: keep green; add patches only if a no-PR
