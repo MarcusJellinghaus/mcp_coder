@@ -81,7 +81,11 @@ ALLOWED_NEXT_ACTIONS: dict[str, tuple[str, ...]] = {
     SessionAction.RESTART: _CLOSED_SESSION_TEXTS,
     SessionAction.DELETE: _CLOSED_SESSION_TEXTS,
     SessionAction.HOLD: ("on hold",),
-    SessionAction.SKIP: (*_CLOSED_SESSION_TEXTS, "session skipped"),
+    SessionAction.SKIP: (
+        *_CLOSED_SESSION_TEXTS,
+        "session skipped",
+        "old session blocks",
+    ),
 }
 """Next-action prefixes the hub may show for each ``StatusRow.kind``."""
 

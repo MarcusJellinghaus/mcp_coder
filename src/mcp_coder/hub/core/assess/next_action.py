@@ -11,6 +11,8 @@ state; Next Action says what to do or what happens next (issue #1661 §2):
   session of a closed, merged or moved-on issue → ``merged — close VS Code``
   / ``closed — …`` / ``status moved on — …`` plus what happens to the folder;
   moved on to a failure status → ``new problem — …`` (``/check_branch_status``);
+  a closed session of a moved-on issue the cycle cannot replace → ``old session
+  blocks a new one — …`` (VS Code holds the folder) / ``session skipped: …``;
   a closed session whose folder is gone, with Launch interactive on, follows
   the launch preview and the free slots: ``link a branch`` (yellow),
   ``queued: no free session slot``, ``new session starts shortly``, else
@@ -49,12 +51,15 @@ from mcp_coder.config.label_config import LabelCatalogue, status_labels
 from mcp_coder.mcp_workspace_github import IssueData
 from mcp_coder.workflows.vscodeclaude.assessment_layers import (
     INACTIVE_CONFIRM_SECONDS,
+    NO_WINDOW_REASON,
+    decision_after_wait,
     would_delete,
 )
 from mcp_coder.workflows.vscodeclaude.types import (
     ISSUE_YOUR_TURN_ID,
     IssueState,
     SessionAction,
+    SessionAssessment,
     StatusRow,
 )
 
@@ -188,6 +193,12 @@ new session would be started for (``{n}`` = issue number)."""
 NEW_PROBLEM_TYPE = "new problem — type /check_branch_status {n} in the session"
 """Next action of an open session whose issue moved on to a failure status that no
 new session would replace (``{n}`` = issue number)."""
+
+OLD_SESSION_BLOCKS = "old session blocks a new one — close all VS Code windows"
+"""Next action of a closed session of a moved-on issue that VS Code still holds."""
+
+OLD_SESSION_BLOCKS_REASON = "old session blocks a new one"
+"""Attention reason (yellow) of ``OLD_SESSION_BLOCKS``."""
 
 _SHOWN_BLOCKERS = 3
 """Blockers named in the hold text; the rest are counted as ``+K``."""
@@ -415,6 +426,31 @@ def _removal_text(seconds: float | None) -> str:
     return f"folder removed within ~{minutes} min"
 
 
+def _closed_stale_action(
+    a: SessionAssessment, on: bool, reopenable: bool, draft: RowDraft
+) -> Next | None:
+    """Return the text of a closed stale session the cycle will not reopen.
+
+    Applies to a closed, reopenable session of an open issue whose status
+    moved on, Launch interactive on; ``None`` otherwise. The cycle replaces
+    such a session only by deleting its folder: VS Code still holding the
+    folder (``NO_WINDOW``) reads ``OLD_SESSION_BLOCKS``; an unverified git
+    status (``Error`` / ``No Git``) reads ``session skipped``. Both are 👤 and
+    yellow.
+    """
+    st = a.issue_state
+    if not (on and reopenable and st.is_open and st.is_stale and not st.unknown):
+        return None
+    if decision_after_wait(a).reason == NO_WINDOW_REASON:
+        draft.raise_attention(Attention.YELLOW, OLD_SESSION_BLOCKS_REASON)
+        draft.why.append(OLD_SESSION_BLOCKS)
+        return OLD_SESSION_BLOCKS, TURN_ME
+    if a.git_status in ("Error", "No Git"):
+        draft.raise_attention(Attention.YELLOW, "session skipped")
+        return f"session skipped: {a.decision.reason}", TURN_ME
+    return None
+
+
 def _session_action(  # pylint: disable=too-many-return-statements
     part: SessionPart,
     cell: SessionCell | None,
@@ -454,6 +490,8 @@ def _session_action(  # pylint: disable=too-many-return-statements
             return _removal_text(a.transition.inactive_seconds), TURN_DONE
         if not reopenable:
             return "remove folder (right-click)", TURN_ME
+    if (closed := _closed_stale_action(a, on, reopenable, draft)) is not None:
+        return closed
     if reopenable:
         return (
             ("reopens automatically", TURN_BOT_WAIT)
