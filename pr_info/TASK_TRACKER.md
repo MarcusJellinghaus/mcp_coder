@@ -54,9 +54,9 @@ See [step_4.md](./steps/step_4.md)
 ### Step 5: Docs
 See [step_5.md](./steps/step_5.md)
 
-- [ ] Implementation (docs updates)
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (docs updates)
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ## Pull Request
 
