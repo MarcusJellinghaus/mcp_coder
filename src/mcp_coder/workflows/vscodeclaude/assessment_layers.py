@@ -40,7 +40,9 @@ class IssueFacts:
     stale_target: str | None = None  # e.g. "status-05:bot-pickup" for the reason
     blocked_label: str | None = None  # matching ignore label, as written on the issue
     dependency_blocked: bool = False  # open native "blocked by" issue
-    unknown: bool = False  # issue facts not available (fetch_missing=False)
+    # The issue could not be loaded, on every path: no or empty cache, failed
+    # or empty single fetch, empty issue, or unknown state.
+    unknown: bool = False
     no_status_label: bool = False  # the issue has no ``status-*`` label at all
 
 

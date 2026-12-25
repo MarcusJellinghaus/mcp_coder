@@ -90,7 +90,9 @@ class IssueState:
     stale_target: str | None = None
     blocked_label: str | None = None  # matching ignore label, as written on the issue
     dependency_blocked: bool = False  # open native "blocked by" issue
-    unknown: bool = False  # issue facts not available (fetch_missing=False)
+    # The issue could not be loaded, on every path: no or empty cache, failed
+    # or empty single fetch, empty issue, or unknown state.
+    unknown: bool = False
     is_ineligible: bool = False  # current status needs no session
     no_status_label: bool = False  # the issue has no ``status-*`` label at all
 

@@ -1,24 +1,33 @@
 """Tests for unknown issue facts, ``fetch_missing`` and ``decision_log_level``.
 
-With ``fetch_missing=False`` an issue missing from the cache gets unknown
-facts (no fetch, no ``IssueManager``), and ``decide`` never deletes, restarts
-or holds on unknown facts.
+An issue that can't be loaded gets unknown facts on every path: no or empty
+cache, failed or empty single fetch, empty issue, unknown state. With
+``fetch_missing=False`` nothing is fetched. ``decide`` never deletes, restarts
+or holds on unknown facts. A single fetch that finds the issue is merged into
+the caller's cache.
 """
 
+import copy
 import logging
 from dataclasses import replace
+from typing import Any
 from unittest.mock import MagicMock, Mock, patch
 
 import pytest
 
 from mcp_coder.config.label_config import catalogue_from_config
-from mcp_coder.mcp_workspace_github import IssueData
+from mcp_coder.mcp_workspace_github import (
+    GithubException,
+    GitHubRateLimitError,
+    IssueData,
+)
 from mcp_coder.workflows.vscodeclaude.assessment import build_assessments
 from mcp_coder.workflows.vscodeclaude.assessment_layers import (
     UNKNOWN_FACTS_REASON,
     decide,
 )
 from mcp_coder.workflows.vscodeclaude.types import SessionAction
+from tests.github_factories import make_issue_data
 from tests.label_data import minimal_labels_config
 from tests.workflows.vscodeclaude.conftest import (
     NO_FLIP,
@@ -40,6 +49,8 @@ _NO_IGNORE = catalogue_from_config({**minimal_labels_config(), "ignore_labels": 
 _USERNAME = "mcp_coder.workflows.vscodeclaude.assessment.get_github_username"
 _FETCH = "mcp_coder.workflows.vscodeclaude.assessment._fetch_issue_individually"
 _STATUS_ISSUE_MANAGER = "mcp_coder.workflows.vscodeclaude.status.IssueManager"
+_ASSESSMENT_ISSUE_MANAGER = "mcp_coder.workflows.vscodeclaude.assessment.IssueManager"
+_GET_ALL = "mcp_coder.workflows.vscodeclaude.assessment.get_all_cached_issues"
 
 
 class TestDecideUnknownFacts:
@@ -212,6 +223,192 @@ class TestBuildAssessmentsFetchMissing:
         fetch.assert_not_called()
         issue_manager.assert_not_called()
         assert result["C:/work/a"].issue_state.unknown is False
+
+
+def _eligible_issue(number: int = 42, **overrides: Any) -> IssueData:
+    """An open, assigned issue whose status matches the session's."""
+    fields: dict[str, Any] = {
+        "number": number,
+        "labels": ["status-07:code-review"],
+        "assignees": ["testuser"],
+        **overrides,
+    }
+    return make_issue_data(**fields)
+
+
+_OTHER_REPO: dict[str, dict[int, IssueData]] = {"other/repo": {1: _eligible_issue(1)}}
+
+_UNKNOWN_CASES = [
+    pytest.param(None, None, False, id="cache-none"),
+    pytest.param({}, None, False, id="cache-empty"),
+    pytest.param({"owner/repo": {}}, None, True, id="repo-entry-fetch-fails"),
+    pytest.param(_OTHER_REPO, None, True, id="no-repo-entry-fetch-fails"),
+    pytest.param(
+        _OTHER_REPO,
+        {5: _eligible_issue(5)},
+        True,
+        id="no-repo-entry-fetch-without-issue",
+    ),
+    pytest.param(
+        {"owner/repo": {}}, {5: _eligible_issue(5)}, True, id="fetch-without-issue"
+    ),
+    pytest.param({"owner/repo": {}}, {}, True, id="fetch-empty"),
+    pytest.param(
+        {"owner/repo": {42: _eligible_issue(0)}}, None, False, id="number-zero"
+    ),
+    pytest.param(
+        {"owner/repo": {42: _eligible_issue(state="")}}, None, False, id="state-empty"
+    ),
+    pytest.param(
+        {"owner/repo": {42: _eligible_issue(state="unknown")}},
+        None,
+        False,
+        id="state-unknown",
+    ),
+]
+
+
+@patch(_GIT_STATUS, return_value=("Clean", None))
+@patch(_GATHER, return_value=make_signals(folder_exists=True))
+@patch(_SNAP)
+@patch(_USERNAME, return_value="testuser")
+@patch(_IGNORE, return_value=_NO_IGNORE)
+class TestBuildAssessmentsUnknownIssue:
+    """An issue that can't be loaded is unknown, also with ``fetch_missing=True``."""
+
+    @pytest.mark.parametrize(("cache", "fetched", "fetches"), _UNKNOWN_CASES)
+    def test_unknown_is_neither_restarted_nor_deleted(
+        self,
+        mock_ignore: object,
+        mock_username: object,
+        mock_snap: object,
+        mock_gather: object,
+        mock_git: object,
+        cache: dict[str, dict[int, IssueData]] | None,
+        fetched: dict[int, IssueData] | None,
+        fetches: bool,
+    ) -> None:
+        """Unknown facts, no live call, and the cache is left as it was."""
+        cache = copy.deepcopy(cache)
+        before = copy.deepcopy(cache)
+        fetch = MagicMock(return_value=fetched)
+        issue_manager = MagicMock()
+
+        with (
+            patch(_FETCH, fetch),
+            patch(_STATUS_ISSUE_MANAGER, issue_manager),
+        ):
+            result = build_assessments(
+                [make_session_at("C:/work/a", 42)],
+                cache,
+                fetch_missing=True,
+                user_requested=True,
+            )
+
+        assessment = result["C:/work/a"]
+        assert assessment.issue_state.unknown is True
+        assert assessment.decision.action not in (
+            SessionAction.RESTART,
+            SessionAction.DELETE,
+        )
+        assert fetch.called is fetches
+        issue_manager.assert_not_called()
+        assert cache == before
+
+    @pytest.mark.parametrize(
+        "issue",
+        [_eligible_issue(0), _eligible_issue(state="unknown")],
+        ids=["number-zero", "state-unknown"],
+    )
+    def test_bad_cached_issue_unknown_without_fetch_missing(
+        self,
+        mock_ignore: object,
+        mock_username: object,
+        mock_snap: object,
+        mock_gather: object,
+        mock_git: object,
+        issue: IssueData,
+    ) -> None:
+        """The hub path (``fetch_missing=False``) treats a bad issue as unknown too."""
+        result = build_assessments(
+            [make_session_at("C:/work/a", 42)],
+            {"owner/repo": {42: issue}},
+            fetch_missing=False,
+            user_requested=True,
+        )
+        assert result["C:/work/a"].issue_state.unknown is True
+        assert result["C:/work/a"].decision.action == SessionAction.SKIP
+
+    def test_fetch_without_repo_entry_is_merged(
+        self,
+        mock_ignore: object,
+        mock_username: object,
+        mock_snap: object,
+        mock_gather: object,
+        mock_git: object,
+    ) -> None:
+        """A fetch that finds the issue gives known facts and fills ``cache[repo]``."""
+        fetched = {42: _eligible_issue(42), 8: _eligible_issue(8)}
+        cache = copy.deepcopy(_OTHER_REPO)
+
+        with (
+            patch(_FETCH, return_value=fetched),
+            patch(_STATUS_ISSUE_MANAGER) as issue_manager,
+        ):
+            result = build_assessments(
+                [make_session_at("C:/work/a", 42)], cache, user_requested=True
+            )
+
+        assert result["C:/work/a"].issue_state.unknown is False
+        assert result["C:/work/a"].decision.action == SessionAction.RESTART
+        assert cache["owner/repo"] == fetched
+        assert cache["other/repo"] == _OTHER_REPO["other/repo"]
+        issue_manager.assert_not_called()
+
+    def test_existing_entries_win_over_fetched(
+        self,
+        mock_ignore: object,
+        mock_username: object,
+        mock_snap: object,
+        mock_gather: object,
+        mock_git: object,
+    ) -> None:
+        """An issue already in the repo entry is kept; the entry is a new dict."""
+        kept = _eligible_issue(7, title="kept")
+        inner: dict[int, IssueData] = {7: kept}
+        cache = {"owner/repo": inner}
+        fetched = {7: _eligible_issue(7, title="fetched"), 42: _eligible_issue(42)}
+
+        with patch(_FETCH, return_value=fetched):
+            result = build_assessments(
+                [make_session_at("C:/work/a", 42)], cache, user_requested=True
+            )
+
+        assert result["C:/work/a"].issue_state.unknown is False
+        assert cache["owner/repo"][7] is kept
+        assert cache["owner/repo"][42] == fetched[42]
+        assert inner == {7: kept}
+
+    def test_rate_limit_from_single_fetch_propagates(
+        self,
+        mock_ignore: object,
+        mock_username: object,
+        mock_snap: object,
+        mock_gather: object,
+        mock_git: object,
+    ) -> None:
+        """A rate limit in the single fetch is not turned into unknown facts."""
+        limit = GithubException(
+            403,
+            {"message": "API rate limit exceeded"},
+            headers={"x-ratelimit-remaining": "0", "x-ratelimit-reset": "1900000000"},
+        )
+        with (
+            patch(_ASSESSMENT_ISSUE_MANAGER),
+            patch(_GET_ALL, side_effect=limit),
+            pytest.raises(GitHubRateLimitError),
+        ):
+            build_assessments([make_session_at("C:/work/a", 42)], {"owner/repo": {}})
 
 
 @patch(_GIT_STATUS, return_value=("Clean", None))

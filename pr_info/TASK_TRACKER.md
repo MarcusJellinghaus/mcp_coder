@@ -31,9 +31,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 2: Unknown issue facts in `build_assessments` (`_known_issue`, merge write-back); restart rules tested in the assessment — [step_2.md](./steps/step_2.md)
 
-- [ ] Implementation (tests + production code)
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code)
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 3: Restart only executes the `RESTART` decision; checks, fetch and cache builder removed — [step_3.md](./steps/step_3.md)
 
