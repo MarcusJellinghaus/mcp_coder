@@ -13,7 +13,6 @@
 
 ```python
 STATE_FILE_NAME = "coordinator_budget.json"
-RATE_LIMIT_PAUSE = timedelta(minutes=5)   # rate limit without reset time; mirrors the hub's engine_publish
 MAX_AHEAD = timedelta(minutes=65)         # later reset / paused_until = broken file
 BASE_INTERVAL = timedelta(minutes=1)      # schedule of the coordinator job
 JITTER = timedelta(seconds=30)            # schedule jitter that must not cost an extra run
@@ -38,9 +37,9 @@ def save_run_budget(
 
 ## HOW
 
-- Imports: `COUNTED_RESOURCES`, `lowest_ratio`, `stretch_factor` from `...workflow_utils.rate_budget`; `GitHubRateLimitError`, `RateLimitStatus` from `...mcp_workspace_github`; `write_text` from `...utils.fs`; `get_user_app_data_dir` from `...utils.user_app_data`.
-- No `argparse`, no `hub` import.
-- A local helper `_utc(when)` makes a naive datetime UTC and converts an aware one to UTC (the hub's `as_utc` can't be imported here). It is used for everything read back and for `rate_limit.reset_at`.
+- Imports: `COUNTED_RESOURCES`, `RATE_LIMIT_PAUSE`, `as_utc`, `lowest_ratio`, `stretch_factor` from `...workflow_utils.rate_budget` (`as_utc` and `RATE_LIMIT_PAUSE` moved there in step 2, so the hub and the coordinator share one pause rule); `GitHubRateLimitError`, `RateLimitStatus` from `...mcp_workspace_github`; `write_text` from `...utils.fs`; `get_user_app_data_dir` from `...utils.user_app_data`.
+- No `argparse`, no `hub` import, no local copy of `as_utc` or `RATE_LIMIT_PAUSE`.
+- `as_utc` is used for everything read back and for `rate_limit.reset_at`.
 - JSON layout: `{"started_at": iso, "paused_until": iso | null, "records": {"core": {"limit", "remaining", "used", "reset_at", "observed_at"}, ...}}`, written with `write_text`. A half-written file fails `json.loads` and reads as broken.
 
 ## ALGORITHM
@@ -57,10 +56,16 @@ skip_until:
     if state is None: return None
     times, reason = [], None
     if paused_until and paused_until > now: times += [paused_until]; reason = "GitHub rate limit pause"
-    factor = stretch_factor(state.records, now); low = lowest_ratio(state.records, now)
-    if factor is None: times += [low.reset_at]
-    elif factor > 1 and now - started_at < factor * BASE_INTERVAL - JITTER: times += [started_at + factor * BASE_INTERVAL]
-    reason = reason or f"GitHub budget low ({name} {remaining}/{limit})"
+    low = lowest_ratio(state.records, now)        # None: no record known → factor 1, no budget time
+    if low is not None:
+        name, current = low
+        factor = stretch_factor(state.records, now)
+        budget_time = None
+        if factor is None: budget_time = current.reset_at
+        elif factor > 1 and now - started_at < factor * BASE_INTERVAL - JITTER: budget_time = started_at + factor * BASE_INTERVAL
+        if budget_time is not None:
+            times += [budget_time]
+            reason = reason or f"GitHub budget low ({name} {current.remaining}/{current.limit})"
     return (reason, max(times)) if times else None
 
 save_run_budget:
@@ -68,7 +73,7 @@ save_run_budget:
     if not records and rate_limit is None: return            # nothing seen: file untouched
     old = load_budget_state(path, now)
     keep each old record whose name is not in records and whose reset_at > now
-    new_pause = None if rate_limit is None else (_utc(reset_at) if reset_at else now + RATE_LIMIT_PAUSE)
+    new_pause = None if rate_limit is None else (as_utc(reset_at) if reset_at else now + RATE_LIMIT_PAUSE)
     if old has paused_until > now: new_pause = max(old.paused_until, new_pause or old.paused_until)
     write JSON (mkdir parents); except OSError: logger.info("... not saved to %s: %s")
 ```
@@ -87,6 +92,7 @@ Write first, in `tests/workflows/coordinator/test_run_budget.py` (paths under `t
 - Jitter: factor 2 run at start + 115 s → run (no extra skipped minute).
 - Active `paused_until` with full budget → skip, reason "GitHub rate limit pause", next run = `paused_until`. Expired pause → run.
 - Next run is the latest of the times that apply (pause + low budget).
+- No record known (`records` empty, or only `limit <= 0` records): no pause → `None` (run); active pause → skip with reason "GitHub rate limit pause", next run = `paused_until`. No exception.
 - Load: missing file, invalid JSON, wrong types, truncated JSON → `None`. Start in the future, reset or `paused_until` > 65 min ahead → `None`. Times read back UTC-aware.
 - Save: nothing seen and no rate limit → file not created / unchanged. Rate limit with `reset_at` → `paused_until` = `reset_at`; without → `now + 5 min`. Old active pause and a run without a rate limit → pause kept. Old and new pause → the later is kept. Unseen resource with an unexpired old record → kept; an expired one → dropped. Unwritable path (e.g. `path` is a directory) → no exception, INFO logged.
 - Round trip: save then load gives the same state.

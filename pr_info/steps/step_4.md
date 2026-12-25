@@ -22,6 +22,9 @@ from ....workflows.coordinator.run_budget import (
 
 def _skipped_by_budget(now: datetime) -> bool:
     """Log the skip line and return True when the saved budget says the run is not due."""
+
+def _save_budget(started_at: datetime, rate_limit: GitHubRateLimitError | None) -> None:
+    """Save the run's budget state; a failure is only logged."""
 ```
 
 ## HOW
@@ -40,10 +43,21 @@ except Exception as exc:
     raise
 finally:
     if args.all:
+        _save_budget(started_at, rate_limit)
+```
+
+```python
+def _save_budget(started_at: datetime, rate_limit: GitHubRateLimitError | None) -> None:
+    """Save the run's budget state; a failure is only logged."""
+    try:
         save_run_budget(budget_state_path(), started_at=started_at,
                         seen=get_rate_limit_status(), rate_limit=rate_limit,
                         now=datetime.now(UTC))
+    except Exception as exc:  # pylint: disable=broad-exception-caught  # a failed save must not replace the run's error or exit code
+        logger.info("Coordinator budget state not saved: %s", exc)
 ```
+
+- The broad `except` covers everything in the save, including `get_rate_limit_status()`, `budget_state_path()` and building the JSON, not only the `OSError` that `save_run_budget` already handles. So a failed save changes neither the exit code nor the original error: an exception from `run_dispatch_cycle` still reaches the outer handlers unchanged, and a normal result still decides the exit code.
 
 - The three outer handlers stay unchanged; every rate limit passes the inner `except` first, so each of them gets its `paused_until` saved. `STARTED_LABEL_RATE_LIMITED` returns normally (`result.failed` → exit 1), so its records are saved without a pause.
 - `--repo` (`args.all` false) never calls load or save.
@@ -83,6 +97,7 @@ _skipped_by_budget(now):
 - A run where `get_rate_limit_status` returns `{}` and no rate limit occurs (e.g. lock skipped) → file untouched.
 - `STARTED_LABEL_RATE_LIMITED` (`DispatchCycleResult(started=1, failed=True)` with `core` records) → exit 1, records saved, no `paused_until`.
 - Save fails (`save_run_budget`'s target is a directory) → exit code as without the failure.
+- `get_rate_limit_status()` raises a non-`OSError` (e.g. `RuntimeError`), parametrized over the run outcome: a normal run → exit 0; `run_dispatch_cycle` raises `GitHubRateLimitError` → exit 0 and the rate-limit stop line, not the `RuntimeError`; `run_dispatch_cycle` raises `JenkinsError` → exit 1 with the Jenkins message. In each case an INFO line says the state was not saved.
 - A `JenkinsError` after GitHub records were seen → exit 1, file saved.
 
 Run the whole `tests/cli/commands/coordinator/` folder (unit filter): the existing tests must pass with the new autouse fixture.

@@ -59,6 +59,10 @@ Write first:
   - Pause tooltip lists `core` and `graphql` with values and "as of N min ago", and no "polls every" line.
   - Pause with a missing `graphql` record → `graphql: unknown`; an expired record → `budget reset`.
   - `test_engine_state_config_error` stays (config error wins).
+  - Whole footer from one snapshot: render every segment of `footer.SEGMENTS` for the same snapshot (`{s.id: s.render(snapshot) for s in footer.SEGMENTS}`, as the existing `SEGMENTS` tests in this file use the registry). Parametrized over the snapshot, `core` 3 988/5 000 in each:
+    - `paused_until` set → `engine_state` text is "GitHub paused until HH:MM", `rate_limit` is `None`;
+    - `paused_until` and `config_error` set → `engine_state` is "config error", `rate_limit` is shown with "GitHub 3 988/5 000";
+    - no pause → `engine_state` is `None`, `rate_limit` is shown with "GitHub 3 988/5 000".
 
 Use a `RATE_LIMIT` global fact as `test_rate_limit.py` does (`make_snapshot(global_facts=..., taken_at=NOW, paused_until=...)`).
 
