@@ -37,9 +37,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 3: Skills — `/epic_run` follows with `--important-only`; `/jenkins_watch` "too old" rule — [step_3.md](./steps/step_3.md)
 
-- [ ] Implementation: edit `epic_run/SKILL.md`, `epic_run/watch_list_mode.md`, `jenkins_watch/SKILL.md`
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: edit `epic_run/SKILL.md`, `epic_run/watch_list_mode.md`, `jenkins_watch/SKILL.md`
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ## Pull Request
 
