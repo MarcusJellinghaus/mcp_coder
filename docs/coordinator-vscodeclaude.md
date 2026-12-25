@@ -472,6 +472,22 @@ Sessions are tracked in:
 - A session whose issue state cannot be fetched is never treated as closed or stale.
 - [Issue body trust](repository-setup/github.md#issue-body-trust) lookups are never cached: one lookup per gated issue per run.
 
+#### `coordinator --all` slowdown
+
+Each `coordinator --all` run saves the GitHub budget it saw (`core`, `graphql`) and any rate-limit pause. The next run skips while they say it is not due, using the hub's budget tiers on the one-minute schedule:
+
+| Lowest remaining budget | Runs |
+|-------------------------|------|
+| ≥ 50 % | every minute |
+| ≥ 20 % | every 2 min |
+| ≥ 5 % | every 4 min |
+| < 5 % | not before the budget resets |
+
+- After a rate limit, no run starts before `paused_until`: the reset time, or 5 min when the error has none.
+- A skipped run logs one line and exits 0, e.g. `GitHub budget low (core 900/5000), coordinator run skipped; next run not before 2026-12-25 10:04:00 UTC` (or `GitHub rate limit pause, …`).
+- `--repo NAME` and `--force-refresh` never skip; `--repo` neither reads nor writes the file.
+- State file: `~/.mcp_coder/coordinator_budget.json`, per machine and user account. A missing, broken or impossible file (start in the future, reset more than 65 min ahead) means a normal run.
+
 Cache files live next to `.issues.json` (same directory, same repo prefix), per machine and user account (`~/.mcp_coder/coordinator_cache/`):
 
 | File | Contents | Used by |

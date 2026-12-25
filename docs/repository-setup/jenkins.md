@@ -275,6 +275,20 @@ The lock is shared only when the hub and the Jenkins agent running `coordinator 
 with the one of a local run. If they differ, the two never see each other's lock and running both
 is unsafe — run only one of the hub or the scheduled job.
 
+### Skipped runs on a low GitHub budget
+
+The scheduled `coordinator --all` build still starts every minute, but the coordinator skips the
+run when the GitHub budget the last run saw is low, or a rate-limit pause is active (rules and skip
+line: [`coordinator --all` slowdown](../coordinator-vscodeclaude.md#coordinator---all-slowdown)). A
+skipped run makes no Jenkins or GitHub call and exits 0. The trade-off:
+
+- with a low budget (below 50 %), a new issue waits up to about 3 min longer to be dispatched;
+- below 5 %, it waits until the budget resets;
+- after a rate limit, dispatch stops until `paused_until` (the reset time, or 5 min).
+
+The state lives in `~/.mcp_coder/coordinator_budget.json`, so each Jenkins agent (and each user
+account) keeps its own file and decides alone.
+
 ### Dispatch order
 
 One list across all repositories, in reverse pipeline order (closest to done first):

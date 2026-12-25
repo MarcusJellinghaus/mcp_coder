@@ -514,6 +514,7 @@ GitHub is the arbiter for issue facts; there are several writers by nature. **Th
 | Log cache | G5 helper (hub, Jenkins watch) | G5 | finished builds only; never rewritten. |
 | Repo alerts cache files (`coordinator_cache/<host>_<owner>_<repo>.alerts.json`) | hub `repo_alerts` source, CLI coordinator `log_repo_alerts` | mcp-workspace `get_repo_alerts` only | whole entry written under the cache lock; a busy lock skips the write; errors store nothing. |
 | `coordinator_repo_alerts.json` (app data) | CLI coordinator `log_repo_alerts` (last alerts signature per `owner/repo`) | none: the hub never reads or writes it (Launch bot runs without `check_repo_alerts`) | writes serialized by the dispatch lock; a missing or invalid file reads as empty. |
+| `coordinator_budget.json` (app data) | CLI coordinator `--all` (start time, `core` / `graphql` records, `paused_until`) | none: the hub never reads or writes it (the Launch bot neither skips nor saves) | last writer wins; written after the dispatch lock is released; a missing, invalid or impossible file reads as absent (normal run). |
 | `hub.json` | hub | `SettingsStore` | durable write (temp file + fsync + `os.replace`); the last readable `hub.json` is kept as `hub.json.bak`, an unreadable one is copied to `hub.json.corrupt-<YYYYmmdd-HHMMSS>`. |
 | `labels.json`, `config.toml` | release / human | none | read-only for the hub. |
 
