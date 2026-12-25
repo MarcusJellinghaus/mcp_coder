@@ -16,3 +16,20 @@ tasks
 
 applied
 applied
+
+## Round 2 — 2026-12-25
+
+**Findings**:
+
+`src/mcp_coder/hub/core/links.py:284` — low — `resolve` walks each closed issue's whole closed-parent chain again with no memo, so a chain of k closed issues costs O(k²). The issue asks for one pass and says review must check it. Fix: cache each resolved ancestor's group so every issue is walked only once.
+
+**Decisions**:
+
+tasks
+
+- In src/mcp_coder/hub/core/links.py, add memoisation to `resolve` (around line 284): store the resolved work group for each closed issue as it is computed, and on later lookups stop the closed-parent chain walk at the first ancestor already in that cache. Each issue should be walked once (one pass overall, as the issue requires) and the resulting `closed_groups` must stay the same. Add a unit test with a chain of several closed issues, checking that every issue in the chain maps to the correct group.
+
+**Changes**:
+
+applied
+applied
