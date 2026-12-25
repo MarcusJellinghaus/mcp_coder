@@ -87,7 +87,7 @@ Once per `/epic_run` invocation, before the first status table, run exactly `mcp
 
 - The epic carries the ignore label `Epic` and is assigned to the user; sub-issues stay unassigned.
 - **Run branch:** the branch the run works on.
-  - Epic mode: the `### Base Branch` shared by the run's open sub-issues in this repository (none open → all of them, closed ones included, e.g. on a resume). Read from trusted bodies only (`github_issue_view`); a missing section or an untrusted body counts as `main`. All the same and not `main` → that branch, else `main`.
+  - Epic mode: the `### Base Branch` shared by the run's open sub-issues in this repository, as Start step 5 lists them (linked sub-issues and `## Children in other repos` refs; never the `added` outside blockers from `run.toml`) (none open → all of them, closed ones included, e.g. on a resume). Read from trusted bodies only (`github_issue_view`); a missing section or an untrusted body counts as `main`. All the same and not `main` → that branch, else `main`.
   - List mode: always `main`.
 - A sub-issue is finished when it is closed, or open at `status-99:merged` (shown as finished; needs no step).
 - **Dependencies** are the native blockers (the `Blocked by:` line). The bots run every approved sub-issue; you don't limit them (capacity is the coordinator's).
@@ -151,9 +151,9 @@ Once per `/epic_run` invocation, before the first status table, run exactly `mcp
   - Run branch `main` → offer to close the epic only when none are held and no member has a non-default base ("Issues with a non-default base").
   - Run branch not `main`, none held → offer: "open the final PR <run branch> → main? yes / no". Yes:
     1. Follow the `rebase` skill with base `main`; skip its base detection and confirmation (detection can't find `main` for an epic branch). It runs the checks and pushes; its stops apply; its permission prompts are expected.
-    2. `github_pr_create(title=…, base="main", head=<run branch>, body=…)`, not `mcp-coder create-pr`. Body: `Closes #<epic>`, plus `Closes #N` for each sub-issue of this repo still open. The run has members in other repos → leave out `Closes #<epic>`: only the last final PR names the epic (section "Epic Branches" of `docs/repository-setup/github.md` in the mcp-coder repository).
+    2. `github_pr_create(title=…, base="main", head=<run branch>, body=…)`, not `mcp-coder create-pr`. Body: `Closes #<epic>` for an epic in this repo, `Closes <owner>/<repo>#<epic>` for an epic in another repo (`--repo`), plus `Closes #N` for each sub-issue of this repo still open. The run has members in other repos → leave out the epic's `Closes`: only the last final PR names the epic (section "Epic Branches" of `docs/repository-setup/github.md` in the mcp-coder repository).
     3. Report the PR URL. Never merge it: the user reviews it.
-  - Run branch not `main`, some held → no offer (neither close-epic nor final PR); one line: the final PR from the feature branch (<run branch>) to `main` is still open and closes the epic, once the held sub-issues are done.
+  - Run branch not `main`, some held → no offer (neither close-epic nor final PR); one line: the final PR from the feature branch (<run branch>) to `main` is still open, once the held sub-issues are done; it closes the epic, unless the run has members in other repos: then it leaves the epic out and the last final PR closes it (as in step 2).
   - Each other repo with members → one line: its final PR is still open; without `Closes #<epic>` here, also that the last final PR names the epic.
   - Then clean up ("Watching"; it switches back to `main`).
 
@@ -227,7 +227,7 @@ Once per `/epic_run` invocation, before the first status table, run exactly `mcp
 - An event's details (the `log:` scan lines in the growing `watch_<n>.out`): `search_files` on that file or a `read_file` line range, never a full read.
 - An event during a human step: note it, finish the step, then act.
 - An event while a question is open: handle it, then show the question again. Except the start merge question ("Merging", "Merge choice"): it is shown once, with the first status table, and not again after an event.
-- **Cleanup** at "End" or when the user stops the run: first, run branch not `main` → `epic-run-operator` `switch main` with update; never delete the run branch. Then `TaskStop` the watcher and its Monitor, then `delete_directory(<run folder>, recursive=True)`; the journal stays. Then delete, with `delete_this_file`, only the logs of this run's own children that are still there: `.scratch/merge_pr_<N>.log` for a local child, `.scratch/merge_pr_<owner>_<repo>_<N>.log` for a child in another repo. Leave every other `merge_pr_*` log alone: `.scratch/` is shared with other sessions.
+- **Cleanup** at "End" or when the user stops the run: first, run branch not `main` → `epic-run-operator` `switch main` with update; never delete the run branch. The switch fails or doesn't update (e.g. a dirty tree, or a run stopped in the middle of a branch step) → stop: report the operator's result, never reset or switch another way. Then `TaskStop` the watcher and its Monitor, then `delete_directory(<run folder>, recursive=True)`; the journal stays. Then delete, with `delete_this_file`, only the logs of this run's own children that are still there: `.scratch/merge_pr_<N>.log` for a local child, `.scratch/merge_pr_<owner>_<repo>_<N>.log` for a child in another repo. Leave every other `merge_pr_*` log alone: `.scratch/` is shared with other sessions.
 - Stopping the watcher never stops a running operator `merge` task.
 
 ## Trusted authors
