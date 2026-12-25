@@ -9,7 +9,11 @@ state; Next Action says what to do or what happens next (issue #1661 §2):
 - 2+ live sessions → ``close the extra sessions`` (dark red)
 - one live session → the session texts of ``_session_action``; an active
   session of a closed, merged or moved-on issue → ``merged — close VS Code``
-  / ``closed — …`` / ``status moved on — …`` plus what happens to the folder
+  / ``closed — …`` / ``status moved on — …`` plus what happens to the folder;
+  a closed session whose folder is gone, with Launch interactive on, follows
+  the launch preview and the free slots: ``link a branch`` (yellow),
+  ``queued: no free session slot``, ``new session starts shortly``, else
+  ``nothing to do — removed shortly``
 - unknown or 2+ status labels → ``fix status labels``; no status label →
   ``no status label — add status-01``
 - ``status-11q`` not held or held only by blockers → ``your turn: answer or
@@ -38,6 +42,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Sequence
+from typing import Literal
 
 from mcp_coder.config.label_config import LabelCatalogue, status_labels
 from mcp_coder.mcp_workspace_github import IssueData
@@ -64,6 +69,7 @@ from ..model import (
     IssueKey,
     RowFacts,
 )
+from ..sources.issue_cache import LAUNCH_PREVIEW, LaunchPreview
 from ..sources.pr_health import PR
 from ..sources.sessions import SESSIONS, SESSIONS_SUMMARY, SessionPart
 from .awaiting_blocker import AWAITING_BLOCKER_ID
@@ -137,10 +143,23 @@ GONE_OFF = "nothing to do — removed when Launch interactive is on"
 """Next action of a closed session whose folder is gone, Launch interactive off."""
 
 GONE_RESTART = "new session starts shortly"
-"""Next action of a folder-gone session of an eligible issue (Launch interactive on)."""
+"""Next action of a folder-gone session (Launch interactive on) of an eligible,
+unblocked issue with known facts that the launch preview lists as eligible,
+while a session slot is free."""
 
 GONE_REMOVED = "nothing to do — removed shortly"
-"""Next action of a folder-gone session that no new session replaces."""
+"""Next action of a folder-gone session that no new session replaces: the issue
+is ineligible, blocked or unknown, or the launch preview (or its absence) does
+not list it."""
+
+LINK_BRANCH = "link a branch"
+"""Next action of an issue that needs a linked branch before a session starts."""
+
+LINKED_BRANCH_MISSING = "linked branch missing"
+"""Yellow attention reason that comes with ``LINK_BRANCH``."""
+
+QUEUED_NO_SLOT = "queued: no free session slot"
+"""Next action of a launchable issue while all session slots are taken."""
 
 WAITS_FOR_BOT_WHY = "waits for the Launch bot"
 
@@ -263,21 +282,68 @@ def _active_session_action(
     return superseded if superseded is not None else ("continue in VS Code", TURN_ME)
 
 
-def _folder_gone_action(st: IssueState, on: bool) -> Next:
-    """Text of a closed session whose folder no longer exists; raises no attention.
+def _preview_kind(
+    ctx: AssessContext, key: IssueKey
+) -> Literal["needs_branch", "eligible"] | None:
+    """Return where the launch preview lists the issue.
 
-    The cycle removes the entry; with Launch interactive on, an eligible,
-    unblocked issue with known facts gets a new session (⏳).
+    The repo full name is compared ignoring case.
 
     Returns:
-        ``GONE_OFF`` (✓) while Launch interactive is off, else ``GONE_RESTART``
-        (⏳) or ``GONE_REMOVED`` (✓).
+        ``"needs_branch"`` or ``"eligible"``; ``None`` when the issue is not
+        listed or there is no ``LaunchPreview``.
     """
-    if not on:
+    fact = ctx.global_facts.get(LAUNCH_PREVIEW)
+    preview = fact.value if fact is not None else None
+    if not isinstance(preview, LaunchPreview):
+        return None
+    wanted = (key[0].casefold(), key[1])
+    if any(
+        (repo.casefold(), number) == wanted for repo, number in preview.needs_branch
+    ):
+        return "needs_branch"
+    if any(
+        (repo.casefold(), issue["number"]) == wanted for repo, issue in preview.eligible
+    ):
+        return "eligible"
+    return None
+
+
+def _folder_gone_action(
+    st: IssueState,
+    cell: SessionCell | None,
+    key: IssueKey,
+    ctx: AssessContext,
+    draft: RowDraft,
+) -> Next:
+    """Return the text of a closed session whose folder no longer exists.
+
+    The cycle removes the entry. With Launch interactive on, a new session is
+    promised only for an eligible, unblocked issue with known facts that the
+    launch preview lists as eligible while a session slot is free; one the
+    preview lists as needing a branch reads ``LINK_BRANCH`` (yellow). Without
+    a preview no launch is promised. Only ``LINK_BRANCH`` raises attention
+    here; label problems keep the attention the status contributor raised.
+
+    Returns:
+        ``GONE_OFF`` (✓) while Launch interactive is off, else ``LINK_BRANCH``
+        (👤), ``QUEUED_NO_SLOT`` (⏳), ``GONE_RESTART`` (⏳) or
+        ``GONE_REMOVED`` (✓).
+    """
+    if cell is None or not cell.launch_interactive:
         return GONE_OFF, TURN_DONE
-    if st.is_eligible and not st.dependency_blocked and not st.unknown:
-        return GONE_RESTART, TURN_BOT_WAIT
-    return GONE_REMOVED, TURN_DONE
+    if not st.is_eligible or st.dependency_blocked or st.unknown:
+        return GONE_REMOVED, TURN_DONE
+    kind = _preview_kind(ctx, key)
+    if kind == "needs_branch":
+        draft.raise_attention(Attention.YELLOW, LINKED_BRANCH_MISSING)
+        return LINK_BRANCH, TURN_ME
+    if kind is None:
+        return GONE_REMOVED, TURN_DONE
+    cap = cell.capacity
+    if cap is not None and cap.current >= cap.max_sessions:
+        return QUEUED_NO_SLOT, TURN_BOT_WAIT
+    return GONE_RESTART, TURN_BOT_WAIT
 
 
 def _removal_text(seconds: float | None) -> str:
@@ -324,7 +390,7 @@ def _session_action(  # pylint: disable=too-many-return-statements
     if a.verdict.active:
         return _active_session_action(part, cell, draft, facts, ctx)
     if a.git_status == "Missing":
-        return _folder_gone_action(st, on)
+        return _folder_gone_action(st, cell, facts.key, ctx, draft)
     if st.dependency_blocked and st.is_eligible:
         return _hold_text(facts.key, draft.hold_reasons), TURN_HOLD
     if a.git_status == "Dirty":
@@ -473,8 +539,8 @@ def _launch_action(
 ) -> Next | None:
     """Return the text and turn of a launch row kind; ``None`` for any other kind."""
     if kind == "needs_branch":
-        draft.raise_attention(Attention.YELLOW, "linked branch missing")
-        return "link a branch", TURN_ME
+        draft.raise_attention(Attention.YELLOW, LINKED_BRANCH_MISSING)
+        return LINK_BRANCH, TURN_ME
     if kind == "create_untrusted":
         draft.raise_attention(Attention.YELLOW, "untrusted issue body")
         return "your turn: review only (untrusted body)", TURN_ME
@@ -482,7 +548,7 @@ def _launch_action(
         if cell is None or not cell.launch_interactive:
             return _your_turn(step), TURN_ME
         if cell.queued:
-            return "queued: no free session slot", TURN_BOT_WAIT
+            return QUEUED_NO_SLOT, TURN_BOT_WAIT
         return f"{_your_turn(step)} — session starts", TURN_ME
     return None
 

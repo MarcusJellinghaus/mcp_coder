@@ -30,7 +30,6 @@ def _setup(
     monkeypatch: pytest.MonkeyPatch,
     *,
     configured: bool = True,
-    issue: IssueData | None = None,
     branch: BranchPrepResult = BRANCH_OK,
     workspace_file: bool = True,
     launch_error: bool = False,
@@ -76,9 +75,7 @@ def _setup(
         "is_intervention": False,
     }
     sessions_file.write_text(json.dumps({"sessions": [session], "last_updated": ""}))
-    cached = (
-        issue if issue is not None else make_issue_data(number=101, labels=[STATUS])
-    )
+    cached = make_issue_data(number=101, labels=[STATUS])
     return str(folder), {"owner/repo": {101: cached}}
 
 
@@ -86,19 +83,6 @@ def _setup(
     ("setup", "reason"),
     [
         ({"configured": False}, "repo owner/repo not in config"),
-        ({"issue": make_issue_data(number=0, labels=[STATUS])}, "issue fetch failed"),
-        (
-            {"issue": make_issue_data(number=101, state="closed", labels=[STATUS])},
-            "issue closed",
-        ),
-        (
-            {"issue": make_issue_data(number=101, labels=["status-08:ready-pr"])},
-            "status status-08:ready-pr needs no session",
-        ),
-        (
-            {"issue": make_issue_data(number=101, labels=[STATUS, "blocked"])},
-            "on hold: blocked",
-        ),
         (
             {"branch": BranchPrepResult(False, "Dirty", None)},
             "branch check: Dirty",
@@ -108,10 +92,6 @@ def _setup(
     ],
     ids=[
         "repo_not_configured",
-        "issue_fetch_failed",
-        "issue_closed",
-        "status_needs_no_session",
-        "ignore_label",
         "branch_check",
         "workspace_file_missing",
         "launch_error",
@@ -170,45 +150,16 @@ def test_non_restart_decision_records_no_skip_reason(
     assert skips == {}
 
 
-def _patch_fetch(monkeypatch: pytest.MonkeyPatch, issues: list[IssueData]) -> MagicMock:
-    """Patch the individual fetch of an issue missing from the cache."""
-    monkeypatch.setattr(f"{MODULE}.IssueManager", MagicMock())
-    fetch = MagicMock(return_value=issues)
-    monkeypatch.setattr(f"{MODULE}.get_all_cached_issues", fetch)
-    return fetch
-
-
-def test_issue_missing_from_cache_is_fetched_and_written_back(
+def test_issue_missing_from_cache_is_skipped_without_writing(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A cache miss fetches the issue and replaces the repo's cache entry."""
-    folder, _ = _setup(tmp_path, monkeypatch)
-    issue_101 = make_issue_data(number=101, labels=[STATUS])
-    issue_102 = make_issue_data(number=102, labels=[STATUS])
-    fetch = _patch_fetch(monkeypatch, [issue_101, issue_102])
-    cached: dict[str, dict[int, IssueData]] = {"owner/repo": {}}
-    skips: dict[str, str] = {}
-
-    result = restart_closed_sessions(
-        {folder: make_assessment(folder)}, cached, skip_reasons=skips
-    )
-
-    assert len(result) == 1
-    assert skips == {}
-    assert cached["owner/repo"] == {101: issue_101, 102: issue_102}
-    assert fetch.call_args.kwargs["additional_issues"] == [101]
-
-
-def test_issue_missing_from_cache_and_not_found_is_skipped(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """A fetch without the issue skips the session but still writes back."""
+    """A cache miss skips the session; restart neither fetches nor writes."""
     folder, _ = _setup(tmp_path, monkeypatch)
     launch = MagicMock(return_value=9999)
     monkeypatch.setattr(f"{MODULE}.launch_vscode", launch)
     issue_102 = make_issue_data(number=102, labels=[STATUS])
-    _patch_fetch(monkeypatch, [issue_102])
-    cached: dict[str, dict[int, IssueData]] = {"owner/repo": {}}
+    cached: dict[str, dict[int, IssueData]] = {"owner/repo": {102: issue_102}}
+    snapshot = {repo: dict(issues) for repo, issues in cached.items()}
     skips: dict[str, str] = {}
 
     result = restart_closed_sessions(
@@ -216,9 +167,9 @@ def test_issue_missing_from_cache_and_not_found_is_skipped(
     )
 
     assert result == []
-    assert skips == {folder: "issue fetch failed"}
+    assert skips == {folder: "issue data missing"}
     launch.assert_not_called()
-    assert cached["owner/repo"] == {102: issue_102}
+    assert cached == snapshot
 
 
 def test_session_without_assessment_is_left_alone(

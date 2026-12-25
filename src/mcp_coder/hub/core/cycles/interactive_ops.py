@@ -62,7 +62,7 @@ def _restart(
     reasons: dict[str, str] = {}
     restart_closed_sessions(
         {session["folder"]: assessment},
-        dict(cache),  # restart replaces top-level entries
+        cache,
         restarted=restarted,
         outcomes=outcomes,
         skip_reasons=reasons,

@@ -1,6 +1,6 @@
 """Tests for the assessment orchestration (build / apply / audit / logging).
 
-``build_assessments`` is the READ-ONLY builder (snapshot once, no disk writes);
+``build_assessments`` is the builder (snapshot once, no disk writes);
 ``apply_assessments`` is the single mutation point (last_active advance and
 ``inactive_since`` stamps in one atomic save, plus one audit run-block when the
 caller acted or a stamp changed).
@@ -21,6 +21,7 @@ from mcp_coder.workflows.vscodeclaude.assessment_layers import (
     assess_session,
 )
 from mcp_coder.workflows.vscodeclaude.types import SessionAction, VSCodeClaudeSession
+from tests.github_factories import make_issue_data
 from tests.label_data import minimal_labels_config
 from tests.workflows.vscodeclaude.conftest import (
     make_issue_facts,
@@ -40,7 +41,7 @@ _AUDIT_PATH = "mcp_coder.workflows.vscodeclaude.audit.get_audit_file_path"
 
 
 class TestBuildAssessments:
-    """READ-ONLY builder: snapshot once, no disk writes, one entry per session."""
+    """Builder: snapshot once, no disk writes, one entry per session."""
 
     @patch(_SAVE)
     @patch(_GIT_STATUS, return_value=("Clean", None))
@@ -133,11 +134,13 @@ class TestBuildAssessments:
         mock_gather.return_value = make_signals()
         sessions = [make_session_at("C:/work/a", 1), make_session_at("C:/work/b", 2)]
 
+        cache = {"owner/repo": {n: make_issue_data(number=n) for n in (1, 2)}}
+
         with patch(
             "mcp_coder.workflows.vscodeclaude.assessment._issue_facts",
             return_value=make_issue_facts(),
         ):
-            build_assessments(sessions, {"owner/repo": {}})
+            build_assessments(sessions, cache)
 
         mock_username.assert_called_once()
 
@@ -184,8 +187,14 @@ class TestBuildAssessments:
         """An unstamped inactive session restarts only when user-requested."""
         mock_gather.return_value = make_signals(folder_exists=True)
 
+        issue = make_issue_data(
+            number=1, labels=["status-07:code-review"], assignees=["testuser"]
+        )
+
         result = build_assessments(
-            [make_session_at("C:/work/a", 1)], None, user_requested=user_requested
+            [make_session_at("C:/work/a", 1)],
+            {"owner/repo": {1: issue}},
+            user_requested=user_requested,
         )
 
         assert result["C:/work/a"].decision.action == expected

@@ -60,14 +60,11 @@ def _setup(
     monkeypatch: pytest.MonkeyPatch,
     sessions: tuple[tuple[str, int], ...] = (("owner/a", 100),),
     *,
-    cache_empty: bool = False,
     branch: BranchPrepResult = BRANCH_OK,
 ) -> _Env:
     """Store closed sessions and patch the restart's side effects.
 
     The stored status differs from the issue's, so the status update runs.
-    With ``cache_empty`` the repos' cache entries are empty, so each issue is
-    fetched individually.
     """
     sessions_file = tmp_path / "sessions.json"
     monkeypatch.setattr(
@@ -86,7 +83,6 @@ def _setup(
     monkeypatch.setattr(
         f"{MODULE}._prepare_restart_branch", lambda *args, **kwargs: branch
     )
-    monkeypatch.setattr(f"{MODULE}.IssueManager", MagicMock())
     cache = patch_branch_cache(monkeypatch, MODULE)
 
     folders: list[str] = []
@@ -111,7 +107,7 @@ def _setup(
         )
         issue = make_issue_data(number=number, labels=[STATUS])
         issues.append(issue)
-        cached[repo] = {} if cache_empty else {number: issue}
+        cached[repo] = {number: issue}
     sessions_file.write_text(json.dumps({"sessions": stored, "last_updated": ""}))
     return _Env(folders, cached, issues, cache, launch, tmp_path)
 
@@ -129,22 +125,6 @@ def _install(
 # target, its normal value, skip reason, warning text, branch caches saved
 # when the second session's target hits the rate limit.
 PREPARATION_STEPS = [
-    pytest.param(
-        "get_all_cached_issues",
-        lambda env: [env.issues[0]],
-        "issue fetch failed",
-        "Failed to fetch issue",
-        1,
-        id="issue_fetch",
-    ),
-    pytest.param(
-        "ignore_reason",
-        lambda env: None,
-        "restart preparation failed: boom",
-        "restart preparation failed",
-        1,
-        id="issue_check",
-    ),
     pytest.param(
         "update_session_status",
         lambda env: True,
@@ -195,7 +175,7 @@ def test_preparation_failure_skips_without_launch(
 ) -> None:
     """An error in a preparation step skips the session and opens no window."""
     del normal, saves
-    env = _setup(tmp_path, monkeypatch, cache_empty=target == "get_all_cached_issues")
+    env = _setup(tmp_path, monkeypatch)
     _install(monkeypatch, env, target, RuntimeError("boom"))
     folder = env.folders[0]
     skips: dict[str, str] = {}
@@ -228,12 +208,7 @@ def test_rate_limit_in_each_preparation_step_propagates(
 ) -> None:
     """A rate limit stops the run, keeps the earlier restart and saves caches."""
     del reason, log_text
-    env = _setup(
-        tmp_path,
-        monkeypatch,
-        (("owner/a", 100), ("owner/b", 101)),
-        cache_empty=target == "get_all_cached_issues",
-    )
+    env = _setup(tmp_path, monkeypatch, (("owner/a", 100), ("owner/b", 101)))
     _install(monkeypatch, env, target, [normal(env), _rate_limit()])
     restarted: list[VSCodeClaudeSession] = []
 
@@ -263,6 +238,22 @@ def test_status_is_stored_before_the_branch_check(
 
     assert skips == {folder: "branch check: Dirty"}
     assert load_sessions()["sessions"][0]["status"] == STATUS
+
+
+def test_issue_without_status_label_never_stores_an_empty_status(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A cached issue without a status label leaves the stored status as is."""
+    env = _setup(tmp_path, monkeypatch)
+    env.cached["owner/a"][100] = make_issue_data(number=100, labels=[])
+    update_status = MagicMock(return_value=True)
+    monkeypatch.setattr(f"{MODULE}.update_session_status", update_status)
+    folder = env.folders[0]
+
+    restart_closed_sessions({folder: make_assessment(folder)}, env.cached)
+
+    update_status.assert_not_called()
+    assert load_sessions()["sessions"][0]["status"] == STORED_STATUS
 
 
 def test_restart_pid_failure_reports_session_not_saved(

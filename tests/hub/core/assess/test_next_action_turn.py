@@ -21,12 +21,13 @@ from mcp_coder.hub.core.cycles.interactive_launch import (
 )
 from mcp_coder.hub.core.model import AssessContext, Fact, LinkIndex, RowFacts
 from mcp_coder.hub.core.settings import Settings
+from mcp_coder.hub.core.sources.issue_cache import LAUNCH_PREVIEW, LaunchPreview
 from mcp_coder.workflows.vscodeclaude.types import (
     DirtyReason,
     SessionAction,
     SessionAssessment,
 )
-from tests.hub.builders import NOW, make_context
+from tests.hub.builders import DEFAULT_REPO, NOW, make_context, make_issue
 from tests.hub.core.assess.next_action_rows import (
     BLOCKER,
     BOT_ON,
@@ -64,11 +65,21 @@ class TurnCase:
 
 
 def _session_case(
-    assessment: SessionAssessment, text: str, turn: str, *, settings: Settings = OFF
+    assessment: SessionAssessment,
+    text: str,
+    turn: str,
+    *,
+    settings: Settings = OFF,
+    preview: LaunchPreview | None = None,
 ) -> TurnCase:
     """Return a case of a row with one live session."""
     facts = _facts(sessions=_sessions(_part(assessment)))
-    return TurnCase(facts, _ctx(settings=settings), text, turn)
+    global_facts = dict(SUMMARY_OK)
+    if preview is not None:
+        global_facts[LAUNCH_PREVIEW] = Fact(preview, NOW)
+    return TurnCase(
+        facts, _ctx(settings=settings, global_facts=global_facts), text, turn
+    )
 
 
 def _closed_issue(
@@ -176,6 +187,7 @@ CASES = [
             "new session starts shortly",
             TURN_BOT_WAIT,
             settings=ON,
+            preview=LaunchPreview(eligible=((DEFAULT_REPO, make_issue(1)),)),
         ),
         id="folder gone, restart",
     ),
