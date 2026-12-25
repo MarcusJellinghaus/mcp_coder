@@ -66,7 +66,7 @@ The issue-cache source reads every 70 s (`IssueCacheSource.interval`), so a fixe
 
 1. `test_wc114_no_nothing_left_during_a_label_change`:
    - epic with 43 only, 43 at `IMPL`; start;
-   - `set_issue(43, [])`, then `harness.wait_for("43 label: none", LONG)`: the read that sees the gap has happened;
+   - `set_issue(43, [])`, then advance in small steps (e.g. 5 s, `harness.advance`) until `harness.watch._nothing_left_since is not None`: the first read that sees the gap has happened. Don't wait for `43 label: none`: that line prints only on the second gap read in a row (WC-19), when the gap has lasted about 2 min and the event is rightly due;
    - right after it, 43 at a bot label (e.g. `status-03:planning`);
    - `run_for(LONG)` → no line contains `nothing-left`.
 2. `test_wc114_no_nothing_left_while_a_closed_blockers_count_lags`:
