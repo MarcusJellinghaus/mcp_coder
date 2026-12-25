@@ -47,9 +47,9 @@ See [step_3.md](./steps/step_3.md)
 ### Step 4: iCoder stores into `runtime_info.project_dir`
 See [step_4.md](./steps/step_4.md)
 
-- [ ] Implementation (tests + production code)
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code)
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 5: Docs
 See [step_5.md](./steps/step_5.md)
