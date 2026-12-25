@@ -10,6 +10,8 @@ import pytest
 from mcp_coder.mcp_workspace_github import IssueData
 from mcp_coder.workflows.vscodeclaude.session_restart import (
     BranchPrepResult,
+    RestartResult,
+    record_restarted,
     restart_closed_sessions,
 )
 from mcp_coder.workflows.vscodeclaude.types import (
@@ -198,7 +200,9 @@ class TestRestartClosedSessionsBranchHandling:
             )
 
         # VSCode should NOT be launched
-        assert len(result) == 0
+        assert result == [
+            RestartResult(str(working_folder), skip_reason="branch check: No branch")
+        ]
         assert "No branch" in caplog.text
 
     def test_restart_skips_dirty_repo(
@@ -261,7 +265,9 @@ class TestRestartClosedSessionsBranchHandling:
                 cached_issues_by_repo=cached_issues,
             )
 
-        assert len(result) == 0
+        assert result == [
+            RestartResult(str(working_folder), skip_reason="branch check: Dirty")
+        ]
         assert "Dirty" in caplog.text
 
     def test_restart_switches_branch_on_status_change(
@@ -363,6 +369,9 @@ class TestRestartClosedSessionsBranchHandling:
 
         # Session should be restarted
         assert len(result) == 1
+        assert result[0].folder == str(working_folder)
+        assert result[0].session is not None
+        assert result[0].skip_reason == ""
 
         # Status file should be called ONCE (inside regenerate_session_files)
         assert len(status_file_calls) == 1
@@ -423,7 +432,9 @@ class TestRestartClosedSessionsBranchHandling:
             )
 
         # Should skip even for intervention
-        assert len(result) == 0
+        assert result == [
+            RestartResult(str(working_folder), skip_reason="branch check: No branch")
+        ]
 
     def test_regenerate_reads_branch_after_checkout(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -506,8 +517,8 @@ class TestRestartClosedSessionsBranchHandling:
         assert status_file_calls[0]["branch_name"] == "feature/test-branch"
 
 
-class TestRestartClosedSessionsOutcomes:
-    """restart_closed_sessions records restart and REMOVE_MISSING outcomes."""
+class TestRestartClosedSessionsResults:
+    """One result per restart tried; REMOVE_MISSING is cleanup's and adds none."""
 
     @staticmethod
     def _session(folder: Path, issue_number: int) -> dict[str, Any]:
@@ -528,8 +539,8 @@ class TestRestartClosedSessionsOutcomes:
     def _run(
         tmp_path: Path,
         monkeypatch: pytest.MonkeyPatch,
-        outcomes: list[LaunchOutcome] | None,
-    ) -> list[VSCodeClaudeSession]:
+        results: list[RestartResult] | None = None,
+    ) -> list[RestartResult]:
         restart = "mcp_coder.workflows.vscodeclaude.session_restart"
         sessions_file = tmp_path / "sessions.json"
         monkeypatch.setattr(
@@ -554,8 +565,8 @@ class TestRestartClosedSessionsOutcomes:
         missing = tmp_path / "repo_456"
         store = {
             "sessions": [
-                TestRestartClosedSessionsOutcomes._session(live, 123),
-                TestRestartClosedSessionsOutcomes._session(missing, 456),
+                TestRestartClosedSessionsResults._session(live, 123),
+                TestRestartClosedSessionsResults._session(missing, 456),
             ],
             "last_updated": "",
         }
@@ -574,25 +585,73 @@ class TestRestartClosedSessionsOutcomes:
                 ),
             },
             cached_issues_by_repo=cached_issues,
-            outcomes=outcomes,
+            results=results,
         )
 
-    def test_records_restarted_and_removed_missing(
+    def test_restarted_result_and_keeps_remove_missing(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
+        result = self._run(tmp_path, monkeypatch)
+
+        assert [r.folder for r in result] == [str(tmp_path / "repo_123")]
+        assert result[0].session is not None
+        assert result[0].session["issue_number"] == 123
+        assert result[0].skip_reason == ""
+        stored = json.loads((tmp_path / "sessions.json").read_text())["sessions"]
+        assert str(tmp_path / "repo_456") in [s["folder"] for s in stored]
+
+    def test_fills_and_returns_the_given_list(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        results: list[RestartResult] = []
+
+        result = self._run(tmp_path, monkeypatch, results)
+
+        assert result is results
+        assert [r.folder for r in results] == [str(tmp_path / "repo_123")]
+
+
+def _stored(folder: str, issue_number: int) -> VSCodeClaudeSession:
+    return {
+        "folder": folder,
+        "repo": "owner/repo",
+        "issue_number": issue_number,
+        "status": "status-07:code-review",
+        "vscode_pid": 9999,
+        "vscode_pid_create_time": None,
+        "last_active": None,
+        "last_active_rule": None,
+        "started_at": "2024-01-01T00:00:00Z",
+        "is_intervention": False,
+    }
+
+
+class TestRecordRestarted:
+    """record_restarted records one ``restarted`` outcome per restarted result."""
+
+    def test_one_outcome_per_restarted_none_for_skipped(self) -> None:
         outcomes: list[LaunchOutcome] = []
 
-        result = self._run(tmp_path, monkeypatch, outcomes)
+        record_restarted(
+            outcomes,
+            [
+                RestartResult("C:/w/a", session=_stored("C:/w/a", 1)),
+                RestartResult("C:/w/b", skip_reason="branch check: Dirty"),
+                RestartResult("C:/w/c", session=_stored("C:/w/c", 3)),
+            ],
+        )
 
-        assert [s["issue_number"] for s in result] == [123]
         assert [(o.repo, o.issue, o.kind, o.reason) for o in outcomes] == [
-            ("owner/repo", 123, "restarted", "status-01:created"),
-            ("owner/repo", 456, "removed_missing", "folder missing"),
+            ("owner/repo", 1, "restarted", "status-07:code-review"),
+            ("owner/repo", 3, "restarted", "status-07:code-review"),
         ]
 
-    def test_without_sink_returns_the_same(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        result = self._run(tmp_path, monkeypatch, None)
+    def test_none_records_nothing(self) -> None:
+        record_restarted(None, [RestartResult("C:/w/a", session=_stored("C:/w/a", 1))])
 
-        assert [s["issue_number"] for s in result] == [123]
+    def test_no_results_records_nothing(self) -> None:
+        outcomes: list[LaunchOutcome] = []
+
+        record_restarted(outcomes, [])
+
+        assert not outcomes

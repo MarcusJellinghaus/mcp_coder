@@ -11,6 +11,7 @@ from mcp_coder.workflows.vscodeclaude.cycle import (
     collect_status,
     run_launch_cycle,
 )
+from mcp_coder.workflows.vscodeclaude.session_restart import RestartResult
 from mcp_coder.workflows.vscodeclaude.types import (
     LaunchCycleResult,
     VSCodeClaudeConfig,
@@ -102,9 +103,9 @@ class TestRunLaunchCycleResult:
         started_session = _session("owner/repo1", 9, "C:/w/c")
 
         def restart_one(**kwargs: object) -> None:
-            restarted = kwargs["restarted"]
-            assert isinstance(restarted, list)
-            restarted.append(restarted_session)
+            results = kwargs["results"]
+            assert isinstance(results, list)
+            results.append(RestartResult("C:/w/b", session=restarted_session))
 
         cycle_mocks.restart_closed_sessions.side_effect = restart_one
         cycle_mocks.process_eligible_issues.side_effect = [[started_session], []]

@@ -207,7 +207,7 @@ class TestPrepareRestartBranch:
     def test_multi_branch_returns_skip(
         self, tmp_path: Path, git_mocks: GitMocks
     ) -> None:
-        """Multiple branches (ambiguous lookup) results in No branch skip."""
+        """An ambiguous lookup (several branches or PRs) results in Multi-branch skip."""
         branch_cache = MagicMock()
         branch_cache.lookup.return_value = BranchLookup("ambiguous")
 
@@ -218,7 +218,8 @@ class TestPrepareRestartBranch:
             issue=_issue(),
         )
 
-        assert result == BranchPrepResult(False, "No branch", None)
+        assert result == BranchPrepResult(False, "Multi-branch", None)
+        git_mocks.checkout_branch.assert_not_called()
 
     def test_lookup_error_returns_no_branch(
         self, tmp_path: Path, git_mocks: GitMocks

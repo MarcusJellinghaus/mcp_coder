@@ -22,10 +22,10 @@ from mcp_coder.workflows.vscodeclaude.issues import (
 )
 from mcp_coder.workflows.vscodeclaude.session_restart import (
     BranchPrepResult,
+    RestartResult,
     restart_closed_sessions,
 )
 from mcp_coder.workflows.vscodeclaude.status_file import _fetch_marked_comment
-from mcp_coder.workflows.vscodeclaude.types import VSCodeClaudeSession
 from tests.github_factories import make_issue_data
 from tests.workflows.vscodeclaude.conftest import (
     make_assessment,
@@ -247,18 +247,21 @@ class TestRestartClosedSessionsRateLimit:
                 for n in (100, 101)
             }
         }
-        restarted: list[VSCodeClaudeSession] = []
+        results: list[RestartResult] = []
 
         with pytest.raises(GitHubRateLimitError):
             restart_closed_sessions(
                 assessments={f: make_assessment(f) for f in folders},
                 cached_issues_by_repo=cached,
-                restarted=restarted,
+                results=results,
             )
 
         launch.assert_called_once()
-        assert [s["issue_number"] for s in restarted] == [100]
-        assert restarted[0]["vscode_pid"] == 9999
+        assert [r.folder for r in results] == [folders[0]]
+        session = results[0].session
+        assert session is not None
+        assert session["issue_number"] == 100
+        assert session["vscode_pid"] == 9999
 
 
 class TestAssessmentRateLimit:

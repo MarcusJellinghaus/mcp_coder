@@ -204,10 +204,13 @@ class TestCleanupSession:
         assert _kinds(outcomes) == [(15, "would_delete", "closed")]
         assert "Add --cleanup to delete (closed)" in capsys.readouterr().out
 
-    def test_dry_run_remove_missing_returns_none(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    def test_dry_run_remove_missing_removes_session(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
     ) -> None:
-        """Dry-run REMOVE_MISSING keeps the launcher and records nothing."""
+        """A dry run does not hold back REMOVE_MISSING: launcher and record go."""
         folder = tmp_path / "missing_folder"
         workspace_file = tmp_path / "missing_folder.code-workspace"
         workspace_file.write_text("{}")
@@ -218,17 +221,56 @@ class TestCleanupSession:
         outcomes: list[LaunchOutcome] = []
 
         kind = cleanup_session(
-            _session(folder),
+            _session(folder, issue_number=16),
             _assessment(folder, action=SessionAction.REMOVE_MISSING),
             str(tmp_path),
             dry_run=True,
             outcomes=outcomes,
         )
 
-        assert kind is None
+        assert kind == "deleted"
+        assert not workspace_file.exists()
+        assert removed == [str(folder)]
+        assert _kinds(outcomes) == [(16, "removed_missing", "folder missing")]
+        assert f"Removed session (folder missing): {folder}" in capsys.readouterr().out
+
+    @pytest.mark.parametrize("dry_run", [True, False])
+    def test_remove_missing_locked_workspace_file_still_removes_record(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        caplog: pytest.LogCaptureFixture,
+        dry_run: bool,
+    ) -> None:
+        """A locked launcher is logged as a warning; the record still goes."""
+        folder = tmp_path / "missing_locked"
+        workspace_file = tmp_path / "missing_locked.code-workspace"
+        workspace_file.write_text("{}")
+        original_unlink = Path.unlink
+
+        def mock_unlink(self_path: Path, missing_ok: bool = False) -> None:
+            if self_path == workspace_file:
+                raise PermissionError("locked")
+            original_unlink(self_path, missing_ok=missing_ok)
+
+        monkeypatch.setattr(Path, "unlink", mock_unlink)
+        removed: list[str] = []
+        monkeypatch.setattr(
+            "mcp_coder.workflows.vscodeclaude.cleanup.remove_session", removed.append
+        )
+
+        with caplog.at_level(logging.WARNING):
+            kind = cleanup_session(
+                _session(folder),
+                _assessment(folder, action=SessionAction.REMOVE_MISSING),
+                str(tmp_path),
+                dry_run=dry_run,
+            )
+
+        assert kind == "deleted"
         assert workspace_file.exists()
-        assert removed == []
-        assert outcomes == []
+        assert removed == [str(folder)]
+        assert "Failed to delete workspace file" in caplog.text
 
     @pytest.mark.parametrize(
         "action",
