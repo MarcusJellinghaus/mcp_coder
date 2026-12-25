@@ -8,7 +8,7 @@ from typing import Any
 import pytest
 
 from mcp_coder.mcp_workspace_github import IssueData
-from mcp_coder.workflows.vscodeclaude import session_reopen
+from mcp_coder.workflows.vscodeclaude import session_reopen, session_restart
 from mcp_coder.workflows.vscodeclaude.assessment_layers import CONFIRMING_REASON
 from mcp_coder.workflows.vscodeclaude.session_reopen import (
     ReopenResult,
@@ -212,11 +212,13 @@ class _FakeReopen:
         restarts: bool = True,
         skip_reason: str | None = None,
         launch_error: Exception | None = None,
+        pid_error: Exception | None = None,
         configured: frozenset[str] = frozenset({"owner/repo"}),
     ) -> None:
         self.restarts = restarts
         self.skip_reason = skip_reason
         self.launch_error = launch_error
+        self.pid_error = pid_error
         self.restart_calls: list[tuple[Any, ...]] = []
         self.launch_calls: list[tuple[Any, ...]] = []
         self.pid_calls: list[tuple[str, int, str | None]] = []
@@ -224,8 +226,8 @@ class _FakeReopen:
             session_reopen, "_get_configured_repos", lambda: set(configured)
         )
         monkeypatch.setattr(session_reopen, "restart_closed_sessions", self.restart)
-        monkeypatch.setattr(session_reopen, "launch_vscode", self.launch)
-        monkeypatch.setattr(session_reopen, "update_session_pid", self.update_pid)
+        monkeypatch.setattr(session_restart, "launch_vscode", self.launch)
+        monkeypatch.setattr(session_restart, "update_session_pid", self.update_pid)
 
     def restart(
         self,
@@ -252,6 +254,8 @@ class _FakeReopen:
         self, folder: str, pid: int, *, restarted_at: str | None = None
     ) -> None:
         self.pid_calls.append((folder, pid, restarted_at))
+        if self.pid_error is not None:
+            raise self.pid_error
 
     def called(self) -> bool:
         return bool(self.restart_calls or self.launch_calls or self.pid_calls)
@@ -337,6 +341,26 @@ def test_reopen_dirty_launch_error_fails(
     assert result == ReopenResult(False, "launch failed: code not found")
     assert len(fake.launch_calls) == 1
     assert not fake.pid_calls
+
+
+def test_reopen_dirty_pid_failure_reports_session_not_saved(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A window opened without a stored PID is a failed result, not an exception."""
+    fake = _FakeReopen(monkeypatch, pid_error=OSError("store locked"))
+    folder = tmp_path / "repo_42"
+    folder.mkdir()
+    (tmp_path / "repo_42.code-workspace").write_text("{}")
+
+    result = reopen_closed_session(
+        make_session_at(str(folder)),
+        _reopenable(str(folder), git_status="Dirty"),
+        CACHE,
+    )
+
+    assert result == ReopenResult(False, "window opened, session not saved")
+    assert len(fake.launch_calls) == 1
+    assert not fake.restart_calls
 
 
 def test_reopen_dirty_of_unconfigured_repo_is_refused(
@@ -461,7 +485,7 @@ def test_reopen_dirty_clears_inactive_since_in_the_store(
         lambda pid: 1000.0,
     )
     monkeypatch.setattr(session_reopen, "_get_configured_repos", lambda: {"owner/repo"})
-    monkeypatch.setattr(session_reopen, "launch_vscode", lambda *args: 4321)
+    monkeypatch.setattr(session_restart, "launch_vscode", lambda *args: 4321)
     folder = tmp_path / "repo_42"
     folder.mkdir()
     (tmp_path / "repo_42.code-workspace").write_text("{}")
