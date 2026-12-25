@@ -23,6 +23,25 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ## Tasks
 
-<!-- Tasks populated from pr_info/steps/ by prepare_task_tracker -->
+### Step 1: Hold back `nothing-left` until it is confirmed — [step_1.md](./steps/step_1.md)
+
+- [ ] Implementation: tests (WC-114 hold tests, WC-79 and WC-71 expectations) + `EpicWatch` hold (`NOTHING_LEFT_HOLD`, `_nothing_left_since`, `_nothing_left_confirmed`) + watch contract (WX-48, constant, `nothing-left` row, WC-79, WC-114)
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared
+
+### Step 2: `mcp-coder watch --follow FILE --important-only` — [step_2.md](./steps/step_2.md)
+
+- [ ] Implementation: tests (follower filter, idle limit with hidden lines, CLI flag, `NOISE` contract tests) + `NOISE` filter in `watch_follow.py` + `--important-only` CLI flag + docs (watch contract `--follow` row and follower paragraph, CLI reference)
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared
+
+### Step 3: Skills — `/epic_run` follows with `--important-only`; `/jenkins_watch` "too old" rule — [step_3.md](./steps/step_3.md)
+
+- [ ] Implementation: edit `epic_run/SKILL.md`, `epic_run/watch_list_mode.md`, `jenkins_watch/SKILL.md`
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared
 
 ## Pull Request
+
+- [ ] PR review: review the full branch diff against the base branch and fix findings
+- [ ] PR summary prepared
