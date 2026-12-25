@@ -484,7 +484,8 @@ class EpicWatch(Watch):  # pylint: disable=too-many-instance-attributes
 
         A key without a pending decision (held, moved on) is cleared, so its
         return fires again; ``nothing-left`` is kept under the epic's key and
-        is pending only once ``_nothing_left_confirmed``.
+        is pending once ``_nothing_left_confirmed`` and stays so while nothing
+        is left.
         """
         prs: dict[IssueKey, PrCell] = {}
         for row in snapshot.rows:
@@ -505,8 +506,11 @@ class EpicWatch(Watch):  # pylint: disable=too-many-instance-attributes
             self._nothing_left_since = None
         elif self._nothing_left_since is None:
             self._nothing_left_since = out.now
-        if result.waiting is not None and self._nothing_left_confirmed(
-            snapshot, out.now
+        # The hold gates only the first send: a later read error must not
+        # clear the sent state, or the next good read sends it again.
+        if result.waiting is not None and (
+            self._sent.get(self._epic) is not None
+            or self._nothing_left_confirmed(snapshot, out.now)
         ):
             members, outside = result.waiting
             detail = f"(outside: {','.join(outside)})" if outside else ""

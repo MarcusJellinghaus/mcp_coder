@@ -412,6 +412,25 @@ def test_wc114_nothing_left_waits_for_the_hold_and_a_newer_read(
     assert _events(harness) == [event("nothing-left 43,44")]
 
 
+def test_wc114_read_error_after_nothing_left_sends_it_once(
+    make_harness: MakeHarness,
+) -> None:
+    harness = make_harness()
+    set_epic(harness)
+    harness.cache.set_issue(43, [PLAN_REVIEW])
+    harness.cache.set_issue(44, [PLAN_REVIEW])
+    _start(harness)
+    harness.wait_for("EVENT: nothing-left", LONG)
+
+    harness.cache.failed_repos.add("mcp_coder")
+    harness.wait_for("GitHub check failed", LONG)
+    harness.cache.failed_repos.clear()
+    harness.wait_for("GitHub check works again", LONG)
+    run_for(harness, LONG)
+
+    assert _count(harness, "nothing-left") == 1, harness.lines()
+
+
 def test_wc100_jenkins_down_at_start_still_gives_decisions_and_status(
     make_harness: MakeHarness,
 ) -> None:
