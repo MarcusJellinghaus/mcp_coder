@@ -48,6 +48,8 @@ def save_run_budget(
 load_budget_state:
     parse JSON; any OSError / ValueError / KeyError / TypeError → None
     records = {name: RateLimitStatus(...)} for name in COUNTED_RESOURCES present
+    if any of limit / remaining / used is not an int, or is a bool: return None
+        # RateLimitStatus does not validate; a str / float / null would crash skip_until
     if started_at > now or paused_until > now + MAX_AHEAD
        or any record.reset_at > now + MAX_AHEAD: return None
     return BudgetState(...)
@@ -93,7 +95,7 @@ Write first, in `tests/workflows/coordinator/test_run_budget.py` (paths under `t
 - Active `paused_until` with full budget → skip, reason "GitHub rate limit pause", next run = `paused_until`. Expired pause → run.
 - Next run is the latest of the times that apply (pause + low budget).
 - No record known (`records` empty, or only `limit <= 0` records): no pause → `None` (run); active pause → skip with reason "GitHub rate limit pause", next run = `paused_until`. No exception.
-- Load: missing file, invalid JSON, wrong types, truncated JSON → `None`. Start in the future, reset or `paused_until` > 65 min ahead → `None`. Times read back UTC-aware.
+- Load: missing file, invalid JSON, wrong types, truncated JSON → `None`. Wrong field types, parametrized: `"limit": "5000"`, `"remaining": 4000.0`, `"used": null`, `"limit": true` → `None`, and `skip_until(None, now)` runs without an exception. Start in the future, reset or `paused_until` > 65 min ahead → `None`. Times read back UTC-aware.
 - Save: nothing seen and no rate limit → file not created / unchanged. Rate limit with `reset_at` → `paused_until` = `reset_at`; without → `now + 5 min`. Old active pause and a run without a rate limit → pause kept. Old and new pause → the later is kept. Unseen resource with an unexpired old record → kept; an expired one → dropped. Unwritable path (e.g. `path` is a directory) → no exception, INFO logged.
 - Round trip: save then load gives the same state.
 
