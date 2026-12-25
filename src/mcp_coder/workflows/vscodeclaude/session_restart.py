@@ -65,6 +65,9 @@ __all__ = [
     "restart_closed_sessions",
 ]
 
+# Skip reason when VS Code was opened but the session store does not hold it.
+SESSION_NOT_SAVED = "window opened, session not saved"
+
 
 @dataclass
 class _RestartRun:
@@ -297,7 +300,7 @@ def _fetch_missing_issue(
     launch phase reads the whole entry.
 
     Returns:
-        The issue, or None when the fetch did not return it.
+        The issue, or None when the fetch failed or did not return it.
     """
     repo_full_name = session["repo"]
     issue_number = session["issue_number"]
@@ -308,12 +311,21 @@ def _fetch_missing_issue(
         issue_number,
         repo_full_name,
     )
-    issue_manager = IssueManager(repo_url=f"https://github.com/{repo_full_name}")
-    fetched = get_all_cached_issues(
-        RepoIdentifier.from_full_name(repo_full_name),
-        issue_manager=issue_manager,
-        additional_issues=[issue_number],
-    )
+    # The manager is built inside the try: a constructor error (e.g. a missing
+    # token) is a failed fetch, not a failed restart preparation.
+    try:
+        issue_manager = IssueManager(repo_url=f"https://github.com/{repo_full_name}")
+        fetched = get_all_cached_issues(
+            RepoIdentifier.from_full_name(repo_full_name),
+            issue_manager=issue_manager,
+            additional_issues=[issue_number],
+        )
+    except Exception as e:  # pylint: disable=broad-exception-caught  # any fetch error skips the session
+        raise_if_rate_limited(e)
+        logger.warning(
+            "Failed to fetch issue #%d, skipping restart: %s", issue_number, e
+        )
+        return None
     fetched_dict: dict[int, IssueData] = {i["number"]: i for i in fetched}
     run.cached_issues_by_repo[repo_full_name] = fetched_dict
     if issue_number not in fetched_dict:
@@ -377,8 +389,8 @@ def _prepare_restart(session: VSCodeClaudeSession, run: _RestartRun) -> str | No
     """Prepare the session folder for the relaunch.
 
     Checks the repo and the issue, stores a changed status, prepares the
-    branch and rewrites the session files. An unexpected error is logged and
-    the preparation ends without a skip reason.
+    branch and rewrites the session files. An unexpected error skips the
+    session with a reason naming the failed step; a rate limit is re-raised.
 
     Returns:
         The skip reason, or None when the window can be launched.
@@ -393,14 +405,19 @@ def _prepare_restart(session: VSCodeClaudeSession, run: _RestartRun) -> str | No
         )
         return f"repo {repo_full_name} not in config"
 
+    step = "restart preparation failed"
     try:
         checked = _restart_issue(session, run)
         if isinstance(checked, str):
             return checked
         issue, current_status = checked
 
-        # The status is stored before the branch check, so the session shows
-        # the issue's current status also when the branch check skips it.
+        # The status is stored before the branch check, so a failed reopen
+        # does not leave the session with a stale status (the next cleanup
+        # could delete the folder). This matters mainly for the user-requested
+        # reopen; in a normal cycle a changed status already leads to deletion.
+        # A False return (session no longer stored) stays ignored here.
+        step = "status update failed"
         if current_status != session["status"]:
             update_session_status(session["folder"], current_status)
             logger.debug(
@@ -410,6 +427,7 @@ def _prepare_restart(session: VSCodeClaudeSession, run: _RestartRun) -> str | No
                 current_status,
             )
 
+        step = "branch check failed"
         branch_result = _prepare_restart_branch(
             folder_path=Path(session["folder"]),
             current_status=current_status,
@@ -424,12 +442,12 @@ def _prepare_restart(session: VSCodeClaudeSession, run: _RestartRun) -> str | No
             )
             return f"branch check: {branch_result.skip_reason}"
 
+        step = "session files not updated"
         regenerate_session_files(session, issue)
-    except Exception as e:  # pylint: disable=broad-exception-caught  # TODO: narrow exception type
+    except Exception as e:  # pylint: disable=broad-exception-caught  # any step error skips the session
         raise_if_rate_limited(e)
-        logger.warning(
-            "Failed to regenerate files for issue #%d: %s", issue_number, str(e)
-        )
+        logger.warning("Skipping restart for issue #%d: %s: %s", issue_number, step, e)
+        return f"{step}: {e}"
     return None
 
 
@@ -452,19 +470,37 @@ def launch_session_window(session: VSCodeClaudeSession) -> str | None:
 
     try:
         new_pid = launch_vscode(workspace_file, folder_path)
-        update_session_pid(
-            session["folder"],
-            new_pid,
-            restarted_at=datetime.now(UTC).isoformat(),
-        )
-    except Exception as e:  # pylint: disable=broad-exception-caught  # TODO: narrow exception type
+    except Exception as e:  # pylint: disable=broad-exception-caught  # any launch error skips the session
         logger.error(
             "Failed to restart session for issue #%d: %s",
             session["issue_number"],
             str(e),
         )
         return f"launch failed: {e}"
+
+    try:
+        update_session_pid(
+            session["folder"],
+            new_pid,
+            restarted_at=datetime.now(UTC).isoformat(),
+        )
+    except Exception as e:  # pylint: disable=broad-exception-caught  # the window is open either way
+        logger.error(
+            "Opened VSCode for issue #%d, but failed to store the session: %s",
+            session["issue_number"],
+            e,
+        )
+        return SESSION_NOT_SAVED
     return None
+
+
+def _stored_session(folder: str) -> VSCodeClaudeSession | None:
+    """Reload one session from the store.
+
+    Returns:
+        The stored session, or None when it is not stored.
+    """
+    return next((s for s in load_sessions()["sessions"] if s["folder"] == folder), None)
 
 
 def _restart_session(session: VSCodeClaudeSession, run: _RestartRun) -> _RestartResult:
@@ -480,16 +516,20 @@ def _restart_session(session: VSCodeClaudeSession, run: _RestartRun) -> _Restart
     # update_session_pid() wrote the PID and its create time atomically;
     # reloading makes the returned dict match the persisted store.
     try:
-        stored = next(
-            s for s in load_sessions()["sessions"] if s["folder"] == session["folder"]
-        )
-    except Exception as e:  # pylint: disable=broad-exception-caught  # TODO: narrow exception type
+        stored = _stored_session(session["folder"])
+    except Exception as e:  # pylint: disable=broad-exception-caught  # the window is open either way
         logger.error(
-            "Failed to restart session for issue #%d: %s",
+            "Opened VSCode for issue #%d, but failed to reload the session: %s",
             session["issue_number"],
-            str(e),
+            e,
         )
-        return _RestartResult(skip_reason=f"launch failed: {e}")
+        return _RestartResult(skip_reason=SESSION_NOT_SAVED)
+    if stored is None:
+        logger.error(
+            "Opened VSCode for issue #%d, but the session is no longer stored",
+            session["issue_number"],
+        )
+        return _RestartResult(skip_reason=SESSION_NOT_SAVED)
 
     logger.debug(
         "Restarted VSCode for issue #%d (PID: %s)",
@@ -543,7 +583,13 @@ def restart_closed_sessions(
             each RESTART candidate skipped after the RESTART check (repo not
             configured, issue fetch failed, issue closed, status needs no
             session, on hold, branch check, workspace file missing, launch
-            error). Not mirrored into ``outcomes``.
+            error). An unexpected error in a preparation step skips the
+            session without a launch: ``status update failed: …``,
+            ``branch check failed: …``, ``session files not updated: …`` or
+            ``restart preparation failed: …``. A window opened whose PID
+            could not be stored or whose session could not be reloaded gets
+            ``window opened, session not saved``. Not mirrored into
+            ``outcomes``.
 
     Before restarting, regenerates all session files with fresh issue data.
 
