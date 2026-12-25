@@ -42,3 +42,17 @@ tasks
 applied
 applied
 applied: step 2's list of unknown cases is the parametrized test in test_assessment_unknown.py, so the new row is also that test's new case. I did not add a separate test.
+
+## Round 3 — 2026-12-25
+
+**Findings**:
+
+NO FINDINGS
+
+**Decisions**:
+
+dismiss
+
+**Changes**:
+
+dismiss
