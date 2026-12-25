@@ -21,6 +21,7 @@ from .definition import FIX_CONFLICT
 from .steps import (
     log_end_line,
     log_merge_state_unknown,
+    log_second_round,
     merge_verdict,
     notify_branch_moved,
     rebase_onto_base,
@@ -32,6 +33,10 @@ logger = logging.getLogger(__name__)
 
 def fix_conflict(run: RunContext) -> int | None:
     """Rebase the checked-out PR branch and judge the PR's merge state.
+
+    When the rebase was ``ok`` but the PR is still ``dirty``, the base branch
+    moved during the run: one second rebase round runs and is judged again.
+    Everything after the verdict uses the last round's outcome.
 
     Args:
         run: The run context.
@@ -49,7 +54,11 @@ def fix_conflict(run: RunContext) -> int | None:
     if branch is None:
         return 1
     outcome = rebase_onto_base(run)
-    state, verdict = merge_verdict(run, branch, outcome)
+    state, verdict = merge_verdict(run, branch, outcome, retry=outcome.ok)
+    if outcome.ok and state == "dirty":
+        log_second_round(run)
+        outcome = rebase_onto_base(run)
+        state, verdict = merge_verdict(run, branch, outcome)
     if verdict:
         raise verdict_abort(verdict, outcome, branch)
     if outcome.reason == "branch_moved":
@@ -71,6 +80,10 @@ def run_fix_conflict_workflow(
 ) -> int:
     """Rebase the current branch and resolve the merge-conflict escalation.
 
+    A PR still ``dirty`` after an ok rebase and push gets one second rebase
+    round (the base branch moved during the run); the verdict follows the
+    last round.
+
     With ``auto_merge``, a resolved conflict hands over to the auto-merge
     helper instead of returning to status-10; its CI poll waits for CI on
     the rebased HEAD before merging.
@@ -85,8 +98,9 @@ def run_fix_conflict_workflow(
 
     Returns:
         0 on status-10: a settled non-dirty state, or "unknown" after a
-        successful rebase. 1 on status-74 ("dirty", no open PR, or "unknown"
-        after a failed rebase; posted with a comment), when the current
+        successful rebase. 1 on status-74 ("dirty" after the last round, no
+        open PR, or "unknown" after a failed rebase; posted with a comment),
+        when the current
         branch cannot be determined, when the status-10
         label could not be applied after one retry, or on a netted
         crash - the Jenkins shell template's watchdog line is a further

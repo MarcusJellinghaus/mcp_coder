@@ -18,6 +18,7 @@ from mcp_coder.workflow_utils.runtime import RunContext
 from mcp_coder.workflows.fix_conflict.definition import FIX_CONFLICT
 from mcp_coder.workflows.fix_conflict.steps import (
     log_end_line,
+    log_second_round,
     merge_verdict,
     verdict_abort,
     verdict_for,
@@ -84,22 +85,41 @@ def test_verdict_for(
 
 
 @pytest.mark.parametrize(
-    ("state", "verdict", "status"),
+    ("state", "retry", "verdict", "status"),
     [
-        ("dirty", "still conflicting", "error"),
-        ("clean", None, "ok"),
+        ("dirty", False, "still conflicting", "error"),
+        ("dirty", True, "still conflicting", "ok"),
+        ("clean", False, None, "ok"),
     ],
 )
 def test_merge_verdict_phase(
-    phase_lines: PhaseLines, state: str, verdict: str | None, status: str
+    phase_lines: PhaseLines,
+    state: str,
+    retry: bool,
+    verdict: str | None,
+    status: str,
 ) -> None:
     with patch(f"{STEPS}.poll_mergeable_state", return_value=state) as poll:
-        assert merge_verdict(_run(), BRANCH, _OK) == (state, verdict)
+        assert merge_verdict(_run(), BRANCH, _OK, retry=retry) == (state, verdict)
 
     poll.assert_called_once_with(PROJECT_DIR, BRANCH)
     selected = [line for line in phase_lines() if line["phase"] == "merge_verdict"]
     assert [line["event"] for line in selected] == ["start", "end"]
     assert selected[1]["status"] == status
+
+
+def test_log_second_round(caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level(OUTPUT)
+
+    log_second_round(_run())
+
+    assert [(r.levelno, r.getMessage()) for r in caplog.records] == [
+        (
+            OUTPUT,
+            "PR still conflicting after the push; the base branch moved during "
+            "the run - starting a second rebase round",
+        )
+    ]
 
 
 def test_verdict_abort_ok_outcome() -> None:

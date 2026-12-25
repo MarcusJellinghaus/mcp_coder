@@ -72,16 +72,18 @@ def verdict_for(state: str | None, outcome: RebaseOutcome) -> str | None:
 
 
 def merge_verdict(
-    run: RunContext, branch: str, outcome: RebaseOutcome
+    run: RunContext, branch: str, outcome: RebaseOutcome, retry: bool = False
 ) -> tuple[str | None, str | None]:
     """Poll the PR's merge state and judge it, inside the ``merge_verdict`` phase.
 
-    The phase ends with ``error`` when there is a verdict.
+    The phase ends with ``error`` when a verdict remains and no retry
+    follows, so a successful second round shows no failed phase.
 
     Args:
         run: The run context.
         branch: The PR's head branch.
         outcome: The rebase outcome.
+        retry: A ``dirty`` state is followed by a second rebase round.
 
     Returns:
         The settled ``mergeable_state`` (``None`` when no open PR exists) and
@@ -90,9 +92,25 @@ def merge_verdict(
     with log_phase("merge_verdict") as phase:
         state = poll_mergeable_state(run.project_dir, branch)
         verdict = verdict_for(state, outcome)
-        if verdict:
+        if verdict and not (retry and state == "dirty"):
             phase.fail()
     return state, verdict
+
+
+def log_second_round(run: RunContext) -> None:
+    """Log that the PR is still conflicting after an ok rebase and push.
+
+    The base branch moved during the run; a second rebase round follows.
+
+    Args:
+        run: The run context (unused).
+    """
+    del run
+    logger.log(
+        OUTPUT,
+        "PR still conflicting after the push; the base branch moved during "
+        "the run - starting a second rebase round",
+    )
 
 
 def verdict_abort(verdict: str, outcome: RebaseOutcome, branch: str) -> WorkflowAbort:

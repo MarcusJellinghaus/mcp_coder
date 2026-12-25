@@ -9,6 +9,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from mcp_coder.utils.log_utils import OUTPUT
 from mcp_coder.workflow_steps.rebase import (
     BRANCH_MOVED_NEXT_STEP,
     BRANCH_MOVED_REASON,
@@ -29,6 +30,10 @@ BRANCH_NAME = "123-fix-something"
 PROVIDER = "claude"
 _OK_OUTCOME = RebaseOutcome("ok", "main", "abc1234")
 _BRANCH_MOVED_OUTCOME = RebaseOutcome("branch_moved", "main", "abc1234")
+_SECOND_ROUND = (
+    "PR still conflicting after the push; the base branch moved during the run "
+    "- starting a second rebase round"
+)
 
 
 @dataclass
@@ -45,19 +50,24 @@ def _patched(
     mergeable_states: list[list[dict[str, Any]]],
     outcome: RebaseOutcome = _OK_OUTCOME,
     branch: str | None = BRANCH_NAME,
+    outcomes: list[RebaseOutcome] | None = None,
 ) -> Iterator[_Mocks]:
     """Patch every external dependency used by run_fix_conflict_workflow.
 
     ``mergeable_states`` is the sequence of ``find_pull_request_by_head``
-    return values, one per poll attempt. ``outcome`` is the rebase attempt's
-    return value. ``handle`` receives both deliberate failures (category
+    return values, one per poll attempt. ``outcome`` is every rebase round's
+    return value; ``outcomes``, when given, is one value per round instead.
+    ``handle`` receives both deliberate failures (category
     ``pr_merge_conflict``) and crashes (``merge_conflict_failed``).
     """
     pr_manager = MagicMock()
     pr_manager.find_pull_request_by_head.side_effect = mergeable_states
+    rebase_kwargs: dict[str, Any] = (
+        {"side_effect": outcomes} if outcomes is not None else {"return_value": outcome}
+    )
     with (
         patch(BRANCH_LOOKUP, return_value=branch),
-        patch(f"{STEPS}.rebase_with_llm_fallback", return_value=outcome) as rebase,
+        patch(f"{STEPS}.rebase_with_llm_fallback", **rebase_kwargs) as rebase,
         patch(f"{_REBASE_MODULE}.PullRequestManager", return_value=pr_manager),
         patch(_HANDLE_FAILURE) as handle,
         patch(APPLY_FINAL_LABEL, return_value=0) as label,
@@ -286,6 +296,93 @@ def test_settled_or_self_healing_outcomes_go_to_pr_created(
     )
     mocks.handle.assert_not_called()
     assert mocks.sleep.call_count == expected_sleeps
+
+
+def _second_round_lines(caplog: pytest.LogCaptureFixture) -> list[str]:
+    return [r.getMessage() for r in caplog.records if r.getMessage() == _SECOND_ROUND]
+
+
+def test_dirty_after_ok_rebase_retries_once_and_resolves(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(OUTPUT)
+    second = RebaseOutcome("ok", "main", "def5678")
+    with _patched(
+        [[{"mergeable_state": "dirty"}], [{"mergeable_state": "clean"}]],
+        outcomes=[_OK_OUTCOME, second],
+    ) as mocks:
+        result = run_fix_conflict_workflow(PROJECT_DIR, PROVIDER)
+
+    assert result == 0
+    assert mocks.rebase.call_count == 2
+    mocks.label.assert_called_once_with(
+        PROJECT_DIR, "fixing_merge_conflict", "pr_created"
+    )
+    mocks.handle.assert_not_called()
+    assert _second_round_lines(caplog) == [_SECOND_ROUND]
+
+
+def test_dirty_after_both_rounds_goes_to_pr_merge_conflict(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(OUTPUT)
+    with _patched([[{"mergeable_state": "dirty"}]] * 3) as mocks:
+        result = run_fix_conflict_workflow(PROJECT_DIR, PROVIDER)
+
+    assert result == 1
+    assert mocks.rebase.call_count == 2
+    mocks.handle.assert_called_once()
+    failure = mocks.handle.call_args[0][0]
+    assert failure.category == "pr_merge_conflict"
+    assert failure.message == "still conflicting"
+    mocks.label.assert_not_called()
+    assert _second_round_lines(caplog) == [_SECOND_ROUND]
+
+
+def test_clean_after_ok_rebase_has_no_second_round(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(OUTPUT)
+    with _patched([[{"mergeable_state": "clean"}]]) as mocks:
+        result = run_fix_conflict_workflow(PROJECT_DIR, PROVIDER)
+
+    assert result == 0
+    mocks.rebase.assert_called_once()
+    assert not _second_round_lines(caplog)
+
+
+def test_dirty_after_not_ok_rebase_has_no_second_round(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(OUTPUT)
+    with _patched(
+        [[{"mergeable_state": "dirty"}]],
+        RebaseOutcome("conflict", "main", "abc1234", ("a.py",)),
+    ) as mocks:
+        result = run_fix_conflict_workflow(PROJECT_DIR, PROVIDER)
+
+    assert result == 1
+    mocks.rebase.assert_called_once()
+    assert not _second_round_lines(caplog)
+
+
+def test_auto_merge_after_successful_retry_runs_once() -> None:
+    with (
+        _patched(
+            [[{"mergeable_state": "dirty"}], [{"mergeable_state": "clean"}]]
+        ) as mocks,
+        patch(f"{MERGE_FINISH}.resolve_merge_issue_number", return_value=123),
+        patch(f"{MERGE_FINISH}.run_auto_merge") as mock_merge,
+        patch(f"{MERGE_FINISH}.finish_auto_merge", return_value=0) as mock_finish,
+    ):
+        result = run_fix_conflict_workflow(PROJECT_DIR, PROVIDER, auto_merge=True)
+
+    assert result == 0
+    assert mocks.rebase.call_count == 2
+    mock_merge.assert_called_once_with(PROJECT_DIR, BRANCH_NAME)
+    mock_finish.assert_called_once()
+    mocks.label.assert_not_called()
+    mocks.handle.assert_not_called()
 
 
 @pytest.mark.parametrize("finish_code", [0, 1])

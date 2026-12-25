@@ -32,12 +32,16 @@ def _assert_one_pair(lines: list[dict[str, str]], phase: str, status: str) -> No
     assert selected[1]["status"] == status
 
 
-def _run(state: str) -> int:
-    """Run the workflow with the rebase ok and the mergeable state fixed."""
+def _run(*states: str) -> int:
+    """Run the workflow with the rebase ok; one mergeable state per round.
+
+    A single state is returned on every poll.
+    """
+    poll = {"return_value": states[0]} if len(states) == 1 else {"side_effect": states}
     with (
         patch(BRANCH_LOOKUP, return_value=BRANCH_NAME),
         patch(f"{STEPS}.rebase_with_llm_fallback", return_value=_OK_OUTCOME),
-        patch(f"{STEPS}.poll_mergeable_state", return_value=state),
+        patch(f"{STEPS}.poll_mergeable_state", **poll),
         patch(APPLY_FINAL_LABEL, return_value=0),
         patch(HANDLE_FAILURE),
         patch(_BRANCH_HEAD, return_value=(BRANCH_NAME, "abc1234")),
@@ -45,13 +49,31 @@ def _run(state: str) -> int:
         return run_fix_conflict_workflow(PROJECT_DIR, PROVIDER)
 
 
+def _verdict_statuses(lines: list[dict[str, str]]) -> list[str]:
+    """Return the end status of each merge_verdict phase, in order."""
+    selected = _of(lines, "merge_verdict")
+    assert [line["event"] for line in selected] == ["start", "end"] * (
+        len(selected) // 2
+    )
+    return [line["status"] for line in selected if line["event"] == "end"]
+
+
 def test_dirty_state_logs_merge_verdict_error(phase_lines: PhaseLines) -> None:
-    """A still-conflicting PR logs merge_verdict error and returns 1."""
+    """A PR still conflicting after both rounds: first verdict ok, second error."""
     assert _run("dirty") == 1
 
     lines = phase_lines()
     _assert_one_pair(lines, "branch_lookup", "ok")
-    _assert_one_pair(lines, "merge_verdict", "error")
+    assert _verdict_statuses(lines) == ["ok", "error"]
+
+
+def test_dirty_then_clean_logs_no_error_phase(phase_lines: PhaseLines) -> None:
+    """A successful second round shows no failed phase."""
+    assert _run("dirty", "clean") == 0
+
+    lines = phase_lines()
+    assert _verdict_statuses(lines) == ["ok", "ok"]
+    assert not [line for line in lines if line.get("status") == "error"]
 
 
 def test_clean_state_logs_merge_verdict_ok(phase_lines: PhaseLines) -> None:
