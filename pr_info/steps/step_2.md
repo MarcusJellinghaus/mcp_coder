@@ -59,7 +59,10 @@ path is not a warning).
   local + `--use-sync`.
 - Help texts:
   - `--extras`: default is the declared `[tool.mcp-coder.install] extras`, else `dev`; with
-    `--source local --use-sync`, `dev` only when the project defines it (else plain `uv sync`).
+    `--source local --use-sync`, `dev` is still requested when the project defines it
+    (statically or as a dynamic `optional-dependencies` extra), is a uv workspace root, or is
+    packaged without a `[project]` table; plain `uv sync` only when the project is known not to
+    define `dev`.
   - `--use-sync`: `uv venv` + `uv sync [--extra <extras>]` + GitHub overrides + editable
     `uv pip install -e . --no-deps`, skipped when the project is not a package.
 - `_runner.py` module docstring: same sequence wording as the `--use-sync` help.

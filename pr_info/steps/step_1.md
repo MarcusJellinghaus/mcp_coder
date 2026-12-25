@@ -67,12 +67,13 @@ editable = "skip" if uv.get("package") is False else ("required" if "build-syste
 | no pyproject.toml | `("dev", "required")` |
 | `[project]` + `[build-system]`, extras `{test}` | `("none", "required")` |
 | `[project]`, extras `{Dev}`, no build-system | `("dev", "try")` |
-| `[project]`, `dynamic = ["optional-dependencies"]` | `("dev", …)` |
+| `[project]`, `dynamic = ["optional-dependencies"]`, no build-system | `("dev", "try")` |
+| `[project]` + `[build-system]`, `dynamic = ["optional-dependencies"]` | `("dev", "required")` |
 | tool settings only / `[dependency-groups]` only | `("none", "skip")` |
 | `[tool.uv.workspace]`, no `[project]` | `("dev", "skip")` |
 | `[build-system]` only, `[tool.poetry]`, `setup.py`, `setup.cfg` with `[metadata]` | `("dev_fails", "required")` |
 | `setup.cfg` with only `[flake8]` | `("none", "skip")` |
-| `[tool.uv] package = false` with `[project]` + `[build-system]` | `(…, "skip")` |
+| `[tool.uv] package = false` with `[project]` + `[build-system]`, extras `{test}` | `("none", "skip")` |
 
 ## TESTS
 
