@@ -163,10 +163,10 @@ def reopen_closed_session(
         return ReopenResult(True, dirty_reopen_message(assessment.dirty_reason))
     if assessment.decision.action != SessionAction.RESTART:
         return ReopenResult(False, assessment.decision.reason)
-    skips: dict[str, str] = {}
-    restarted = restart_closed_sessions(
-        {folder: assessment}, cached_issues_by_repo, skip_reasons=skips
-    )
-    if restarted:
+    results = restart_closed_sessions({folder: assessment}, cached_issues_by_repo)
+    result = next(iter(results), None)
+    if result is not None and result.session is not None:
         return ReopenResult(True, f"reopened session for #{issue_number}")
-    return ReopenResult(False, skips.get(folder, "not reopened — see hub.log"))
+    return ReopenResult(
+        False, result.skip_reason if result else "not reopened — see hub.log"
+    )

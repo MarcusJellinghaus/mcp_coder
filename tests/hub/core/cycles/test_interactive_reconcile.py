@@ -26,6 +26,7 @@ from mcp_coder.hub.core.model import Fact, HubSnapshot, RepoName, RepoState
 from mcp_coder.hub.core.options import HubOptions
 from mcp_coder.hub.core.settings import Settings
 from mcp_coder.mcp_workspace_github import GitHubRateLimitError
+from mcp_coder.workflows.vscodeclaude.session_restart import RestartResult
 from mcp_coder.workflows.vscodeclaude.types import (
     LaunchCycleResult,
     LaunchOutcome,
@@ -86,6 +87,7 @@ class Fakes:  # pylint: disable=too-many-instance-attributes
         self.max_sessions = 3
         self.cleanup_kind: str | None = "deleted"
         self.restart_reason: str | None = None  # None: restart succeeds
+        self.restart_empty = False  # True: restart returns no result
         self.start_ok = True
         self.raises: dict[str, Exception] = {}
         self.assess_calls: list[tuple[list[str], Locks]] = []
@@ -139,25 +141,20 @@ class Fakes:  # pylint: disable=too-many-instance-attributes
         self,
         assessments: dict[str, SessionAssessment],
         cache: Any,
-        **kwargs: Any,
-    ) -> list[VSCodeClaudeSession]:
+    ) -> list[RestartResult]:
         self.restart_calls.append((list(assessments), _locks()))
         if "restart" in self.raises:
             raise self.raises["restart"]
+        if self.restart_empty:
+            return []
+        results: list[RestartResult] = []
         for folder in assessments:
             session = next(s for s in self.store if s["folder"] == folder)
             if self.restart_reason is None:
-                kwargs["restarted"].append(session)
-                record_outcome(
-                    kwargs["outcomes"],
-                    session["repo"],
-                    session["issue_number"],
-                    "restarted",
-                    "",
-                )
+                results.append(RestartResult(folder, session=session))
             else:
-                kwargs["skip_reasons"][folder] = self.restart_reason
-        return list(kwargs["restarted"])
+                results.append(RestartResult(folder, skip_reason=self.restart_reason))
+        return results
 
     def process_eligible_issues(self, **kwargs: Any) -> list[VSCodeClaudeSession]:
         self.start_calls.append((kwargs, _locks()))
@@ -436,6 +433,31 @@ def test_restart_skip_reason_records_skipped_and_backs_off(fakes: Fakes) -> None
     fakes.clock = NOW + BACKOFF_BASE
     cycle.run(_ctx(_snapshot([_row(1, SessionAction.RESTART)])))
     assert len(fakes.restart_calls) == 2
+
+
+def test_restart_success_records_one_restarted_outcome(fakes: Fakes) -> None:
+    fakes.add_session(1, SessionAction.RESTART)
+
+    result = fakes.cycle().run(_ctx(_snapshot([_row(1, SessionAction.RESTART)])))
+
+    (outcome,) = _outcomes(result, 1)
+    assert (outcome.kind, outcome.reason) == ("restarted", fakes.store[0]["status"])
+
+
+def test_restart_without_result_records_not_restarted_and_backs_off(
+    fakes: Fakes,
+) -> None:
+    fakes.restart_empty = True
+    fakes.add_session(1, SessionAction.RESTART)
+    cycle = fakes.cycle()
+    result = cycle.run(_ctx(_snapshot([_row(1, SessionAction.RESTART)])))
+
+    (outcome,) = _outcomes(result, 1)
+    assert (outcome.kind, outcome.reason) == ("skipped", "not restarted")
+
+    fakes.clock = NOW + BACKOFF_BASE - timedelta(seconds=1)
+    cycle.run(_ctx(_snapshot([_row(1, SessionAction.RESTART)])))
+    assert len(fakes.restart_calls) == 1  # failed: backed off until retry_at
 
 
 def test_rate_limit_in_an_operation_stops_the_batch(fakes: Fakes) -> None:

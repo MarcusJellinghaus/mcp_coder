@@ -1,6 +1,7 @@
 """Session restart and recovery operations for VSCodeClaude workflow."""
 
 import logging
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -47,7 +48,9 @@ class BranchPrepResult(NamedTuple):
 
 
 __all__ = [
+    "RestartResult",
     "launch_session_window",
+    "record_restarted",
     "restart_closed_sessions",
 ]
 
@@ -79,11 +82,31 @@ class _RestartRun:
         return cache
 
 
-class _RestartResult(NamedTuple):
-    """Result of restarting one session."""
+class RestartResult(NamedTuple):
+    """Result of one session restart_closed_sessions tried."""
 
-    session: VSCodeClaudeSession | None = None  # reloaded from the store
-    skip_reason: str = ""
+    folder: str
+    session: VSCodeClaudeSession | None = None  # reloaded from the store when restarted
+    skip_reason: str = ""  # set when skipped
+
+
+def record_restarted(
+    outcomes: list[LaunchOutcome] | None, results: Iterable[RestartResult]
+) -> None:
+    """Record one ``restarted`` outcome per restarted result (reason: its status).
+
+    Skipped results record nothing; ``None`` records nothing.
+    """
+    for result in results:
+        if result.session is None:
+            continue
+        record_outcome(
+            outcomes,
+            result.session["repo"],
+            result.session["issue_number"],
+            "restarted",
+            result.session["status"],
+        )
 
 
 def _prepare_restart_branch(
@@ -295,15 +318,16 @@ def _stored_session(folder: str) -> VSCodeClaudeSession | None:
     return next((s for s in load_sessions()["sessions"] if s["folder"] == folder), None)
 
 
-def _restart_session(session: VSCodeClaudeSession, run: _RestartRun) -> _RestartResult:
+def _restart_session(session: VSCodeClaudeSession, run: _RestartRun) -> RestartResult:
     """Prepare, launch and reload one session.
 
     Returns:
         The restarted session as stored, or the skip reason.
     """
+    folder = session["folder"]
     reason = _prepare_restart(session, run) or launch_session_window(session)
     if reason:
-        return _RestartResult(skip_reason=reason)
+        return RestartResult(folder, skip_reason=reason)
 
     # update_session_pid() wrote the PID and its create time atomically;
     # reloading makes the returned dict match the persisted store.
@@ -315,29 +339,27 @@ def _restart_session(session: VSCodeClaudeSession, run: _RestartRun) -> _Restart
             session["issue_number"],
             e,
         )
-        return _RestartResult(skip_reason=SESSION_NOT_SAVED)
+        return RestartResult(folder, skip_reason=SESSION_NOT_SAVED)
     if stored is None:
         logger.error(
             "Opened VSCode for issue #%d, but the session is no longer stored",
             session["issue_number"],
         )
-        return _RestartResult(skip_reason=SESSION_NOT_SAVED)
+        return RestartResult(folder, skip_reason=SESSION_NOT_SAVED)
 
     logger.debug(
         "Restarted VSCode for issue #%d (PID: %s)",
         session["issue_number"],
         stored.get("vscode_pid"),
     )
-    return _RestartResult(session=stored)
+    return RestartResult(folder, session=stored)
 
 
 def restart_closed_sessions(
     assessments: dict[str, SessionAssessment],
     cached_issues_by_repo: dict[str, dict[int, IssueData]],
-    restarted: list[VSCodeClaudeSession] | None = None,
-    outcomes: list[LaunchOutcome] | None = None,
-    skip_reasons: dict[str, str] | None = None,
-) -> list[VSCodeClaudeSession]:
+    results: list[RestartResult] | None = None,
+) -> list[RestartResult]:
     """Restart sessions where VSCode was closed.
 
     Restart is the 4th consumer of the assessment pipeline: it reads each
@@ -364,37 +386,33 @@ def restart_closed_sessions(
             run by ``build_assessments``.
         cached_issues_by_repo: Issues by repo full name, then issue number.
             Read only: restart never fetches issues and never writes to it.
-        restarted: Optional list that relaunched sessions are appended to as
-            they restart, so the caller keeps them when a rate limit raises
-            ``GitHubRateLimitError`` partway through.
-        outcomes: Optional caller-owned sink; gets one ``restarted`` outcome
-            per relaunch.
-        skip_reasons: Optional caller-owned sink; gets ``folder -> reason`` for
-            each RESTART candidate skipped after the RESTART check (repo not
-            in config, ``issue data missing``, branch check, workspace file
-            missing, launch error). An unexpected error in a preparation step
-            skips the session without a launch: ``status update failed: …``,
-            ``branch check failed: …`` or ``session files not updated: …``.
-            A window opened whose PID could not be stored or whose session
-            could not be reloaded gets ``window opened, session not saved``.
-            Not mirrored into ``outcomes``.
+        results: Optional caller-owned list. One :class:`RestartResult` is
+            added per RESTART candidate as each session is tried, restarted
+            (``session`` set) or skipped (``skip_reason`` set), so the caller
+            keeps them when a rate limit raises ``GitHubRateLimitError``
+            partway through. Skip reasons: repo not in config, ``issue data
+            missing``, branch check, workspace file missing, launch error. An
+            unexpected error in a preparation step skips the session without
+            a launch: ``status update failed: …``, ``branch check failed: …``
+            or ``session files not updated: …``. A window opened whose PID
+            could not be stored or whose session could not be reloaded gets
+            ``window opened, session not saved``. Zombies, holds and other
+            non-restart decisions add no result.
 
     Before restarting, regenerates the session files from the cached issue.
 
     Returns:
-        List of restarted sessions (``restarted`` itself when given)
+        ``results`` itself when given, else a new list.
     """
-    if restarted is None:
-        restarted = []
-    if skip_reasons is None:
-        skip_reasons = {}
+    if results is None:
+        results = []
 
     store = load_sessions()
 
     # Early return if no sessions
     if not store["sessions"]:
         logger.debug("No sessions to restart")
-        return restarted
+        return results
 
     # Configured repos are read fresh on each run
     configured_repos = _get_configured_repos()
@@ -407,20 +425,9 @@ def restart_closed_sessions(
             folder = session["folder"]
             if _skip_non_restart(session, assessments.get(folder)):
                 continue
-            result = _restart_session(session, run)
-            if result.session is None:
-                skip_reasons[folder] = result.skip_reason
-                continue
-            restarted.append(result.session)
-            record_outcome(
-                outcomes,
-                result.session["repo"],
-                result.session["issue_number"],
-                "restarted",
-                result.session["status"],
-            )
+            results.append(_restart_session(session, run))
     finally:
         for cache in run.branch_caches.values():
             cache.save()
 
-    return restarted
+    return results

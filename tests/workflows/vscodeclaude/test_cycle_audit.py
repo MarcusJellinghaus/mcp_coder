@@ -16,6 +16,7 @@ import pytest
 from mcp_coder.workflows.vscodeclaude import cleanup as cleanup_module
 from mcp_coder.workflows.vscodeclaude.assessment_layers import assess_session
 from mcp_coder.workflows.vscodeclaude.cycle import run_launch_cycle
+from mcp_coder.workflows.vscodeclaude.session_restart import RestartResult
 from mcp_coder.workflows.vscodeclaude.types import (
     LaunchOutcome,
     SessionAction,
@@ -208,7 +209,9 @@ class TestRestartedNotStamped:
         cycle.assessments = {"C:/w/a": _assess("C:/w/a", active=False)}
 
         def restart(**kwargs: Any) -> None:
-            kwargs["restarted"].append(copy.deepcopy(session))
+            kwargs["results"].append(
+                RestartResult("C:/w/a", session=copy.deepcopy(session))
+            )
 
         cycle.restart_closed_sessions.side_effect = restart
 

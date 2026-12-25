@@ -20,7 +20,11 @@ from .config import repo_full_name_from_url
 from .eligible_launch import process_eligible_issues
 from .issue_cache import build_cached_issues_by_repo
 from .issues import build_eligible_issues_with_branch_check, find_untrusted_launch_keys
-from .session_restart import restart_closed_sessions
+from .session_restart import (
+    RestartResult,
+    record_restarted,
+    restart_closed_sessions,
+)
 from .sessions import load_sessions
 from .types import (
     LaunchCycleResult,
@@ -41,6 +45,36 @@ def rate_limit_or_raise(exc: Exception) -> GitHubRateLimitError:
     if rate_limit is None:
         raise exc
     return rate_limit
+
+
+def _restart_phase(
+    assessments: dict[str, SessionAssessment],
+    cache: dict[str, dict[int, IssueData]],
+    outcomes: list[LaunchOutcome] | None,
+    skip_reasons: dict[str, str] | None,
+) -> tuple[list[VSCodeClaudeSession], Exception | None]:
+    """Run restart; record outcomes and skip reasons even when it raises.
+
+    Reads its own ``results`` list, not restart's return value, so the
+    sessions tried before an error are kept.
+
+    Returns:
+        The restarted sessions, and the error restart raised or None.
+    """
+    results: list[RestartResult] = []
+    error: Exception | None = None
+    try:
+        restart_closed_sessions(
+            assessments=assessments, cached_issues_by_repo=cache, results=results
+        )
+    except Exception as exc:  # pylint: disable=broad-exception-caught  # the caller decides via rate_limit_or_raise
+        error = exc
+    record_restarted(outcomes, results)
+    if skip_reasons is not None:
+        skip_reasons.update(
+            {r.folder: r.skip_reason for r in results if r.session is None}
+        )
+    return [r.session for r in results if r.session is not None], error
 
 
 def run_launch_cycle(
@@ -68,6 +102,7 @@ def run_launch_cycle(
         vscodeclaude_config: VSCodeClaude config.
         max_sessions: Session capacity.
         cleanup: Delete stale folders (otherwise a dry run lists them).
+            The records of missing folders are removed either way.
         repo_filter: Only launch for this repository name, if given.
         skip_github_install: Skip the GitHub install in launched sessions.
         cached_issues_by_repo: Issue cache owned by the caller. When given,
@@ -95,10 +130,9 @@ def run_launch_cycle(
             casefolded: their sessions are not restarted and the issues are
             not launched. Assessment, cleanup, apply and the capacity count
             still cover them.
-        restart_skip_reasons: Optional caller-owned sink, passed to
-            ``restart_closed_sessions`` as ``skip_reasons``: ``folder ->
-            reason`` for each RESTART candidate it tried and did not restart.
-            ``None`` passes nothing.
+        restart_skip_reasons: Optional caller-owned sink, filled from the
+            restart results: ``folder -> reason`` for each session restart
+            tried and skipped. ``None`` records nothing.
 
     Returns:
         The cycle's data; the summary lines are already logged.
@@ -131,9 +165,9 @@ def run_launch_cycle(
     # Build cached issues for all repos (used for staleness checks)
     # Pass sessions so closed session issues are included (mirrors status command)
     # Build the full assessment for every session once at command entry
-    # (read-only: snapshot taken once, no disk writes here). Cleanup now
-    # consumes the assessments directly; restart still reads the legacy
-    # active_set shape, so project the verdicts onto it until it is migrated.
+    # (read-only: snapshot taken once, no disk writes here). Cleanup and
+    # restart consume the assessments directly; the active_set projection
+    # below serves only the launch-capacity message.
     cache: dict[str, dict[int, IssueData]]
     try:
         if cached_issues_by_repo is not None:
@@ -152,7 +186,8 @@ def run_launch_cycle(
     }
 
     # Step 1: Handle cleanup (BEFORE restart)
-    # - Always runs: dry_run=True shows what would be cleaned, dry_run=False actually deletes
+    # - Always runs: a dry run (dry_run=True) lists stale folders and removes
+    #   the records of missing folders; dry_run=False also deletes stale folders
     # - This ensures users always see what's cleanable
     # exclude_repos only when non-empty, so the CLI call shape is unchanged.
     cleanup_kwargs: dict[str, Any] = {"exclude_repos": exclude} if exclude else {}
@@ -192,26 +227,17 @@ def run_launch_cycle(
             and folder not in skipped_folders
         }
 
-    # Step 2: Restart closed sessions (pass cache for staleness checks).
-    # Restart now consumes the prebuilt assessments directly (verdict +
-    # decision); the active_set shim survives only for the launch-capacity
-    # message and the not-yet-migrated status table (Step 8).
-    # Filled as sessions relaunch, so a rate limit partway keeps them.
+    # Step 2: Restart closed sessions (the cache supplies each session's issue
+    # for the branch check and the regenerated session files). Restart
+    # consumes the prebuilt assessments directly (verdict + decision).
     restarted: list[VSCodeClaudeSession] = []
-    restart_kwargs: dict[str, Any] = dict(sink_kwargs)
-    if restart_skip_reasons is not None:
-        restart_kwargs["skip_reasons"] = restart_skip_reasons
     if rate_limited is None:
-        try:
-            restart_closed_sessions(
-                assessments=restart_assessments,
-                cached_issues_by_repo=cache,
-                restarted=restarted,
-                **restart_kwargs,
-            )
-        except Exception as exc:  # pylint: disable=broad-exception-caught
-            rate_limited = rate_limit_or_raise(exc)
-            rate_limit_cause = exc
+        restarted, error = _restart_phase(
+            restart_assessments, cache, outcomes, restart_skip_reasons
+        )
+        if error is not None:
+            rate_limited = rate_limit_or_raise(error)
+            rate_limit_cause = error
     for session in restarted:
         repo_short = session["repo"].split("/")[-1]
         logger.log(

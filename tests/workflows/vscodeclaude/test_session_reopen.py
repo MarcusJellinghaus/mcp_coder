@@ -17,6 +17,7 @@ from mcp_coder.workflows.vscodeclaude.session_reopen import (
     reopen_copy,
     reopen_refusal,
 )
+from mcp_coder.workflows.vscodeclaude.session_restart import RestartResult
 from mcp_coder.workflows.vscodeclaude.sessions import load_sessions
 from mcp_coder.workflows.vscodeclaude.types import (
     Decision,
@@ -24,7 +25,6 @@ from mcp_coder.workflows.vscodeclaude.types import (
     IssueState,
     SessionAction,
     SessionAssessment,
-    VSCodeClaudeSession,
 )
 from tests.github_factories import make_issue_data
 from tests.workflows.vscodeclaude.conftest import make_assessment, make_session_at
@@ -247,15 +247,13 @@ class _FakeReopen:
         self,
         assessments: dict[str, SessionAssessment],
         cached: dict[str, dict[int, IssueData]],
-        *,
-        skip_reasons: dict[str, str],
-    ) -> list[VSCodeClaudeSession]:
+    ) -> list[RestartResult]:
         self.restart_calls.append((assessments, cached))
         (folder,) = assessments
         if self.restarts:
-            return [make_session_at(folder)]
+            return [RestartResult(folder, session=make_session_at(folder))]
         if self.skip_reason is not None:
-            skip_reasons[folder] = self.skip_reason
+            return [RestartResult(folder, skip_reason=self.skip_reason)]
         return []
 
     def launch(self, *args: Any) -> int:

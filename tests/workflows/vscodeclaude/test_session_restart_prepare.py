@@ -21,10 +21,10 @@ from mcp_coder.mcp_workspace_github import (
 )
 from mcp_coder.workflows.vscodeclaude.session_restart import (
     BranchPrepResult,
+    RestartResult,
     restart_closed_sessions,
 )
 from mcp_coder.workflows.vscodeclaude.sessions import load_sessions, remove_session
-from mcp_coder.workflows.vscodeclaude.types import LaunchOutcome, VSCodeClaudeSession
 from tests.github_factories import make_issue_data
 from tests.workflows.vscodeclaude.conftest import make_assessment, patch_branch_cache
 
@@ -178,15 +178,11 @@ def test_preparation_failure_skips_without_launch(
     env = _setup(tmp_path, monkeypatch)
     _install(monkeypatch, env, target, RuntimeError("boom"))
     folder = env.folders[0]
-    skips: dict[str, str] = {}
 
     with caplog.at_level(logging.WARNING):
-        result = restart_closed_sessions(
-            {folder: make_assessment(folder)}, env.cached, skip_reasons=skips
-        )
+        result = restart_closed_sessions({folder: make_assessment(folder)}, env.cached)
 
-    assert result == []
-    assert skips == {folder: reason}
+    assert result == [RestartResult(folder, skip_reason=reason)]
     env.launch.assert_not_called()
     assert any(
         r.levelno == logging.WARNING and log_text in r.getMessage()
@@ -210,16 +206,18 @@ def test_rate_limit_in_each_preparation_step_propagates(
     del reason, log_text
     env = _setup(tmp_path, monkeypatch, (("owner/a", 100), ("owner/b", 101)))
     _install(monkeypatch, env, target, [normal(env), _rate_limit()])
-    restarted: list[VSCodeClaudeSession] = []
+    results: list[RestartResult] = []
 
     with pytest.raises(GitHubRateLimitError):
         restart_closed_sessions(
             {f: make_assessment(f) for f in env.folders},
             env.cached,
-            restarted=restarted,
+            results=results,
         )
 
-    assert [s["issue_number"] for s in restarted] == [100]
+    assert [r.folder for r in results] == [env.folders[0]]
+    assert results[0].session is not None
+    assert results[0].session["issue_number"] == 100
     env.launch.assert_called_once()
     assert env.cache.save.call_count == saves
 
@@ -230,13 +228,10 @@ def test_status_is_stored_before_the_branch_check(
     """A skipped branch check leaves the issue's status in the store."""
     env = _setup(tmp_path, monkeypatch, branch=BranchPrepResult(False, "Dirty", None))
     folder = env.folders[0]
-    skips: dict[str, str] = {}
 
-    restart_closed_sessions(
-        {folder: make_assessment(folder)}, env.cached, skip_reasons=skips
-    )
+    result = restart_closed_sessions({folder: make_assessment(folder)}, env.cached)
 
-    assert skips == {folder: "branch check: Dirty"}
+    assert result == [RestartResult(folder, skip_reason="branch check: Dirty")]
     assert load_sessions()["sessions"][0]["status"] == STATUS
 
 
@@ -265,19 +260,11 @@ def test_restart_pid_failure_reports_session_not_saved(
         f"{MODULE}.update_session_pid", Mock(side_effect=OSError("disk full"))
     )
     folder = env.folders[0]
-    skips: dict[str, str] = {}
-    restarted: list[VSCodeClaudeSession] = []
 
-    restart_closed_sessions(
-        {folder: make_assessment(folder)},
-        env.cached,
-        restarted=restarted,
-        skip_reasons=skips,
-    )
+    result = restart_closed_sessions({folder: make_assessment(folder)}, env.cached)
 
-    assert skips == {folder: NOT_SAVED}
+    assert result == [RestartResult(folder, skip_reason=NOT_SAVED)]
     env.launch.assert_called_once()
-    assert restarted == []
 
 
 def _remove_on_pid_update(folder: str, *_args: Any, **_kwargs: Any) -> None:
@@ -298,19 +285,8 @@ def test_restart_reload_failure_reports_session_not_saved(
             Mock(side_effect=[load_sessions(), OSError("read failed")]),
         )
     folder = env.folders[0]
-    skips: dict[str, str] = {}
-    restarted: list[VSCodeClaudeSession] = []
-    outcomes: list[LaunchOutcome] = []
 
-    restart_closed_sessions(
-        {folder: make_assessment(folder)},
-        env.cached,
-        restarted=restarted,
-        outcomes=outcomes,
-        skip_reasons=skips,
-    )
+    result = restart_closed_sessions({folder: make_assessment(folder)}, env.cached)
 
-    assert skips == {folder: NOT_SAVED}
+    assert result == [RestartResult(folder, skip_reason=NOT_SAVED)]
     env.launch.assert_called_once()
-    assert restarted == []
-    assert not any(o.kind == "restarted" for o in outcomes)

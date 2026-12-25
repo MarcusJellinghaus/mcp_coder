@@ -16,6 +16,7 @@ from mcp_coder.mcp_workspace_github import (
 from mcp_coder.workflows.vscodeclaude.eligible_launch import process_eligible_issues
 from mcp_coder.workflows.vscodeclaude.session_restart import (
     BranchPrepResult,
+    RestartResult,
     _prepare_restart_branch,
     restart_closed_sessions,
 )
@@ -141,8 +142,10 @@ class TestBranchHandlingIntegration:
         )
 
         # Verify full lifecycle
-        assert len(result) == 1
-        assert result[0]["vscode_pid"] == 9999
+        assert [r.folder for r in result] == [str(working_folder)]
+        restarted = result[0].session
+        assert restarted is not None
+        assert restarted["vscode_pid"] == 9999
 
         # Verify operations occurred in order
         assert "prepare_branch:status-04:plan-review" in operations
@@ -282,7 +285,9 @@ class TestBranchHandlingIntegration:
         )
 
         # Should NOT restart due to dirty repo
-        assert len(result) == 0
+        assert result == [
+            RestartResult(str(working_folder), skip_reason="branch check: Dirty")
+        ]
         mock_checkout.assert_not_called()
 
     def test_git_fetch_runs_on_every_restart(
@@ -414,7 +419,9 @@ class TestBranchHandlingIntegration:
             )
 
         # Should skip - intervention flag doesn't bypass branch requirements
-        assert len(result) == 0
+        assert result == [
+            RestartResult(str(working_folder), skip_reason="branch check: No branch")
+        ]
         assert "No branch" in caplog.text
 
 
@@ -531,7 +538,13 @@ class TestRestartBranchCache:
 
         result = restart_closed_sessions(**kwargs)
 
-        assert [s["issue_number"] for s in result] == [2]
+        assert [(r.session is None, r.skip_reason) for r in result] == [
+            (True, "branch check: No branch"),
+            (False, ""),
+        ]
+        restarted = result[1].session
+        assert restarted is not None
+        assert restarted["issue_number"] == 2
         assert launch.call_count == 1
         caches["https://github.com/owner/a"].save.assert_called_once_with()
 

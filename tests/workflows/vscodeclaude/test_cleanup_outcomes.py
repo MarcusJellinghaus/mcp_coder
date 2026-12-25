@@ -330,9 +330,7 @@ class TestRemoveMissingOnceAcrossCleanupAndRestart:
         cleanup_stale_sessions(
             str(tmp_path), assessments, dry_run=dry_run, outcomes=outcomes
         )
-        restart_closed_sessions(
-            assessments, cached_issues_by_repo={}, outcomes=outcomes
-        )
+        restart_closed_sessions(assessments, cached_issues_by_repo={})
 
         assert _kinds(outcomes) == [
             ("owner/repo", 9, "removed_missing", "folder missing")

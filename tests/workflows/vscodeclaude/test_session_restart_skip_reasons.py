@@ -1,4 +1,4 @@
-"""Tests for the ``skip_reasons`` sink of ``restart_closed_sessions``."""
+"""Tests for the skip reasons in the results of ``restart_closed_sessions``."""
 
 import json
 from pathlib import Path
@@ -10,9 +10,10 @@ import pytest
 from mcp_coder.mcp_workspace_github import IssueData
 from mcp_coder.workflows.vscodeclaude.session_restart import (
     BranchPrepResult,
+    RestartResult,
     restart_closed_sessions,
 )
-from mcp_coder.workflows.vscodeclaude.types import LaunchOutcome, SessionAction
+from mcp_coder.workflows.vscodeclaude.types import SessionAction
 from tests.github_factories import make_issue_data
 from tests.workflows.vscodeclaude.conftest import make_assessment, patch_branch_cache
 
@@ -103,51 +104,48 @@ def test_skip_reason_per_skip_path(
     setup: dict[str, Any],
     reason: str,
 ) -> None:
-    """Each skip after the RESTART check records its reason, not an outcome."""
+    """Each skip after the RESTART check gives a skipped result with its reason."""
     folder, cached = _setup(tmp_path, monkeypatch, **setup)
-    skips: dict[str, str] = {}
-    outcomes: list[LaunchOutcome] = []
+
+    result = restart_closed_sessions({folder: make_assessment(folder)}, cached)
+
+    assert result == [RestartResult(folder, skip_reason=reason)]
+
+
+def test_restarted_session_has_no_skip_reason(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A relaunch gives a result with the session and no skip reason."""
+    folder, cached = _setup(tmp_path, monkeypatch)
+
+    result = restart_closed_sessions({folder: make_assessment(folder)}, cached)
+
+    assert len(result) == 1
+    assert result[0].folder == folder
+    assert result[0].session is not None
+    assert result[0].skip_reason == ""
+
+
+@pytest.mark.parametrize(
+    "action",
+    [
+        SessionAction.SKIP,
+        SessionAction.HOLD,
+        SessionAction.DELETE,
+        SessionAction.REMOVE_MISSING,
+    ],
+)
+def test_non_restart_decision_gives_no_result(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, action: SessionAction
+) -> None:
+    """Sessions that never reach the RESTART flow give no result."""
+    folder, cached = _setup(tmp_path, monkeypatch)
 
     result = restart_closed_sessions(
-        {folder: make_assessment(folder)},
-        cached,
-        outcomes=outcomes,
-        skip_reasons=skips,
+        {folder: make_assessment(folder, action=action)}, cached
     )
 
     assert result == []
-    assert skips == {folder: reason}
-    assert outcomes == []
-
-
-def test_restarted_session_records_no_skip_reason(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """A relaunch leaves the sink empty."""
-    folder, cached = _setup(tmp_path, monkeypatch)
-    skips: dict[str, str] = {}
-
-    result = restart_closed_sessions(
-        {folder: make_assessment(folder)}, cached, skip_reasons=skips
-    )
-
-    assert len(result) == 1
-    assert skips == {}
-
-
-@pytest.mark.parametrize("action", [SessionAction.SKIP, SessionAction.HOLD])
-def test_non_restart_decision_records_no_skip_reason(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, action: SessionAction
-) -> None:
-    """Sessions that never reach the RESTART flow get no skip reason."""
-    folder, cached = _setup(tmp_path, monkeypatch)
-    skips: dict[str, str] = {}
-
-    restart_closed_sessions(
-        {folder: make_assessment(folder, action=action)}, cached, skip_reasons=skips
-    )
-
-    assert skips == {}
 
 
 def test_issue_missing_from_cache_is_skipped_without_writing(
@@ -160,14 +158,10 @@ def test_issue_missing_from_cache_is_skipped_without_writing(
     issue_102 = make_issue_data(number=102, labels=[STATUS])
     cached: dict[str, dict[int, IssueData]] = {"owner/repo": {102: issue_102}}
     snapshot = {repo: dict(issues) for repo, issues in cached.items()}
-    skips: dict[str, str] = {}
 
-    result = restart_closed_sessions(
-        {folder: make_assessment(folder)}, cached, skip_reasons=skips
-    )
+    result = restart_closed_sessions({folder: make_assessment(folder)}, cached)
 
-    assert result == []
-    assert skips == {folder: "issue data missing"}
+    assert result == [RestartResult(folder, skip_reason="issue data missing")]
     launch.assert_not_called()
     assert cached == snapshot
 
@@ -179,12 +173,8 @@ def test_session_without_assessment_is_left_alone(
     _, cached = _setup(tmp_path, monkeypatch)
     launch = MagicMock(return_value=9999)
     monkeypatch.setattr(f"{MODULE}.launch_vscode", launch)
-    skips: dict[str, str] = {}
-    outcomes: list[LaunchOutcome] = []
 
-    result = restart_closed_sessions({}, cached, outcomes=outcomes, skip_reasons=skips)
+    result = restart_closed_sessions({}, cached)
 
     assert result == []
-    assert skips == {}
-    assert outcomes == []
     launch.assert_not_called()

@@ -36,7 +36,7 @@ class TestClosedIssueIntegration:
         - The assessment decides DELETE for the closed issue
         When: Run restart_closed_sessions() with the cache
         Then:
-        - Session is NOT restarted and gets no skip reason
+        - Session is NOT restarted and gives no result
         - No VSCode launch attempted
         """
         from mcp_coder.workflows.vscodeclaude.session_restart import (
@@ -76,7 +76,6 @@ class TestClosedIssueIntegration:
             s["folder"]: make_assessment(s["folder"], action=SessionAction.DELETE)
             for s in sessions
         }
-        skips: dict[str, str] = {}
 
         with (
             patch(
@@ -99,16 +98,13 @@ class TestClosedIssueIntegration:
             result = restart_closed_sessions(
                 assessments=assessments,
                 cached_issues_by_repo={"owner/repo": {414: issue_414}},
-                skip_reasons=skips,
             )
-
-            assert skips == {}
 
             # Verify no VSCode launch attempted
             mock_launch.assert_not_called()
 
-            # Verify no sessions were restarted
-            assert len(result) == 0
+            # A DELETE decision never reaches the restart flow: no result
+            assert result == []
 
     def test_process_eligible_issues_excludes_closed(self) -> None:
         """Test that closed issues are excluded from eligible issue processing.
@@ -284,6 +280,7 @@ class TestClosedIssueIntegration:
         """
         from mcp_coder.workflows.vscodeclaude.session_restart import (
             BranchPrepResult,
+            RestartResult,
             restart_closed_sessions,
         )
 
@@ -384,7 +381,6 @@ class TestClosedIssueIntegration:
             )
             for s in sessions
         }
-        skips: dict[str, str] = {}
 
         with (
             patch(
@@ -406,12 +402,10 @@ class TestClosedIssueIntegration:
             result = restart_closed_sessions(
                 assessments=assessments,
                 cached_issues_by_repo=cached_issues,
-                skip_reasons=skips,
             )
 
         # Only the open issue reached the restart flow
-        assert result == []
-        assert skips == {open_folder: "branch check: Dirty"}
+        assert result == [RestartResult(open_folder, skip_reason="branch check: Dirty")]
         mock_launch.assert_not_called()
         assert cached_issues == snapshot
 
@@ -494,8 +488,8 @@ class TestClosedIssueIntegration:
                 assessments=assessments, cached_issues_by_repo=cached_issues
             )
 
-            # Verify issue #414 was not restarted
-            assert len(result) == 0
+            # Verify issue #414 was not restarted: DELETE gives no result
+            assert result == []
             mock_launch.assert_not_called()
 
         # Step 2: Test status display

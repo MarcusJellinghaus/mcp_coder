@@ -15,7 +15,10 @@ from mcp_coder.workflows.vscodeclaude.assessment import (
 )
 from mcp_coder.workflows.vscodeclaude.detection import launch_grace_end
 from mcp_coder.workflows.vscodeclaude.eligible_launch import process_eligible_issues
-from mcp_coder.workflows.vscodeclaude.session_restart import restart_closed_sessions
+from mcp_coder.workflows.vscodeclaude.session_restart import (
+    record_restarted,
+    restart_closed_sessions,
+)
 from mcp_coder.workflows.vscodeclaude.types import (
     LaunchOutcome,
     SessionAssessment,
@@ -58,23 +61,17 @@ def _restart(
     Returns:
         ``"done"`` when it restarted, else ``"failed"``.
     """
-    restarted: list[VSCodeClaudeSession] = []
-    reasons: dict[str, str] = {}
-    restart_closed_sessions(
-        {session["folder"]: assessment},
-        cache,
-        restarted=restarted,
-        outcomes=outcomes,
-        skip_reasons=reasons,
-    )
-    if restarted:
+    results = restart_closed_sessions({session["folder"]: assessment}, cache)
+    record_restarted(outcomes, results)
+    result = next(iter(results), None)
+    if result is not None and result.session is not None:
         return "done"
     record_outcome(
         outcomes,
         session["repo"],
         session["issue_number"],
         "skipped",
-        reasons.get(session["folder"], "not restarted"),
+        result.skip_reason if result else "not restarted",
     )
     return "failed"
 

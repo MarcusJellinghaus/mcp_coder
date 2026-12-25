@@ -149,8 +149,10 @@ class TestRestartClosedSessionsIssueStatus:
         )
 
         # Session SHOULD be restarted - eligible status, open issue
-        assert len(result) == 1
-        assert result[0]["vscode_pid"] == 9999
+        assert [r.folder for r in result] == [str(working_folder)]
+        restarted = result[0].session
+        assert restarted is not None
+        assert restarted["vscode_pid"] == 9999
 
     def test_restart_closed_sessions_never_restarts_hold(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -287,8 +289,10 @@ class TestRestartClosedSessionsIssueStatus:
         )
 
         # Session SHOULD be restarted - both statuses are eligible
-        assert len(result) == 1
-        assert result[0]["vscode_pid"] == 8888
+        assert [r.folder for r in result] == [str(working_folder)]
+        restarted = result[0].session
+        assert restarted is not None
+        assert restarted["vscode_pid"] == 8888
 
         # Status should have been updated from 04 to 07
         assert len(status_updates) == 1
