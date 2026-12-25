@@ -38,3 +38,38 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-25
+
+**Findings**:
+
+`pr_info/steps/step_2.md:32` — high — The new End bullet puts an unqualified `docs/repository-setup/github.md` path into `.claude/skills/epic_run/SKILL.md`, which `mcp-coder init` copies into other repos. `tests/cli/commands/test_init_deployed_paths.py` fails on any backticked `docs/...` path unless "in the mcp-coder repository" is on the same line, so step 2 would not leave the suite green. Fix: add that qualifier, as `SKILL.md` already does for `watch-contract.md`.
+`pr_info/steps/step_2.md:74` — high — The TESTS item does not match the step. It edits a copied-out skill file but does not name `tests/cli/commands/test_init_deployed_paths.py`, the test that this step's own text would break (see line 32).
+`pr_info/steps/step_4.md:40` — high — The TESTS item does not match the step. Step 4 edits `.claude/skills/issue_analyse_supervisor/SKILL.md`, but TESTS names only `tests/icoder/test_repo_agents.py`. It should also name `tests/icoder/test_repo_skills.py` and `tests/cli/commands/test_init_deployed_paths.py`.
+`pr_info/steps/step_1.md:107` — medium — TESTS leaves out `tests/cli/commands/test_init_deployed_paths.py`, which scans both files this step edits (`SKILL.md`, `watch_list_mode.md`) for repo-only paths.
+`pr_info/steps/step_3.md:33` — medium — TESTS leaves out `tests/cli/commands/test_init_deployed_paths.py`, which scans the edited `epic_run/SKILL.md`.
+`pr_info/steps/step_5.md:50` — medium — TESTS leaves out `tests/cli/commands/test_init_deployed_paths.py`, which scans the edited `issue_analyse_supervisor/SKILL.md`.
+`pr_info/steps/step_2.md:58` — low — The ALGORITHM's `body` line reads as adding this repo's open sub-issues only when the epic is left out. This contradicts WHAT item 1.2, which lists open sub-issues in every case. It should be `(["Closes #<epic>"] if no other-repo members else []) + open in-repo sub-issues`.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_2.md (~line 32), add "in the mcp-coder repository" on the same line as the backticked `docs/repository-setup/github.md` path in the new End bullet, the way SKILL.md already does for `watch-contract.md`. Without it, tests/cli/commands/test_init_deployed_paths.py fails.
+- In pr_info/steps/step_2.md TESTS (~line 74), add `tests/cli/commands/test_init_deployed_paths.py`.
+- In pr_info/steps/step_4.md TESTS (~line 40), add `tests/icoder/test_repo_skills.py` and `tests/cli/commands/test_init_deployed_paths.py` next to `tests/icoder/test_repo_agents.py`.
+- In pr_info/steps/step_1.md TESTS (~line 107), add `tests/cli/commands/test_init_deployed_paths.py`.
+- In pr_info/steps/step_3.md TESTS (~line 33), add `tests/cli/commands/test_init_deployed_paths.py`.
+- In pr_info/steps/step_5.md TESTS (~line 50), add `tests/cli/commands/test_init_deployed_paths.py`.
+- In pr_info/steps/step_2.md ALGORITHM (~line 58), change the `body` line to `(["Closes #<epic>"] if no other-repo members else []) + open in-repo sub-issues`, so the open sub-issues are listed in every case, as WHAT item 1.2 says.
+
+**Changes**:
+
+applied
+applied
+applied
+applied
+applied
+applied
+applied
+applied
