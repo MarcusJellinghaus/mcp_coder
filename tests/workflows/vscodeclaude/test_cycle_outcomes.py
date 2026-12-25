@@ -1,6 +1,7 @@
 """Tests for the outcomes sink of run_launch_cycle."""
 
 from datetime import datetime
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import DEFAULT, MagicMock
@@ -8,6 +9,7 @@ from unittest.mock import DEFAULT, MagicMock
 import pytest
 
 from mcp_coder.mcp_workspace_github import GithubException, GitHubRateLimitError
+from mcp_coder.workflows.vscodeclaude import cleanup as cleanup_module
 from mcp_coder.workflows.vscodeclaude.cycle import run_launch_cycle
 from mcp_coder.workflows.vscodeclaude.session_restart import RestartResult
 from mcp_coder.workflows.vscodeclaude.types import (
@@ -18,8 +20,10 @@ from mcp_coder.workflows.vscodeclaude.types import (
     VSCodeClaudeSession,
     record_outcome,
 )
+from tests.workflows.vscodeclaude.conftest import make_assessment
 
 _MOD = "mcp_coder.workflows.vscodeclaude.cycle"
+_CLEANUP = "mcp_coder.workflows.vscodeclaude.cleanup"
 _CONFIG: VSCodeClaudeConfig = {"workspace_base": "/tmp", "max_sessions": 5}
 _HOLD_REASON = "blocked by open dependency #9"
 
@@ -276,6 +280,58 @@ class TestRateLimit:
         assert ("owner/repo1", 7, "started") in [
             (o.repo, o.issue, o.kind) for o in outcomes
         ]
+
+    @pytest.mark.parametrize("cleanup", [True, False])
+    def test_orphan_removed_after_cache_rate_limit(
+        self,
+        launch_mocks: SimpleNamespace,
+        monkeypatch: pytest.MonkeyPatch,
+        tmp_path: Path,
+        cleanup: bool,
+    ) -> None:
+        """Cleanup is disk-only: an orphan goes even when the cache build is limited."""
+        folder = str(tmp_path / "gone")
+        store: dict[str, Any] = {
+            "sessions": [_session(folder, "owner/repo1", 5)],
+            "last_updated": "",
+        }
+
+        def remove_session(path: str) -> bool:
+            store["sessions"] = [s for s in store["sessions"] if s["folder"] != path]
+            return True
+
+        launch_mocks.load_sessions.return_value = store
+        launch_mocks.build_cached_issues_by_repo.side_effect = GitHubRateLimitError(
+            "limited"
+        )
+        launch_mocks.build_assessments.return_value = {
+            folder: make_assessment(folder, action=SessionAction.REMOVE_MISSING)
+        }
+        monkeypatch.setattr(f"{_CLEANUP}.load_sessions", lambda: store)
+        monkeypatch.setattr(f"{_CLEANUP}.remove_session", remove_session)
+        monkeypatch.setattr(
+            f"{_MOD}.cleanup_stale_sessions", cleanup_module.cleanup_stale_sessions
+        )
+        outcomes: list[LaunchOutcome] = []
+
+        with pytest.raises(GitHubRateLimitError):
+            run_launch_cycle(
+                ["repo1"],
+                {"workspace_base": str(tmp_path), "max_sessions": 5},
+                max_sessions=5,
+                cleanup=cleanup,
+                repo_filter=None,
+                skip_github_install=False,
+                outcomes=outcomes,
+            )
+
+        # Only the offline assessment ran: no cache, so no GitHub calls.
+        assert launch_mocks.build_assessments.call_args.args[1] is None
+        assert store["sessions"] == []
+        assert [(o.repo, o.issue, o.kind) for o in outcomes] == [
+            ("owner/repo1", 5, "removed_missing")
+        ]
+        launch_mocks.restart_closed_sessions.assert_not_called()
 
     @staticmethod
     def _restart_then_raise(error: Exception) -> Any:
