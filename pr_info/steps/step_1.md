@@ -32,12 +32,14 @@ def test_session_without_assessment_is_left_alone(tmp_path, monkeypatch) -> None
 ## ALGORITHM
 
 ```
-fetched-and-found:  get_all_cached_issues -> [issue 101]
+fetched-and-found:  get_all_cached_issues -> [issue 101, issue 102]
                     result has one session; skips == {}
-                    cached["owner/repo"][101] is the fetched issue (write-back)
+                    cached["owner/repo"] == {101: issue 101, 102: issue 102}
+                      (write-back replaces the entry with all fetched issues)
                     get_all_cached_issues called with additional_issues=[101]
-not-found:          get_all_cached_issues -> []
+not-found:          get_all_cached_issues -> [issue 102]
                     result == []; skips == {folder: "issue fetch failed"}; launch not called
+                    cached["owner/repo"] == {102: issue 102} (written back although #101 is missing)
 no assessment:      restart_closed_sessions({}, cached, outcomes=[], skip_reasons={})
                     result == [], skips == {}, outcomes == [], launch not called
 ```

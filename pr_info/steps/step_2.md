@@ -52,8 +52,11 @@ Add `launch_session_window` to `__all__`.
 - `_RestartRun.branch_cache`: `BranchLookupCache.load(IssueBranchManager(repo_url=...))`
   on first use per repo, stored in `branch_caches`.
 - `_fetch_missing_issue`: today's warning + `IssueManager` + `get_all_cached_issues(...,
-  additional_issues=[n])`; writes `{number: issue}` into `run.cached_issues_by_repo[repo]`;
-  returns the issue or None. No `try` in this step (same as today).
+  additional_issues=[n])`; replaces the whole `run.cached_issues_by_repo[repo]` entry
+  with all fetched issues (`{i["number"]: i for i in fetched}`), also when the
+  requested issue is not among them; returns the issue or None. Keep both the
+  replace-with-all-fetched behaviour and the write-back on not-found: `cycle.py`'s
+  launch phase reads the whole entry. No `try` in this step (same as today).
 - `_restart_issue`: issue from the cache, else `_fetch_missing_issue`; then the
   checks in today's order with today's logs and reasons: not fetched →
   `"issue fetch failed"`, number 0 → `"issue fetch failed"`, not open →

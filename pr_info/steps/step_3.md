@@ -98,14 +98,24 @@ A rule of thumb for the row helper: build the patch as
    repos (`owner/a` #100, `owner/b` #101, both configured, both in the store in
    that order); the target returns its normal value on the first call and raises
    the rate-limit `GithubException` on the second. Assert `GitHubRateLimitError`
-   is raised, `restarted` holds only #100, launch called once, and every loaded
-   branch cache's `save` is called once (one per repo loaded).
+   is raised, `restarted` holds only #100, launch called once, and the shared
+   mock cache's `save` call count equals the number of successful
+   `cache_cls.load` calls (`patch_branch_cache` returns one mock for every load):
+   2 in the `branch_prep` and `file_rewrite` rows, 1 in the other rows
+   (in `branch_cache` the second load raises). Add the expected count as a
+   column of the row table.
 3. `test_status_is_stored_before_the_branch_check` — `_prepare_restart_branch`
    returns `BranchPrepResult(False, "Dirty", None)`: reason `branch check: Dirty`,
    the stored session status equals the issue's status.
 4. `test_restart_pid_failure_reports_session_not_saved` — `update_session_pid`
    raises: reason `window opened, session not saved`, launch called once,
    `restarted` empty.
+5. `test_restart_reload_failure_reports_session_not_saved`, parametrized:
+   `_stored_session` returns `None` (e.g. `update_session_pid` patched to remove
+   the session from the store, as after an ignored `False` from
+   `update_session_status`) and `load_sessions` raises on the reload. Both:
+   reason `window opened, session not saved`, launch called once, `restarted`
+   empty, no `restarted` outcome.
 
 Existing tests in `test_session_restart_skip_reasons.py` and
 `test_rate_limit_reraise.py` keep passing unchanged.
