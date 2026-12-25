@@ -59,14 +59,25 @@ def _stretch_line(factor: float | None, until: datetime | None) -> str:
     return f"polls every {_duration(base * factor)} instead of {_duration(base)}"
 
 
-def render_rate_limit(snapshot: HubSnapshot) -> FooterItem:
+def resource_lines(snapshot: HubSnapshot) -> list[str]:
+    """Return the tooltip line of each ``COUNTED_RESOURCES`` entry."""
+    status = snapshot_status(snapshot) or {}
+    now = snapshot.taken_at
+    return [_resource_line(name, status.get(name), now) for name in COUNTED_RESOURCES]
+
+
+def render_rate_limit(snapshot: HubSnapshot) -> FooterItem | None:
     """Render the lowest GitHub budget; the tooltip lists every resource.
 
     Returns:
         ``GitHub <remaining>/<limit> · resets HH:MM``, ``GitHub unknown``,
         ``GitHub budget reset`` or ``GitHub budget low — polls paused until
         HH:MM``; yellow at the 4× stretch, red while polls are paused.
+        ``None`` during a rate-limit pause without a config error: the
+        engine-state segment then shows the pause and lists the resources.
     """
+    if snapshot.paused_until is not None and snapshot.config_error is None:
+        return None
     status = snapshot_status(snapshot)
     now = snapshot.taken_at
     low = lowest_ratio(status, now)
@@ -92,10 +103,7 @@ def render_rate_limit(snapshot: HubSnapshot) -> FooterItem:
         attention = Attention.YELLOW
     else:
         attention = Attention.NONE
-    lines = [
-        _resource_line(name, (status or {}).get(name), now)
-        for name in COUNTED_RESOURCES
-    ]
+    lines = resource_lines(snapshot)
     lines.append(_stretch_line(factor, until))
     return FooterItem(text, "\n".join(lines), attention)
 
