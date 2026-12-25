@@ -37,9 +37,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 3: `/epic_run` with a feature branch — [step_3.md](./steps/step_3.md)
 
-- [ ] Implementation: new "Issues with a non-default base" section and pointers in `.claude/skills/epic_run/SKILL.md`, update `watch_list_mode.md` and `.claude/agents/epic-run-operator.md`
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: new "Issues with a non-default base" section and pointers in `.claude/skills/epic_run/SKILL.md`, update `watch_list_mode.md` and `.claude/agents/epic-run-operator.md`
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ## Pull Request
 
