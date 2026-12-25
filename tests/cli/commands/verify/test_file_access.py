@@ -102,7 +102,7 @@ class TestLookupReferenceProjects:
             workspace, _workspace_server("--reference-project", f"name=a,path={ref}")
         )
         assert file_access._lookup_reference_projects(workspace, path, None) == (
-            [("a", ref.resolve())],
+            [("a", ref.resolve(), None)],
             [],
         )
 
@@ -121,7 +121,9 @@ class TestLookupReferenceProjects:
         accepted, rejected = file_access._lookup_reference_projects(
             workspace, path, None
         )
-        assert accepted == [(n, r.resolve()) for n, r in zip("abc", refs, strict=True)]
+        assert accepted == [
+            (n, r.resolve(), None) for n, r in zip("abc", refs, strict=True)
+        ]
         assert rejected == []
 
     def test_placeholder_resolved(self, tmp_path: Path, workspace: Path) -> None:
@@ -132,7 +134,7 @@ class TestLookupReferenceProjects:
         )
         assert file_access._lookup_reference_projects(
             workspace, path, {"REF_DIR": str(ref)}
-        ) == ([("a", ref.resolve())], [])
+        ) == ([("a", ref.resolve(), None)], [])
 
     def test_other_args_ignored(self, tmp_path: Path, workspace: Path) -> None:
         ref = _ref_dir(tmp_path, "a")
@@ -148,9 +150,34 @@ class TestLookupReferenceProjects:
             ),
         )
         assert file_access._lookup_reference_projects(workspace, path, None) == (
-            [("a", ref.resolve())],
+            [("a", ref.resolve(), None)],
             [],
         )
+
+    @pytest.mark.parametrize(
+        ("url", "expected"),
+        [
+            ("https://github.com/Owner/Repo.git", "Owner/Repo"),
+            ("git@github.com:owner/repo.git", "owner/repo"),
+            ("https://user:token@github.com/o/r.git", "o/r"),
+            ("ssh://host/x", None),
+        ],
+        ids=["https", "ssh", "credentials", "unparseable"],
+    )
+    def test_url_gives_owner_repo(
+        self, tmp_path: Path, workspace: Path, url: str, expected: str | None
+    ) -> None:
+        ref = _ref_dir(tmp_path, "a")
+        path = _write_mcp_json(
+            workspace,
+            _workspace_server("--reference-project", f"name=a,path={ref},url={url}"),
+        )
+        accepted, rejected = file_access._lookup_reference_projects(
+            workspace, path, None
+        )
+        assert accepted == [("a", ref.resolve(), expected)]
+        assert rejected == []
+        assert url not in repr(accepted)
 
     def test_missing_path_without_url_rejected(
         self, tmp_path: Path, workspace: Path
@@ -249,7 +276,7 @@ class TestPrintFileAccessSection:
         lookup: MagicMock,
     ) -> None:
         ref = _ref_dir(tmp_path, "ref", "read-write /.scratch/\n")
-        lookup.return_value = ([("myref", ref)], [])
+        lookup.return_value = ([("myref", ref, None)], [])
         ok, text = _section(workspace, capsys, lookup)
         assert ok is True
         assert _rows(text)[1] == "myref [OK] 1 rules"
@@ -262,7 +289,7 @@ class TestPrintFileAccessSection:
         lookup: MagicMock,
     ) -> None:
         ref = _ref_dir(tmp_path, "ref", "writable /x\n")
-        lookup.return_value = ([("myref", ref)], [])
+        lookup.return_value = ([("myref", ref, None)], [])
         ok, text = _section(workspace, capsys, lookup)
         assert ok is False
         assert "myref [ERR] invalid (" in _squash(text)
@@ -274,7 +301,7 @@ class TestPrintFileAccessSection:
         capsys: pytest.CaptureFixture[str],
         lookup: MagicMock,
     ) -> None:
-        lookup.return_value = ([("gone", tmp_path / "missing")], [])
+        lookup.return_value = ([("gone", tmp_path / "missing", None)], [])
         ok, text = _section(workspace, capsys, lookup)
         assert ok is True
         assert _rows(text)[1] == "gone [WARN] path not found"
@@ -298,6 +325,44 @@ class TestPrintFileAccessSection:
             "reference projects [ERR] URL mismatch",
         ]
 
+    def test_returns_accepted(
+        self,
+        tmp_path: Path,
+        workspace: Path,
+        capsys: pytest.CaptureFixture[str],
+        lookup: MagicMock,
+    ) -> None:
+        ref = _ref_dir(tmp_path, "ref")
+        accepted = [("myref", ref, "o/r"), ("gone", tmp_path / "missing", None)]
+        lookup.return_value = (accepted, [("bad", "missing path")])
+        result = _print_file_access_section(
+            workspace,
+            "/fake/.mcp.json",
+            {},
+            _SYMBOLS,
+            RecordingSectionBuilder(),
+            verify_file_access=verify_file_access,
+            lookup=lookup,
+        )
+        capsys.readouterr()
+        assert result == accepted
+
+    def test_returns_empty_when_lookup_raises(
+        self, workspace: Path, capsys: pytest.CaptureFixture[str], lookup: MagicMock
+    ) -> None:
+        lookup.side_effect = ValueError("URL mismatch")
+        result = _print_file_access_section(
+            workspace,
+            "/fake/.mcp.json",
+            {},
+            _SYMBOLS,
+            RecordingSectionBuilder(),
+            verify_file_access=verify_file_access,
+            lookup=lookup,
+        )
+        capsys.readouterr()
+        assert result == []
+
     def test_order_and_alignment(
         self,
         tmp_path: Path,
@@ -308,7 +373,11 @@ class TestPrintFileAccessSection:
         second = _ref_dir(tmp_path, "second", "read-write /.scratch/\n")
         first = _ref_dir(tmp_path, "first")
         lookup.return_value = (
-            [("zeta", second), ("alpha", first), ("gone", tmp_path / "missing")],
+            [
+                ("zeta", second, "o/zeta"),
+                ("alpha", first, None),
+                ("gone", tmp_path / "missing", None),
+            ],
             [("bad", "missing path")],
         )
         ok, text = _section(workspace, capsys, lookup)
@@ -350,7 +419,7 @@ class TestExecuteVerifyFileAccess:
         )
 
     def test_missing_reference_path_exits_0(self, tmp_path: Path) -> None:
-        lookup = MagicMock(return_value=([("gone", tmp_path / "missing")], []))
+        lookup = MagicMock(return_value=([("gone", tmp_path / "missing", None)], []))
         probes = fake_probes(lookup_reference_projects=lookup)
         assert run_verify(probes, project_dir=str(tmp_path)) == 0
 

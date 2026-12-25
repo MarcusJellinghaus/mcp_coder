@@ -21,6 +21,7 @@ from ...shared_args import (
 )
 from .claude import print_claude_section
 from .config import print_config_section
+from .coordinator_section import print_coordinator_section
 from .environment import _print_environment_section
 from .file_access import _print_file_access_section
 from .formatting import RecordingSectionBuilder
@@ -137,7 +138,7 @@ def _run_verify(
     # MCP_CODER_* env vars resolve ${...} placeholders in .mcp.json for FILE
     # ACCESS, the MCP health checks and LLM TEST.
     env_vars = probes.prepare_llm_environment(project_dir)
-    _print_file_access_section(
+    references = _print_file_access_section(
         project_dir,
         mcp_config,
         env_vars,
@@ -148,6 +149,7 @@ def _run_verify(
     )
 
     github_result = print_git_github_sections(project_dir, probes, out)
+    print_coordinator_section(project_dir, references, probes, out)
     print_jenkins_sections(probes, out)
     claude_result = print_claude_section(active_provider, probes, out)
     langchain_result = print_llm_provider_sections(
