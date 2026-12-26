@@ -9,8 +9,10 @@ defaults that helper mirrors are pinned in ``tests/cli/commands/test_install``.
 
 from __future__ import annotations
 
+import argparse
 import dataclasses
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -26,6 +28,24 @@ def _write_pyproject(tmp_path: Path, body: str) -> None:
     (tmp_path / "pyproject.toml").write_text(
         '[project]\nname = "test-project"\nversion = "0.1.0"\n' + body,
         encoding="utf-8",
+    )
+
+
+def _write_tool_only(tmp_path: Path) -> None:
+    """Write a pyproject.toml with tool settings only (not a package)."""
+    (tmp_path / "pyproject.toml").write_text(
+        "[tool.ruff]\nline-length = 88\n", encoding="utf-8"
+    )
+
+
+def _local_sync(tmp_path: Path, **overrides: Any) -> argparse.Namespace:
+    """Namespace for `--source local --use-sync` on tmp_path."""
+    return _namespace(
+        target=tmp_path,
+        source="local",
+        local_path=tmp_path,
+        use_sync=True,
+        **overrides,
     )
 
 
@@ -57,6 +77,94 @@ class TestExtrasResolution:
         _write_pyproject(tmp_path, '\n[tool.mcp-coder.install]\nextras = "dev"\n')
         config = InstallConfig.from_args(_namespace(target=tmp_path, extras="mlflow"))
         assert config.extras == "mlflow"
+
+    def test_local_sync_project_without_dev_extra_means_no_extras(
+        self, tmp_path: Path
+    ) -> None:
+        _write_pyproject(tmp_path, '\n[project.optional-dependencies]\nfoo = ["x"]\n')
+        config = InstallConfig.from_args(_local_sync(tmp_path))
+        assert config.extras == ""
+
+    def test_local_sync_project_with_normalised_dev_extra_keeps_dev(
+        self, tmp_path: Path
+    ) -> None:
+        _write_pyproject(tmp_path, '\n[project.optional-dependencies]\nDev = ["x"]\n')
+        config = InstallConfig.from_args(_local_sync(tmp_path))
+        assert config.extras == "dev"
+
+    def test_local_sync_tool_only_pyproject_means_no_extras(
+        self, tmp_path: Path
+    ) -> None:
+        _write_tool_only(tmp_path)
+        config = InstallConfig.from_args(_local_sync(tmp_path))
+        assert config.extras == ""
+
+    def test_local_sync_packaged_without_project_keeps_dev(
+        self, tmp_path: Path
+    ) -> None:
+        (tmp_path / "pyproject.toml").write_text(
+            '[build-system]\nrequires = ["setuptools"]\n', encoding="utf-8"
+        )
+        config = InstallConfig.from_args(_local_sync(tmp_path))
+        assert config.extras == "dev"
+
+    def test_local_sync_missing_pyproject_keeps_dev(self, tmp_path: Path) -> None:
+        config = InstallConfig.from_args(_local_sync(tmp_path))
+        assert config.extras == "dev"
+
+    def test_local_sync_declared_extras_pass_through(self, tmp_path: Path) -> None:
+        _write_pyproject(tmp_path, '\n[tool.mcp-coder.install]\nextras = "nope"\n')
+        config = InstallConfig.from_args(_local_sync(tmp_path))
+        assert config.extras == "nope"
+
+    def test_local_sync_explicit_extras_pass_through(self, tmp_path: Path) -> None:
+        _write_pyproject(tmp_path, "")
+        config = InstallConfig.from_args(_local_sync(tmp_path, extras="nope"))
+        assert config.extras == "nope"
+
+    @pytest.mark.parametrize(
+        "overrides",
+        [
+            {"source": "git"},
+            {"source": "pypi"},
+            {"source": "local", "use_sync": False},
+        ],
+    )
+    def test_other_routes_fall_back_to_dev_on_tool_only_pyproject(
+        self, tmp_path: Path, overrides: dict[str, object]
+    ) -> None:
+        _write_tool_only(tmp_path)
+        config = InstallConfig.from_args(
+            _namespace(target=tmp_path, local_path=tmp_path, **overrides)
+        )
+        assert config.extras == "dev"
+        assert config.editable == "required"
+
+
+class TestEditableResolution:
+    """Whether the final editable re-link is required, tried or skipped."""
+
+    def test_local_sync_tool_only_pyproject_skips(self, tmp_path: Path) -> None:
+        _write_tool_only(tmp_path)
+        config = InstallConfig.from_args(_local_sync(tmp_path))
+        assert config.editable == "skip"
+
+    def test_local_sync_missing_pyproject_is_required(self, tmp_path: Path) -> None:
+        config = InstallConfig.from_args(_local_sync(tmp_path))
+        assert config.editable == "required"
+
+    def test_local_sync_setup_py_only_with_empty_extras(self, tmp_path: Path) -> None:
+        (tmp_path / "setup.py").write_text("", encoding="utf-8")
+        (tmp_path / "pyproject.toml").write_text(
+            '[tool.mcp-coder.install]\nextras = ""\n', encoding="utf-8"
+        )
+        config = InstallConfig.from_args(_local_sync(tmp_path))
+        assert config.extras == ""
+        assert config.editable == "required"
+
+    def test_default_route_is_required(self, tmp_path: Path) -> None:
+        config = InstallConfig.from_args(_namespace(target=tmp_path))
+        assert config.editable == "required"
 
 
 class TestStrictTomlRead:

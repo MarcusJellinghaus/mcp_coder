@@ -63,7 +63,11 @@ def configure_install(parser: argparse.ArgumentParser) -> None:
         help='Extras to install, e.g. "dev" or "dev,mlflow". Pass "" for no '
         "extras (typical with --source=pypi). Default: the "
         "[tool.mcp-coder.install] extras from the pyproject.toml at "
-        '--local-path, or "dev".',
+        '--local-path, or "dev". With --source=local --use-sync, "dev" is '
+        "still requested when the project defines it (statically or as a "
+        "dynamic optional-dependencies extra), is a uv workspace root, or is "
+        "packaged without a [project] table; plain uv sync only when the "
+        "project is known not to define dev.",
     )
     parser.add_argument(
         "--extra-packages",
@@ -75,8 +79,9 @@ def configure_install(parser: argparse.ArgumentParser) -> None:
         "--use-sync",
         action="store_true",
         help="For --source=local: use the uv.lock-honoring install sequence "
-        "(uv venv + uv sync --extra <extras> + GitHub overrides + uv pip "
-        "install -e . --no-deps) instead of a single uv pip install. "
+        "(uv venv + uv sync [--extra <extras>] + GitHub overrides + editable "
+        "uv pip install -e . --no-deps, skipped when the project is not a "
+        "package) instead of a single uv pip install. "
         "Reproducible builds via the project's uv.lock.",
     )
     parser.add_argument(

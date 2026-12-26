@@ -229,9 +229,9 @@ class TestPhaseOverridesDryRun:
         """With --use-sync, the installer emits `uv sync --extra dev`.
 
         (The editable re-link `uv pip install -e <path> --no-deps`
-        also runs unconditionally inside phase_overrides when
-        is_editable=True — that's covered by
-        test_editable_relink_runs_after_overrides.)
+        inside phase_overrides is covered by
+        test_editable_relink_runs_after_overrides and the
+        test_editable_* tests.)
         """
         _write_pyproject(tmp_path, packages=[], packages_no_deps=[])
         cmds = _run_install_check(
@@ -245,6 +245,98 @@ class TestPhaseOverridesDryRun:
         sync_lines = [c for c in cmds if " sync " in f" {c} "]
         assert sync_lines, f"expected `uv sync` line in:\n{cmds}"
         assert any("--extra" in c and "dev" in c for c in sync_lines)
+
+    def test_use_sync_project_without_dev_extra_runs_plain_sync(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        _write_pyproject(tmp_path)
+        cmds = _run_install_check(
+            caplog,
+            target=tmp_path,
+            source="local",
+            local_path=tmp_path,
+            use_sync=True,
+        )
+        sync_lines = [c for c in cmds if " sync" in f" {c} "]
+        assert sync_lines, f"expected `uv sync` line in:\n{cmds}"
+        assert not [c for c in sync_lines if "--extra" in c]
+
+    def test_editable_skip_runs_no_relink_and_says_so(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        (tmp_path / "pyproject.toml").write_text(
+            "[tool.ruff]\nline-length = 88\n", encoding="utf-8"
+        )
+        cmds = _run_install_check(
+            caplog,
+            target=tmp_path,
+            source="local",
+            local_path=tmp_path,
+            use_sync=True,
+        )
+        assert not [c for c in cmds if " -e " in f" {c} "], cmds
+        assert any(
+            m.startswith("--- skipping editable install of")
+            and "declares no installable package" in m
+            for m in caplog.messages
+        )
+
+    def test_editable_try_tolerates_a_failed_relink(
+        self,
+        tmp_path: Path,
+        caplog: pytest.LogCaptureFixture,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        _write_pyproject(tmp_path)
+        config = InstallConfig.from_args(
+            _namespace(
+                target=tmp_path, source="local", local_path=tmp_path, use_sync=True
+            )
+        )
+        assert config.editable == "try"
+        calls: list[tuple[list[str], dict[str, Any]]] = []
+
+        def fake_run(cmd: list[str], **kwargs: Any) -> int:
+            calls.append((cmd, kwargs))
+            return 1 if "-e" in cmd else 0
+
+        monkeypatch.setattr(_phases, "run", fake_run)
+        _phases.phase_overrides(config, _STUB_UV, tmp_path / "python", True)
+
+        relinks = [kwargs for cmd, kwargs in calls if "-e" in cmd]
+        assert relinks == [
+            {"check": False, "dry": False, "retry_on": UV_TRANSIENT_SIGNATURES}
+        ]
+        assert any(
+            m.startswith("--- editable install of")
+            and "failed (exit 1); continuing" in m
+            for m in caplog.messages
+        )
+
+    def test_editable_required_relink_runs_with_check(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        (tmp_path / "pyproject.toml").write_text(
+            '[project]\nname = "p"\nversion = "0.1.0"\n'
+            '[build-system]\nrequires = ["setuptools"]\n',
+            encoding="utf-8",
+        )
+        config = InstallConfig.from_args(
+            _namespace(
+                target=tmp_path, source="local", local_path=tmp_path, use_sync=True
+            )
+        )
+        assert config.editable == "required"
+        checks: list[bool] = []
+
+        def fake_run(cmd: list[str], **kwargs: Any) -> int:
+            if "-e" in cmd:
+                checks.append(kwargs["check"])
+            return 0
+
+        monkeypatch.setattr(_phases, "run", fake_run)
+        _phases.phase_overrides(config, _STUB_UV, tmp_path / "python", True)
+        assert checks == [True]
 
     def test_extra_packages_are_installed(
         self, tmp_path: Path, caplog: pytest.LogCaptureFixture

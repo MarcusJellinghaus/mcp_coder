@@ -117,8 +117,8 @@ Options that need explaining:
 
 - `--source {git,pypi,local}`: where to install mcp-coder from (default `git`; `--ref` picks the branch, tag or sha).
 - `--local-path PATH`: local checkout; required for `--source local`. It also selects which `pyproject.toml` is read for the extras policy and the GitHub overrides (default: `<target>`).
-- `--extras EXTRAS`: for example `dev` or `dev,mlflow`; `""` for none. Default: `[tool.mcp-coder.install] extras` from the pyproject.toml at `--local-path`, else `dev`.
-- `--use-sync`: for `--source local`, use the `uv.lock`-honoring sequence. Requires `target == --local-path`.
+- `--extras EXTRAS`: for example `dev` or `dev,mlflow`; `""` for none. Default: `[tool.mcp-coder.install] extras` from the pyproject.toml at `--local-path`, else `dev`; with `--source local --use-sync`, plain `uv sync` when the project is known not to define `dev` ([details](configuration/setup.md#built-in-python)).
+- `--use-sync`: for `--source local`, use the `uv.lock`-honoring sequence; the editable install is skipped when the project is not a package ([details](configuration/setup.md#built-in-python)). Requires `target == --local-path`.
 - `--check`: dry run, prints every command without executing it.
 
 After the version report, install runs the `[tool.mcp-coder.install] post_install_checks` declared in the pyproject.toml at `--local-path`. Any failing check fails the install; `--check` only prints them.

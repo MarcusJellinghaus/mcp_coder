@@ -115,7 +115,9 @@ full list.
 The default extras come from `[tool.mcp-coder.install] extras` in the
 `pyproject.toml` at `--local-path` — which defaults to `<target>`, so the
 `--source git --local-path <checkout>` forms above take their extras from the
-checkout, not from the target. Absent that key, the fallback is `dev`.
+checkout, not from the target. Absent that key, the fallback is `dev` — except
+on `--source local --use-sync` (setup's `python` step), where it depends on the
+project: see [Built-in `python`](../configuration/setup.md#built-in-python).
 `--extras` overrides it; `--extras ""` installs none.
 
 A Python repo keeps mcp-tools-py through `dev`, which includes `python`. For a

@@ -7,8 +7,8 @@ Install sources: ``--source git`` (default) fetches from
 ``mcp-coder`` from PyPI and skips the GitHub override step. ``--source local``
 does an editable install of a local checkout (``-e <path>[extras]``); with
 ``--use-sync`` it switches to a uv.lock-honoring flow: ``uv venv`` ->
-``uv sync --extra <extras>`` -> GitHub overrides ->
-``uv pip install -e . --no-deps``.
+``uv sync [--extra <extras>]`` -> GitHub overrides -> editable
+``uv pip install -e . --no-deps``, skipped when the project is not a package.
 """
 
 from __future__ import annotations

@@ -2,15 +2,18 @@
 
 ``format_code`` and the ``prompts`` table are read from pyproject.toml, else
 a root mcp-coder.toml. The ``install`` and ``install-from-github`` readers and
-the legacy ``implement`` readers are pyproject.toml-only.
+the legacy ``implement`` readers are pyproject.toml-only, as is
+``get_python_install_defaults``, which classifies the project's packaging
+for the local install.
 For user-level configuration (API tokens, Jenkins, etc.), see user_config.py
 which reads from config.toml.
 """
 
 import logging
+import re
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from ..config.toml_utils import (
     find_mcp_coder_table_lenient,
@@ -278,6 +281,115 @@ def get_install_extras(project_dir: Path, *, strict: bool = False) -> str | None
         "Ignoring non-string [tool.mcp-coder.install] extras in %s: %r", path, extras
     )
     return None
+
+
+ExtrasOutcome = Literal["dev", "none", "dev_fails"]
+EditableMode = Literal["required", "try", "skip"]
+
+_SETUP_CFG_PACKAGE_HEADER = re.compile(r"^\s*\[(metadata|options)\]\s*$", re.MULTILINE)
+
+
+@dataclass(frozen=True)
+class PythonInstallDefaults:
+    """What the local uv.lock-honoring install does when no extras are declared."""
+
+    extras_outcome: ExtrasOutcome
+    editable: EditableMode
+
+
+def _table(value: Any) -> dict[str, Any]:
+    """Treat a non-table TOML value as an absent table.
+
+    Args:
+        value: The raw TOML value.
+
+    Returns:
+        value if it is a table, else an empty dict.
+    """
+    return value if isinstance(value, dict) else {}
+
+
+def _normalize_extra(name: str) -> str:
+    """Normalise an extra name as PEP 685 does.
+
+    Args:
+        name: The extra name as written in pyproject.toml.
+
+    Returns:
+        The name lowercased, with runs of '-', '_' and '.' collapsed to '-'.
+    """
+    return re.sub(r"[-_.]+", "-", name).lower()
+
+
+def _setup_cfg_packages(project_dir: Path) -> bool:
+    """Tell whether setup.cfg declares a package ([metadata] or [options] header).
+
+    Args:
+        project_dir: Directory that may contain setup.cfg.
+
+    Returns:
+        True if setup.cfg exists and has a [metadata] or [options] header line.
+    """
+    path = project_dir / "setup.cfg"
+    if not path.is_file():
+        return False
+    text = path.read_text(encoding="utf-8", errors="replace")
+    return _SETUP_CFG_PACKAGE_HEADER.search(text) is not None
+
+
+def get_python_install_defaults(project_dir: Path) -> PythonInstallDefaults:
+    """Classify the project at project_dir for the `--source local --use-sync` route.
+
+    The extras outcome applies only when no extras are declared: "dev" when
+    the project offers a dev extra (or may, through dynamic metadata or a uv
+    workspace), "none" when it has none, "dev_fails" when a package without
+    [project] metadata cannot be checked and uv keeps rejecting dev. The
+    editable mode says whether the final ``uv pip install -e`` re-link is
+    required, tried, or skipped. Non-table ``project`` / ``tool`` /
+    ``tool.uv`` / ``optional-dependencies`` and a non-list ``dynamic`` count
+    as absent; uv reports those itself.
+
+    Args:
+        project_dir: Root of the project to install.
+
+    Returns:
+        PythonInstallDefaults; ("dev", "required") without pyproject.toml.
+
+    Raises:
+        TomlReadError: If pyproject.toml exists but cannot be read or parsed.
+    """  # noqa: DOC502 - raised by _load_pyproject
+    if not (project_dir / "pyproject.toml").exists():
+        return PythonInstallDefaults(extras_outcome="dev", editable="required")
+    data = _load_pyproject(project_dir, strict=True)
+    project = _table(data.get("project"))
+    tool = _table(data.get("tool"))
+    uv = _table(tool.get("uv"))
+    has_build_system = "build-system" in data
+    is_workspace = "workspace" in uv
+    packaged = (
+        has_build_system
+        or "poetry" in tool
+        or (project_dir / "setup.py").exists()
+        or _setup_cfg_packages(project_dir)
+    )
+
+    extras: ExtrasOutcome
+    editable: EditableMode
+    if project:
+        dynamic = project.get("dynamic")
+        dynamic_extras = (
+            isinstance(dynamic, list) and "optional-dependencies" in dynamic
+        )
+        optional = _table(project.get("optional-dependencies"))
+        has_dev = any(_normalize_extra(name) == "dev" for name in optional)
+        extras = "dev" if dynamic_extras or has_dev else "none"
+        editable = "required" if has_build_system else "try"
+    else:
+        extras = "dev" if is_workspace else ("dev_fails" if packaged else "none")
+        editable = "required" if packaged and not is_workspace else "skip"
+    if uv.get("package") is False:
+        editable = "skip"
+    return PythonInstallDefaults(extras_outcome=extras, editable=editable)
 
 
 def get_post_install_checks(
