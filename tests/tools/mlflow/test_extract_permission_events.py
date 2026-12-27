@@ -14,6 +14,7 @@ The script lives outside pythonpath = ["src"], so it's loaded by file path
 
 from __future__ import annotations
 
+import csv
 import importlib
 import json
 import sys
@@ -352,6 +353,52 @@ def test_index_transcript() -> None:
     assert (call_id, name) == ("call-1", "Bash")
     assert env["branch"] == "main"
     assert results["call-1"]["is_error"] is False
+    assert results["call-1"]["chars"] == len("https://github.com/x/y/issues/1")
+    assert results["call-1"]["format"] == "string"
+
+
+def test_index_transcript_missing_content() -> None:
+    lines = [
+        {
+            "type": "user",
+            "message": {"content": [{"type": "tool_result", "tool_use_id": "call-1"}]},
+        }
+    ]
+    _calls, results = extract.index_transcript(lines)
+    assert (results["call-1"]["chars"], results["call-1"]["format"]) == (0, "empty")
+
+
+@pytest.mark.parametrize(
+    "content, expected",
+    [
+        ("hello", (5, "string")),
+        (
+            [{"type": "text", "text": "ab"}, {"type": "text", "text": "cde"}],
+            (5, "list:text"),
+        ),
+        (
+            [
+                {"type": "text", "text": "ab"},
+                {"type": "image", "source": {"type": "base64", "data": "xyz"}},
+            ],
+            (2, "list:image,text"),
+        ),
+        (
+            [
+                {"type": "tool_reference", "tool_name": "Read"},
+                {"type": "text", "text": "x"},
+                {"type": "image"},
+            ],
+            (1, "list:image,text,tool_reference"),
+        ),
+        ([{"text": "x"}], (0, "list:unknown")),
+        ([], (0, "empty")),
+        (None, (0, "empty")),
+        (42, (0, "other")),
+    ],
+)
+def test_result_size(content: Any, expected: tuple[int, str]) -> None:
+    assert extract.result_size(content) == expected
 
 
 def test_extract_session_events_end_to_end(tmp_path: Path) -> None:
@@ -370,3 +417,105 @@ def test_extract_session_events_end_to_end(tmp_path: Path) -> None:
     assert e["was_allowlisted"] is False  # `gh` not covered by `git rebase`
     assert e["branch_name"] == "main"
     assert e["date"] == "2026-07-06"
+    assert e["result_chars"] == len("https://github.com/x/y/issues/1")
+    assert e["result_format"] == "string"
+
+
+def test_extract_session_events_no_result(tmp_path: Path) -> None:
+    transcript = tmp_path / "sess-1.jsonl"
+    transcript.write_text(json.dumps(_transcript()[1]), encoding="utf-8")
+    allow: dict[str, Any] = {"mcp": set(), "bash_prefixes": [], "bash_exact": set()}
+    events = extract.extract_session_events(transcript, allow)
+    assert len(events) == 1
+    assert events[0]["outcome"] == "no_result"
+    assert events[0]["result_chars"] is None
+    assert events[0]["result_format"] is None
+
+
+def _event(
+    tool: str,
+    chars: int | None,
+    fmt: str | None,
+    outcome: str = "executed",
+) -> dict[str, Any]:
+    return {
+        "session_id": "s1",
+        "outcome": outcome,
+        "tool_name": tool,
+        "bash_verb": "",
+        "was_allowlisted": None,
+        "result_chars": chars,
+        "result_format": fmt,
+    }
+
+
+def _size_rows(out: str) -> dict[str, list[int]]:
+    """Table rows after the size heading, as tool -> [calls, total, median, p90, max]."""
+    section = out.split("Result size by tool")[1]
+    rows: dict[str, list[int]] = {}
+    for line in section.splitlines()[1:]:
+        parts = line.split()
+        if len(parts) == 6 and all(p.isdigit() for p in parts[1:]):
+            rows[parts[0]] = [int(p) for p in parts[1:]]
+    return rows
+
+
+def test_summary_result_size_table(capsys: pytest.CaptureFixture[str]) -> None:
+    events = [
+        _event("Read", 0, "empty"),
+        _event("Read", 10, "string"),
+        _event("Read", 20, "list:text", outcome="denied_by_user"),
+        _event("Read", 30, "string"),
+        _event("Read", None, None, outcome="no_result"),
+        _event("Zeta", 15, "string"),
+        _event("Alpha", 5, "string"),
+        _event("Alpha", 10, "list:image,text"),
+    ]
+    extract.print_summary_interactive(events)
+    out = capsys.readouterr().out
+    rows = _size_rows(out)
+    assert list(rows) == ["Read", "Alpha", "Zeta"]
+    assert rows["Read"] == [4, 60, 20, 30, 30]
+    assert rows["Alpha"] == [2, 15, 10, 10, 10]
+    assert rows["Zeta"] == [1, 15, 15, 15, 15]
+    formats_line = next(
+        line for line in out.splitlines() if line.strip().startswith("Formats:")
+    )
+    assert formats_line.strip() == (
+        "Formats: 4 string, 1 empty, 1 list:text, 1 list:image,text"
+    )
+    assert "None" not in formats_line
+
+
+def test_summary_result_size_top_15(capsys: pytest.CaptureFixture[str]) -> None:
+    events = [_event(f"T{i:02d}", i * 10 + 1, "string") for i in range(16)]
+    extract.print_summary_interactive(events)
+    rows = _size_rows(capsys.readouterr().out)
+    assert set(rows) == {f"T{i:02d}" for i in range(1, 16)}
+    assert "T00" not in rows
+
+
+def test_summary_result_size_none(capsys: pytest.CaptureFixture[str]) -> None:
+    events = [_event("Read", None, None, outcome="no_result")]
+    extract.print_summary_interactive(events)
+    lines = capsys.readouterr().out.splitlines()
+    k = next(i for i, line in enumerate(lines) if "Result size by tool" in line)
+    assert lines[k + 1].strip() == "(none)"
+
+
+def test_write_outputs_result_columns(tmp_path: Path) -> None:
+    assert "result_chars" in extract.CSV_COLUMNS
+    assert "result_format" in extract.CSV_COLUMNS
+    interactive = {
+        "source": "interactive",
+        "tool_name": "Read",
+        "tool_input": {},
+        "result_chars": 5,
+        "result_format": "string",
+    }
+    headless = {"source": "headless", "tool_name": "Read", "tool_input": {}}
+    extract.write_outputs([interactive, headless], tmp_path)
+    with open(tmp_path / "permission_events.csv", encoding="utf-8", newline="") as f:
+        rows = list(csv.DictReader(f))
+    assert (rows[0]["result_chars"], rows[0]["result_format"]) == ("5", "string")
+    assert (rows[1]["result_chars"], rows[1]["result_format"]) == ("", "")

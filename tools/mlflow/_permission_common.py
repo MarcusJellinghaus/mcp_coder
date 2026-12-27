@@ -152,6 +152,8 @@ CSV_COLUMNS = [
     "was_allowlisted",
     "retry_count",
     "result_is_error",
+    "result_chars",
+    "result_format",
     "followup_action",
     "next_tool",
     "eventually_succeeded",

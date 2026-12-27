@@ -50,9 +50,19 @@ Each event carries a few interactive-only fields:
   `permissions.allow`? `True`/`False` for `mcp__*` tools and `Bash` (matched
   against `Bash(prefix:*)` / `Bash(exact)` rules); `None` for other native tools.
 - `bash_verb` — first token of a Bash command, for grouping (`gh`, `git`, ...).
+- `result_chars` — length of the result text; for a list, the summed length of
+  its `text` blocks. Other blocks (e.g. `image`, `tool_reference`) count as 0,
+  so the summary's size table understates tools that return images. 0 for
+  `empty` / `other`; `None` when no result arrived.
+- `result_format` — `string`, `list:<sorted block types>` (e.g.
+  `list:image,text`; `unknown` for a block without a type), `empty` (no / `null`
+  content or empty list), `other`; `None` when no result arrived.
 
 The summary's **"executed but NOT allow-listed"** list ≈ *what a human had to
 approve* — the interactive counterpart of the headless `permission_denials`.
+The summary also shows a per-tool result-size table (calls, total, median, p90,
+max; top 15 by total) and a count per `result_format`, to see which tools fill
+the context.
 
 Caveats: **approvals are implicit** (an executed call was permitted, but the
 transcript doesn't say whether it was auto-allowed or manually clicked); Bash
