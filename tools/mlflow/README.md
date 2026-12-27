@@ -141,6 +141,14 @@ python tools/mlflow/analyze_permission_events.py
 python tools/mlflow/analyze_permission_events.py --group-by branch_name
 ```
 
+The headless harvest takes a step's denials from
+`raw_response["permission_denials"]` whenever that key is present — an empty
+list means none, even if the stream's `result` message lists some. Without the
+key it reads the `result` message of the `messages` / `stream_file` source.
+Denials are never taken from `tool_trace`, so a step found only there yields
+events only when `raw_response` has the key; its available tools and MCP
+servers then come from `raw_response["system"]`.
+
 `analyze_permission_events.py` analyses **denials only** — headless events are
 denials by construction; from interactive datasets it keeps `denied_by_user`
 events and reports how many others it skipped. Each denial is classified by

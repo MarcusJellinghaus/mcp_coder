@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib
+import json
 from pathlib import Path
 from typing import Any
 
@@ -188,6 +189,30 @@ def test_no_sources_all_missing(tmp_path: Path) -> None:
     }
     assert record["messages"] == []
     assert record["source"] is None
+
+
+def test_raw_response_is_the_logged_dict(tmp_path: Path) -> None:
+    raw = {"tool_trace": _streamed_trace(), "permission_denials": [], "x": 1}
+    record = _record(tmp_path, raw)
+    assert record["raw_response"] == raw
+
+
+def test_raw_response_empty_for_missing_conversation(tmp_path: Path) -> None:
+    conv = tmp_path / "conversation_data"
+    write_step(conv, 1, None)
+    record = reader.read_step(conv, 1)
+    assert record["raw_response"] == {}
+
+
+def test_raw_response_empty_when_not_a_dict(tmp_path: Path) -> None:
+    conv = tmp_path / "conversation_data"
+    conv.mkdir(parents=True)
+    (conv / "step_1_conversation.json").write_text(
+        json.dumps({"response_data": {"text": "a", "raw_response": ["x"]}}),
+        encoding="utf-8",
+    )
+    record = reader.read_step(conv, 1)
+    assert record["raw_response"] == {}
 
 
 def test_format_sources_lines(tmp_path: Path) -> None:

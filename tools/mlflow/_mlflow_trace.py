@@ -10,8 +10,10 @@ can walk every source with the same message-walking code. Pairing a result
 with its call copies the semantics of ``stream_renderer.pop_pending_tool``
 (a supplied ``tool_run_id`` is strict, name FIFO only without one), with a
 ``tool_use_id`` step added in front (``mcp_coder.llm.mlflow_reader.pop_open_call``).
-``tool_call_id`` is never used for pairing: langchain reuses it across
-unrelated events.
+Claude traces carry ``tool_use_id`` on both ``tool_use_start`` and
+``tool_result``, so their calls and results pair by id; name FIFO is left for
+Copilot traces and older logs. ``tool_call_id`` is never used for pairing:
+langchain reuses it across unrelated events.
 
 The per-call timings (``tool_timings``, ``parse_ts``) live in
 ``mcp_coder.llm.mlflow_reader`` and use the same pairing.

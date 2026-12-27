@@ -5,11 +5,15 @@ so every call to a non-allow-listed tool is auto-denied and recorded as a
 ``permission_denials`` entry in the run's result message. This reader harvests
 one event per denial. Native ``Bash`` is never exposed to these runs.
 
-Steps are read through ``_mlflow_reader``. Denials come from the ``result``
-message, which only the ``messages`` source (runs logged before #1014) and the
-``stream_file`` NDJSON carry. ``tool_trace`` has neither ``permission_denials``
-nor native tool-use ids, so steps found only there yield no events; the source
-summary printed after the scan shows how many steps that affects.
+Steps are read through ``_mlflow_reader``. Denials come from
+``raw_response["permission_denials"]`` whenever that key is present (also when
+it is empty), else from the ``result`` message, which only the ``messages``
+source (runs logged before #1014) and the ``stream_file`` NDJSON carry. They
+are never taken from ``tool_trace``: a step found only there yields events only
+when ``raw_response`` has the key. The init message (available tools, MCP
+servers) falls back to ``raw_response["system"]`` when the step's messages have
+none, so such steps still classify as allow-list gaps, not missing servers.
+The source summary printed after the scan shows which source each step used.
 """
 
 import argparse
@@ -25,6 +29,7 @@ from _mlflow_reader import (  # type: ignore[import-not-found]
     read_run_steps,
     source_summary,
 )
+from _mlflow_trace import init_message  # type: ignore[import-not-found]
 from _permission_common import (  # type: ignore[import-not-found]
     analyze_followup,
     bash_verb,
@@ -32,8 +37,6 @@ from _permission_common import (  # type: ignore[import-not-found]
     result_text,
     tool_category,
 )
-
-_DENIAL_SOURCES = ("messages", "stream_file")
 
 
 def get_runs(conn: sqlite3.Connection, limit: int | None) -> list[dict[str, Any]]:
@@ -131,14 +134,17 @@ def extract_run_events(
 
     events: list[dict[str, Any]] = []
     for rec in records:
-        if rec["source"] not in _DENIAL_SOURCES:
-            continue
         step = rec["step"]
+        raw = rec["raw_response"]
 
         idx = index_step(rec["messages"])
-        init, result = idx["init"], idx["result"]
-        denials = result.get("permission_denials") or []
-        if not denials:
+        init = idx["init"] or init_message(raw.get("system")) or {}
+        result = idx["result"]
+        if "permission_denials" in raw:
+            denials = raw["permission_denials"]
+        else:
+            denials = result.get("permission_denials")
+        if not denials or not isinstance(denials, list):
             continue
 
         params = rec["params"]
