@@ -391,6 +391,12 @@ def ask_claude_code_cli(  # noqa: C901  # complexity baseline, #1844 section C
         - stream_file: Path to the NDJSON log file
         - usage: Token usage statistics (when present)
         - cost_usd: Total cost in USD (when the result message reports one)
+        - duration_ms: Run duration from the result message (when numeric)
+        - permission_denials: Claude's denied tool calls (when the result
+          message carries the key; ``[]`` means none were denied)
+        - tool_trace: ``tool_use_start`` / ``tool_result`` events, paired by
+          ``tool_use_id`` (when any tool ran)
+        - system: The Claude init message (when received)
 
     Raises:
         ValueError: If input validation fails

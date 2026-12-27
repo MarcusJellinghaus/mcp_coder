@@ -113,9 +113,13 @@ StreamEvent = dict[str, object]
   ``"auth"`` for a logged-out / expired-credential CLI, ``"result_error"`` for an
   ``is_error`` result on exit 0) lets consumers translate the failure without
   string-matching the message
-- {"type": "done", "usage": {...}, "result": "...", "cost_usd": float | None} —
-  stream complete with optional usage stats and the final result text;
-  ``cost_usd`` is copied into ``raw_response["cost_usd"]`` when numeric
+- {"type": "done", "usage": {...}, "result": "...", "cost_usd": float | None,
+  "duration_ms": int | None, "permission_denials": [...]} — stream complete
+  with optional usage stats and the final result text; ``cost_usd`` and
+  ``duration_ms`` are copied into ``raw_response`` when numeric.
+  ``permission_denials`` (Claude) is present only when the provider sent it and
+  is then copied into ``raw_response["permission_denials"]``, also when empty:
+  absent means "not recorded", ``[]`` means "no denials"
 - {"type": "raw_line", "line": "..."} — raw NDJSON line passthrough (json-raw mode)
 - {"type": "stream_file", "path": "..."} — announces the NDJSON stream log path
 - {"type": "system", "data": {...}} — the Claude CLI init/system message dict
@@ -126,15 +130,17 @@ StreamEvent = dict[str, object]
   ``AppCore.stream_llm`` in front of the provider stream from the resolved
   skill frame's warnings, then rendered/logged like any other stream event
 
-Optional correlation fields on the two tool events (both absent from the CLI
-providers, and from any log recorded before they existed):
+Optional correlation fields on the two tool events (absent from any log
+recorded before they existed):
 
+- ``tool_use_id`` — Claude's native tool-call id on **both** tool events, so it
+  pairs a ``tool_result`` with its ``tool_use_start`` (Claude provider only)
 - ``tool_call_id`` — provider-specific and **not** a matched pair: the langchain
   provider puts the langgraph ``run_id`` on ``tool_use_start`` and the model's
   own ``call_N`` id on ``tool_result``. Consumers that need to pair a result
   with its call must not key on it
 - ``tool_run_id`` — the langgraph ``run_id`` on **both** tool events, i.e. the
-  one field that does pair them. Pairing falls back to name-FIFO only when a
+  one langchain field that does pair them. Pairing falls back to name-FIFO only when a
   ``tool_result`` carries no ``tool_run_id`` at all
 
 ``ts`` on the two tool events: set by :class:`ResponseAssembler` on its stored
@@ -162,6 +168,8 @@ class ResponseAssembler:
         self._saw_assistant_text: bool = False
         self._result_text: str | None = None
         self._cost_usd: float | None = None
+        self._duration_ms: int | float | None = None
+        self._permission_denials: list[object] | None = None
 
     def add(self, event: StreamEvent) -> None:
         """Process a single stream event, accumulating text and metadata."""
@@ -201,7 +209,7 @@ class ResponseAssembler:
                 self._error = message
 
     def _add_done(self, event: StreamEvent) -> None:
-        """Take usage, session id, result text and cost from a ``done`` event."""
+        """Take usage, session id, result text, cost, duration and denials from ``done``."""
         usage = event.get("usage")
         if isinstance(usage, dict):
             self._usage = usage
@@ -214,6 +222,12 @@ class ResponseAssembler:
         cost = event.get("cost_usd")
         if isinstance(cost, (int, float)) and not isinstance(cost, bool):
             self._cost_usd = float(cost)
+        duration = event.get("duration_ms")
+        if isinstance(duration, (int, float)) and not isinstance(duration, bool):
+            self._duration_ms = duration
+        denials = event.get("permission_denials")
+        if isinstance(denials, list):
+            self._permission_denials = list(denials)
 
     @property
     def has_error(self) -> bool:
@@ -235,6 +249,11 @@ class ResponseAssembler:
             raw_response["usage"] = self._usage
         if self._cost_usd is not None:
             raw_response["cost_usd"] = self._cost_usd
+        if self._duration_ms is not None:
+            raw_response["duration_ms"] = self._duration_ms
+        # Absent = not recorded; [] = Claude reported no denials.
+        if self._permission_denials is not None:
+            raw_response["permission_denials"] = self._permission_denials
         if self._tool_trace:
             raw_response["tool_trace"] = list(self._tool_trace)
         if self._error is not None:

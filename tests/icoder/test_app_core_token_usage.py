@@ -159,8 +159,8 @@ def test_stream_llm_claude_cli_done_event_cache_regression(
 ) -> None:
     """Regression: Claude CLI result message → mapper → AppCore preserves cache."""
     from mcp_coder.llm.providers.claude.claude_code_cli import StreamMessage
-    from mcp_coder.llm.providers.claude.claude_code_cli_streaming import (
-        _map_stream_message_to_event,
+    from mcp_coder.llm.providers.claude.claude_stream_translator import (
+        ClaudeEventTranslator,
     )
 
     cli_result_msg: StreamMessage = {
@@ -174,7 +174,7 @@ def test_stream_llm_claude_cli_done_event_cache_regression(
         },
         "total_cost_usd": 0.01,
     }
-    mapped_events = list(_map_stream_message_to_event(cli_result_msg))
+    mapped_events = list(ClaudeEventTranslator().translate(cli_result_msg))
     assert len(mapped_events) == 1
     done_event = mapped_events[0]
     assert done_event["type"] == "done"

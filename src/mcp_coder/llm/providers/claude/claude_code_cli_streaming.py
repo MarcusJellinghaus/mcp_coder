@@ -31,62 +31,13 @@ from .claude_mcp_guard import (
     load_mcp_server_names,
     parse_stream_json_line,
 )
+from .claude_stream_translator import ClaudeEventTranslator
 
 logger = logging.getLogger(__name__)
 
 __all__ = [
     "ask_claude_code_cli_stream",
 ]
-
-
-def _map_stream_message_to_event(msg: StreamMessage) -> Iterator[StreamEvent]:
-    """Map a parsed StreamMessage to zero or more StreamEvents.
-
-    Args:
-        msg: Parsed NDJSON message from Claude CLI.
-
-    Yields:
-        StreamEvent dicts derived from the message content blocks.
-    """
-    msg_type = msg.get("type", "")
-
-    if msg_type == "assistant":
-        message_data = msg.get("message", {})
-        content_blocks = message_data.get("content", [])
-        # API-error assistant blocks repeat the final result text, which the
-        # post-loop error event already reports; streaming it would print twice.
-        is_api_error = bool(msg.get("is_api_error_message"))
-        for block in content_blocks:
-            if not isinstance(block, dict):
-                continue
-            block_type = block.get("type")
-            if block_type == "text":
-                if is_api_error:
-                    continue
-                yield {"type": "text_delta", "text": block.get("text", "")}
-            elif block_type == "tool_use":
-                yield {
-                    "type": "tool_use_start",
-                    "name": block.get("name", ""),
-                    "args": block.get("input", {}),
-                }
-            elif block_type == "tool_result":
-                yield {
-                    "type": "tool_result",
-                    "name": block.get("name", ""),
-                    "output": block.get("content", ""),
-                    "is_error": block.get("is_error", False),
-                }
-    elif msg_type == "result":
-        yield {
-            "type": "done",
-            "session_id": msg.get("session_id"),
-            "usage": msg.get("usage", {}),
-            "cost_usd": msg.get("total_cost_usd"),
-            # Carry the final result text so the assembler can reproduce the
-            # blocking-path fallback (used only when no assistant text is seen).
-            "result": msg.get("result"),
-        }
 
 
 def ask_claude_code_cli_stream(  # noqa: C901  # complexity baseline, #1844 section C
@@ -197,6 +148,7 @@ def ask_claude_code_cli_stream(  # noqa: C901  # complexity baseline, #1844 sect
         log_fh = open(os.devnull, "w", encoding="utf-8")  # noqa: SIM115
     saw_system_init = False
     result_msg: StreamMessage | None = None
+    translator = ClaudeEventTranslator()
     with log_fh as log:
         for line in stream:
             log.write(line + "\n")
@@ -283,7 +235,7 @@ def ask_claude_code_cli_stream(  # noqa: C901  # complexity baseline, #1844 sect
                         "configured-server health): %s",
                         needs_auth_servers,
                     )
-            yield from _map_stream_message_to_event(msg)
+            yield from translator.translate(msg)
 
     cmd_result: CommandResult = stream.result
     if cmd_result.timed_out:

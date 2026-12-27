@@ -21,8 +21,10 @@ from mcp_coder.llm.providers.claude.claude_code_cli_log_paths import (
     sanitize_branch_identifier,
 )
 from mcp_coder.llm.providers.claude.claude_code_cli_streaming import (
-    _map_stream_message_to_event,
     ask_claude_code_cli_stream,
+)
+from mcp_coder.llm.providers.claude.claude_stream_translator import (
+    ClaudeEventTranslator,
 )
 from mcp_coder.utils.subprocess_runner import CalledProcessError, CommandResult
 
@@ -376,7 +378,7 @@ class TestMapResultMessageIncludesResult:
                 "result": "the final answer",
             },
         )
-        events = list(_map_stream_message_to_event(msg))
+        events = list(ClaudeEventTranslator().translate(msg))
         done_events = [e for e in events if e["type"] == "done"]
         assert len(done_events) == 1
         assert done_events[0]["result"] == "the final answer"
@@ -448,19 +450,19 @@ class TestStreamFileWriting:
 
 
 class TestMapStreamMessageIsError:
-    """Tests for is_error propagation in _map_stream_message_to_event()."""
+    """Tests for is_error propagation from ``user`` tool_result blocks."""
 
     def test_tool_use_result_is_error_propagates(self) -> None:
         """tool_result block with is_error: True surfaces on the event."""
         msg = cast(
             StreamMessage,
             {
-                "type": "assistant",
+                "type": "user",
                 "message": {
                     "content": [
                         {
                             "type": "tool_result",
-                            "name": "Bash",
+                            "tool_use_id": "toolu_1",
                             "content": "boom",
                             "is_error": True,
                         }
@@ -468,7 +470,7 @@ class TestMapStreamMessageIsError:
                 },
             },
         )
-        events = list(_map_stream_message_to_event(msg))
+        events = list(ClaudeEventTranslator().translate(msg))
         tool_results = [e for e in events if e["type"] == "tool_result"]
         assert len(tool_results) == 1
         assert tool_results[0]["is_error"] is True
@@ -478,19 +480,19 @@ class TestMapStreamMessageIsError:
         msg = cast(
             StreamMessage,
             {
-                "type": "assistant",
+                "type": "user",
                 "message": {
                     "content": [
                         {
                             "type": "tool_result",
-                            "name": "Bash",
+                            "tool_use_id": "toolu_1",
                             "content": "ok",
                         }
                     ]
                 },
             },
         )
-        events = list(_map_stream_message_to_event(msg))
+        events = list(ClaudeEventTranslator().translate(msg))
         tool_results = [e for e in events if e["type"] == "tool_result"]
         assert len(tool_results) == 1
         assert tool_results[0]["is_error"] is False

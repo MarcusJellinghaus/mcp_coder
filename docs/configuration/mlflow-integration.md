@@ -187,8 +187,14 @@ Claude's `input_tokens` excludes cache tokens, so `total_tokens` is `input_token
 - `step_N_tool_trace.json` — tool calls and results, when the step emitted tool events.
   Each streamed `tool_use_start` / `tool_result` carries `ts`, the aware UTC ISO 8601
   time the response assembler received it. The Copilot and langchain blocking paths of
-  `prompt_llm` bypass the assembler and have no event times. Claude's trace holds only
-  `tool_use_start` until tool results are mapped from its stream.
+  `prompt_llm` bypass the assembler and have no event times. Claude's trace holds paired
+  calls and results: both events carry Claude's `tool_use_id`.
+
+> **Tool results are stored in full and unredacted.** MLflow keeps them in the
+> `events` and `tool_trace` of the response and in `step_N_tool_trace.json`. Tool
+> output can contain secrets (file contents, command output, environment values).
+> The same content also lands in the iCoder session log, in `.mcp-coder/responses/`
+> and in the output of `prompt --output-format json`.
 
 **Learn more about MLflow**:
 - [MLflow Tracking Documentation](https://mlflow.org/docs/latest/tracking/)
