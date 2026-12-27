@@ -1,50 +1,93 @@
-# Step 5 — Part B: `tools/mlflow` opens the stream file of failed steps
+# Step 5 — Part B: record `stream_file` in step params from the first event
 
 ## LLM prompt
-Read `pr_info/steps/summary.md` (Part B) and this file. Step 4 is done
-(`step_N_all_params.json` carries `stream_file`). Implement step 5 only,
+Read `pr_info/steps/summary.md` (Part B) and this file. Implement step 5 only,
 test-first. One commit.
 
 ## WHERE
-- `tools/mlflow/_mlflow_reader.py` — `_record`
-- `tools/mlflow/README.md` — "Failed steps"
+- `src/mcp_coder/llm/mlflow_logger.py` — `step_params`
+- `src/mcp_coder/llm/mlflow_conversation_logger.py`
+- `src/mcp_coder/llm/providers/claude/claude_code_cli.py` — `ask_claude_code_cli`
+- `src/mcp_coder/llm/interface.py` — `prompt_llm` Claude branch
+- `docs/configuration/mlflow-integration.md`
 
 ## WHAT
-In `_record(step, prompt, params, conv_file)`, the branch for a missing
-conversation file also checks `params["stream_file"]` and reuses the existing
-`_stream_file_source`.
+```python
+# mlflow_logger.py
+def step_params(prompt, metadata, provider) -> dict[str, Any]:
+    # new key "stream_file": metadata.get("stream_file"), placed before "stream_file_url"
+
+# mlflow_conversation_logger.py
+def _archived_stream_url(stream_file: str | None) -> str | None: ...  # takes a path now
+
+# claude_code_cli.py
+def ask_claude_code_cli(..., bash_grants=None,
+                        on_stream_file: Callable[[str], None] | None = None) -> LLMResponseDict
+```
+- `mlflow_conversation` yields `{"response_data": None, "error": None,
+  "on_stream_file": <callable>}` in both branches; disabled branch:
+  `lambda _path: None`.
+- `prompt_llm` passes `on_stream_file=mlflow_ctx["on_stream_file"]` to
+  `ask_claude_code_cli` (Claude branch only).
+
+## HOW
+- `on_stream_file` is a closure inside `mlflow_conversation`, defined after
+  `write_params()`, reusing it (same phase-1 `step`).
+- `ask_claude_code_cli` calls `on_stream_file(path)` in the existing
+  `event_type == "stream_file"` branch, before any later event. Errors before
+  the first event (MCP config, settings, CLI not found) never call it →
+  `stream_file` stays null.
 
 ## ALGORITHM
 ```
-if not conv_file.is_file():
-    record["conversation_error"] = CONVERSATION_MISSING
-    path = params.get("stream_file")
-    if isinstance(path, str) and path:
-        status, messages = _stream_file_source({"stream_file": path}, False)
-        record["sources"] = [status]
-        if messages is not None: record["source"], record["messages"] = "stream_file", messages
-    return record
+def on_stream_file(path):
+    try: metadata["stream_file"] = path; write_params()
+    except Exception: logger.warning("Recording the stream file failed", exc_info=True)
+phase 2 (inside the existing try):
+    if status == "finished" and raw_response has a non-empty str stream_file:
+        metadata.setdefault("stream_file", it)        # prompt command path
+    metadata["stream_file_url"] = _archived_stream_url(metadata.get("stream_file"))
+    ...existing finished / failed / killed branches (remove the old url line)
 ```
 
 ## DATA
-A failed step with `stream_file` gets `source == "stream_file"` and its
-messages (or a `missing` status with the path when the file is gone). A failed
-step without `stream_file` is unchanged: no sources, the single
-`conversation artifact missing (step failed?)` line.
+`step_N_all_params.json` keys: `model, provider, working_directory, branch_name,
+workflow, step_name, stream_file, stream_file_url, prompt_length, started_at,
+ended_at, status`. The conversation `metadata` dict gains `stream_file`.
 
 ## Docs / docstrings
-- `_mlflow_reader.py` module docstring: failed steps are read from
-  `step_N_all_params.json`'s `stream_file`.
-- `README.md` "Failed steps": Claude steps on the `prompt_llm` path record
-  `stream_file` from the start, so their stream is read even when the step
-  failed or was killed; errors before the stream started and the streaming
-  `prompt` command's MCP-unavailable case still leave nothing.
+- `step_params` docstring: lists `stream_file`.
+- `ask_claude_code_cli` Args: `on_stream_file`.
+- `mlflow-integration.md`: `stream_file` — local path of the NDJSON stream,
+  written as soon as it is known (so present for failed and hard-killed Claude
+  steps on the `prompt_llm` path); `null` for errors before the stream starts and
+  for providers without one. `stream_file_url` is filled for failed steps too; a
+  hard kill may leave it `null`.
 
 ## TESTS
-- `tests/tools/mlflow/test_mlflow_reader_sources.py`:
-  - step with prompt and params `stream_file` pointing at a Claude NDJSON file,
-    no conversation file → `source == "stream_file"`, messages read,
-    `conversation_error` still set;
-  - same with a path that does not exist → `stream_file: missing (<path>)` status;
-  - no `stream_file` in params → no sources (current output).
+- `tests/llm/test_mlflow_step_params.py`: key order with `stream_file`.
+- `tests/llm/test_mlflow_conversation_logger.py`:
+  - calling `ctx["on_stream_file"]("<path>")` inside the `with` block rewrites
+    `step_0_all_params.json` with `stream_file` while the step still runs;
+  - parametrized over `LLMTimeoutError`, `CalledProcessError`, `LLMAuthError`,
+    `McpServersUnavailableError` (callback called, then raised): final params
+    have `stream_file`, and `stream_file_url` when `BUILD_URL` / `WORKSPACE` are
+    set and the file lies under `WORKSPACE`;
+  - a failure without a callback call leaves `stream_file` null;
+  - success: `stream_file` from `raw_response` when no callback ran;
+  - a callback whose write fails does not raise;
+  - disabled MLflow: yielded dict has a callable `on_stream_file`;
+  - update the whole-metadata-dict assertion.
+- `tests/llm/test_mlflow_run_tags.py`: `_archived_stream_url` gets a path.
+- `tests/llm/providers/claude/test_claude_code_cli.py`: parametrized over the error
+  reasons `inactivity_timeout`, `nonzero_exit`, `result_error`, `auth` and the
+  MCP-unavailable raise — `on_stream_file` is called with the path before the
+  exception; not called when the generator raises before the first event.
+- `tests/llm/test_interface_prompt_llm.py`: `prompt_llm` passes the context's
+  callback to `ask_claude_code_cli`.
+- `tests/llm/test_interface.py`, `tests/llm/test_interface_logs_dir.py`,
+  `tests/llm/test_interface_system_prompts.py`, `tests/llm/test_interface_prompt_llm.py`:
+  add `on_stream_file=ANY` to exact-call assertions.
+- `tests/llm/test_interface_mlflow.py`: add `"on_stream_file"` to the mocked
+  context dicts.
 - Integration tests: none.

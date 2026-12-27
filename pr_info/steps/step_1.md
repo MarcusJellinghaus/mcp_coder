@@ -1,4 +1,4 @@
-# Step 1 — Part A: Claude stream translator, `done` fields, assembler, duration metric
+# Step 1 — Part A: Claude stream translator, `done` fields, assembler
 
 ## LLM prompt
 Read `pr_info/steps/summary.md` (Part A) and this file. Implement step 1 only,
@@ -11,7 +11,6 @@ One commit for this step.
 - `src/mcp_coder/llm/providers/claude/claude_code_cli_streaming.py`
 - `src/mcp_coder/llm/providers/claude/claude_code_cli.py` (Returns docstring of `ask_claude_code_cli`)
 - `src/mcp_coder/llm/types.py`
-- `src/mcp_coder/llm/mlflow_metrics.py`, `src/mcp_coder/llm/mlflow_logger.py`
 - `docs/configuration/mlflow-integration.md`
 
 ## WHAT
@@ -23,9 +22,6 @@ class ClaudeEventTranslator:
 
 def tool_result_text(content: object) -> str: ...
 def _done_event(msg: StreamMessage) -> StreamEvent: ...
-
-# mlflow_metrics.py
-def read_duration_ms(response_data: dict[str, Any]) -> float | None: ...  # add to __all__
 ```
 - Remove `_map_stream_message_to_event` from `claude_code_cli_streaming.py`;
   move its `assistant` text / `tool_use` and `result` handling into the
@@ -33,10 +29,7 @@ def read_duration_ms(response_data: dict[str, Any]) -> float | None: ...  # add 
 - `ResponseAssembler`: new fields `_duration_ms: int | float | None`,
   `_permission_denials: list[object] | None`, filled in `_add_done`, emitted in
   `result()` as `raw_response["duration_ms"]` / `raw_response["permission_denials"]`.
-- `MLflowLogger.log_conversation`: `duration_ms` metric from `read_duration_ms()`
-  instead of `response_data["duration_ms"]`.
-- `ConversationMetrics.extract_performance_metrics`: remove the duration block
-  (`duration_seconds`, `duration_minutes`) and its docstring line.
+- The duration metric is step 2.
 
 ## HOW
 - Translator imports `StreamMessage` from `.claude_mcp_guard` and `StreamEvent`
@@ -71,7 +64,7 @@ tool_result_text(c): None->""; str->c; list->"\n".join(text blocks' text, other 
   id, pairs them); `done` carries `duration_ms` and optional `permission_denials`.
 - Returns section of `ask_claude_code_cli`: add `tool_trace`, `duration_ms`,
   `permission_denials`, `system`.
-- `mlflow-integration.md`: add `duration_ms` to the metrics list; replace
+- `mlflow-integration.md`: replace
   "Claude's trace holds only `tool_use_start` until …" with: Claude's trace holds
   paired calls and results with `tool_use_id`. Add a note: full tool results are
   stored in MLflow unredacted (`events`, `tool_trace`, `step_N_tool_trace.json`);
@@ -94,8 +87,7 @@ tool_result_text(c): None->""; str->c; list->"\n".join(text blocks' text, other 
   `user` `tool_result`; assert paired id and name.
 - `tests/llm/test_types.py`: assembler stores `duration_ms`, `permission_denials`
   (also `[]`), omits them when absent; `tool_trace` holds both events with ids.
-- `tests/llm/test_mlflow_metrics.py`: `read_duration_ms`; no `duration_seconds` /
-  `duration_minutes`.
-- `tests/llm/test_mlflow_logger.py`, `tests/llm/test_mlflow_logger_sessions.py`:
-  move `duration_ms` from the top level into `raw_response`.
+- `tests/icoder/test_app_core_token_usage.py`: the Claude result → mapper →
+  AppCore cache regression test imports the removed
+  `_map_stream_message_to_event`; switch it to `ClaudeEventTranslator().translate`.
 - Integration tests: none.

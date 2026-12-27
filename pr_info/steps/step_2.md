@@ -1,64 +1,53 @@
-# Step 2 — Part A: pair tool results by `tool_use_id`; output formats
+# Step 2 — Part A: `duration_ms` metric from `raw_response`
 
 ## LLM prompt
-Read `pr_info/steps/summary.md` (Part A) and this file. Step 1 is done (Claude
-tool events carry `tool_use_id`). Implement step 2 only, test-first. One commit.
+Read `pr_info/steps/summary.md` (Part A) and this file. Step 1 is done
+(`ResponseAssembler` stores `raw_response["duration_ms"]`). Implement step 2
+only, test-first. One commit.
 
 ## WHERE
-- `src/mcp_coder/llm/formatting/stream_renderer.py`
-- `src/mcp_coder/llm/formatting/formatters.py`
-- `src/mcp_coder/llm/formatting/render_actions.py` (comments only)
-- `src/mcp_coder/icoder/ui/stream_view.py` (docstring / comment only)
+- `src/mcp_coder/llm/mlflow_metrics.py`
+- `src/mcp_coder/llm/mlflow_logger.py` — `log_conversation`
+- `docs/configuration/mlflow-integration.md`
 
 ## WHAT
 ```python
-# stream_renderer.py
-def _read_run_id(event: StreamEvent) -> str | None:
-    run_id = event.get("tool_run_id") or event.get("tool_use_id")
-    return str(run_id) if run_id else None
-
-# formatters.py
-def _tool_event_id(event: StreamEvent) -> str:
-    """tool_use_id, else tool_run_id, else "" (the order trace_to_messages uses)."""
+# mlflow_metrics.py
+def read_duration_ms(response_data: dict[str, Any]) -> float | None: ...  # add to __all__
 ```
-- `_normalize_event_to_ndjson`: `tool_use` block `"id": _tool_event_id(event)`;
-  `tool_result` block `"tool_use_id": _tool_event_id(event)` and
-  `"is_error": bool(event.get("is_error", False))`.
-- `TextPrinter`: no code change (already prints `output` in full).
-- `RenderedPrinter`: keep `cleanup_pending()` at `StreamDone`; replace the
-  comment "Claude tool results never reach the stream" with: tools still pending
-  at the end were interrupted and are not printed as cancelled.
+- `MLflowLogger.log_conversation`: `duration_ms` metric from `read_duration_ms()`
+  instead of the top-level `response_data["duration_ms"]`.
+- `ConversationMetrics.extract_performance_metrics`: remove the duration block
+  (`duration_seconds`, `duration_minutes`) and its docstring line.
 
 ## HOW
-`ToolStart` / `ToolResult.tool_run_id` are filled from `_read_run_id`, and
-`stream_view` pairs via `pop_pending_tool(..., action.tool_run_id, ...)`, so
-iCoder pairs by Claude's id without code changes there.
+`read_duration_ms` sits next to `read_cost()` and follows it: reads
+`raw_response["duration_ms"]`, returns a float when the value is an int or
+float and not a bool, else None (also for a `raw_response` that is not a dict).
+`mlflow_logger.py` imports it with `read_cost` / `read_usage`.
 
 ## ALGORITHM
-None beyond the one-line fallback above.
+```
+read_duration_ms(rd):
+  raw = rd.get("raw_response"); value = raw.get("duration_ms") if dict else None
+  return float(value) if numeric and not bool else None
+log_conversation: d = read_duration_ms(rd); if d is not None: metrics["duration_ms"] = d
+```
 
 ## DATA
-ndjson `tool_use`: `{"type": "tool_use", "id": <id>, "name", "input"}`;
-ndjson `tool_result`: `{"type": "tool_result", "tool_use_id": <id>, "content": str, "is_error": bool}`.
+`duration_ms` is the only duration metric; `duration_seconds` /
+`duration_minutes` are no longer produced.
 
-## Docstrings to update
-- `pop_pending_tool`: name-FIFO fallback only for Copilot and logs recorded
-  before ids existed; Claude now pairs by `tool_use_id`.
-- `_read_run_id`, `_pair_pending`: mention the `tool_use_id` fallback.
-- `render_actions.py` comments "None for id-less providers" → "None when the
-  event carries no id (Copilot, old logs)".
-- `stream_view.py`: `_cleanup_orphan_tools` docstring and the `_open_tool_units`
-  comment (id, or name-FIFO only when the event carries none).
+## Docs / docstrings
+- `extract_performance_metrics` docstring: drop the duration line.
+- `mlflow-integration.md`: add `duration_ms` (from `raw_response`) to the
+  metrics list.
 
 ## TESTS
-- `tests/llm/formatting/test_stream_renderer.py`: a result with `tool_use_id`
-  and no name pairs with its start (duration set, not unpaired); two parallel
-  calls of the same tool with results out of order each get their own duration
-  / pairing; `ToolStart.tool_run_id` equals the `tool_use_id`.
-- `tests/llm/formatting/test_formatters.py`: ndjson id from `tool_use_id`, else
-  `tool_run_id`, else `""`; ndjson `is_error`; text printer prints a long
-  Claude result in full; rendered printer still truncates it.
-- `tests/icoder/test_app_pilot_content_units.py` (`textual_integration`, local
-  only — run it): a Claude-shaped successful call (ids via `tool_use_id`, no
-  `tool_run_id`) ends as done, not cancelled; parallel same-tool calls with
-  results out of order pair by `tool_use_id`.
+- `tests/llm/test_mlflow_metrics.py`: `read_duration_ms` for int, float, bool
+  (None), missing key, non-dict `raw_response`; `extract_performance_metrics`
+  returns no `duration_seconds` / `duration_minutes`.
+- `tests/llm/test_mlflow_logger.py`, `tests/llm/test_mlflow_logger_sessions.py`:
+  move `duration_ms` from the top level into `raw_response`; the metric is
+  logged from there, and not logged when absent.
+- Integration tests: none.

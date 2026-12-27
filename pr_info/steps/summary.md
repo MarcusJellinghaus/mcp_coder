@@ -2,9 +2,9 @@
 
 Two independent parts, each with its own steps and commits:
 
-- **Part A (steps 1–3):** Claude tool results and ids reach MLflow and iCoder;
+- **Part A (steps 1–4):** Claude tool results and ids reach MLflow and iCoder;
   `permission_denials` and `duration_ms` reach MLflow.
-- **Part B (steps 4–5):** every Claude step on the `prompt_llm` path records the
+- **Part B (steps 5–6):** every Claude step on the `prompt_llm` path records the
   path of its stream file in `step_N_all_params.json`, failed and killed steps
   included, and `tools/mlflow` opens that file for failed steps.
 
@@ -67,6 +67,8 @@ Two independent parts, each with its own steps and commits:
    before the status branches. `_archived_stream_url` now takes a path.
 4. **Reader:** when a step has no conversation file but its params have
    `stream_file`, `_record` reads it through the existing `_stream_file_source`.
+   `inspect_mlflow_run._print_step` stops early on `conversation_error` only
+   when the step has no messages, so such a step still prints its tool trace.
 
 ## Files created or modified
 
@@ -78,40 +80,43 @@ Two independent parts, each with its own steps and commits:
 - `src/mcp_coder/llm/providers/claude/claude_code_cli_streaming.py` (1)
 - `src/mcp_coder/llm/providers/claude/claude_code_cli.py` — Returns docstring (1)
 - `src/mcp_coder/llm/types.py` — `StreamEvent` docstring, `ResponseAssembler` (1)
-- `src/mcp_coder/llm/mlflow_metrics.py` (1)
-- `src/mcp_coder/llm/mlflow_logger.py` — `log_conversation` (1)
-- `docs/configuration/mlflow-integration.md` (1)
-- `src/mcp_coder/llm/formatting/stream_renderer.py` (2)
-- `src/mcp_coder/llm/formatting/render_actions.py` — comments (2)
-- `src/mcp_coder/llm/formatting/formatters.py` (2)
-- `src/mcp_coder/icoder/ui/stream_view.py` — docstring / comment only (2)
+- `docs/configuration/mlflow-integration.md` (1, 2)
+- `src/mcp_coder/llm/mlflow_metrics.py` (2)
+- `src/mcp_coder/llm/mlflow_logger.py` — `log_conversation` (2)
+- `src/mcp_coder/llm/formatting/stream_renderer.py` (3)
+- `src/mcp_coder/llm/formatting/render_actions.py` — comments (3)
+- `src/mcp_coder/llm/formatting/formatters.py` (3)
+- `src/mcp_coder/icoder/ui/stream_view.py` — docstring / comment only (3)
 - `tools/mlflow/_mlflow_reader.py`, `tools/mlflow/_source_mlflow.py`,
-  `tools/mlflow/_mlflow_trace.py` (docstring), `tools/mlflow/README.md` (3)
+  `tools/mlflow/_mlflow_trace.py` (docstring), `tools/mlflow/README.md` (4)
 
 ### Modified — Part B
-- `src/mcp_coder/llm/mlflow_logger.py` — `step_params` (4)
-- `src/mcp_coder/llm/mlflow_conversation_logger.py` (4)
-- `src/mcp_coder/llm/providers/claude/claude_code_cli.py` — `on_stream_file` (4)
-- `src/mcp_coder/llm/interface.py` (4)
-- `docs/configuration/mlflow-integration.md` (4)
-- `tools/mlflow/_mlflow_reader.py`, `tools/mlflow/README.md` (5)
+- `src/mcp_coder/llm/mlflow_logger.py` — `step_params` (5)
+- `src/mcp_coder/llm/mlflow_conversation_logger.py` (5)
+- `src/mcp_coder/llm/providers/claude/claude_code_cli.py` — `on_stream_file` (5)
+- `src/mcp_coder/llm/interface.py` (5)
+- `docs/configuration/mlflow-integration.md` (5)
+- `tools/mlflow/_mlflow_reader.py`, `tools/mlflow/inspect_mlflow_run.py`,
+  `tools/mlflow/README.md` (6)
 
 ### Tests changed (by step)
 - 1: `tests/llm/providers/claude/test_claude_cli_stream_parsing.py`,
   `tests/llm/providers/claude/test_claude_code_cli_streaming.py`,
-  `tests/llm/test_types.py`, `tests/llm/test_mlflow_metrics.py`,
-  `tests/llm/test_mlflow_logger.py`, `tests/llm/test_mlflow_logger_sessions.py`
-- 2: `tests/llm/formatting/test_stream_renderer.py`,
+  `tests/llm/test_types.py`, `tests/icoder/test_app_core_token_usage.py`
+- 2: `tests/llm/test_mlflow_metrics.py`, `tests/llm/test_mlflow_logger.py`,
+  `tests/llm/test_mlflow_logger_sessions.py`
+- 3: `tests/llm/formatting/test_stream_renderer.py`,
   `tests/llm/formatting/test_formatters.py`,
   `tests/icoder/test_app_pilot_content_units.py` (`textual_integration`)
-- 3: `tests/tools/mlflow/test_source_mlflow_reader.py`,
+- 4: `tests/tools/mlflow/test_source_mlflow_reader.py`,
   `tests/tools/mlflow/test_mlflow_reader_sources.py`
-- 4: `tests/llm/test_mlflow_step_params.py`, `tests/llm/test_mlflow_conversation_logger.py`,
+- 5: `tests/llm/test_mlflow_step_params.py`, `tests/llm/test_mlflow_conversation_logger.py`,
   `tests/llm/test_mlflow_run_tags.py`, `tests/llm/test_interface_mlflow.py`,
   `tests/llm/test_interface.py`, `tests/llm/test_interface_logs_dir.py`,
   `tests/llm/test_interface_prompt_llm.py`, `tests/llm/test_interface_system_prompts.py`,
   `tests/llm/providers/claude/test_claude_code_cli.py`
-- 5: `tests/tools/mlflow/test_mlflow_reader_sources.py`
+- 6: `tests/tools/mlflow/test_mlflow_reader_sources.py`,
+  `tests/tools/mlflow/test_inspect_mlflow_run.py`
 
 ## Constraints to keep in mind
 - `llm/types.py` stays standard-library only (`langchain_model_layer` contract).
