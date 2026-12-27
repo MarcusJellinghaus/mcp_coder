@@ -52,8 +52,8 @@ def pop_pending_tool(
     the same tool.
 
     The name-FIFO fallback is reached **only** when *run_id* is ``None``: the
-    Claude and Copilot streaming paths emit no correlation id at all, and
-    neither do logs recorded before ``tool_run_id`` existed.
+    Copilot streaming path emits no correlation id at all, and neither do logs
+    recorded before tool ids existed. Claude pairs by its ``tool_use_id``.
 
     Args:
         pending: FIFO of open tool entries; the matched entry is removed.
@@ -78,16 +78,18 @@ def pop_pending_tool(
 
 
 def _read_run_id(event: StreamEvent) -> str | None:
-    """Read the optional ``tool_run_id`` correlation key off a tool event.
+    """Read the optional correlation key off a tool event.
+
+    ``tool_run_id`` (langchain) wins; otherwise Claude's ``tool_use_id``.
 
     Args:
         event: A ``tool_use_start`` or ``tool_result`` stream event.
 
     Returns:
-        The id as a string, or ``None`` when the event carries none (the
-        Claude/Copilot shape, and any pre-``tool_run_id`` log).
+        The id as a string, or ``None`` when the event carries neither (the
+        Copilot shape, and any log recorded before tool ids existed).
     """
-    run_id = event.get("tool_run_id")
+    run_id = event.get("tool_run_id") or event.get("tool_use_id")
     return str(run_id) if run_id else None
 
 
@@ -479,10 +481,11 @@ class StreamEventRenderer:
         """Pop the pending start for this result and compute its duration.
 
         Delegates the lookup to :func:`pop_pending_tool` — id-keyed on
-        *run_id*, with a name-FIFO fallback only for the id-less providers.
+        *run_id* (``tool_run_id``, else ``tool_use_id``), with a name-FIFO
+        fallback only for events that carry no id.
 
         Args:
-            run_id: The result's ``tool_run_id``, or ``None`` when absent.
+            run_id: The result's id from :func:`_read_run_id`, or ``None``.
             name: Raw tool name.
 
         Returns:

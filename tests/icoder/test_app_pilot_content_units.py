@@ -376,6 +376,86 @@ async def test_same_tool_out_of_order_results_pair_by_run_id(
         assert "desync" not in caplog.text
 
 
+async def test_claude_tool_call_ends_done_not_cancelled(
+    make_icoder_app: Callable[..., ICoderApp],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A Claude-shaped call (tool_use_id only) stays done after the turn ends."""
+    app = make_icoder_app(responses=[])
+    async with app.run_test() as pilot:
+        await pilot.pause()
+        output = app.query_one(OutputLog)
+        with caplog.at_level(logging.WARNING):
+            app._handle_stream_event(
+                {
+                    "type": "tool_use_start",
+                    "name": "Bash",
+                    "args": {"command": "ls"},
+                    "tool_use_id": "toolu_1",
+                }
+            )
+            app._handle_stream_event(
+                {
+                    "type": "tool_result",
+                    "name": "Bash",
+                    "output": "a.py",
+                    "is_error": False,
+                    "tool_use_id": "toolu_1",
+                }
+            )
+            app._handle_stream_event({"type": "done"})
+        await pilot.pause()
+
+        tool = next(u for u in output._units.values() if u.kind == "tool")
+        assert tool.output == "a.py"
+        assert tool.is_error is False
+        assert tool.duration_ms is not None
+        assert "desync" not in caplog.text
+
+
+async def test_claude_same_tool_out_of_order_results_pair_by_tool_use_id(
+    make_icoder_app: Callable[..., ICoderApp],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Parallel Claude calls of one tool pair by tool_use_id, not arrival order."""
+    app = make_icoder_app(responses=[])
+    async with app.run_test() as pilot:
+        await pilot.pause()
+        output = app.query_one(OutputLog)
+        for path, tool_use_id in (("a.py", "toolu_a"), ("b.py", "toolu_b")):
+            app._handle_stream_event(
+                {
+                    "type": "tool_use_start",
+                    "name": "Read",
+                    "args": {"file_path": path},
+                    "tool_use_id": tool_use_id,
+                }
+            )
+        with caplog.at_level(logging.WARNING):
+            for text, tool_use_id in (("b output", "toolu_b"), ("a output", "toolu_a")):
+                app._handle_stream_event(
+                    {
+                        "type": "tool_result",
+                        "name": "Read",
+                        "output": text,
+                        "tool_use_id": tool_use_id,
+                    }
+                )
+            app._handle_stream_event({"type": "done"})
+        await pilot.pause()
+
+        by_arg = {
+            (u.args or {})["file_path"]: u
+            for u in output._units.values()
+            if u.kind == "tool"
+        }
+        assert by_arg["a.py"].output == "a output"
+        assert by_arg["b.py"].output == "b output"
+        assert by_arg["a.py"].is_error is False
+        assert by_arg["b.py"].is_error is False
+        assert "desync" not in caplog.text
+
+
 async def test_cancel_resolves_the_open_same_name_unit(
     make_icoder_app: Callable[..., ICoderApp],
 ) -> None:

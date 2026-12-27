@@ -641,3 +641,69 @@ class TestStreamPrinters:
         assert isinstance(printer, TextPrinter)
         printer.print({"type": "text_delta", "text": "Hello"})
         assert buf.getvalue() == "Hello"
+
+
+def _ndjson_block(event: StreamEvent) -> dict[str, object]:
+    """Print one event as ndjson and return its single content block."""
+    buf = io.StringIO()
+    _print(event, output_format="ndjson", file=buf)
+    block: dict[str, object] = json.loads(buf.getvalue())["message"]["content"][0]
+    return block
+
+
+class TestClaudeToolEventsInOutputFormats:
+    """Claude tool ids and full results in the ndjson, text and rendered formats."""
+
+    @pytest.mark.parametrize(
+        ("ids", "expected"),
+        [
+            pytest.param({"tool_use_id": "toolu_1"}, "toolu_1", id="tool_use_id"),
+            pytest.param({"tool_run_id": "run_1"}, "run_1", id="tool_run_id"),
+            pytest.param(
+                {"tool_use_id": "toolu_1", "tool_run_id": "run_1"},
+                "toolu_1",
+                id="tool_use_id_wins",
+            ),
+            pytest.param({}, "", id="no_id"),
+        ],
+    )
+    def test_ndjson_ids(self, ids: dict[str, str], expected: str) -> None:
+        """ndjson ids: tool_use_id, else tool_run_id, else ""."""
+        start: StreamEvent = {"type": "tool_use_start", "name": "Bash", **ids}
+        result: StreamEvent = {"type": "tool_result", "output": "ok", **ids}
+        assert _ndjson_block(start)["id"] == expected
+        assert _ndjson_block(result)["tool_use_id"] == expected
+
+    @pytest.mark.parametrize(
+        ("extra", "expected"),
+        [({"is_error": True}, True), ({"is_error": False}, False), ({}, False)],
+    )
+    def test_ndjson_is_error(self, extra: dict[str, bool], expected: bool) -> None:
+        """ndjson tool_result carries is_error (False when absent)."""
+        event: StreamEvent = {"type": "tool_result", "output": "x", **extra}
+        assert _ndjson_block(event)["is_error"] is expected
+
+    def test_text_prints_long_result_in_full(self) -> None:
+        """text prints every line of a long Claude tool result."""
+        output = "\n".join(f"line {i}" for i in range(40))
+        buf = io.StringIO()
+        _print(
+            {"type": "tool_result", "tool_use_id": "toolu_1", "output": output},
+            output_format="text",
+            file=buf,
+        )
+        assert output in buf.getvalue()
+        assert "skipped" not in buf.getvalue()
+
+    def test_rendered_truncates_long_result(self) -> None:
+        """rendered still truncates a long Claude tool result."""
+        output = "\n".join(f"line {i}" for i in range(40))
+        buf = io.StringIO()
+        printer = make_stream_printer("rendered", buf, io.StringIO())
+        printer.print({"type": "tool_use_start", "name": "Bash", "tool_use_id": "t"})
+        printer.print({"type": "tool_result", "tool_use_id": "t", "output": output})
+        rendered = buf.getvalue()
+        assert "line 39" in rendered
+        assert "line 20" not in rendered
+        assert "(25 lines skipped)" in rendered
+        assert re.search(r"└ done \(40 lines, truncated, \d+ms\)", rendered)

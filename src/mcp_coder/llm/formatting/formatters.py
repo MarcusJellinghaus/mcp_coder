@@ -29,6 +29,22 @@ __all__ = [
 ]
 
 
+def _tool_event_id(event: StreamEvent) -> str:
+    """Return the tool event's id for the NDJSON ``id`` / ``tool_use_id`` field.
+
+    Same order as ``trace_to_messages``: ``tool_use_id`` (Claude), else
+    ``tool_run_id`` (langchain), else ``""`` (Copilot, old logs).
+
+    Args:
+        event: A ``tool_use_start`` or ``tool_result`` stream event.
+
+    Returns:
+        The id as a string, or ``""`` when the event carries none.
+    """
+    event_id = event.get("tool_use_id") or event.get("tool_run_id")
+    return str(event_id) if event_id else ""
+
+
 def _normalize_event_to_ndjson(event: StreamEvent) -> dict[str, object] | None:
     """Map a StreamEvent to Claude CLI stream-json compatible NDJSON dict.
 
@@ -53,7 +69,7 @@ def _normalize_event_to_ndjson(event: StreamEvent) -> dict[str, object] | None:
                 "content": [
                     {
                         "type": "tool_use",
-                        "id": "",
+                        "id": _tool_event_id(event),
                         "name": event.get("name", ""),
                         "input": event.get("args", {}),
                     }
@@ -68,8 +84,9 @@ def _normalize_event_to_ndjson(event: StreamEvent) -> dict[str, object] | None:
                 "content": [
                     {
                         "type": "tool_result",
-                        "tool_use_id": "",
+                        "tool_use_id": _tool_event_id(event),
                         "content": str(event.get("output", "")),
+                        "is_error": bool(event.get("is_error", False)),
                     }
                 ],
             },
@@ -135,8 +152,8 @@ class RenderedPrinter:
         elif isinstance(action, ErrorMessage):
             print(action.message, file=self.err_file)
         elif isinstance(action, StreamDone):
-            # Claude tool results never reach the stream, so tools still
-            # pending at the end are not printed as cancelled.
+            # Tools still pending at the end were interrupted; they are
+            # not printed as cancelled.
             self.renderer.cleanup_pending()
             print(file=self.file)
 
