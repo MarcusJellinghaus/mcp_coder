@@ -202,7 +202,7 @@ class TestArchivedStreamUrl:
         stream = workspace / "repo" / "logs" / "claude-sessions" / "x.ndjson"
         _set_build_env(monkeypatch, workspace)
 
-        url = _archived_stream_url(_stream_response(stream))
+        url = _archived_stream_url(str(stream))
 
         assert url == f"{_BUILD_URL}artifact/repo/logs/claude-sessions/x.ndjson"
 
@@ -213,7 +213,7 @@ class TestArchivedStreamUrl:
         workspace = tmp_path.resolve()
         _set_build_env(monkeypatch, workspace)
 
-        url = _archived_stream_url(_stream_response(workspace / "a b" / "x.ndjson"))
+        url = _archived_stream_url(str(workspace / "a b" / "x.ndjson"))
 
         assert url == f"{_BUILD_URL}artifact/a%20b/x.ndjson"
 
@@ -226,7 +226,7 @@ class TestArchivedStreamUrl:
         stream = workspace / "repo" / "x.ndjson"
         _set_build_env(monkeypatch, transform(str(workspace)))
 
-        url = _archived_stream_url(_stream_response(stream))
+        url = _archived_stream_url(str(stream))
 
         assert url == f"{_BUILD_URL}artifact/repo/x.ndjson"
 
@@ -237,7 +237,7 @@ class TestArchivedStreamUrl:
         base = tmp_path.resolve()
         _set_build_env(monkeypatch, base / "ws")
 
-        assert _archived_stream_url(_stream_response(base / "other" / "x")) is None
+        assert _archived_stream_url(str(base / "other" / "x")) is None
 
     def test_workspace_itself(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -246,7 +246,7 @@ class TestArchivedStreamUrl:
         workspace = tmp_path.resolve()
         _set_build_env(monkeypatch, workspace)
 
-        assert _archived_stream_url(_stream_response(workspace)) is None
+        assert _archived_stream_url(str(workspace)) is None
 
     @pytest.mark.parametrize("missing", ["BUILD_URL", "WORKSPACE"])
     def test_env_unset(
@@ -257,29 +257,19 @@ class TestArchivedStreamUrl:
         _set_build_env(monkeypatch, workspace)
         monkeypatch.delenv(missing)
 
-        assert _archived_stream_url(_stream_response(workspace / "x")) is None
+        assert _archived_stream_url(str(workspace / "x")) is None
 
-    @pytest.mark.parametrize(
-        "response",
-        [
-            {},
-            {"raw_response": None},
-            {"raw_response": "text"},
-            {"raw_response": {}},
-            {"raw_response": {"stream_file": None}},
-            {"raw_response": {"stream_file": ""}},
-        ],
-    )
+    @pytest.mark.parametrize("stream_file", [None, "", 42])
     def test_no_stream_file(
         self,
         tmp_path: Path,
         monkeypatch: pytest.MonkeyPatch,
-        response: dict[str, Any],
+        stream_file: Any,
     ) -> None:
-        """A missing or malformed raw_response / stream_file yields None."""
+        """A missing, empty or non-string stream file yields None."""
         _set_build_env(monkeypatch, tmp_path.resolve())
 
-        assert _archived_stream_url(response) is None
+        assert _archived_stream_url(stream_file) is None
 
 
 @patch(f"{_MODULE}._run_tags", return_value={})

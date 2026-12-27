@@ -160,6 +160,7 @@ Each LLM call is one step `N` of the run (`0`, `1`, ...).
 
 **Metrics** (logged per step; a metric is left out when its inputs are missing, never logged as zero):
 - `prompt_length`
+- `duration_ms`, when the provider reports a duration (read from `raw_response["duration_ms"]`)
 - `cost_usd`, when the provider reports a cost
 - `usage_<key>` for each numeric key of the provider's token usage
 - `input_tokens`, `output_tokens`, `cache_tokens` — each only when the provider reports it
@@ -169,10 +170,11 @@ Claude's `input_tokens` excludes cache tokens, so `total_tokens` is `input_token
 
 **Parameters:**
 - Step 0 logs `model`, `provider` and `working_directory` as run parameters
-- `step_N_all_params.json` holds the per-step fields: `workflow`, `step_name`, `branch_name`, `prompt_length`, `stream_file_url`, `started_at`, `ended_at` and `status` (plus `model`, `provider`, `working_directory`). It is written before the LLM call (with `started_at` only; `ended_at` and `status` are `null`) and rewritten after it in every outcome — finished, failed or killed. A hard kill of the process leaves only the first write, so such a step has `started_at` and no end.
+- `step_N_all_params.json` holds the per-step fields: `workflow`, `step_name`, `branch_name`, `prompt_length`, `stream_file`, `stream_file_url`, `started_at`, `ended_at` and `status` (plus `model`, `provider`, `working_directory`). It is written before the LLM call (with `started_at` only; `ended_at` and `status` are `null`) and rewritten after it in every outcome — finished, failed or killed. A hard kill of the process leaves only the first write, so such a step has `started_at` and no end.
   - `workflow` — the CLI command name with spaces as `-` (e.g. `implement`, `check-branch-status`)
   - `step_name` — the step within the workflow (e.g. `step_3`, `review_round_2`, `commit_message`); `null` for direct prompts
-  - `stream_file_url` — on Jenkins, `<BUILD_URL>artifact/<path relative to WORKSPACE>` of the archived stream file; `null` outside Jenkins or when the file is not under `WORKSPACE`
+  - `stream_file` — local path of the Claude NDJSON stream file, written as soon as the stream starts, so it is present for failed and hard-killed Claude steps on the `prompt_llm` path too; `null` for errors before the stream starts (MCP config, settings, CLI not found) and for providers without a stream file
+  - `stream_file_url` — on Jenkins, `<BUILD_URL>artifact/<path relative to WORKSPACE>` of the archived stream file, for finished and failed steps; `null` outside Jenkins, when the file is not under `WORKSPACE`, or after a hard kill (only the first write exists then)
   - `started_at`, `ended_at` — when the step started and ended, aware UTC in ISO 8601 (e.g. `2026-12-13T09:00:00.123456+00:00`)
   - `status` — how the step ended: `finished`, `failed` or `killed`; mirrors the MLflow run end status. A `prompt`-command streaming run whose stream had an `error` event still produced a response, so it logs `finished`
 
@@ -187,8 +189,14 @@ Claude's `input_tokens` excludes cache tokens, so `total_tokens` is `input_token
 - `step_N_tool_trace.json` — tool calls and results, when the step emitted tool events.
   Each streamed `tool_use_start` / `tool_result` carries `ts`, the aware UTC ISO 8601
   time the response assembler received it. The Copilot and langchain blocking paths of
-  `prompt_llm` bypass the assembler and have no event times. Claude's trace holds only
-  `tool_use_start` until tool results are mapped from its stream.
+  `prompt_llm` bypass the assembler and have no event times. Claude's trace holds paired
+  calls and results: both events carry Claude's `tool_use_id`.
+
+> **Tool results are stored in full and unredacted.** MLflow keeps them in the
+> `events` and `tool_trace` of the response and in `step_N_tool_trace.json`. Tool
+> output can contain secrets (file contents, command output, environment values).
+> The same content also lands in the iCoder session log, in `.mcp-coder/responses/`
+> and in the output of `prompt --output-format json`.
 
 **Learn more about MLflow**:
 - [MLflow Tracking Documentation](https://mlflow.org/docs/latest/tracking/)

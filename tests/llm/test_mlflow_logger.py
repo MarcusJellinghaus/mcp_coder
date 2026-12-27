@@ -255,8 +255,8 @@ class TestMLflowLogger:
                 prompt = "What is Python?"
                 response_data = {
                     "provider": "claude",
-                    "duration_ms": 1500,
                     "raw_response": {
+                        "duration_ms": 1500,
                         "cost_usd": 0.01,
                         "usage": {"input_tokens": 10, "output_tokens": 50},
                     },
@@ -282,7 +282,7 @@ class TestMLflowLogger:
                             call_args = mock_metrics.call_args
                             metrics = call_args[0][0]
                             assert "prompt_length" in metrics
-                            assert "duration_ms" in metrics
+                            assert metrics["duration_ms"] == 1500.0
                             assert "cost_usd" in metrics
                             assert "usage_input_tokens" in metrics
                             assert "usage_output_tokens" in metrics
@@ -322,10 +322,38 @@ class TestMLflowLogger:
 
                 metrics = mock_metrics.call_args[0][0]
                 assert "cost_usd" not in metrics
+                assert "duration_ms" not in metrics
                 assert not [k for k in metrics if k.startswith("usage_")]
                 assert "input_tokens" not in metrics
                 assert "total_tokens" not in metrics
                 assert metrics["prompt_length"] == 2.0
+
+    def test_log_conversation_top_level_duration_not_logged(self) -> None:
+        """duration_ms is read from raw_response only, not the top level."""
+        mock_mlflow = MagicMock()
+
+        with patch.dict("sys.modules", {"mlflow": mock_mlflow}):
+            with patch(
+                "mcp_coder.llm.mlflow_logger.is_mlflow_available", return_value=True
+            ):
+                logger = MLflowLogger(self.config)
+                logger.active_run_id = "test-run"
+
+                response_data = {
+                    "provider": "claude",
+                    "duration_ms": 1500,
+                    "raw_response": {},
+                }
+
+                with patch.object(logger, "log_params"):
+                    with patch.object(logger, "log_metrics") as mock_metrics:
+                        with patch.object(logger, "log_artifact"):
+                            logger.log_conversation("Hi", response_data, {})
+
+                metrics = mock_metrics.call_args[0][0]
+                assert "duration_ms" not in metrics
+                assert "duration_seconds" not in metrics
+                assert "duration_minutes" not in metrics
 
     def test_log_conversation_step1_skips_params(self) -> None:
         """Test log_conversation at step 1 skips params, uses step_1_ prefixes."""
@@ -342,9 +370,7 @@ class TestMLflowLogger:
                 prompt = "Follow-up question"
                 response_data = {
                     "provider": "claude",
-                    "duration_ms": 800,
-                    "cost_usd": 0.005,
-                    "raw_response": {},
+                    "raw_response": {"duration_ms": 800, "cost_usd": 0.005},
                 }
                 metadata = {"model": "claude-3", "working_directory": "/tmp"}
 

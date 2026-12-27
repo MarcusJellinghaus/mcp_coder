@@ -243,7 +243,10 @@ class TestSessionMapBehavior:
                 logger = MLflowLogger(self.config)
                 logger.active_run_id = "run-x"
 
-                response_data = {"provider": "claude", "duration_ms": 1500}
+                response_data = {
+                    "provider": "claude",
+                    "raw_response": {"duration_ms": 1500},
+                }
                 metadata = {
                     "model": "claude-3",
                     "working_directory": "/tmp",
@@ -374,12 +377,16 @@ class TestSessionMapBehavior:
                 ):
                     lgr.log_conversation(
                         "prompt A",
-                        {"provider": "claude", "duration_ms": 100, "cost_usd": 0.01},
+                        {
+                            "provider": "claude",
+                            "raw_response": {"duration_ms": 100, "cost_usd": 0.01},
+                        },
                         {"model": "claude-3", "working_directory": "/tmp"},
                     )
                     p1.assert_called_once()  # step 0 → params logged
                     m1.assert_called_once()
                     assert m1.call_args[1]["step"] == 0
+                    assert m1.call_args[0][0]["duration_ms"] == 100.0
 
                 lgr.end_run("FINISHED", session_id="s1")
 
@@ -392,11 +399,15 @@ class TestSessionMapBehavior:
                 ):
                     lgr.log_conversation(
                         "prompt B",
-                        {"provider": "claude", "duration_ms": 200, "cost_usd": 0.02},
+                        {
+                            "provider": "claude",
+                            "raw_response": {"duration_ms": 200, "cost_usd": 0.02},
+                        },
                         {"model": "claude-3", "working_directory": "/tmp"},
                     )
                     p2.assert_not_called()  # step 1 → NO params (no conflict)
                     m2.assert_called_once()
                     assert m2.call_args[1]["step"] == 1
+                    assert m2.call_args[0][0]["duration_ms"] == 200.0
 
                 lgr.end_run("FINISHED", session_id="s1")

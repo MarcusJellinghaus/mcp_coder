@@ -7,11 +7,17 @@ from unittest.mock import MagicMock, call, patch
 
 import pytest
 
+from mcp_coder.llm.interface import LLMTimeoutError
 from mcp_coder.llm.mlflow_conversation_logger import (
     mlflow_conversation,
     utc_timestamp,
 )
+from mcp_coder.llm.providers.claude.claude_mcp_guard import (
+    McpServersUnavailableError,
+)
 from mcp_coder.llm.run_context import set_workflow
+from mcp_coder.llm.types import LLMAuthError
+from mcp_coder.utils.subprocess_runner import CalledProcessError
 
 
 @pytest.fixture(autouse=True)
@@ -70,6 +76,7 @@ class TestMlflowConversationHappyPath:
                 "started_at": "T0",
                 "ended_at": "T1",
                 "status": "finished",
+                "stream_file": None,
                 "stream_file_url": None,
             },
         )
@@ -147,6 +154,21 @@ class TestMlflowConversationDisabled:
             result["response_data"] = {"text": "response"}
 
         mock_logger.start_run.assert_not_called()
+
+    @patch("mcp_coder.llm.mlflow_conversation_logger.get_mlflow_logger")
+    def test_disabled_yields_callable_on_stream_file(
+        self, mock_get_logger: Any
+    ) -> None:
+        """Disabled MLflow still yields a callable no-op ``on_stream_file``."""
+        mock_logger = MagicMock()
+        mock_logger._is_enabled.return_value = False
+        mock_get_logger.return_value = mock_logger
+
+        with mlflow_conversation(prompt="test", provider="claude") as result:
+            assert callable(result["on_stream_file"])
+            result["on_stream_file"]("/logs/x.ndjson")
+
+        mock_logger.log_artifact.assert_not_called()
 
 
 class TestMlflowConversationSessionReuse:
@@ -545,3 +567,120 @@ class TestMlflowConversationStepTimes:
         parsed = datetime.fromisoformat(utc_timestamp())
 
         assert parsed.utcoffset() == timedelta(0)
+
+
+_BUILD_URL = "https://jenkins.example/job/Executor/7/"
+
+
+class TestMlflowConversationStreamFile:
+    """``stream_file`` in step params via ``on_stream_file`` and raw_response."""
+
+    @patch("mcp_coder.llm.mlflow_conversation_logger.get_mlflow_logger")
+    def test_callback_rewrites_params_while_running(self, mock_get_logger: Any) -> None:
+        """The callback rewrites step_0_all_params.json before the step ends."""
+        mock_logger = _enabled_logger()
+        mock_get_logger.return_value = mock_logger
+
+        with mlflow_conversation(prompt="go", provider="claude") as result:
+            result["on_stream_file"]("/logs/s.ndjson")
+            running = _params_writes(mock_logger)
+            result["response_data"] = {"text": "ok", "provider": "claude"}
+
+        assert len(running) == 2
+        assert running[0]["stream_file"] is None
+        assert running[1]["stream_file"] == "/logs/s.ndjson"
+        assert running[1]["status"] is None
+
+    @pytest.mark.parametrize(
+        "error",
+        [
+            LLMTimeoutError("timed out"),
+            CalledProcessError(1, ["claude"], output="", stderr="bad"),
+            LLMAuthError("logged out"),
+            McpServersUnavailableError(
+                "boom", unavailable_servers={"mcp-tools-py": "failed"}
+            ),
+        ],
+        ids=["timeout", "called_process", "auth", "mcp_unavailable"],
+    )
+    @patch("mcp_coder.llm.mlflow_conversation_logger.get_mlflow_logger")
+    def test_failed_step_keeps_stream_file_and_url(
+        self,
+        mock_get_logger: Any,
+        error: Exception,
+        tmp_path: Any,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """A step failing after the callback logs stream_file and its URL."""
+        mock_logger = _enabled_logger()
+        mock_get_logger.return_value = mock_logger
+        workspace = tmp_path.resolve()
+        stream = workspace / "repo" / "s.ndjson"
+        monkeypatch.setenv("BUILD_URL", _BUILD_URL)
+        monkeypatch.setenv("WORKSPACE", str(workspace))
+
+        with pytest.raises(type(error)):
+            with mlflow_conversation(prompt="go", provider="claude") as result:
+                result["on_stream_file"](str(stream))
+                raise error
+
+        final = _params_writes(mock_logger)[-1]
+        assert final["status"] == "failed"
+        assert final["stream_file"] == str(stream)
+        assert final["stream_file_url"] == f"{_BUILD_URL}artifact/repo/s.ndjson"
+
+    @patch("mcp_coder.llm.mlflow_conversation_logger.get_mlflow_logger")
+    def test_failure_without_callback_has_null_stream_file(
+        self, mock_get_logger: Any
+    ) -> None:
+        """A failure before the stream starts leaves stream_file null."""
+        mock_logger = _enabled_logger()
+        mock_get_logger.return_value = mock_logger
+
+        with pytest.raises(RuntimeError, match="no cli"):
+            with mlflow_conversation(prompt="go", provider="claude"):
+                raise RuntimeError("no cli")
+
+        final = _params_writes(mock_logger)[-1]
+        assert final["status"] == "failed"
+        assert final["stream_file"] is None
+        assert final["stream_file_url"] is None
+
+    @patch("mcp_coder.llm.mlflow_conversation_logger.get_mlflow_logger")
+    def test_success_takes_stream_file_from_raw_response(
+        self, mock_get_logger: Any
+    ) -> None:
+        """Without a callback, a finished step uses raw_response's stream_file."""
+        mock_logger = _enabled_logger()
+        mock_get_logger.return_value = mock_logger
+
+        with mlflow_conversation(prompt="go", provider="claude") as result:
+            result["response_data"] = {
+                "text": "ok",
+                "provider": "claude",
+                "raw_response": {"stream_file": "/logs/p.ndjson"},
+            }
+
+        metadata = mock_logger.log_conversation.call_args[0][2]
+        assert metadata["stream_file"] == "/logs/p.ndjson"
+
+    @patch("mcp_coder.llm.mlflow_conversation_logger.get_mlflow_logger")
+    def test_callback_write_failure_does_not_raise(self, mock_get_logger: Any) -> None:
+        """A failing params write inside the callback is logged, not raised."""
+        mock_logger = _enabled_logger()
+        mock_get_logger.return_value = mock_logger
+
+        with (
+            patch(
+                "mcp_coder.llm.mlflow_conversation_logger.logger"
+            ) as mock_module_logger,
+            mlflow_conversation(prompt="go", provider="claude") as result,
+        ):
+            mock_logger.log_artifact.side_effect = RuntimeError("mlflow down")
+            result["on_stream_file"]("/logs/s.ndjson")
+            mock_logger.log_artifact.side_effect = None
+            result["response_data"] = {"text": "ok", "provider": "claude"}
+
+        warnings = [c[0][0] for c in mock_module_logger.warning.call_args_list]
+        assert "Recording the stream file failed" in warnings
+        mock_logger.end_run.assert_called_once()

@@ -97,7 +97,8 @@ class StreamViewApp(App[None]):
         self._current_turn_text: str = ""
         # FIFO of open tool units awaiting a result:
         # (tool_run_id, raw_name, unit_id). Mirrors the renderer's own
-        # ``_pending`` FIFO and is popped by the same ``pop_pending_tool``.
+        # ``_pending`` FIFO and is popped by the same ``pop_pending_tool``:
+        # by id, or name-FIFO only when the event carries none.
         self._open_tool_units: deque[tuple[str | None, str, str]] = deque()
         self._unit_counter: int = 0
         self._cancel_event = threading.Event()
@@ -347,8 +348,8 @@ class StreamViewApp(App[None]):
 
         Asks the renderer to synthesize cancelled ``ToolResult``s for any
         orphaned tool starts, then updates the matching open tool unit (by
-        ``tool_run_id``, or name-FIFO when the provider emits no id) to a
-        cancelled state. Any entry left over after pairing signals a FIFO
+        id, or name-FIFO only when the event carries none) to a cancelled
+        state. Any entry left over after pairing signals a FIFO
         desync between the renderer and this app: it is WARN-logged (not
         silently swept) before clearing.
         """

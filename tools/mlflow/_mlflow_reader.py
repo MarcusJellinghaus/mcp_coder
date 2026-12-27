@@ -15,9 +15,18 @@ first that yields messages is ``found``, later ones that exist are
 ``step_N_tool_trace.json`` is not a source: it duplicates the inline
 ``tool_trace``.
 
+A failed step has no conversation file. When its ``step_N_all_params.json``
+carries ``stream_file``, that NDJSON file is its only source, checked as in
+(2); otherwise the step has no sources at all.
+
 Each source gets exactly one status — ``found``, ``also present``,
 ``missing``, ``empty`` or ``unsupported shape (<kind>)`` — so an empty result
 always says why it is empty.
+
+``StepRecord["raw_response"]`` holds the logged ``raw_response`` dict as is
+(``{}`` when the conversation is missing or unreadable, or ``raw_response`` is
+not a dict), so callers can read keys no message source carries, such as
+``permission_denials``.
 """
 
 import json
@@ -67,6 +76,7 @@ class StepRecord(TypedDict):
     messages: list[dict[str, Any]]
     sources: list[SourceStatus]
     tool_trace: list[dict[str, Any]]
+    raw_response: dict[str, Any]
 
 
 def get_mlflow_db_path() -> Path:
@@ -308,9 +318,16 @@ def _record(
         "messages": [],
         "sources": [],
         "tool_trace": [],
+        "raw_response": {},
     }
     if not conv_file.is_file():
         record["conversation_error"] = CONVERSATION_MISSING
+        path = params.get("stream_file")
+        if isinstance(path, str) and path:
+            status, messages = _stream_file_source({"stream_file": path}, False)
+            record["sources"] = [status]
+            if messages is not None:
+                record["source"], record["messages"] = "stream_file", messages
         return record
     conversation = _read_json_object(conv_file)
     if conversation is None:
@@ -322,6 +339,8 @@ def _record(
     text = response_data.get("text")
     record["response"] = text if isinstance(text, str) else None
     raw = response_data.get("raw_response")
+    if isinstance(raw, dict):
+        record["raw_response"] = raw
     trace = raw.get("tool_trace") if isinstance(raw, dict) else None
     if isinstance(trace, list):
         record["tool_trace"] = [e for e in trace if isinstance(e, dict)]

@@ -164,6 +164,48 @@ def test_response_assembler_cost_usd_int() -> None:
     assert isinstance(cost, float)
 
 
+def test_response_assembler_duration_ms() -> None:
+    """A numeric duration_ms on the done event lands in raw_response."""
+    assembler = ResponseAssembler(provider="claude")
+    assembler.add({"type": "done", "duration_ms": 4321})
+    assert assembler.result()["raw_response"]["duration_ms"] == 4321
+
+
+def test_response_assembler_duration_ms_absent_or_invalid() -> None:
+    """A missing, None or bool duration_ms leaves the key out."""
+    events: list[StreamEvent] = [
+        {"type": "done"},
+        {"type": "done", "duration_ms": None},
+        {"type": "done", "duration_ms": True},
+    ]
+    for event in events:
+        assembler = ResponseAssembler(provider="claude")
+        assembler.add(event)
+        assert "duration_ms" not in assembler.result()["raw_response"]
+
+
+def test_response_assembler_permission_denials() -> None:
+    """permission_denials from the done event land in raw_response."""
+    denial = {"tool_name": "Bash", "tool_use_id": "t1", "tool_input": {}}
+    assembler = ResponseAssembler(provider="claude")
+    assembler.add({"type": "done", "permission_denials": [denial]})
+    assert assembler.result()["raw_response"]["permission_denials"] == [denial]
+
+
+def test_response_assembler_permission_denials_empty() -> None:
+    """An empty permission_denials list is stored as [] (none denied)."""
+    assembler = ResponseAssembler(provider="claude")
+    assembler.add({"type": "done", "permission_denials": []})
+    assert assembler.result()["raw_response"]["permission_denials"] == []
+
+
+def test_response_assembler_permission_denials_absent() -> None:
+    """Without permission_denials on done, the key stays out (not recorded)."""
+    assembler = ResponseAssembler(provider="claude")
+    assembler.add({"type": "done"})
+    assert "permission_denials" not in assembler.result()["raw_response"]
+
+
 def test_response_assembler_error_event() -> None:
     """Feed error event, verify error in raw_response."""
     assembler = ResponseAssembler(provider="claude")
@@ -249,6 +291,33 @@ class TestResponseAssemblerToolTrace:
                 "tool_call_id": "tc_1",
                 "ts": ANY,
             }
+        ]
+
+    def test_claude_tool_events_keep_tool_use_id(self) -> None:
+        """Both Claude tool events are stored in tool_trace with their shared id."""
+        assembler = ResponseAssembler(provider="claude")
+        assembler.add(
+            {
+                "type": "tool_use_start",
+                "name": "Bash",
+                "args": {"command": "ls"},
+                "tool_use_id": "toolu_1",
+            }
+        )
+        assembler.add(
+            {
+                "type": "tool_result",
+                "name": "Bash",
+                "output": "file.txt",
+                "is_error": False,
+                "tool_use_id": "toolu_1",
+            }
+        )
+        trace = assembler.result()["raw_response"]["tool_trace"]
+        assert isinstance(trace, list)
+        assert [(e["type"], e["tool_use_id"]) for e in trace] == [
+            ("tool_use_start", "toolu_1"),
+            ("tool_result", "toolu_1"),
         ]
 
     def test_full_tool_cycle_in_order(self) -> None:

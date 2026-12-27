@@ -14,7 +14,12 @@ from typing import Any
 
 from ..config import MLflowConfig
 from ..utils import load_mlflow_config
-from .mlflow_metrics import ConversationMetrics, read_cost, read_usage
+from .mlflow_metrics import (
+    ConversationMetrics,
+    read_cost,
+    read_duration_ms,
+    read_usage,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -37,9 +42,9 @@ def step_params(prompt: str, metadata: dict[str, Any], provider: str) -> dict[st
     Args:
         prompt: The user prompt.
         metadata: Conversation metadata (model, working_directory, branch_name,
-            workflow, step_name, stream_file_url, started_at, ended_at,
-            status); a missing model becomes "unknown", other missing keys
-            None.
+            workflow, step_name, stream_file, stream_file_url, started_at,
+            ended_at, status); a missing model becomes "unknown", other
+            missing keys None.
         provider: LLM provider name.
 
     Returns:
@@ -52,6 +57,7 @@ def step_params(prompt: str, metadata: dict[str, Any], provider: str) -> dict[st
         "branch_name": metadata.get("branch_name"),
         "workflow": metadata.get("workflow"),
         "step_name": metadata.get("step_name"),
+        "stream_file": metadata.get("stream_file"),
         "stream_file_url": metadata.get("stream_file_url"),
         "prompt_length": len(prompt),
         "started_at": metadata.get("started_at"),
@@ -448,8 +454,9 @@ class MLflowLogger:
             numeric_metrics: dict[str, float] = {
                 "prompt_length": float(len(prompt)),
             }
-            if "duration_ms" in response_data:
-                numeric_metrics["duration_ms"] = float(response_data["duration_ms"])
+            duration_ms = read_duration_ms(response_data)
+            if duration_ms is not None:
+                numeric_metrics["duration_ms"] = duration_ms
             cost = read_cost(response_data)
             if cost is not None:
                 numeric_metrics["cost_usd"] = cost

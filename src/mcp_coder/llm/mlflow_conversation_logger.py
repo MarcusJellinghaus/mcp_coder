@@ -84,8 +84,8 @@ def _run_tags(metadata: dict[str, Any]) -> dict[str, str]:
     return {key: str(value) for key, value in tags.items() if value}
 
 
-def _archived_stream_url(response_data: dict[str, Any]) -> str | None:
-    """Return the Jenkins artifact URL of the response's stream file.
+def _archived_stream_url(stream_file: str | None) -> str | None:
+    """Return the Jenkins artifact URL of a stream file.
 
     Jenkins archives files relative to ``WORKSPACE``, so the URL is
     ``<BUILD_URL>artifact/<path relative to WORKSPACE>``. Path parts are
@@ -93,17 +93,15 @@ def _archived_stream_url(response_data: dict[str, Any]) -> str | None:
     executors (case-insensitive) and Linux alike.
 
     Args:
-        response_data: LLM response dict; ``raw_response["stream_file"]`` is read.
+        stream_file: Local path of the NDJSON stream file, or None.
 
     Returns:
         The artifact URL, or None when ``BUILD_URL`` / ``WORKSPACE`` are unset,
-        the response has no stream file, or the file lies outside ``WORKSPACE``.
-        Never raises, also for a ``raw_response`` that is not a dict.
+        there is no stream file, or the file lies outside ``WORKSPACE``.
+        Never raises, also for a value that is not a string.
     """
     build_url = os.environ.get("BUILD_URL")
     workspace = os.environ.get("WORKSPACE")
-    raw = response_data.get("raw_response")
-    stream_file = raw.get("stream_file") if isinstance(raw, dict) else None
     if not (isinstance(stream_file, str) and stream_file and build_url and workspace):
         return None
     try:
@@ -118,6 +116,27 @@ def _archived_stream_url(response_data: dict[str, Any]) -> str | None:
         return None
     # Jenkins' BUILD_URL ends with "/"
     return f"{build_url}artifact/{quote('/'.join(file_parts[n:]))}"
+
+
+def _step_status(result: dict[str, Any]) -> str:
+    """Return how the step ended: ``finished``, ``failed`` or ``killed``."""
+    if result["response_data"]:
+        return "finished"
+    if result["error"]:
+        return "failed"
+    return "killed"
+
+
+def _raw_response(response_data: dict[str, Any] | None) -> dict[str, Any]:
+    """Return the response's ``raw_response`` dict, or ``{}`` if absent or not a dict."""
+    raw = (response_data or {}).get("raw_response")
+    return raw if isinstance(raw, dict) else {}
+
+
+def _raw_stream_file(raw: dict[str, Any]) -> str | None:
+    """Return ``raw["stream_file"]`` when it is a non-empty string, else None."""
+    value = raw.get("stream_file")
+    return value if isinstance(value, str) and value else None
 
 
 @contextmanager
@@ -136,13 +155,20 @@ def mlflow_conversation(
         metadata: Optional metadata dict to log with the conversation.
 
     Yields:
-        Mutable dict with keys ``response_data`` and ``error``.
-        Caller should set ``result["response_data"]`` after the LLM call.
+        Mutable dict with keys ``response_data``, ``error`` and
+        ``on_stream_file``. Caller should set ``result["response_data"]``
+        after the LLM call. ``on_stream_file(path)`` records the stream file
+        path in the step params at once (survives a hard kill); it never
+        raises and is a no-op when MLflow is disabled.
     """
     mlflow_logger = get_mlflow_logger()
 
     if not mlflow_logger._is_enabled():  # noqa: SLF001
-        yield {"response_data": None, "error": None}
+        yield {
+            "response_data": None,
+            "error": None,
+            "on_stream_file": lambda _path: None,
+        }
         return
 
     # Copy: the caller's dict stays untouched; an explicit workflow wins
@@ -175,7 +201,19 @@ def mlflow_conversation(
 
     write_params()
 
-    result: dict[str, Any] = {"response_data": None, "error": None}
+    def on_stream_file(path: str) -> None:
+        try:
+            metadata["stream_file"] = path
+            write_params()
+        except Exception:  # pylint: disable=broad-exception-caught
+            # Recording the path must never break the LLM call
+            logger.warning("Recording the stream file failed", exc_info=True)
+
+    result: dict[str, Any] = {
+        "response_data": None,
+        "error": None,
+        "on_stream_file": on_stream_file,
+    }
     try:
         yield result
     except Exception as exc:
@@ -186,23 +224,20 @@ def mlflow_conversation(
         ended_at = utc_timestamp()
         try:
             metadata["ended_at"] = ended_at
-            if result["response_data"]:
-                status = "finished"
-            elif result["error"]:
-                status = "failed"
-            else:
-                status = "killed"
+            status = _step_status(result)
             metadata["status"] = status
+            raw = _raw_response(result["response_data"])
+            if metadata.get("stream_file") is None:
+                # Callers without the callback (prompt command); only a
+                # finished step has a raw_response
+                metadata["stream_file"] = _raw_stream_file(raw)
+            metadata["stream_file_url"] = _archived_stream_url(metadata["stream_file"])
             if status == "finished":
-                metadata["stream_file_url"] = _archived_stream_url(
-                    result["response_data"]
-                )
                 mlflow_logger.log_conversation(
                     prompt, result["response_data"], metadata
                 )
                 # Log tool trace artifact if present (any provider that emits tool events)
-                raw = result["response_data"].get("raw_response")
-                tool_trace = (raw if isinstance(raw, dict) else {}).get("tool_trace")
+                tool_trace = raw.get("tool_trace")
                 if tool_trace:
                     mlflow_logger.log_artifact(
                         json.dumps(tool_trace, indent=2, default=str),

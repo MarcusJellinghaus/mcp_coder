@@ -318,6 +318,7 @@ def prompt_llm(
                     append_system_prompt=claude_append,
                     system_prompt_replace=claude_replace,
                     bash_grants=bash_grants,
+                    on_stream_file=mlflow_ctx["on_stream_file"],
                 )
             except TimeoutExpired as e:
                 logger.error("LLM request timed out after %ds", timeout)

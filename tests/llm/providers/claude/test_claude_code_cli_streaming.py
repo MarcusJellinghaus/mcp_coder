@@ -172,7 +172,7 @@ class TestAskClaudeCodeCliStream:
         mock_stream: MagicMock,
         mock_find: MagicMock,
     ) -> None:
-        """Test that tool_use and tool_result content blocks produce events."""
+        """An assistant tool_use and a user tool_result produce paired events."""
         mock_find.return_value = "claude"
         with tempfile.TemporaryDirectory() as tmpdir:
             mock_get_path.return_value = Path(tmpdir) / "test.ndjson"
@@ -184,6 +184,7 @@ class TestAskClaudeCodeCliStream:
                             "content": [
                                 {
                                     "type": "tool_use",
+                                    "id": "toolu_1",
                                     "name": "Bash",
                                     "input": {"command": "ls"},
                                 }
@@ -193,15 +194,16 @@ class TestAskClaudeCodeCliStream:
                 ),
                 json.dumps(
                     {
-                        "type": "assistant",
+                        "type": "user",
                         "message": {
+                            "role": "user",
                             "content": [
                                 {
                                     "type": "tool_result",
-                                    "name": "Bash",
+                                    "tool_use_id": "toolu_1",
                                     "content": "file.txt",
                                 }
-                            ]
+                            ],
                         },
                     }
                 ),
@@ -216,9 +218,12 @@ class TestAskClaudeCodeCliStream:
             assert len(tool_starts) == 1
             assert tool_starts[0]["name"] == "Bash"
             assert tool_starts[0]["args"] == {"command": "ls"}
+            assert tool_starts[0]["tool_use_id"] == "toolu_1"
             assert len(tool_results) == 1
             assert tool_results[0]["name"] == "Bash"
             assert tool_results[0]["output"] == "file.txt"
+            assert tool_results[0]["tool_use_id"] == "toolu_1"
+            assert tool_results[0]["is_error"] is False
 
     @patch(
         "mcp_coder.llm.providers.claude.claude_code_cli_streaming._find_claude_executable"

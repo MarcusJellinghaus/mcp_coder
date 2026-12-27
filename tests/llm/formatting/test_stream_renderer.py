@@ -2,6 +2,8 @@
 
 import json
 
+import pytest
+
 from mcp_coder.llm.formatting.render_actions import (
     ErrorMessage,
     StreamDone,
@@ -136,6 +138,69 @@ class TestStreamEventRenderer:
     def test_unknown_returns_none(self) -> None:
         action = _RENDERER.render({"type": "raw_line", "line": "..."})
         assert action is None
+
+
+class TestRendererPairsByToolUseId:
+    """Claude tool events pair by ``tool_use_id`` (no ``tool_run_id``)."""
+
+    def test_tool_start_carries_tool_use_id(self) -> None:
+        renderer = StreamEventRenderer()
+        action = renderer.render(
+            {"type": "tool_use_start", "name": "Bash", "tool_use_id": "toolu_1"}
+        )
+        assert isinstance(action, ToolStart)
+        assert action.tool_run_id == "toolu_1"
+
+    def test_result_without_name_pairs_by_id(self) -> None:
+        renderer = StreamEventRenderer()
+        renderer.render(
+            {"type": "tool_use_start", "name": "Bash", "tool_use_id": "toolu_1"}
+        )
+        action = renderer.render(
+            {"type": "tool_result", "tool_use_id": "toolu_1", "output": "ok"}
+        )
+        assert isinstance(action, ToolResult)
+        assert action.tool_run_id == "toolu_1"
+        assert action.duration_ms is not None
+        assert renderer.cleanup_pending() == []
+
+    def test_parallel_same_tool_results_out_of_order(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        clock = iter([0.0, 1.0, 3.0, 4.0])
+        monkeypatch.setattr(
+            "mcp_coder.llm.formatting.stream_renderer.time.monotonic",
+            lambda: next(clock),
+        )
+        renderer = StreamEventRenderer()
+        renderer.render({"type": "tool_use_start", "name": "Bash", "tool_use_id": "a"})
+        renderer.render({"type": "tool_use_start", "name": "Bash", "tool_use_id": "b"})
+        second = renderer.render(
+            {"type": "tool_result", "name": "Bash", "tool_use_id": "b", "output": ""}
+        )
+        first = renderer.render(
+            {"type": "tool_result", "name": "Bash", "tool_use_id": "a", "output": ""}
+        )
+        assert isinstance(second, ToolResult)
+        assert isinstance(first, ToolResult)
+        assert second.tool_run_id == "b"
+        assert second.duration_ms == 2000  # started at 1.0, ended at 3.0
+        assert first.tool_run_id == "a"
+        assert first.duration_ms == 4000  # started at 0.0, ended at 4.0
+        assert renderer.cleanup_pending() == []
+
+    def test_tool_run_id_wins_over_tool_use_id(self) -> None:
+        renderer = StreamEventRenderer()
+        action = renderer.render(
+            {
+                "type": "tool_use_start",
+                "name": "Bash",
+                "tool_run_id": "run",
+                "tool_use_id": "use",
+            }
+        )
+        assert isinstance(action, ToolStart)
+        assert action.tool_run_id == "run"
 
 
 class TestFormatToolNameRenderer:

@@ -1,5 +1,5 @@
 from pathlib import Path
-from unittest.mock import MagicMock, patch
+from unittest.mock import ANY, MagicMock, patch
 
 from mcp_coder.llm.interface import prompt_llm, prompt_llm_stream
 from tests.llm.test_interface import PROJECT_DIR
@@ -40,6 +40,7 @@ class TestPromptLLMLogsDirDerivation:
             append_system_prompt=None,
             system_prompt_replace=None,
             bash_grants=None,
+            on_stream_file=ANY,
         )
         assert result["text"] == "Response with logs_dir"
 
@@ -75,6 +76,7 @@ class TestPromptLLMLogsDirDerivation:
             append_system_prompt=None,
             system_prompt_replace=None,
             bash_grants=None,
+            on_stream_file=ANY,
         )
         assert result["text"] == "Response without project dir"
 
@@ -107,6 +109,7 @@ class TestPromptLLMLogsDirDerivation:
             append_system_prompt=None,
             system_prompt_replace=None,
             bash_grants=None,
+            on_stream_file=ANY,
         )
         assert result["text"] == "Response with no env vars"
 
