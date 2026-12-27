@@ -22,3 +22,21 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-27
+
+**Findings**:
+
+`pr_info/steps/step_6.md:52` — medium — The issue says failed steps must keep their permission denials, which come from the `result` message in their stream file. Step 6 is the step that makes those stream files readable, but no test checks that `extract_run_events` returns denials for a failed step read through the `stream_file` param (no conversation file, so `raw_response` is `{}`). Add that case to `tests/tools/mlflow/test_source_mlflow_reader.py`.
+`pr_info/steps/step_5.md:36` — low — `ask_claude_code_cli` already carries a `# noqa: C901` complexity baseline, and adding `if on_stream_file is not None:` inside its drain loop makes it more complex. Default the parameter to a no-op callable, or call it once outside the loop, so the baselined function doesn't grow.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_6.md, add a TESTS item for tests/tools/mlflow/test_source_mlflow_reader.py. The case is a failed step that has a stream_file param and no conversation file, so raw_response is {}. The test checks that extract_run_events still returns the permission denials from the stream's result message.
+
+**Changes**:
+
+applied
+applied
