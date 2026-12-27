@@ -166,6 +166,42 @@ def test_tool_trace_only_with_raw_denials_yields_events(
     assert "tool_trace found 1" in stdout
 
 
+def test_tool_trace_only_step_stats_come_from_raw_response(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    db = make_db(tmp_path)
+    art = tmp_path / "art"
+    tool_name = "mcp__workspace__save_file"
+    tool_input = {"file_path": "x.txt"}
+    raw = {
+        "tool_trace": [
+            {
+                "type": "tool_use_start",
+                "name": tool_name,
+                "args": tool_input,
+                "tool_use_id": "t1",
+            }
+        ],
+        "permission_denials": [
+            {"tool_name": tool_name, "tool_input": tool_input, "tool_use_id": "t1"}
+        ],
+        "duration_ms": 4200,
+        "cost_usd": 0.25,
+        "usage": {"input_tokens": 11, "output_tokens": 22},
+    }
+    write_step(art / "conversation_data", 0, raw)
+    add_run(db, "run-trace-stats", art.as_uri())
+
+    events = _run_main(monkeypatch, db, tmp_path / "out")
+
+    assert len(events) == 1
+    event = events[0]
+    assert event["step_duration_ms"] == 4200
+    assert event["step_total_cost_usd"] == 0.25
+    assert event["step_input_tokens"] == 11
+    assert event["step_output_tokens"] == 22
+
+
 def test_tool_trace_only_without_raw_denials_yields_no_events(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

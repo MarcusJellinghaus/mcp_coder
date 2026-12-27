@@ -150,7 +150,16 @@ def extract_run_events(
         params = rec["params"]
         db_params = run["db_params"]
         tools_available = set(init.get("tools", []))
-        usage = result.get("usage") or {}
+        # A step without a result message (tool_trace only) takes its stats
+        # from raw_response, where the assembler copied them from ``done``
+        stats = result or {
+            "duration_ms": raw.get("duration_ms"),
+            "total_cost_usd": raw.get("cost_usd"),
+            "usage": raw.get("usage"),
+        }
+        usage = stats.get("usage")
+        if not isinstance(usage, dict):
+            usage = {}
         workflow_prompt = _first_line(rec["prompt"])
 
         denial_counts: dict[str, int] = {}
@@ -188,8 +197,8 @@ def extract_run_events(
                 s.get("name", "") for s in (init.get("mcp_servers") or [])
             ),
             "step_num_turns": result.get("num_turns"),
-            "step_total_cost_usd": result.get("total_cost_usd"),
-            "step_duration_ms": result.get("duration_ms"),
+            "step_total_cost_usd": stats.get("total_cost_usd"),
+            "step_duration_ms": stats.get("duration_ms"),
             "step_stop_reason": result.get("stop_reason"),
             "step_is_error": result.get("is_error"),
             "api_error_status": result.get("api_error_status"),

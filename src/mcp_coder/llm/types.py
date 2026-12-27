@@ -140,8 +140,8 @@ recorded before they existed):
   own ``call_N`` id on ``tool_result``. Consumers that need to pair a result
   with its call must not key on it
 - ``tool_run_id`` — the langgraph ``run_id`` on **both** tool events, i.e. the
-  one langchain field that does pair them. Pairing falls back to name-FIFO only when a
-  ``tool_result`` carries no ``tool_run_id`` at all
+  one langchain field that does pair them. Pairing falls back to name-FIFO only
+  when a ``tool_result`` carries neither ``tool_run_id`` nor ``tool_use_id``
 
 ``ts`` on the two tool events: set by :class:`ResponseAssembler` on its stored
 copy of each ``tool_use_start`` / ``tool_result`` — an aware UTC ISO 8601 string,

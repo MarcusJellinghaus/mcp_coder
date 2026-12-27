@@ -57,7 +57,8 @@ def pop_pending_tool(
 
     Args:
         pending: FIFO of open tool entries; the matched entry is removed.
-        run_id: The result's ``tool_run_id``, or ``None`` when it carries none.
+        run_id: The result's ``tool_run_id``, else its ``tool_use_id``, or
+            ``None`` when it carries neither.
         name: Raw tool name, used by the fallback branch only.
 
     Returns:
