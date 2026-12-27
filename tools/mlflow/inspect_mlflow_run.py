@@ -321,7 +321,9 @@ def _print_step(rec: dict[str, Any], args: argparse.Namespace) -> None:
     """Print one step: times, prompt, checked sources and tool trace.
 
     A step without a readable conversation stops after the sources, which
-    already name the conversation problem; its time line still shows.
+    already name the conversation problem, only when no messages were found
+    (a failed step read from its params' ``stream_file`` still prints its
+    tool trace); its time line always shows.
 
     Args:
         rec: The step record from ``read_run_steps``.
@@ -343,7 +345,7 @@ def _print_step(rec: dict[str, Any], args: argparse.Namespace) -> None:
     for line in format_sources(rec):
         safe_print(line)
 
-    if rec["conversation_error"] or args.prompt_only:
+    if (rec["conversation_error"] and not rec["messages"]) or args.prompt_only:
         return
 
     print("\nTool Trace:")

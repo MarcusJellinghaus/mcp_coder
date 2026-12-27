@@ -76,6 +76,29 @@ def test_stream_file_denial_is_harvested(
     assert "stream_file found 1" in stdout
 
 
+def test_failed_step_params_stream_file_denial_is_harvested(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    db = make_db(tmp_path)
+    art = tmp_path / "art"
+    conv = art / "conversation_data"
+    stream = write_ndjson(tmp_path / "streams" / "s0.ndjson", claude_messages())
+    write_step(conv, 1, None, params={"status": "failed", "stream_file": str(stream)})
+    add_run(db, "run-failed", art.as_uri())
+
+    events = _run_main(monkeypatch, db, tmp_path / "out")
+    stdout = capsys.readouterr().out
+
+    assert len(events) == 1
+    event = events[0]
+    assert event["step"] == 1
+    assert event["tool_name"] == "Bash"
+    assert event["tool_use_id"] == "tu-1"
+    assert event["user_reply"] == "permission denied"
+    assert event["session_id"] == "sess-1"
+    assert "stream_file found 1" in stdout
+
+
 def test_legacy_messages_denial_is_harvested(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

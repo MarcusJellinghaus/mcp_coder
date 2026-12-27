@@ -114,9 +114,14 @@ per step; multi-run scans print one summary of counts.
 ### Failed steps
 
 A step with a prompt but no conversation artifact is reported
-(`conversation artifact missing (step failed?)`). Not every failed step leaves
-a trace: a streaming `mcp-coder prompt` that raises, or a killed process, can
-leave nothing behind.
+(`conversation artifact missing (step failed?)`).
+
+Claude steps on the `prompt_llm` path record `stream_file` in
+`step_N_all_params.json` as soon as the stream starts, so their stream is read
+(and its tool trace shown) even when the step failed or was killed; a file
+that is gone shows as `stream_file: missing (<path>)`. Errors before the
+stream started, and the streaming `mcp-coder prompt` command when MCP is
+unavailable, still leave nothing behind.
 
 ## Datasets
 

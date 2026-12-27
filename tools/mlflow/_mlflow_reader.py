@@ -15,6 +15,10 @@ first that yields messages is ``found``, later ones that exist are
 ``step_N_tool_trace.json`` is not a source: it duplicates the inline
 ``tool_trace``.
 
+A failed step has no conversation file. When its ``step_N_all_params.json``
+carries ``stream_file``, that NDJSON file is its only source, checked as in
+(2); otherwise the step has no sources at all.
+
 Each source gets exactly one status — ``found``, ``also present``,
 ``missing``, ``empty`` or ``unsupported shape (<kind>)`` — so an empty result
 always says why it is empty.
@@ -318,6 +322,12 @@ def _record(
     }
     if not conv_file.is_file():
         record["conversation_error"] = CONVERSATION_MISSING
+        path = params.get("stream_file")
+        if isinstance(path, str) and path:
+            status, messages = _stream_file_source({"stream_file": path}, False)
+            record["sources"] = [status]
+            if messages is not None:
+                record["source"], record["messages"] = "stream_file", messages
         return record
     conversation = _read_json_object(conv_file)
     if conversation is None:

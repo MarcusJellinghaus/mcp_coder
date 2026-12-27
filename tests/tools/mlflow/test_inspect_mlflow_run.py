@@ -120,6 +120,25 @@ def test_prompt_without_conversation(
     assert "Tool Trace:" not in out
 
 
+def test_failed_step_with_params_stream_file_shows_trace(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    db = make_db(tmp_path)
+    art = tmp_path / "art"
+    stream = write_ndjson(tmp_path / "streams" / "s0.ndjson", claude_messages())
+    params = {"status": "failed", "stream_file": str(stream)}
+    write_step(art / "conversation_data", 0, None, prompt="do the thing", params=params)
+    add_run(db, "run-failed-stream", art.as_uri())
+
+    out = _run_main(monkeypatch, capsys, db, "run-failed-stream")
+
+    assert "conversation artifact missing (step failed?)" in out
+    assert "  stream_file: found (" in out
+    assert "Tool Trace:" in out
+    assert "CALL: Bash" in out
+    assert "RESULT: permission denied" in out
+
+
 def test_step_without_sources_lists_missing(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
