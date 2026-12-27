@@ -113,7 +113,7 @@ read-only rules ([MCP file access rules](repo.md#mcp-file-access-rules-mcp-file-
 | `claude.sh`, `claude_local.sh` | the platform file; `.mcp.json` if it is missing |
 | VSCodeClaude | the platform file (Windows: `.mcp.json`); no fallback |
 | `claude.bat`, `claude_local.bat` | `.mcp.json` |
-| `mcp-coder` commands, including `verify` | `.mcp.json` on every system, unless `--mcp-config`, `MCP_CODER_MCP_CONFIG` or `[mcp] default_config_path` is set (#1990 changes this) |
+| `mcp-coder` commands, including `verify` | the platform file; `.mcp.json` if it is missing — unless `--mcp-config`, `MCP_CODER_MCP_CONFIG` or `[mcp] default_config_path` is set |
 
 **File location:** Project root directory.
 
