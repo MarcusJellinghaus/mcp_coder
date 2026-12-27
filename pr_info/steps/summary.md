@@ -116,7 +116,8 @@ Two independent parts, each with its own steps and commits:
   `tests/llm/test_interface_prompt_llm.py`, `tests/llm/test_interface_system_prompts.py`,
   `tests/llm/providers/claude/test_claude_code_cli.py`
 - 6: `tests/tools/mlflow/test_mlflow_reader_sources.py`,
-  `tests/tools/mlflow/test_inspect_mlflow_run.py`
+  `tests/tools/mlflow/test_inspect_mlflow_run.py`,
+  `tests/tools/mlflow/test_source_mlflow_reader.py`
 
 ## Constraints to keep in mind
 - `llm/types.py` stays standard-library only (`langchain_model_layer` contract).

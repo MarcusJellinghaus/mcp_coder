@@ -59,4 +59,8 @@ step without `stream_file` is unchanged: no sources, the single
   with `stream_file` pointing at a Claude NDJSON file, no conversation file)
   shows its tool calls and results; a failed step without `stream_file` still
   stops after the sources (existing `test_prompt_without_conversation`).
+- `tests/tools/mlflow/test_source_mlflow_reader.py`: a failed step (params with
+  `stream_file` pointing at a Claude NDJSON file whose `result` message has
+  `permission_denials`, no conversation file, so `raw_response` is `{}`) →
+  `extract_run_events` returns one event per denial from that `result` message.
 - Integration tests: none.
