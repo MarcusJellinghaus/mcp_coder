@@ -27,6 +27,14 @@ _NO_CHECK_TOOL_LIST_RULE = (
     "decide which checks run when."
 )
 
+_STEP_SCOPE_RULE = (
+    "A step must not ask for commits, pushes, branches, PRs or CI results, "
+    "dependency or lockfile changes, shell commands, GitHub writes, "
+    "edits to protected files, work that needs a person, or build or install state; "
+    'see "What a step may do" in `.claude/knowledge_base/planning_principles.md`, '
+    "if present."
+)
+
 _CI_FIX_CHECK_SCOPE = (
     "all checks the project's rules ask for per change, not just the one that failed"
 )
@@ -162,6 +170,14 @@ def test_commit_file_prompt_forbids_footers(prompt_name: str) -> None:
 def test_plan_prompt_forbids_check_tool_lists(prompt_name: str) -> None:
     """Plan and tracker prompts leave the choice of checks to the project's rules."""
     assert _NO_CHECK_TOOL_LIST_RULE in _load(prompt_name)
+
+
+@pytest.mark.parametrize(
+    "prompt_name", ["Implementation Plan Creation", "Review Plan Reviewer"]
+)
+def test_plan_prompts_limit_steps_to_implement_run(prompt_name: str) -> None:
+    """Plan creation and plan review share the rule on what a step may ask for."""
+    assert _STEP_SCOPE_RULE in _load(prompt_name)
 
 
 def test_ci_fix_prompt_scopes_checks_to_project_rules() -> None:
