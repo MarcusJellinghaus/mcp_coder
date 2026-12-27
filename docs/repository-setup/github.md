@@ -49,17 +49,14 @@ token = "ghp_your_github_token_here"
    (warning only).
 
    To find the permission an endpoint needs, call it with the token and read the
-   `X-Accepted-GitHub-Permissions` response header: it lists the permissions the
-   endpoint requires. A named permission may not be available for fine-grained PATs
-   (see the check runs limitation).
+   `X-Accepted-GitHub-Permissions` response header.
 
    Unconfirmed, worth testing with a least-privilege token:
    - the `createLinkedBranch` mapping (Contents + Issues write) is inferred;
    - the Workflows-write requirement for API merges of workflow-touching PRs;
    - whether the merge PUT needs Contents write.
 
-   `verify` does not test write access, so a token can pass `verify` and still fail on
-   writes.
+   `verify` does not test write access: a token can pass it and still fail on writes.
 
    `verify` reads branch protection from both classic protection and rulesets.
    Classic protection needs `Administration: Read`; without it, the protection rows
@@ -87,13 +84,11 @@ token = "ghp_your_github_token_here"
    - If auto-merge or `gh-tool merge-pr` may merge PRs that touch `.github/workflows/`, add the `workflow`
      scope (`repo` doesn't include it). Unconfirmed.
 
-**Check runs limitation:** fine-grained PATs have no Checks permission: the check-runs
-endpoints are not in GitHub's fine-grained permission list. On a private repo, use a
-classic PAT with `repo` scope to list check runs. `check_branch_status` lists non-green
-checks only when CI passed (or is not configured) and GitHub reports the PR as
-`mergeable_state=unstable`. It reads commit statuses and check runs together, so if the
-check-run call fails (403 on a private repo) neither is listed and `check_branch_status`
-shows
+**Check runs limitation:** fine-grained PATs have no Checks permission (the check-runs
+endpoints are not in GitHub's fine-grained list); on a private repo, use a classic PAT
+with `repo` scope. `check_branch_status` lists non-green checks only when CI passed (or
+is not configured) and the PR is `mergeable_state=unstable`. It reads commit statuses and
+check runs together, so a failed check-run call (403 on a private repo) lists neither and shows
 `could not list checks: token lacks permission (Commit statuses: read; fine-grained PATs cannot read check runs)`,
 or `could not list checks: token rejected (401)` when the token was rejected.
 
