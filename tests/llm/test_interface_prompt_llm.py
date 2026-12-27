@@ -1,5 +1,5 @@
 import asyncio
-from unittest.mock import MagicMock, patch
+from unittest.mock import ANY, MagicMock, patch
 
 import pytest
 
@@ -42,8 +42,33 @@ class TestPromptLLMRouting:
             append_system_prompt=None,
             system_prompt_replace=None,
             bash_grants=None,
+            on_stream_file=ANY,
         )
         assert result["text"] == "Test response from Claude"
+
+    @patch("mcp_coder.llm.interface.mlflow_conversation")
+    @patch("mcp_coder.llm.interface.ask_claude_code_cli")
+    def test_prompt_llm_passes_on_stream_file_callback(
+        self, mock_ask_claude_code_cli: MagicMock, mock_mlflow_cm: MagicMock
+    ) -> None:
+        """The MLflow context's on_stream_file reaches ask_claude_code_cli."""
+        callback = MagicMock()
+        mock_ctx = {"response_data": None, "error": None, "on_stream_file": callback}
+        mock_mlflow_cm.return_value.__enter__ = MagicMock(return_value=mock_ctx)
+        mock_mlflow_cm.return_value.__exit__ = MagicMock(return_value=False)
+        mock_ask_claude_code_cli.return_value = {
+            "text": "ok",
+            "session_id": "s",
+            "version": "1.0",
+            "timestamp": "2025-10-01T10:30:00",
+            "provider": "claude",
+            "raw_response": {},
+        }
+
+        prompt_llm("Test question", provider="claude", project_dir=PROJECT_DIR)
+
+        kwargs = mock_ask_claude_code_cli.call_args.kwargs
+        assert kwargs["on_stream_file"] is callback
 
     @patch("mcp_coder.llm.interface.ask_claude_code_cli")
     def test_prompt_llm_routes_default_parameters(
@@ -74,6 +99,7 @@ class TestPromptLLMRouting:
             append_system_prompt=None,
             system_prompt_replace=None,
             bash_grants=None,
+            on_stream_file=ANY,
         )
         assert result["text"] == "Default response"
 
@@ -121,6 +147,7 @@ class TestPromptLLMRouting:
             append_system_prompt=None,
             system_prompt_replace=None,
             bash_grants=None,
+            on_stream_file=ANY,
         )
         assert result["text"] == "Timeout response"
 
@@ -158,6 +185,7 @@ class TestPromptLLMRouting:
             append_system_prompt=None,
             system_prompt_replace=None,
             bash_grants=None,
+            on_stream_file=ANY,
         )
         assert result["text"] == "Response with session"
 
@@ -190,6 +218,7 @@ class TestPromptLLMRouting:
             append_system_prompt=None,
             system_prompt_replace=None,
             bash_grants=None,
+            on_stream_file=ANY,
         )
         assert result["text"] == "Response without session"
 
@@ -247,6 +276,7 @@ class TestPromptLLMRouting:
             append_system_prompt=None,
             system_prompt_replace=None,
             bash_grants=None,
+            on_stream_file=ANY,
         )
         assert result["text"] == "Response with env vars"
 
@@ -354,6 +384,7 @@ class TestPromptLLM:
             append_system_prompt=None,
             system_prompt_replace=None,
             bash_grants=None,
+            on_stream_file=ANY,
         )
         assert isinstance(result, dict)
         assert result["version"] == "1.0"
@@ -393,6 +424,7 @@ class TestPromptLLM:
             append_system_prompt=None,
             system_prompt_replace=None,
             bash_grants=None,
+            on_stream_file=ANY,
         )
         assert result["session_id"] == "existing-session"
 
@@ -475,6 +507,7 @@ class TestPromptLLM:
             append_system_prompt=None,
             system_prompt_replace=None,
             bash_grants=None,
+            on_stream_file=ANY,
         )
         assert result["text"] == "Response with custom timeout"
 
@@ -508,6 +541,7 @@ class TestPromptLLM:
             append_system_prompt=None,
             system_prompt_replace=None,
             bash_grants=None,
+            on_stream_file=ANY,
         )
         assert result["provider"] == "claude"
 
@@ -544,6 +578,7 @@ class TestPromptLLM:
             append_system_prompt=None,
             system_prompt_replace=None,
             bash_grants=None,
+            on_stream_file=ANY,
         )
         assert result["text"] == "CLI response with env vars"
 

@@ -170,10 +170,11 @@ Claude's `input_tokens` excludes cache tokens, so `total_tokens` is `input_token
 
 **Parameters:**
 - Step 0 logs `model`, `provider` and `working_directory` as run parameters
-- `step_N_all_params.json` holds the per-step fields: `workflow`, `step_name`, `branch_name`, `prompt_length`, `stream_file_url`, `started_at`, `ended_at` and `status` (plus `model`, `provider`, `working_directory`). It is written before the LLM call (with `started_at` only; `ended_at` and `status` are `null`) and rewritten after it in every outcome — finished, failed or killed. A hard kill of the process leaves only the first write, so such a step has `started_at` and no end.
+- `step_N_all_params.json` holds the per-step fields: `workflow`, `step_name`, `branch_name`, `prompt_length`, `stream_file`, `stream_file_url`, `started_at`, `ended_at` and `status` (plus `model`, `provider`, `working_directory`). It is written before the LLM call (with `started_at` only; `ended_at` and `status` are `null`) and rewritten after it in every outcome — finished, failed or killed. A hard kill of the process leaves only the first write, so such a step has `started_at` and no end.
   - `workflow` — the CLI command name with spaces as `-` (e.g. `implement`, `check-branch-status`)
   - `step_name` — the step within the workflow (e.g. `step_3`, `review_round_2`, `commit_message`); `null` for direct prompts
-  - `stream_file_url` — on Jenkins, `<BUILD_URL>artifact/<path relative to WORKSPACE>` of the archived stream file; `null` outside Jenkins or when the file is not under `WORKSPACE`
+  - `stream_file` — local path of the Claude NDJSON stream file, written as soon as the stream starts, so it is present for failed and hard-killed Claude steps on the `prompt_llm` path too; `null` for errors before the stream starts (MCP config, settings, CLI not found) and for providers without a stream file
+  - `stream_file_url` — on Jenkins, `<BUILD_URL>artifact/<path relative to WORKSPACE>` of the archived stream file, for finished and failed steps; `null` outside Jenkins, when the file is not under `WORKSPACE`, or after a hard kill (only the first write exists then)
   - `started_at`, `ended_at` — when the step started and ended, aware UTC in ISO 8601 (e.g. `2026-12-13T09:00:00.123456+00:00`)
   - `status` — how the step ended: `finished`, `failed` or `killed`; mirrors the MLflow run end status. A `prompt`-command streaming run whose stream had an `error` event still produced a response, so it logs `finished`
 

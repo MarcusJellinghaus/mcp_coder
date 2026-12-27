@@ -4,7 +4,7 @@
 import json
 import logging
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import datetime
 from typing import Any, TypedDict
 
@@ -341,6 +341,7 @@ def ask_claude_code_cli(  # noqa: C901  # complexity baseline, #1844 section C
     append_system_prompt: str | None = None,
     system_prompt_replace: str | None = None,
     bash_grants: Sequence[str] | None = None,
+    on_stream_file: Callable[[str], None] | None = None,
 ) -> LLMResponseDict:
     """Ask Claude via CLI with native session support and stream logging.
 
@@ -376,6 +377,10 @@ def ask_claude_code_cli(  # noqa: C901  # complexity baseline, #1844 section C
             Mutually exclusive with append_system_prompt.
         bash_grants: Exact `Bash(...)` grants; enables the Bash tool only when
             non-empty.
+        on_stream_file: Optional callback, called with the stream file path as
+            soon as the stream starts (before any later event), so callers can
+            record it for steps that fail or are killed. Not called when the
+            run fails before the stream starts.
 
     This is a thin drain-wrapper over :func:`ask_claude_code_cli_stream`: it
     consumes the streaming generator to completion, assembles the result via
@@ -476,6 +481,8 @@ def ask_claude_code_cli(  # noqa: C901  # complexity baseline, #1844 section C
                 path = event.get("path")
                 if isinstance(path, str):
                     stream_file = path
+                    if on_stream_file is not None:
+                        on_stream_file(path)
             elif event_type == "done":
                 done = event
             elif event_type == "error":

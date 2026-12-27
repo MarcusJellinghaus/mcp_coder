@@ -3,18 +3,22 @@
 
 import json
 import tempfile
+from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
 
 from mcp_coder.llm.providers.claude.claude_code_cli import (
+    McpServersUnavailableError,
     ask_claude_code_cli,
     build_cli_command,
     create_response_dict,
     format_stream_json_input,
     parse_cli_json_string,
 )
+from mcp_coder.llm.types import LLMAuthError, StreamEvent
 from mcp_coder.utils.subprocess_runner import CalledProcessError, TimeoutExpired
 
 from .conftest import StreamJsonFactory, _make_stream_gen
@@ -213,6 +217,86 @@ class TestClaudeCodeCliBackwardCompatibility:
 
             # Verify stream file path is in stderr
             assert str(stream_path) in str(exc_info.value.stderr)
+
+
+_STREAM_CORE = (
+    "mcp_coder.llm.providers.claude.claude_code_cli_streaming"
+    ".ask_claude_code_cli_stream"
+)
+
+
+class TestOnStreamFileCallback:
+    """``on_stream_file`` gets the path when the stream_file event arrives."""
+
+    @pytest.mark.parametrize(
+        ("reason", "expected"),
+        [
+            ("inactivity_timeout", TimeoutExpired),
+            ("nonzero_exit", CalledProcessError),
+            ("result_error", CalledProcessError),
+            ("auth", LLMAuthError),
+        ],
+    )
+    def test_called_before_error_event(
+        self, reason: str, expected: type[Exception]
+    ) -> None:
+        """The callback runs before any later event, also for failing runs."""
+        order: list[str] = []
+
+        def fake_stream(*_args: Any, **_kwargs: Any) -> Iterator[StreamEvent]:
+            yield {"type": "stream_file", "path": "/logs/s.ndjson"}
+            order.append("next_event")
+            yield {
+                "type": "error",
+                "reason": reason,
+                "message": "failed",
+                "return_code": 1,
+            }
+
+        def on_stream_file(path: str) -> None:
+            order.append(f"callback:{path}")
+
+        with (
+            patch(_STREAM_CORE, side_effect=fake_stream),
+            pytest.raises(expected),
+        ):
+            ask_claude_code_cli("q", on_stream_file=on_stream_file)
+
+        assert order == ["callback:/logs/s.ndjson", "next_event"]
+
+    def test_called_before_mcp_unavailable_raise(self) -> None:
+        """The callback has run when the generator raises MCP-unavailable."""
+        callback = MagicMock()
+
+        def fake_stream(*_args: Any, **_kwargs: Any) -> Iterator[StreamEvent]:
+            yield {"type": "stream_file", "path": "/logs/s.ndjson"}
+            raise McpServersUnavailableError(
+                "boom", unavailable_servers={"mcp-tools-py": "failed"}
+            )
+
+        with (
+            patch(_STREAM_CORE, side_effect=fake_stream),
+            pytest.raises(McpServersUnavailableError),
+        ):
+            ask_claude_code_cli("q", on_stream_file=callback)
+
+        callback.assert_called_once_with("/logs/s.ndjson")
+
+    def test_not_called_when_stream_fails_before_first_event(self) -> None:
+        """An error before the first event never calls the callback."""
+        callback = MagicMock()
+
+        def fake_stream(*_args: Any, **_kwargs: Any) -> Iterator[StreamEvent]:
+            raise FileNotFoundError("Claude Code CLI not found")
+            yield {"type": "stream_file", "path": "/never"}  # pragma: no cover
+
+        with (
+            patch(_STREAM_CORE, side_effect=fake_stream),
+            pytest.raises(FileNotFoundError),
+        ):
+            ask_claude_code_cli("q", on_stream_file=callback)
+
+        callback.assert_not_called()
 
 
 class TestPureFunctions:

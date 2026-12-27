@@ -49,9 +49,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 5: Part B — record `stream_file` in step params from the first event ([step_5.md](./steps/step_5.md))
 
-- [ ] Implementation (tests + production code)
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code)
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 6: Part B — `tools/mlflow` opens the stream file of failed steps ([step_6.md](./steps/step_6.md))
 

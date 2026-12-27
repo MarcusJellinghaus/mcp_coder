@@ -27,7 +27,11 @@ class TestMlflowConversationIntegration:
         self, mock_cli: MagicMock, mock_mlflow_cm: MagicMock
     ) -> None:
         """prompt_llm wraps claude provider call with mlflow_conversation."""
-        mock_ctx: dict[str, Any] = {"response_data": None, "error": None}
+        mock_ctx: dict[str, Any] = {
+            "response_data": None,
+            "error": None,
+            "on_stream_file": MagicMock(),
+        }
         mock_mlflow_cm.return_value.__enter__ = MagicMock(return_value=mock_ctx)
         mock_mlflow_cm.return_value.__exit__ = MagicMock(return_value=False)
         mock_cli.return_value = {
@@ -66,7 +70,11 @@ class TestMlflowConversationIntegration:
         self, mock_langchain: MagicMock, mock_mlflow_cm: MagicMock
     ) -> None:
         """prompt_llm wraps langchain provider call with mlflow_conversation."""
-        mock_ctx: dict[str, Any] = {"response_data": None, "error": None}
+        mock_ctx: dict[str, Any] = {
+            "response_data": None,
+            "error": None,
+            "on_stream_file": MagicMock(),
+        }
         mock_mlflow_cm.return_value.__enter__ = MagicMock(return_value=mock_ctx)
         mock_mlflow_cm.return_value.__exit__ = MagicMock(return_value=False)
         mock_langchain.return_value = {
@@ -101,7 +109,11 @@ class TestMlflowConversationIntegration:
         self, mock_cli: MagicMock, mock_mlflow_cm: MagicMock
     ) -> None:
         """TimeoutExpired propagates through context manager so Phase 2 logs error."""
-        mock_ctx: dict[str, Any] = {"response_data": None, "error": None}
+        mock_ctx: dict[str, Any] = {
+            "response_data": None,
+            "error": None,
+            "on_stream_file": MagicMock(),
+        }
         mock_mlflow_cm.return_value.__enter__ = MagicMock(return_value=mock_ctx)
         mock_mlflow_cm.return_value.__exit__ = MagicMock(return_value=False)
         mock_cli.side_effect = TimeoutExpired(cmd="claude", timeout=30)
@@ -130,7 +142,11 @@ class TestMlflowConversationIntegration:
         self, mock_cli: MagicMock, mock_mlflow_cm: MagicMock
     ) -> None:
         """Metadata dict passed to mlflow_conversation contains branch_name and working_directory."""
-        mock_ctx: dict[str, Any] = {"response_data": None, "error": None}
+        mock_ctx: dict[str, Any] = {
+            "response_data": None,
+            "error": None,
+            "on_stream_file": MagicMock(),
+        }
         mock_mlflow_cm.return_value.__enter__ = MagicMock(return_value=mock_ctx)
         mock_mlflow_cm.return_value.__exit__ = MagicMock(return_value=False)
         mock_cli.return_value = {
@@ -163,7 +179,11 @@ class TestMlflowConversationIntegration:
         self, mock_cli: MagicMock, mock_mlflow_cm: MagicMock
     ) -> None:
         """step_name passed to prompt_llm lands in the mlflow_conversation metadata."""
-        mock_ctx: dict[str, Any] = {"response_data": None, "error": None}
+        mock_ctx: dict[str, Any] = {
+            "response_data": None,
+            "error": None,
+            "on_stream_file": MagicMock(),
+        }
         mock_mlflow_cm.return_value.__enter__ = MagicMock(return_value=mock_ctx)
         mock_mlflow_cm.return_value.__exit__ = MagicMock(return_value=False)
         mock_cli.return_value = {
@@ -192,7 +212,11 @@ class TestMlflowConversationIntegration:
         self, mock_cli: MagicMock, mock_mlflow_cm: MagicMock
     ) -> None:
         """When branch_name is not provided it is None; working_directory is project_dir."""
-        mock_ctx: dict[str, Any] = {"response_data": None, "error": None}
+        mock_ctx: dict[str, Any] = {
+            "response_data": None,
+            "error": None,
+            "on_stream_file": MagicMock(),
+        }
         mock_mlflow_cm.return_value.__enter__ = MagicMock(return_value=mock_ctx)
         mock_mlflow_cm.return_value.__exit__ = MagicMock(return_value=False)
         mock_cli.return_value = {
