@@ -213,18 +213,18 @@ class TestCommitCheckFixes:
 
 
 class TestFinalise:
-    """finalise only warns on issues; an auth failure aborts."""
+    """finalise aborts on failure; auth maps to auth."""
 
-    def test_issues_only_warn(
-        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
-    ) -> None:
-        caplog.set_level(logging.WARNING)
-        with patch(f"{_STEPS}.run_finalisation", return_value=False) as fin:
+    def test_failure_aborts(self, tmp_path: Path) -> None:
+        with (
+            patch(f"{_STEPS}.run_finalisation", return_value=False) as fin,
+            pytest.raises(WorkflowAbort) as exc_info,
+        ):
             finalise(_run(tmp_path))
         fin.assert_called_once_with(tmp_path, "claude", "mcp.json", "settings.json")
-        assert caplog.messages == [
-            "Finalisation encountered issues - continuing anyway"
-        ]
+        abort = exc_info.value
+        assert (abort.reason, abort.stage) == ("general", "Finalisation")
+        assert "see the log" in abort.message
 
     def test_auth_aborts(self, tmp_path: Path) -> None:
         error = LLMAuthError("login expired")
