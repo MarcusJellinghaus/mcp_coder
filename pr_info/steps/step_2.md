@@ -21,8 +21,10 @@ and `## Security and license`. Leave the existing Documentation bullet
 
 - Relative link `docs/CONTRIBUTING.md` (exists), with no anchor, like the
   existing README links.
-- No stages and no security note in this section: `## Security and license`
-  follows directly below it, and the details live in `docs/CONTRIBUTING.md`.
+- No stages in this section; the details live in `docs/CONTRIBUTING.md`.
+- The bug-report invitation carries a short pointer to `SECURITY.md` (relative
+  link `SECURITY.md`, exists), so it doesn't cover security problems. Security
+  details stay in `SECURITY.md`.
 
 ## ALGORITHM
 
@@ -39,8 +41,9 @@ Draft content:
 ## Contributing
 
 Thank you for your interest! Bug reports, ideas and feedback are very welcome
-as issues. Issues here are implemented through MCP Coder's own pipeline, so
-please open an issue instead of a pull request; see
+as issues (security problems: see [SECURITY.md](SECURITY.md)). Issues here
+are implemented through MCP Coder's own pipeline, so please open an issue
+instead of a pull request; see
 [Contributing](docs/CONTRIBUTING.md).
 ```
 
@@ -55,4 +58,5 @@ please open an issue instead of a pull request; see
 
 - Test files to write or change: none (Markdown only; no test reads this file).
 - Slow or integration tests: none.
-- Manual check: read `docs/CONTRIBUTING.md` to confirm the link resolves.
+- Manual check: read `docs/CONTRIBUTING.md` and `SECURITY.md` to confirm the
+  links resolve.
