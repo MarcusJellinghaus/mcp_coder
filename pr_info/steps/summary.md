@@ -61,6 +61,7 @@ Modified (code):
 
 Modified (tests):
 
+- `tests/utils/test_mcp_config_file.py` (new) — parametrized test of `mcp_config_file_name()`
 - `tests/cli/test_resolver_utils.py` — parametrized platform-file class
 - `tests/cli/commands/verify/test_command_mcp.py` — shown file name
 - `tests/utils/test_user_config_template.py` — `[mcp]` comment wording
@@ -81,5 +82,10 @@ Modified (docs):
 
 - `mcp-coder commit auto` (passes no config on purpose).
 - Copilot (always reads `.mcp.json`); only documented as a known limitation.
-- Jenkins command templates and the Linux test template (unchanged; they pass `--mcp-config .mcp.json`).
+- Jenkins command templates: not changed; they pass `--mcp-config .mcp.json`.
+- The Linux test template: not changed, but its behaviour changes.
+  `mcp-coder verify` and the first `mcp-coder prompt` pass no `--mcp-config`,
+  so they switch to `.mcp.linux.json`. The second `prompt` and both direct
+  `claude` calls still pass `.mcp.json`, so one test run uses two files. This
+  is accepted (see the issue).
 - Jenkins on Linux/macOS (MarcusJellinghaus/AutoRunner#4).

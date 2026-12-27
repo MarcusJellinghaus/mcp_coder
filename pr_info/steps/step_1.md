@@ -17,6 +17,7 @@ See `pr_info/steps/summary.md` for context.
 - `src/mcp_coder/workflows/vscodeclaude/workspace.py`
 - `src/mcp_coder/workflows/vscodeclaude/startup_script.py`
 - `tests/cli/test_resolver_utils.py`
+- New: `tests/utils/test_mcp_config_file.py`
 
 ## WHAT
 
@@ -81,6 +82,13 @@ return None
 - `resolve_mcp_config_path` → `str | None`. The return type is unchanged.
 
 ## TESTS
+
+New `tests/utils/test_mcp_config_file.py` for the new module: one test of
+`mcp_config_file_name()`, parametrized over `("Windows", ".mcp.json")`,
+`("Darwin", ".mcp.macos.json")`, `("Linux", ".mcp.linux.json")` and an unknown
+system (e.g. `("FreeBSD", ".mcp.json")`). Each case patches
+`mcp_coder.utils.mcp_config_file.platform.system` with `monkeypatch.setattr`
+and asserts the returned name.
 
 `tests/cli/test_resolver_utils.py`: add one class, for example
 `TestResolveMcpConfigPlatformFile`. The file is at ~633 lines and the limit is
