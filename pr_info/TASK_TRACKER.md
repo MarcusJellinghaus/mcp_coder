@@ -23,6 +23,19 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ## Tasks
 
-<!-- Tasks populated from pr_info/steps/ by prepare_task_tracker -->
+### Step 1: Restructure `docs/CONTRIBUTING.md` — [step_1.md](./steps/step_1.md)
+
+- [ ] Implementation: add `## How to contribute` section, move existing intro and links under `## Developing MCP Coder`, fold trailing security line into the bug-reports bullet; verify links resolve
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared
+
+### Step 2: Add `## Contributing` to `README.md` — [step_2.md](./steps/step_2.md)
+
+- [ ] Implementation: add `## Contributing` section before `## Security and license`, keep existing Documentation bullet; verify links resolve
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared
 
 ## Pull Request
+
+- [ ] PR review: review the full branch diff against the issue's acceptance criteria
+- [ ] PR summary prepared
