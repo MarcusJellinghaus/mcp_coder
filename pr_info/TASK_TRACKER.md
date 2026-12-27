@@ -31,9 +31,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 2: Add `## Contributing` to `README.md` — [step_2.md](./steps/step_2.md)
 
-- [ ] Implementation: add `## Contributing` section before `## Security and license`, keep existing Documentation bullet; verify links resolve
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: add `## Contributing` section before `## Security and license`, keep existing Documentation bullet; verify links resolve
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ## Pull Request
 
