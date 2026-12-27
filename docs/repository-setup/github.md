@@ -30,10 +30,10 @@ token = "ghp_your_github_token_here"
    | Permission | Level | Needed by |
    |---|---|---|
    | Actions | Read | Workflow runs, jobs and logs: `workflow_steps/ci.py`, `workflow_steps/merge.py`, `check_branch_status`, Jenkins coordinator PR-health (`workflows/pr_health/assess.py`, `PullRequestCache.ci_status` / `branch_ci_status`), `gh-tool merge-pr` |
-   | Administration | Read (optional) | `verify` only: branch protection, Dependabot / secret-scanning rows, CodeQL default setup; auto-delete branches unconfirmed (`verify` reads `delete_branch_on_merge` from the plain repo GET; whether it needs Administration is untested) |
+   | Administration | Read (optional) | `verify` only: branch protection, Dependabot / secret-scanning rows, CodeQL default setup |
    | Code scanning alerts | Read | `check_branch_status`, Jenkins coordinator PR-health (`workflows/pr_health/assess.py`), auto-merge (`merge_alerts.py`), `gh-tool merge-pr`, `/pr_comment_triage`, repo security alerts (hub footer and Security alerts dialog, coordinator log line `workflows/coordinator/repo_alerts.py`) |
    | Commit statuses | Read | Listing non-green checks when a PR is `mergeable_state=unstable` (mcp-workspace `get_non_green_checks`, via `check_branch_status`) |
-   | Contents | Read and write | Write: issue branch creation via GraphQL `createLinkedBranch` (`gh-tool checkout-issue-branch`, `create_plan/prerequisites.py`) and auto-merge / `gh-tool merge-pr` (`merge.py` → PUT `/pulls/{n}/merge`) |
+   | Contents | Read and write | Write: issue branch creation via GraphQL `createLinkedBranch` (`gh-tool checkout-issue-branch`, `create_plan/prerequisites.py`) and auto-merge / `gh-tool merge-pr` (`merge.py` → PUT `/pulls/{n}/merge`); Read and write: merge-related repo settings incl. `delete_branch_on_merge` (`verify` auto-delete row); GitHub returns them only with Contents read and write. Without it, `verify` shows the row as `not accessible — token lacks Contents: Read and write`. |
    | Dependabot alerts | Read | Repo security alerts: hub footer and Security alerts dialog, coordinator log line (`workflows/coordinator/repo_alerts.py`). Without it the Dependabot kind shows as not readable |
    | Issues | Read and write | Labels create/update/delete (`define-labels`), `define-labels` initialising `status-01` on existing issues, label transitions (`set-status`, coordinator, `label_transitions.py`), the coordinator PR-health escalations (`status-71` / `81` / `91`), comments (`failure_handling.py`, `review/handoff.py`), mcp-workspace `github_issue_create` / `_edit` / `_comment` / `_set_status` / `github_subissue_*`; closing the issues of a PR merged into a non-default branch and the comment on each (`merge_check.py`: auto-merge, the hub's Merge actions, `gh-tool merge-pr`); linking the branch in `createLinkedBranch` |
    | Metadata | Read | Always on |
@@ -48,14 +48,15 @@ token = "ghp_your_github_token_here"
    applies. Without Code scanning alerts read there, the merge runs without the alert gate
    (warning only).
 
+   To find the permission an endpoint needs, call it with the token and read the
+   `X-Accepted-GitHub-Permissions` response header.
+
    Unconfirmed, worth testing with a least-privilege token:
    - the `createLinkedBranch` mapping (Contents + Issues write) is inferred;
    - the Workflows-write requirement for API merges of workflow-touching PRs;
-   - whether the merge PUT needs Contents write;
-   - the auto-delete-branches mapping (Administration vs. plain repo GET).
+   - whether the merge PUT needs Contents write.
 
-   `verify` does not test write access, so a token can pass `verify` and still fail on
-   writes.
+   `verify` does not test write access: a token can pass it and still fail on writes.
 
    `verify` reads branch protection from both classic protection and rulesets.
    Classic protection needs `Administration: Read`; without it, the protection rows
@@ -83,11 +84,13 @@ token = "ghp_your_github_token_here"
    - If auto-merge or `gh-tool merge-pr` may merge PRs that touch `.github/workflows/`, add the `workflow`
      scope (`repo` doesn't include it). Unconfirmed.
 
-**Check runs limitation:** whether fine-grained PATs can be granted a Checks permission
-is unconfirmed. `check_branch_status` lists non-green checks only when CI passed (or is
-not configured) and GitHub reports the PR as `mergeable_state=unstable`. It reads commit
-statuses and check runs together, so if the check-run call fails (403 on a private repo)
-neither is listed and `check_branch_status` shows `could not list checks: …`.
+**Check runs limitation:** fine-grained PATs have no Checks permission (the check-runs
+endpoints are not in GitHub's fine-grained list); on a private repo, use a classic PAT
+with `repo` scope. `check_branch_status` lists non-green checks only when CI passed (or
+is not configured) and the PR is `mergeable_state=unstable`. It reads commit statuses and
+check runs together, so a failed check-run call (403 on a private repo) lists neither and shows
+`could not list checks: token lacks permission (Commit statuses: read; fine-grained PATs cannot read check runs)`,
+or `could not list checks: token rejected (401)` when the token was rejected.
 
 **Required in the future:** not needed by mcp-coder today, or needed only in specific
 setups. These are recommended for full visibility of repo problems, and are candidates
