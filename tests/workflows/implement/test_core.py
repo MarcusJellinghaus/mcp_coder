@@ -272,6 +272,7 @@ class TestRunImplementWorkflow:
         assert result == 1
         mock_process_task.assert_called_once()
 
+    @patch("mcp_coder.workflows.implement.steps.run_finalisation", return_value=True)
     @patch(
         "mcp_coder.workflows.implement.steps.get_full_status",
         return_value={"staged": [], "modified": [], "untracked": []},
@@ -298,6 +299,7 @@ class TestRunImplementWorkflow:
         mock_check_mypy: MagicMock,
         _mock_run_formatters: MagicMock,
         _mock_get_status: MagicMock,
+        _mock_run_finalisation: MagicMock,
     ) -> None:
         """Test run_implement_workflow when no tasks exist initially."""
         mock_check_git.return_value = True

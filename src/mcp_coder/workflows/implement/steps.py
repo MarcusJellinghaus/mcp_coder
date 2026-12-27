@@ -380,13 +380,18 @@ def commit_check_fixes(run: RunContext) -> None:
 
 
 def finalise(run: RunContext) -> None:
-    """Run finalisation to complete any remaining tasks; issues only warn.
+    """Run finalisation to complete any remaining tasks.
+
+    The abort skips the rescue commit: after a failed push the tree is
+    clean, so a rescue would only report "nothing uncommitted".
 
     Args:
         run: The run context.
 
     Raises:
-        WorkflowAbort: ``auth`` when the LLM rejects the credentials.
+        WorkflowAbort: ``auth`` when the LLM rejects the credentials;
+            ``general`` when finalisation fails (task tracker, LLM response,
+            commit or push; the cause is logged before).
     """
     try:
         ok = run_finalisation(
@@ -395,7 +400,12 @@ def finalise(run: RunContext) -> None:
     except LLMAuthError as exc:
         raise WorkflowAbort("auth", "Finalisation", exception_summary(exc)) from exc
     if not ok:
-        logger.warning("Finalisation encountered issues - continuing anyway")
+        raise WorkflowAbort(
+            "general",
+            "Finalisation",
+            "Finalisation failed (task tracker, LLM response, commit or push);"
+            " see the log",
+        )
 
 
 def check_ci(run: RunContext) -> None:

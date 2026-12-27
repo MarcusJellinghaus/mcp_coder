@@ -10,6 +10,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from mcp_coder.mcp_workspace_github import create_empty_issue_data
+from mcp_coder.workflow_steps.constants import WORKFLOW_PUSH_ATTEMPTS
 from mcp_coder.workflow_utils.failure_handling import WorkflowAbort
 from mcp_coder.workflow_utils.runtime import RunContext
 from mcp_coder.workflows.create_plan import steps
@@ -350,7 +351,7 @@ def test_commit_and_push_prefixes_the_message(tmp_path: Path) -> None:
     mocks["commit_all_changes"].assert_called_once_with(
         "Plan creation: add plan for issue #123", tmp_path
     )
-    mocks["git_push"].assert_called_once_with(tmp_path)
+    mocks["git_push"].assert_called_once_with(tmp_path, attempts=WORKFLOW_PUSH_ATTEMPTS)
 
 
 def test_failed_commit_ends_phase_before_abort_and_skips_push(

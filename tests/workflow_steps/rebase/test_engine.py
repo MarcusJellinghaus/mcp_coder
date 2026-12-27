@@ -22,6 +22,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from mcp_coder.utils.log_utils import OUTPUT
+from mcp_coder.workflow_steps.constants import WORKFLOW_PUSH_ATTEMPTS
 from mcp_coder.workflow_steps.rebase import engine as rebase_module
 from mcp_coder.workflow_steps.rebase import guards as guards_module
 from mcp_coder.workflow_steps.rebase.checks import CheckRunError
@@ -298,6 +299,7 @@ def test_fast_path_clean_rebase_pushes_without_llm(
     patched.push.assert_called_once()
     _args, kwargs = patched.push.call_args
     assert kwargs.get("force_with_lease") is True
+    assert kwargs.get("attempts") == WORKFLOW_PUSH_ATTEMPTS
     patched.prompt.assert_not_called()
     patched.reset.assert_not_called()
 

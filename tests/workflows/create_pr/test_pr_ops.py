@@ -8,6 +8,7 @@ import pytest
 from github import GithubException
 
 from mcp_coder.mcp_workspace_github import ClosingPRRef
+from mcp_coder.workflow_steps.constants import WORKFLOW_PUSH_ATTEMPTS
 from mcp_coder.workflows.create_pr.pr_ops import (
     add_pr_assignee_best_effort,
     cleanup_commit_push,
@@ -43,7 +44,9 @@ class TestCleanupCommitPush:
         mock_commit.assert_called_once_with(
             "PR creation: remove pr_info/", Path("/test")
         )
-        mock_push.assert_called_once_with(Path("/test"))
+        mock_push.assert_called_once_with(
+            Path("/test"), attempts=WORKFLOW_PUSH_ATTEMPTS
+        )
 
     @patch(f"{PR_OPS}.git_push")
     @patch(f"{PR_OPS}.commit_all_changes")

@@ -6,6 +6,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from mcp_coder.workflow_steps.constants import WORKFLOW_PUSH_ATTEMPTS
 from mcp_coder.workflow_steps.rebase import RebaseOutcome
 from mcp_coder.workflows.create_pr.core import run_create_pr_workflow
 
@@ -475,6 +476,8 @@ class TestRunCreatePrWorkflowAfterCreation:
 
         assert result == 0
         mock_reset.assert_called_once_with(Path("/test"), "before")
-        mock_push.assert_called_once_with(Path("/test"))
+        mock_push.assert_called_once_with(
+            Path("/test"), attempts=WORKFLOW_PUSH_ATTEMPTS
+        )
         mock_create_pr.assert_called_once()
         mock_failure.assert_not_called()

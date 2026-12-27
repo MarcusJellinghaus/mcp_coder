@@ -58,3 +58,8 @@ CI_MAX_FIX_ATTEMPTS = 4  # Max 4 fix attempts before giving up
 CI_NEW_RUN_POLL_INTERVAL_SECONDS = 5  # Poll for new CI run every 5 seconds
 CI_NEW_RUN_MAX_POLL_ATTEMPTS = 6  # Max 6 attempts = 30 seconds to detect new run
 # Note: CI fix is a tool-using site and uses LLM_INACTIVITY_TIMEOUT_SECONDS (600s).
+
+# Push attempts for workflow pushes. mcp-workspace retries a transient GitHub
+# refusal (`[remote rejected] ... (failed)`, HTTP 5xx) and waits 5, 15 and 30 s
+# between the attempts. A Jenkins workspace is wiped, so an unpushed commit is lost.
+WORKFLOW_PUSH_ATTEMPTS = 4

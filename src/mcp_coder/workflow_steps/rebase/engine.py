@@ -41,6 +41,7 @@ from mcp_coder.utils.git_utils import get_branch_name_for_logging
 from mcp_coder.utils.log_utils import OUTPUT
 from mcp_coder.utils.toolkit_runner import bash_grants_of, get_binding, llm_permissions
 from mcp_coder.workflow_steps.commit import run_formatters
+from mcp_coder.workflow_steps.constants import WORKFLOW_PUSH_ATTEMPTS
 from mcp_coder.workflow_utils.base_branch import check_base_branch_on_origin
 from mcp_coder.workflow_utils.failure_handling import format_elapsed_time
 
@@ -569,7 +570,9 @@ def _finish(run: _Run, regressions_found: int) -> RebaseOutcome:
         )
 
     logger.info("Force-pushing (with lease)...")
-    push_result = git_push(project_dir, force_with_lease=True)
+    push_result = git_push(
+        project_dir, force_with_lease=True, attempts=WORKFLOW_PUSH_ATTEMPTS
+    )
     if push_result["success"]:
         branch = get_branch_name_for_logging(project_dir)
         return _end(

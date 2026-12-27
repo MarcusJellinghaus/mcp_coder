@@ -11,6 +11,7 @@ from mcp_coder.workflow_steps.commit import (
     commit_changes,
     push_changes,
 )
+from mcp_coder.workflow_steps.constants import WORKFLOW_PUSH_ATTEMPTS
 
 
 class TestCommitChanges:
@@ -344,7 +345,9 @@ class TestPushChanges:
 
         assert result is True
         mock_git_push.assert_called_once_with(
-            Path("/test/project"), force_with_lease=False
+            Path("/test/project"),
+            force_with_lease=False,
+            attempts=WORKFLOW_PUSH_ATTEMPTS,
         )
 
     @patch("mcp_coder.workflow_steps.commit.git_push")
@@ -377,7 +380,9 @@ class TestPushChanges:
 
         assert result is True
         mock_git_push.assert_called_once_with(
-            Path("/test/project"), force_with_lease=True
+            Path("/test/project"),
+            force_with_lease=True,
+            attempts=WORKFLOW_PUSH_ATTEMPTS,
         )
 
     @patch("mcp_coder.workflow_steps.commit.git_push")
@@ -394,5 +399,7 @@ class TestPushChanges:
 
         assert result is False
         mock_git_push.assert_called_once_with(
-            Path("/test/project"), force_with_lease=True
+            Path("/test/project"),
+            force_with_lease=True,
+            attempts=WORKFLOW_PUSH_ATTEMPTS,
         )

@@ -26,6 +26,7 @@ class _Mocks:
     """Patched collaborators of run_implement_workflow."""
 
     check: MagicMock
+    ci: MagicMock
     fail: MagicMock
     formatters: MagicMock
     finalisation: MagicMock
@@ -64,12 +65,12 @@ def _mocks_fixture(failure_handler: MagicMock) -> Iterator[_Mocks]:
         ),
         patch(f"{_STEPS}.run_finalisation", return_value=True) as finalisation,
         patch(f"{_STEPS}.get_current_branch_name", return_value="feat"),
-        patch(f"{_STEPS}.check_and_fix_ci", return_value=True),
+        patch(f"{_STEPS}.check_and_fix_ci", return_value=True) as ci,
         patch(
             "mcp_coder.workflows.implement.definition.get_diff_stat", return_value=""
         ),
     ):
-        yield _Mocks(check, failure_handler, formatters, finalisation, process)
+        yield _Mocks(check, ci, failure_handler, formatters, finalisation, process)
 
 
 def _failure(mocks: _Mocks) -> tuple[str, str, str, str | None]:
@@ -209,3 +210,30 @@ class TestFinalCheckWithoutCompletedTasks:
         assert reason == "checks_exhausted"
         assert stage == _STAGE
         mocks.finalisation.assert_not_called()
+
+
+class TestFinalisationFailure:
+    """A failed finalisation fails the run instead of ending as success."""
+
+    def test_failure_aborts_run(self, mocks: _Mocks, tmp_path: Path) -> None:
+        """implementing_failed and a comment; no CI check, no success label."""
+        mocks.finalisation.return_value = False
+
+        with patch("mcp_coder.workflow_utils.runtime.apply_final_label") as final_label:
+            result = run_implement_workflow(
+                tmp_path,
+                "claude",
+                update_issue_labels=True,
+                post_issue_comments=True,
+            )
+
+        assert result == 1
+        mocks.fail.assert_called_once()
+        failure, comment = reported(mocks.fail)
+        assert failure.category == "implementing_failed"
+        assert failure.stage == "Finalisation"
+        assert comment
+        assert comment_reason(comment) == "general"
+        assert mocks.fail.call_args.kwargs["update_issue_labels"] is True
+        mocks.ci.assert_not_called()
+        final_label.assert_not_called()
