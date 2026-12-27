@@ -73,7 +73,7 @@ _print_result_sizes(events):
     sized = [e for e in events if e["result_chars"] is not None]   # not truthiness
     print heading "Result size by tool (chars, top 15 by total):"
     if not sized: print "  (none)"; return
-    group result_chars by tool_name; sort groups by sum desc; take 15
+    group result_chars by tool_name; sort groups by (-sum, tool_name); take 15
     per row: tool, calls, total, _pct(v, 0.5), _pct(v, 0.9), max
     print "  Formats: " + ", ".join(f"{c} {fmt}" for fmt, c in Counter(formats).most_common())
 ```
@@ -108,11 +108,21 @@ File: `tests/tools/mlflow/test_extract_permission_events.py` (use the existing
 - `test_extract_session_events_no_result`: a transcript with a `tool_use` and no result → `result_chars is None` and `result_format is None`.
 - `test_summary_result_size_table` (`capsys`): call `print_summary_interactive` on
   hand-built events (keys used by the summary: `session_id`, `outcome`,
-  `tool_name`, `bash_verb`, `was_allowlisted`, `result_chars`, `result_format`),
-  including a `denied_by_user` call, a 0-character result and a call with
-  `result_chars=None`. Assert: tools ordered by total, the expected calls / total
-  / median / p90 / max of one tool, the 0-character call counted, the `None` call
-  not counted, and the `Formats:` line counts.
+  `tool_name`, `bash_verb`, `was_allowlisted`, `result_chars`, `result_format`).
+  One tool (e.g. `Read`) has result sizes `[0, 10, 20, 30]`, one of them a
+  `denied_by_user` call; it also has a call with `result_chars=None`. Two other
+  tools share the same total (a tie), smaller than `Read`'s. Assert: rows ordered
+  by total descending, the tied tools in `tool_name` order; for `Read` calls 4,
+  total 60, median 20, p90 30, max 30 (median 20 follows the capped
+  `sorted[int(q * n)]` rule, not interpolation or the lower median); the
+  `denied_by_user` call and the 0-character call counted in `Read`'s calls and
+  total, the `None` call not counted; and the `Formats:` line counts.
+- `test_write_outputs_result_columns` (`tmp_path`): assert `"result_chars"` and
+  `"result_format"` are in `CSV_COLUMNS`. Call `write_outputs` with an interactive
+  event carrying `result_chars=5`, `result_format="string"` and a headless-style
+  event without both keys; read `permission_events.csv` with `csv.DictReader` and
+  assert `"5"` / `"string"` in the first row and empty cells in both columns of
+  the second row.
 - `test_summary_result_size_none` (`capsys`): events whose `result_chars` are all
   `None` → the heading is followed by `(none)`.
 
