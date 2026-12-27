@@ -110,6 +110,14 @@ Slash commands per stage: [Development Process](docs/processes-prompts/developme
 - [mcp-workspace](https://github.com/MarcusJellinghaus/mcp-workspace): MCP server for file operations, git and GitHub
 - [mcp-coder-utils](https://github.com/MarcusJellinghaus/mcp-coder-utils): shared subprocess, logging and redaction helpers, and the toolkit contract
 
+## Contributing
+
+Thank you for your interest! Bug reports, ideas and feedback are very welcome
+as issues (security problems: see [SECURITY.md](SECURITY.md)). Issues here
+are implemented through MCP Coder's own pipeline, so please open an issue
+instead of a pull request; see
+[Contributing](docs/CONTRIBUTING.md).
+
 ## Security and license
 
 Report vulnerabilities as described in [SECURITY.md](SECURITY.md). Released under the terms in [LICENSE](LICENSE).
