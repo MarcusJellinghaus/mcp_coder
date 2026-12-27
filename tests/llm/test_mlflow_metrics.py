@@ -7,6 +7,7 @@ import pytest
 from mcp_coder.llm.mlflow_metrics import (
     ConversationMetrics,
     read_cost,
+    read_duration_ms,
     read_usage,
 )
 
@@ -101,6 +102,39 @@ class TestReadCost:
         assert read_cost({"cost_usd": 0.5, "raw_response": {}}) is None
 
 
+class TestReadDurationMs:
+    """read_duration_ms reads only raw_response["duration_ms"] when numeric."""
+
+    def test_int_is_float(self) -> None:
+        duration = read_duration_ms({"raw_response": {"duration_ms": 1500}})
+        assert duration == 1500.0
+        assert isinstance(duration, float)
+
+    def test_float(self) -> None:
+        assert read_duration_ms({"raw_response": {"duration_ms": 12.5}}) == 12.5
+
+    def test_bool(self) -> None:
+        assert read_duration_ms({"raw_response": {"duration_ms": True}}) is None
+
+    def test_string(self) -> None:
+        assert read_duration_ms({"raw_response": {"duration_ms": "1500"}}) is None
+
+    @pytest.mark.parametrize(
+        "response_data",
+        [
+            {"raw_response": {}},
+            {},
+            {"raw_response": "not a dict"},
+            {"raw_response": None},
+        ],
+    )
+    def test_absent(self, response_data: dict[str, Any]) -> None:
+        assert read_duration_ms(response_data) is None
+
+    def test_top_level_duration_ignored(self) -> None:
+        assert read_duration_ms({"duration_ms": 1500, "raw_response": {}}) is None
+
+
 class TestExtractPerformanceMetrics:
     """Token and cost metrics are logged only when their inputs are present."""
 
@@ -177,6 +211,14 @@ class TestExtractPerformanceMetrics:
         assert metrics["cost_usd"] == 0.0
         assert "tokens_per_dollar" not in metrics
         assert "cost_per_thousand_tokens" not in metrics
+
+    def test_no_duration_metrics(self) -> None:
+        metrics = ConversationMetrics().extract_performance_metrics(
+            {"duration_ms": 1500, "raw_response": {"duration_ms": 1500}}
+        )
+        assert "duration_seconds" not in metrics
+        assert "duration_minutes" not in metrics
+        assert "duration_ms" not in metrics
 
     def test_session_info_shape_ignored(self) -> None:
         metrics = _metrics(

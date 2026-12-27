@@ -14,6 +14,7 @@ __all__ = [
     "extract_performance_metrics",
     "get_error_metrics",
     "read_cost",
+    "read_duration_ms",
     "read_usage",
 ]
 
@@ -60,6 +61,25 @@ def read_cost(response_data: dict[str, Any]) -> float | None:
     return float(cost)
 
 
+def read_duration_ms(response_data: dict[str, Any]) -> float | None:
+    """Read the duration from ``raw_response["duration_ms"]``.
+
+    Args:
+        response_data: LLM response data.
+
+    Returns:
+        The duration in milliseconds as a float when it is an int or float
+        and not a bool, otherwise None.
+    """
+    raw_response = response_data.get("raw_response")
+    if not isinstance(raw_response, dict):
+        return None
+    duration = raw_response.get("duration_ms")
+    if not _is_number(duration):
+        return None
+    return float(duration)
+
+
 class ConversationMetrics:
     """Calculates objective performance metrics for conversation analysis."""
 
@@ -78,7 +98,6 @@ class ConversationMetrics:
 
         Returns:
             Dictionary of performance metrics, each key only when computable:
-            - duration_seconds, duration_minutes (from top-level duration_ms)
             - cost_usd
             - input_tokens, output_tokens, cache_tokens (cache_read_input_tokens)
             - total_tokens = input_tokens + output_tokens
@@ -93,12 +112,6 @@ class ConversationMetrics:
         metrics: dict[str, float] = {}
 
         try:
-            # Basic timing metrics
-            if "duration_ms" in response_data:
-                duration = float(response_data["duration_ms"])
-                metrics["duration_seconds"] = duration / 1000
-                metrics["duration_minutes"] = duration / 60000
-
             usage = read_usage(response_data)
             cost = read_cost(response_data)
             if cost is not None:

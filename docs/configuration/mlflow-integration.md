@@ -160,6 +160,7 @@ Each LLM call is one step `N` of the run (`0`, `1`, ...).
 
 **Metrics** (logged per step; a metric is left out when its inputs are missing, never logged as zero):
 - `prompt_length`
+- `duration_ms`, when the provider reports a duration (read from `raw_response["duration_ms"]`)
 - `cost_usd`, when the provider reports a cost
 - `usage_<key>` for each numeric key of the provider's token usage
 - `input_tokens`, `output_tokens`, `cache_tokens` — each only when the provider reports it

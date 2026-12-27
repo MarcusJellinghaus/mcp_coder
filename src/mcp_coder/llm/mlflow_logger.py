@@ -14,7 +14,12 @@ from typing import Any
 
 from ..config import MLflowConfig
 from ..utils import load_mlflow_config
-from .mlflow_metrics import ConversationMetrics, read_cost, read_usage
+from .mlflow_metrics import (
+    ConversationMetrics,
+    read_cost,
+    read_duration_ms,
+    read_usage,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -448,8 +453,9 @@ class MLflowLogger:
             numeric_metrics: dict[str, float] = {
                 "prompt_length": float(len(prompt)),
             }
-            if "duration_ms" in response_data:
-                numeric_metrics["duration_ms"] = float(response_data["duration_ms"])
+            duration_ms = read_duration_ms(response_data)
+            if duration_ms is not None:
+                numeric_metrics["duration_ms"] = duration_ms
             cost = read_cost(response_data)
             if cost is not None:
                 numeric_metrics["cost_usd"] = cost
