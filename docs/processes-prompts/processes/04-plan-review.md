@@ -43,6 +43,8 @@ These apply to the interactive review (`status-04`). The automated review needs 
 
 Iterate review, discussion and update until no more changes are required, then approve.
 
+The review flags any step that asks for more than the `implement` run can do ([What a step may do](../../../.claude/knowledge_base/planning_principles.md#what-a-step-may-do)).
+
 ## Failure exits
 
 **Interactive (`status-04`):** none — human stage.

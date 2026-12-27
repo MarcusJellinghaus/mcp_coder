@@ -31,6 +31,8 @@ The workflow runs a multi-round loop (rounds cap: 5) pairing a **fresh reviewer 
 2. The supervisor session (persistent across rounds) triages the report into a machine-readable verdict: `dismiss` (converged → success), `tasks` (fixes for the reviewer to apply via MCP edit tools), or `escalate` (a design/scope question → needs-human).
 3. On `tasks`, the reviewer applies the fixes. The loop repeats with a new reviewer session until convergence or the rounds cap.
 
+A step that asks for more than the `implement` run can do is a `high` finding ([What a step may do](../../../.claude/knowledge_base/planning_principles.md#what-a-step-may-do)).
+
 Every round appends a detailed log to `pr_info/plan_review_log_{n}.md` — the source of truth for an escalation handoff. Escalations and the rounds cap post a structured `## ❌ <Lane> Handed Off` issue comment (category, reason, branch, base, files involved, next step) and apply the escalate label.
 
 > **Quality gate before enabling.** Before setting `auto_review_plan=true` on a repo, validate that the bot's review quality matches a trusted reference (the interactive supervisor or a human) on real branches. The deterministic behavior is unit-tested and the session interleave is integration-tested, but the model-judgment match is a manual pre-enable check, not something CI enforces.

@@ -278,6 +278,7 @@ Please take a look at the existing solution, its files and its architecture docu
 If the task links an epic, design doc, dependencies, or sibling issues, read those first — it may not be self-contained.
 Do you understand the task below?
 What are the implementation steps?
+Plan only steps the automated implement run can do: no commits, pushes, CI checks, shell commands, dependency changes or GitHub writes.
 Do not yet modify any code!
 ```
 
@@ -306,6 +307,7 @@ Also list the folders \ modules \ files that should be created or modified by th
 - Apply **KISS principle** - minimize complexity, maximize maintainability
 - Keep code changes minimal and follow best practices
 - Don't list individual check tools in plan steps or tracker sub-tasks unless the issue itself requires a specific check; the project's rules decide which checks run when.
+- A step must not ask for commits, pushes, branches, PRs or CI results, dependency or lockfile changes, shell commands, GitHub writes, edits to protected files, work that needs a person, or build or install state; see "What a step may do" in `.claude/knowledge_base/planning_principles.md`, if present.
 - If a step has a precondition that may not hold, phrase the failure action as "write one line to `pr_info/.blocked.txt` and stop" — never "stop and report", and never "document the problem". Prose in a step or plan file is not a report and the workflow cannot see it.
 - Do not edit `pr_info/TASK_TRACKER.md` — the implement workflow populates it from the step files.
 
@@ -464,6 +466,8 @@ is internally consistent, follows KISS, and is buildable as a sequence of one-co
 Report only substantive findings (missing requirements, contradictions, wrong sequencing,
 untestable steps, scope creep). Skip cosmetic nitpicks and speculative rewrites.
 Each step needs a TESTS item that matches the step; a missing or mismatched TESTS item is a `high` finding.
+A step must not ask for commits, pushes, branches, PRs or CI results, dependency or lockfile changes, shell commands, GitHub writes, edits to protected files, work that needs a person, or build or install state; see "What a step may do" in `.claude/knowledge_base/planning_principles.md`, if present.
+A step that breaks this rule is a `high` finding: it blocks the implement run.
 
 **Round context:** This is round `{round_number}` of `{max_rounds}`. From round
 `{strict_from_round}` onward only `critical`/`high` findings will be acted on — spend your
