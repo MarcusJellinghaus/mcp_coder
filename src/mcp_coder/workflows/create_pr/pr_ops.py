@@ -25,6 +25,7 @@ from mcp_coder.mcp_workspace_github import (
 )
 from mcp_coder.utils.log_utils import OUTPUT
 from mcp_coder.utils.repo_config import get_repo_flag
+from mcp_coder.workflow_steps.constants import WORKFLOW_PUSH_ATTEMPTS
 from mcp_coder.workflow_utils.base_branch import check_base_branch_on_origin
 from mcp_coder.workflow_utils.branch_linkage import is_branch_linked_to_issue
 from mcp_coder.workflow_utils.phase_log import log_phase
@@ -192,7 +193,7 @@ def cleanup_commit_push(project_dir: Path) -> tuple[str, str] | None:
 
     # Step 4: Push commits
     logger.log(OUTPUT, "%s step 4/5: Pushing commits...", PR_CREATION_LABEL)
-    push_result = git_push(project_dir)
+    push_result = git_push(project_dir, attempts=WORKFLOW_PUSH_ATTEMPTS)
     if not push_result["success"]:
         logger.error(f"Failed to push commits: {push_result['error']}")
         return "push", push_result.get("error", "Unknown push error")

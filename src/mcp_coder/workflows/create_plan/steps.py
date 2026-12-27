@@ -16,6 +16,7 @@ from mcp_coder.mcp_workspace_git import (
 from mcp_coder.mcp_workspace_github import IssueData
 from mcp_coder.workflow_steps import commit
 from mcp_coder.workflow_steps.commit import format_best_effort
+from mcp_coder.workflow_steps.constants import WORKFLOW_PUSH_ATTEMPTS
 from mcp_coder.workflow_utils.failure_handling import WorkflowAbort
 from mcp_coder.workflow_utils.phase_log import log_phase
 from mcp_coder.workflow_utils.runtime import RunContext, log_step
@@ -226,7 +227,7 @@ def commit_and_push(run: RunContext, message: str) -> None:
 
     logger.info("Pushing changes to remote...")
     with log_phase("plan_push") as phase:
-        push_result = git_push(run.project_dir)
+        push_result = git_push(run.project_dir, attempts=WORKFLOW_PUSH_ATTEMPTS)
         if not push_result["success"]:
             phase.fail()
     if not push_result["success"]:

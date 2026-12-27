@@ -28,7 +28,7 @@ from mcp_coder.workflow_utils.failure_handling import WorkflowAbort
 from mcp_coder.workflow_utils.phase_log import log_phase
 from mcp_coder.workflow_utils.runtime import RunContext
 
-from .constants import COMMIT_MESSAGE_FILE
+from .constants import COMMIT_MESSAGE_FILE, WORKFLOW_PUSH_ATTEMPTS
 
 # Setup logger
 logger = logging.getLogger(__name__)
@@ -377,7 +377,11 @@ def push_changes(
 
     rejected_line = None
     try:
-        push_result = git_push(project_dir, force_with_lease=force_with_lease)
+        push_result = git_push(
+            project_dir,
+            force_with_lease=force_with_lease,
+            attempts=WORKFLOW_PUSH_ATTEMPTS,
+        )
 
         if not push_result["success"]:
             logger.error(f"Error pushing changes: {push_result['error']}")
