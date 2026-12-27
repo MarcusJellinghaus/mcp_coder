@@ -75,6 +75,7 @@ _print_result_sizes(events):
     if not sized: print "  (none)"; return
     group result_chars by tool_name; sort groups by (-sum, tool_name); take 15
     per row: tool, calls, total, _pct(v, 0.5), _pct(v, 0.9), max
+    formats = [e["result_format"] for e in sized]   # only calls with a result
     print "  Formats: " + ", ".join(f"{c} {fmt}" for fmt, c in Counter(formats).most_common())
 ```
 
@@ -116,7 +117,13 @@ File: `tests/tools/mlflow/test_extract_permission_events.py` (use the existing
   total 60, median 20, p90 30, max 30 (median 20 follows the capped
   `sorted[int(q * n)]` rule, not interpolation or the lower median); the
   `denied_by_user` call and the 0-character call counted in `Read`'s calls and
-  total, the `None` call not counted; and the `Formats:` line counts.
+  total, the `None` call not counted; and the `Formats:` line counts. The
+  `None` call (`result_chars=None`, `result_format=None`) is not counted in the
+  `Formats:` line, and that line has no `None` entry.
+- `test_summary_result_size_top_15` (`capsys`): events for 16 distinct tools with
+  distinct totals (e.g. tool `T00`…`T15` with one call of `i * 10 + 1` characters).
+  Assert that the 15 tools with the largest totals appear in the table and the
+  tool with the smallest total does not.
 - `test_write_outputs_result_columns` (`tmp_path`): assert `"result_chars"` and
   `"result_format"` are in `CSV_COLUMNS`. Call `write_outputs` with an interactive
   event carrying `result_chars=5`, `result_format="string"` and a headless-style
