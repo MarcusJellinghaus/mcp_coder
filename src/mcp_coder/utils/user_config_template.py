@@ -35,7 +35,8 @@ def create_default_config() -> bool:
 # default_provider = "copilot"
 
 # [mcp]
-# Default MCP config file path (relative to CWD or absolute)
+# Default MCP config file path (relative to --project-dir or absolute)
+# Leave unset to use the file for your system (.mcp.macos.json / .mcp.linux.json, else .mcp.json)
 # Environment variable (higher priority): MCP_CODER_MCP_CONFIG
 # default_config_path = ".mcp.json"
 

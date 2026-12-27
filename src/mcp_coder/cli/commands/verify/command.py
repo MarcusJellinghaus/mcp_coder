@@ -48,7 +48,9 @@ def configure_verify(parser: argparse.ArgumentParser) -> None:
     )
     add_project_dir_arg(parser)
     add_llm_method_arg(parser)
-    add_mcp_config_arg(parser, help="Path to .mcp.json for MCP agent smoke test")
+    add_mcp_config_arg(
+        parser, help="Path to the MCP config file for MCP agent smoke test"
+    )
     add_settings_arg(parser)
     parser.add_argument(
         "--list-mcp-tools",

@@ -67,13 +67,14 @@ def _format_tools_exposed_section(
     hint: str | None = None
     if fatal:
         marker, value = symbols["failure"], f"{len(tools)} ({fatal})"
-        hint = "-> check the MCP server logs / .mcp.json config"
+        hint = "-> check the MCP server logs / the MCP config file"
     elif pending:
         marker, value = symbols["warning"], f"{len(tools)} (pending: {sorted(pending)})"
     elif not tools:
         marker, value = symbols["failure"], "0 tools exposed"
         hint = (
-            "-> server connected but exposed 0 tools; check 'alwaysLoad' in .mcp.json"
+            "-> server connected but exposed 0 tools; "
+            "check 'alwaysLoad' in the MCP config file"
         )
     else:
         marker, value = symbols["success"], f"{len(tools)} ({', '.join(names)})"

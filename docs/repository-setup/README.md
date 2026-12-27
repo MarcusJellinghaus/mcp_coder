@@ -231,7 +231,7 @@ What a repo must declare about itself to be installed into and driven by mcp-cod
 
 | Contract | Declared / enforced by | Fails how |
 |---|---|---|
-| ships `.mcp.json` (`.mcp.macos.json` on macOS, `.mcp.linux.json` on Linux) | `workspace._MCP_CONFIG_FILES`, `validate_mcp_json` | `FileNotFoundError` at launch — fatal |
+| ships `.mcp.json` (`.mcp.macos.json` on macOS, `.mcp.linux.json` on Linux) | `utils.mcp_config_file.mcp_config_file_name`, `validate_mcp_json` | `FileNotFoundError` at launch — fatal |
 | setup steps | [`[tool.mcp-coder.setup]`](../configuration/setup.md), default `python` built-in when `pyproject.toml` exists | invalid table warned at launch; `mcp-coder setup` fails |
 | extras to install | `[tool.mcp-coder.install] extras`, default `dev` when the project defines it, else plain `uv sync` ([details](../configuration/setup.md#built-in-python)) | packaged project without `[project]` and no declared extras: `uv sync` error — warn |
 | `[tool.mcp-coder.install-from-github]` for sibling pinning | `pyproject_config.get_github_install_config` | silently no overrides — warn |
@@ -264,10 +264,10 @@ mcp-coder gh-tool define-labels --dry-run
 
 **3. Test MCP integration:**
 ```bash
-mcp-coder prompt "List files in src/" --mcp-config .mcp.json
+mcp-coder prompt "List files in src/"
 
 # Optionally pin the Claude Code settings file too
-mcp-coder prompt "List files in src/" --mcp-config .mcp.json --settings .claude/settings.local.json
+mcp-coder prompt "List files in src/" --settings .claude/settings.local.json
 ```
 
 ## Related Documentation

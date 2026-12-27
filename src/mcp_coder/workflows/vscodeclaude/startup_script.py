@@ -6,9 +6,9 @@ import sys
 from pathlib import Path
 
 from ...config.label_config import load_label_catalogue
+from ...utils.mcp_config_file import mcp_config_file_name
 from .templates import LAUNCHER_POSIX, LAUNCHER_WINDOWS
 from .types import DEFAULT_PROMPT_TIMEOUT, SessionSpec, write_session_spec
-from .workspace import _MCP_CONFIG_FILES
 
 logger = logging.getLogger(__name__)
 
@@ -120,7 +120,7 @@ def create_startup_script(
             be auto-discovered from the running mcp-coder install.
     """
     is_windows = platform.system() == "Windows"
-    mcp_config_filename = _MCP_CONFIG_FILES.get(platform.system(), ".mcp.json")
+    mcp_config_filename = mcp_config_file_name()
 
     # Get config for this status
     block = load_label_catalogue().vscodeclaude(status)

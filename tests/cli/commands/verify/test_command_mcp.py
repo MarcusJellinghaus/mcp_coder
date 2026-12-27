@@ -137,6 +137,21 @@ class TestVerifyMcpAllProviders:
         smoke.assert_called_once()
         assert smoke.call_args[0][2] == mcp_json  # mcp_config arg
 
+    def test_mcp_config_row_shows_checked_file_name(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """The MCP CONFIG row is labelled with the resolved file's name."""
+        path = tmp_path / ".mcp.linux.json"
+        path.write_text(_MCP_JSON, encoding="utf-8")
+        probes = _claude_probes(str(path))
+
+        run_verify(probes, project_dir=str(tmp_path), mcp_config=".mcp.linux.json")
+
+        lines = capsys.readouterr().out.splitlines()
+        header = next(i for i, line in enumerate(lines) if "MCP CONFIG" in line)
+        row = next(line for line in lines[header + 1 :] if ".mcp.linux.json" in line)
+        assert "well-formed" in row
+
     def test_env_vars_passed_to_smoke_test_and_test_prompt(
         self, tmp_path: Path
     ) -> None:

@@ -72,7 +72,8 @@ The auto-created template includes all sections with example values:
 # default_provider = "copilot"
 
 # [mcp]
-# Default MCP config file path (relative to CWD or absolute)
+# Default MCP config file path (relative to --project-dir or absolute)
+# Leave unset to use the file for your system (.mcp.macos.json / .mcp.linux.json, else .mcp.json)
 # Environment variable (higher priority): MCP_CODER_MCP_CONFIG
 # default_config_path = ".mcp.json"
 
@@ -332,7 +333,9 @@ Platform-specific MCP config files are named by convention `.mcp.linux.json` and
 |-------|------|-------------|----------|---------|
 | `default_config_path` | string | Path to MCP config file (relative to `--project-dir` or absolute) | No | None |
 
-**Resolution priority:** CLI `--mcp-config` arg > `MCP_CODER_MCP_CONFIG` env var > `[mcp] default_config_path` config > auto-detect
+**Resolution priority:** CLI `--mcp-config` arg > `MCP_CODER_MCP_CONFIG` env var > `[mcp] default_config_path` config > the platform file (`.mcp.macos.json` on macOS, `.mcp.linux.json` on Linux), if it exists > `.mcp.json`
+
+A platform file that exists is used even if it is broken: `verify` reports it as an error, and there is no fallback to `.mcp.json`.
 
 **Relative path resolution (uniform across all four sources):**
 
@@ -360,6 +363,10 @@ mcp-coder implement --project-dir /workspace/repo --mcp-config .mcp.json
 # Environment variable (higher priority): MCP_CODER_MCP_CONFIG
 default_config_path = ".mcp.json"
 ```
+
+Setting `default_config_path` overrides the per-system choice. Leave `default_config_path` unset to get the file for your system.
+
+**Known limitation (Copilot):** Copilot always reads `.mcp.json`, whatever `mcp-coder` picks. On macOS and Linux, `verify` then checks the platform file while Copilot itself reads `.mcp.json`.
 
 ### [claude]
 

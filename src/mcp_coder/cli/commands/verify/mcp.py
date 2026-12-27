@@ -328,21 +328,21 @@ def print_mcp_sections(
 ) -> bool | None:
     """Print MCP CONFIG, both MCP SERVERS sections and MCP CONFIG WARNINGS.
 
-    The ``.mcp.json`` validity row prints first, as the earliest upstream
-    signal. A malformed file skips the server checks so they don't add
-    indirect errors on top of it.
+    The MCP config file's validity row prints first, as the earliest upstream
+    signal; it is labelled with the file's name. A malformed file skips the
+    server checks so they don't add indirect errors on top of it.
 
     Args:
         args: Command line arguments (``list_mcp_tools``).
         project_dir: Project whose required servers are checked.
         active_provider: The resolved LLM provider.
-        mcp_config: Resolved ``.mcp.json`` path, or None.
+        mcp_config: Resolved MCP config file path, or None.
         env_vars: Variables resolving ``${...}`` placeholders.
         probes: Supplies the MCP server checks.
         out: Builder the sections are written through.
 
     Returns:
-        None without an ``.mcp.json``; False when it is malformed; else True.
+        None without an MCP config file; False when it is malformed; else True.
     """
     if not mcp_config:
         return None
@@ -352,7 +352,7 @@ def print_mcp_sections(
         None: STATUS_SYMBOLS["warning"],
         False: STATUS_SYMBOLS["failure"],
     }[ok]
-    out.section("MCP CONFIG", [Row(".mcp.json", marker, message)])
+    out.section("MCP CONFIG", [Row(Path(mcp_config).name, marker, message)])
     mcp_config_ok = ok is not False
 
     if mcp_config_ok:

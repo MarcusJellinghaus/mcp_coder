@@ -261,6 +261,9 @@ class TestCreateDefaultConfig:
         content = config_file.read_text(encoding="utf-8")
         assert "# [mcp]" in content
         assert "# default_config_path" in content
+        assert "relative to --project-dir" in content
+        assert "relative to CWD" not in content
+        assert "Leave unset" in content
         # Ensure [mcp] does NOT appear as an uncommented section
         lines = content.splitlines()
         uncommented_mcp = [line for line in lines if line.strip() == "[mcp]"]

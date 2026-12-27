@@ -20,6 +20,7 @@ from ..llm.session import parse_llm_method
 from ..prompts.prompt_loader import claude_md_paths
 from ..utils.fs import check_path_within
 from ..utils.log_utils import OUTPUT
+from ..utils.mcp_config_file import mcp_config_file_name
 from ..utils.repo_config import get_repo_flag
 from ..utils.user_config import find_repo_section_by_url, get_config_values
 
@@ -228,7 +229,11 @@ def resolve_mcp_config_path(
         1. CLI argument (``mcp_config``)
         2. Environment variable ``MCP_CODER_MCP_CONFIG``
         3. ``[mcp] default_config_path`` from TOML config
-        4. Auto-detect ``.mcp.json``
+        4. Auto-detect the platform file (``.mcp.macos.json`` on macOS,
+           ``.mcp.linux.json`` on Linux) if it exists, then ``.mcp.json``
+
+    Auto-detect checks existence only: a platform file that exists is
+    returned even if its content is broken, with no fallback to ``.mcp.json``.
 
     Relative path semantics (uniform across all four sources):
         - Absolute path → used as-is.
@@ -294,14 +299,18 @@ def resolve_mcp_config_path(
             cfg_path,
         )
 
-    # Auto-detect .mcp.json
-    candidate = base_dir / ".mcp.json"
-    if candidate.exists():
-        resolved_path = str(candidate.resolve())
-        logger.info("MCP config (auto-detected): %s", resolved_path)
-        return resolved_path
+    # Auto-detect: the platform file first, then .mcp.json (one entry on Windows)
+    candidates = list(dict.fromkeys((mcp_config_file_name(), ".mcp.json")))
+    for name in candidates:
+        candidate = base_dir / name
+        if candidate.exists():
+            resolved_path = str(candidate.resolve())
+            logger.info("MCP config (auto-detected): %s", resolved_path)
+            return resolved_path
 
-    logger.debug(f"No .mcp.json found in {base_dir}")
+    logger.debug(
+        "No MCP config found in %s (tried %s)", base_dir, ", ".join(candidates)
+    )
     return None
 
 

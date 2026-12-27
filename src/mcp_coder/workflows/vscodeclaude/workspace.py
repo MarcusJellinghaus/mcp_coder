@@ -10,6 +10,7 @@ import shutil
 from pathlib import Path
 
 from ...config.label_config import load_label_catalogue
+from ...utils.mcp_config_file import mcp_config_file_name
 from ...utils.subprocess_runner import (
     CommandOptions,
     execute_subprocess,
@@ -22,12 +23,6 @@ from .templates import (
 )
 
 logger = logging.getLogger(__name__)
-
-_MCP_CONFIG_FILES: dict[str, str] = {
-    "Windows": ".mcp.json",
-    "Darwin": ".mcp.macos.json",
-    "Linux": ".mcp.linux.json",
-}
 
 
 def get_workspace_file_path(workspace_base: str, folder_name: str) -> Path:
@@ -50,7 +45,7 @@ def validate_mcp_json(folder_path: Path) -> None:
         FileNotFoundError: If the required config file is missing.
     """
     system = platform.system()
-    required_filename = _MCP_CONFIG_FILES.get(system, ".mcp.json")
+    required_filename = mcp_config_file_name()
     mcp_path = folder_path / required_filename
     if not mcp_path.exists():
         raise FileNotFoundError(
