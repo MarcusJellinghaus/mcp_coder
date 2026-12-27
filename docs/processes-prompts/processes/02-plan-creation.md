@@ -31,6 +31,8 @@ The workflow generates the plan with three prompts ([prompts.md](../../../src/mc
 - [Simplification Review](../../../src/mcp_coder/prompts/prompts.md#simplification-review)
 - [Implementation Plan Creation](../../../src/mcp_coder/prompts/prompts.md#implementation-plan-creation)
 
+Steps ask only for what the `implement` run can do ([What a step may do](../../../.claude/knowledge_base/planning_principles.md#what-a-step-may-do)).
+
 ## Failure exits
 
 | Label | Cause | Recovery |

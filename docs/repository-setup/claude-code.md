@@ -79,7 +79,7 @@ Skills provide structured workflows for common tasks. Run `mcp-coder init` to de
 
 Supporting files referenced by skills. Deployed automatically by `mcp-coder init`:
 
-- `.claude/knowledge_base/planning_principles.md` — Used by plan review skills
+- `.claude/knowledge_base/planning_principles.md` — Used by plan creation, plan review and the other step-writing skills
 - `.claude/knowledge_base/refactoring_principles.md` — Used by code review skills
 - `.claude/knowledge_base/software_engineering_principles.md` — Used by code review skills
 - `.claude/knowledge_base/python.md` — Python-specific knowledge for code review (see [python.md](python.md)) — deployed only with the `mcp-tools-py` toolkit
