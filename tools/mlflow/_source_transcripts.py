@@ -107,6 +107,36 @@ def classify_outcome(result: dict[str, Any] | None) -> str:
     return "executed"
 
 
+def result_size(content: Any) -> tuple[int, str]:
+    """Characters and format of a raw tool_result content field.
+
+    Strings count in full; lists count only the string ``text`` of ``text``
+    blocks, other blocks (images, tool references) count as 0. The format is
+    ``string``, ``list:<sorted block types>``, ``empty`` or ``other``.
+    """
+    if content is None or content == []:
+        return 0, "empty"
+    if isinstance(content, str):
+        return len(content), "string"
+    if isinstance(content, list):
+        # A block without a string type still shows up in the format.
+        types = {
+            b["type"]
+            if isinstance(b, dict) and isinstance(b.get("type"), str)
+            else "unknown"
+            for b in content
+        }
+        chars = sum(
+            len(b["text"])
+            for b in content
+            if isinstance(b, dict)
+            and b.get("type") == "text"
+            and isinstance(b.get("text"), str)
+        )
+        return chars, "list:" + ",".join(sorted(types))
+    return 0, "other"
+
+
 def load_jsonl(path: Path) -> list[dict[str, Any]]:
     """Read a transcript file into a list of JSON objects (skips bad lines)."""
     out: list[dict[str, Any]] = []
@@ -155,10 +185,13 @@ def index_transcript(
                 if isinstance(b, dict) and b.get("type") == "tool_result":
                     tur = line.get("toolUseResult")
                     interrupted = bool(isinstance(tur, dict) and tur.get("interrupted"))
+                    chars, fmt = result_size(b.get("content"))
                     results[b.get("tool_use_id", "")] = {
                         "is_error": bool(b.get("is_error")),
                         "text": result_text(b.get("content")),
                         "interrupted": interrupted,
+                        "chars": chars,
+                        "format": fmt,
                     }
     return calls, results
 
@@ -201,6 +234,8 @@ def extract_session_events(path: Path, allow: dict[str, Any]) -> list[dict[str, 
                 "was_allowlisted": was_allowlisted(name, inp, allow),
                 "retry_count": 1,
                 "result_is_error": result.get("is_error") if result else None,
+                "result_chars": result["chars"] if result else None,
+                "result_format": result["format"] if result else None,
                 "user_reply": (result.get("text", "") if result else "")[:300],
                 "followup_action": followup["followup_action"],
                 "next_tool": followup["next_tool"],
@@ -233,6 +268,40 @@ def collect_interactive(args: argparse.Namespace) -> list[dict[str, Any]]:
     for path in files:
         events.extend(extract_session_events(path, allow))
     return events
+
+
+def _pct(values: list[int], q: float) -> int:
+    """q-quantile: sorted value at int(q * n), capped at the last one.
+
+    Same rule as ``pct`` in tools/workflow_timing/analyze_llm_timing.py, so
+    both tools report comparable percentiles. Callers pass non-empty lists.
+    """
+    ordered = sorted(values)
+    return ordered[min(len(ordered) - 1, int(q * len(ordered)))]
+
+
+def _print_result_sizes(events: list[dict[str, Any]]) -> None:
+    """Per-tool result-size table (top 15 by total) and a per-format count line."""
+    # `is not None`, not truthiness: 0-character results are real results.
+    sized = [e for e in events if e.get("result_chars") is not None]
+    print("\nResult size by tool (chars, top 15 by total):")
+    if not sized:
+        print("  (none)")
+        return
+    by_tool: dict[str, list[int]] = {}
+    for e in sized:
+        by_tool.setdefault(str(e["tool_name"]), []).append(int(e["result_chars"]))
+    ranked = sorted(by_tool.items(), key=lambda kv: (-sum(kv[1]), kv[0]))[:15]
+    print(
+        f"  {'tool':<45} {'calls':>6} {'total':>10} {'median':>8} {'p90':>8} {'max':>8}"
+    )
+    for tool, values in ranked:
+        print(
+            f"  {tool:<45} {len(values):6d} {sum(values):10d} "
+            f"{_pct(values, 0.5):8d} {_pct(values, 0.9):8d} {max(values):8d}"
+        )
+    formats = Counter(e["result_format"] for e in sized)
+    print("  Formats: " + ", ".join(f"{c} {fmt}" for fmt, c in formats.most_common()))
 
 
 def print_summary_interactive(events: list[dict[str, Any]]) -> None:
@@ -273,3 +342,4 @@ def print_summary_interactive(events: list[dict[str, Any]]) -> None:
             print(f"  {c:6d}  {t}")
     else:
         print("  (none — every executed mcp tool was on the allow-list)")
+    _print_result_sizes(events)
