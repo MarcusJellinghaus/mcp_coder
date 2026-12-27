@@ -25,9 +25,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 1: Restructure `docs/CONTRIBUTING.md` — [step_1.md](./steps/step_1.md)
 
-- [ ] Implementation: add `## How to contribute` section, move existing intro and links under `## Developing MCP Coder`, fold trailing security line into the bug-reports bullet; verify links resolve
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation: add `## How to contribute` section, move existing intro and links under `## Developing MCP Coder`, fold trailing security line into the bug-reports bullet; verify links resolve
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 2: Add `## Contributing` to `README.md` — [step_2.md](./steps/step_2.md)
 
