@@ -286,12 +286,11 @@ class TestOnStreamFileCallback:
         """An error before the first event never calls the callback."""
         callback = MagicMock()
 
-        def fake_stream(*_args: Any, **_kwargs: Any) -> Iterator[StreamEvent]:
-            raise FileNotFoundError("Claude Code CLI not found")
-            yield {"type": "stream_file", "path": "/never"}  # pragma: no cover
-
         with (
-            patch(_STREAM_CORE, side_effect=fake_stream),
+            patch(
+                _STREAM_CORE,
+                side_effect=FileNotFoundError("Claude Code CLI not found"),
+            ),
             pytest.raises(FileNotFoundError),
         ):
             ask_claude_code_cli("q", on_stream_file=callback)
