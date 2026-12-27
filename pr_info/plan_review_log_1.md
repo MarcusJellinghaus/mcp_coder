@@ -22,3 +22,23 @@ applied
 applied
 applied
 applied
+
+## Round 2 — 2026-12-27
+
+**Findings**:
+
+`pr_info/steps/step_1.md:78` — medium — The ALGORITHM never says which events `formats` comes from. Unless it is taken from `sized` (calls with a result), the `Formats:` line can print a `None` entry for calls without a result. The test at `step_1.md:119` only says "the `Formats:` line counts", so it does not check that the `result_chars=None` call is left out of the format counts. Define `formats = [e["result_format"] for e in sized]` and assert that no `None` entry appears.
+`pr_info/steps/step_1.md:109` — low — The issue's "top 15" cap on the size table is in the ALGORITHM (line 76) but no test checks it. `test_summary_result_size_table` uses three tools, so dropping `[:15]` would not fail any test.
+
+**Decisions**:
+
+tasks
+
+- In pr_info/steps/step_1.md ALGORITHM (around line 78), set `formats = [e["result_format"] for e in sized]` so that only calls with a result count toward the `Formats:` line. In the test at around line 119, include a call with `result_chars=None` and assert that the `Formats:` line has no `None` entry and does not count that call.
+- In pr_info/steps/step_1.md TESTS (around line 109), add a check of the top-15 cap on the size table. Use test data with at least 16 distinct tools and assert that only the 15 with the largest totals appear.
+
+**Changes**:
+
+applied
+applied
+applied
