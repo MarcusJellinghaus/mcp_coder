@@ -309,6 +309,99 @@ class TestResolveMcpConfigPath:
         )
 
 
+_PLATFORM_FILES = [
+    ("Windows", ".mcp.json"),
+    ("Darwin", ".mcp.macos.json"),
+    ("Linux", ".mcp.linux.json"),
+]
+
+
+def _set_config(monkeypatch: pytest.MonkeyPatch, value: str | None) -> None:
+    """Make ``[mcp] default_config_path`` resolve to ``value``."""
+    monkeypatch.setattr(
+        "mcp_coder.cli.utils.get_config_values",
+        lambda _keys: {("mcp", "default_config_path"): value},
+    )
+
+
+class TestResolveMcpConfigPlatformFile:
+    """Auto-detect prefers the current system's MCP config file over .mcp.json."""
+
+    @pytest.fixture(params=_PLATFORM_FILES, ids=[s for s, _ in _PLATFORM_FILES])
+    def platform_file(
+        self, request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
+    ) -> str:
+        """Pretend to run on one system; return its expected MCP config file name."""
+        system, file_name = request.param
+        monkeypatch.setattr(
+            "mcp_coder.utils.mcp_config_file.platform.system", lambda: system
+        )
+        _set_config(monkeypatch, None)
+        monkeypatch.delenv("MCP_CODER_MCP_CONFIG", raising=False)
+        return str(file_name)
+
+    def test_platform_file_wins(self, platform_file: str, tmp_path: Path) -> None:
+        """The platform file is chosen when it and .mcp.json both exist."""
+        (tmp_path / platform_file).write_text("{}")
+        (tmp_path / ".mcp.json").write_text("{}")
+        result = resolve_mcp_config_path(None, project_dir=str(tmp_path))
+        assert result == str((tmp_path / platform_file).resolve())
+
+    @pytest.mark.usefixtures("platform_file")
+    def test_falls_back_to_mcp_json(self, tmp_path: Path) -> None:
+        """Only .mcp.json exists: it is chosen."""
+        (tmp_path / ".mcp.json").write_text("{}")
+        result = resolve_mcp_config_path(None, project_dir=str(tmp_path))
+        assert result == str((tmp_path / ".mcp.json").resolve())
+
+    def test_only_platform_file(self, platform_file: str, tmp_path: Path) -> None:
+        """Only the platform file exists: it is chosen."""
+        (tmp_path / platform_file).write_text("{}")
+        result = resolve_mcp_config_path(None, project_dir=str(tmp_path))
+        assert result == str((tmp_path / platform_file).resolve())
+
+    def test_other_system_file_ignored(
+        self, platform_file: str, tmp_path: Path
+    ) -> None:
+        """Another system's platform file is never picked up."""
+        for _, name in _PLATFORM_FILES:
+            if name not in (platform_file, ".mcp.json"):
+                (tmp_path / name).write_text("{}")
+        assert resolve_mcp_config_path(None, project_dir=str(tmp_path)) is None
+
+    def test_explicit_sources_win(
+        self, platform_file: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """--mcp-config, the env var and [mcp] config beat the platform file."""
+        (tmp_path / platform_file).write_text("{}")
+        (tmp_path / ".mcp.json").write_text("{}")
+        custom = tmp_path / "custom.json"
+        custom.write_text("{}")
+        expected = str(custom.resolve())
+        project = str(tmp_path)
+
+        assert resolve_mcp_config_path("custom.json", project_dir=project) == expected
+        monkeypatch.setenv("MCP_CODER_MCP_CONFIG", str(custom))
+        assert resolve_mcp_config_path(None, project_dir=project) == expected
+        monkeypatch.delenv("MCP_CODER_MCP_CONFIG")
+        _set_config(monkeypatch, str(custom))
+        assert resolve_mcp_config_path(None, project_dir=project) == expected
+
+    def test_missing_env_or_config_falls_through(
+        self, platform_file: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A missing env or config file falls through to the platform file."""
+        (tmp_path / platform_file).write_text("{}")
+        expected = str((tmp_path / platform_file).resolve())
+        project = str(tmp_path)
+
+        monkeypatch.setenv("MCP_CODER_MCP_CONFIG", str(tmp_path / "missing.json"))
+        assert resolve_mcp_config_path(None, project_dir=project) == expected
+        monkeypatch.delenv("MCP_CODER_MCP_CONFIG")
+        _set_config(monkeypatch, str(tmp_path / "missing.json"))
+        assert resolve_mcp_config_path(None, project_dir=project) == expected
+
+
 class TestResolveClaudeSettingsPath:
     """Test cases for resolve_claude_settings_path function."""
 
