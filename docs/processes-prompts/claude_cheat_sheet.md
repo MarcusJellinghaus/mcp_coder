@@ -117,7 +117,7 @@ Restart with `mcp-coder gh-tool set-status status-02:awaiting-planning`.
 | `status-03f:planning-failed` | Any other error or crash |
 | `status-03f-timeout:planning-llm-timeout` | LLM timeout |
 | `status-03f-mcp:planning-mcp-unavailable` | MCP server(s) failed to connect |
-| `status-03f-prereq:planning-prereq-failed` | Dirty working dir, issue not found, base branch missing, branch creation failed, or `pr_info/` already exists or could not be created |
+| `status-03f-prereq:planning-prereq-failed` | Dirty working dir, issue not found, GitHub could not be read, base branch missing, branch creation failed, or `pr_info/` already exists or could not be created |
 
 ### Automated plan review
 

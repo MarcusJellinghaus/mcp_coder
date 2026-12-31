@@ -24,6 +24,7 @@ from mcp_coder.workflow_utils.runtime import RunContext, log_step
 from .definition import PLAN_CREATION_LABEL
 from .prerequisites import (
     BaseBranchMissingError,
+    IssueReadError,
     check_pr_info_not_exists,
     check_prerequisites,
     create_pr_info_structure,
@@ -66,11 +67,17 @@ def require_issue(run: RunContext) -> IssueData:
         The fetched issue.
 
     Raises:
-        WorkflowAbort: ``prereq`` when the run has no issue number, or the
-            issue is not found or fails the prerequisites.
+        WorkflowAbort: ``prereq`` when the run has no issue number, the issue
+            is not found, or it cannot be read from GitHub.
     """
     if run.issue_number is not None:
-        success, issue = check_prerequisites(run.project_dir, run.issue_number)
+        try:
+            success, issue = check_prerequisites(run.project_dir, run.issue_number)
+        except IssueReadError as e:
+            logger.error("%s", e)
+            raise WorkflowAbort(
+                "prereq", "Prerequisites (GitHub read failed)", str(e)
+            ) from e
         if success:
             return issue
     logger.error("Prerequisites validation failed")

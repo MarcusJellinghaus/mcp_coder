@@ -3,6 +3,10 @@
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
+import pytest
+import requests
+from github import GithubException
+
 from mcp_coder.mcp_workspace_github import create_empty_issue_data
 from mcp_coder.workflow_utils.task_tracker import TASK_TRACKER_TEMPLATE
 from mcp_coder.workflows.create_plan import (
@@ -11,6 +15,7 @@ from mcp_coder.workflows.create_plan import (
     create_pr_info_structure,
     validate_output_files,
 )
+from mcp_coder.workflows.create_plan.prerequisites import IssueReadError
 from tests.github_factories import make_issue_data
 
 
@@ -37,7 +42,7 @@ class TestCheckPrerequisites:
             "mcp_coder.workflows.create_plan.prerequisites.IssueManager"
         ) as mock_manager_class:
             mock_manager = MagicMock()
-            mock_manager.get_issue.return_value = mock_issue_data
+            mock_manager.find_issue.return_value = mock_issue_data
             mock_manager_class.return_value = mock_manager
 
             success, issue_data = check_prerequisites(tmp_path, 123)
@@ -50,38 +55,40 @@ class TestCheckPrerequisites:
 
     def test_check_prerequisites_issue_not_found(self, tmp_path: Path) -> None:
         """Test check_prerequisites when issue is not found."""
-        # Create empty issue data (number == 0 indicates not found)
-        empty_issue_data = create_empty_issue_data()
-
-        # Mock IssueManager to return empty issue data
         with patch(
             "mcp_coder.workflows.create_plan.prerequisites.IssueManager"
         ) as mock_manager_class:
-            mock_manager = MagicMock()
-            mock_manager.get_issue.return_value = empty_issue_data
-            mock_manager_class.return_value = mock_manager
+            mock_manager_class.return_value.find_issue.return_value = None
 
             success, issue_data = check_prerequisites(tmp_path, 999)
 
         assert success is False
-        assert issue_data["number"] == 0
-        assert issue_data["title"] == ""
+        assert issue_data == create_empty_issue_data()
 
-    def test_check_prerequisites_github_api_error(self, tmp_path: Path) -> None:
-        """Test check_prerequisites when GitHub API throws an error."""
-        # Mock IssueManager to raise an exception
+    @pytest.mark.parametrize(
+        "error",
+        [
+            pytest.param(GithubException(502, "Bad Gateway"), id="server_error"),
+            pytest.param(
+                requests.exceptions.ConnectionError("connection refused"),
+                id="connection_error",
+            ),
+        ],
+    )
+    def test_check_prerequisites_github_read_failure(
+        self, tmp_path: Path, error: Exception
+    ) -> None:
+        """A failed read raises IssueReadError instead of reporting "not found"."""
         with patch(
             "mcp_coder.workflows.create_plan.prerequisites.IssueManager"
         ) as mock_manager_class:
-            mock_manager = MagicMock()
-            mock_manager.get_issue.side_effect = Exception("GitHub API error")
-            mock_manager_class.return_value = mock_manager
+            mock_manager_class.return_value.find_issue.side_effect = error
 
-            success, issue_data = check_prerequisites(tmp_path, 123)
+            with pytest.raises(IssueReadError) as exc:
+                check_prerequisites(tmp_path, 123)
 
-        assert success is False
-        assert issue_data["number"] == 0
-        assert issue_data["title"] == ""
+        assert str(exc.value) == f"Could not read issue #123 from GitHub: {error}"
+        assert exc.value.__cause__ is error
 
     def test_check_prerequisites_logs_issue_details(self, tmp_path: Path) -> None:
         """Test check_prerequisites logs issue details on success."""
@@ -102,7 +109,7 @@ class TestCheckPrerequisites:
             "mcp_coder.workflows.create_plan.prerequisites.IssueManager"
         ) as mock_manager_class:
             mock_manager = MagicMock()
-            mock_manager.get_issue.return_value = mock_issue_data
+            mock_manager.find_issue.return_value = mock_issue_data
             mock_manager_class.return_value = mock_manager
 
             # Capture logger output
@@ -131,16 +138,13 @@ class TestCheckPrerequisites:
     def test_check_prerequisites_issue_manager_initialization_error(
         self, tmp_path: Path
     ) -> None:
-        """Test check_prerequisites when IssueManager initialization fails."""
-        # Mock IssueManager initialization to raise an exception
+        """A failing IssueManager() raises IssueReadError."""
         with patch(
             "mcp_coder.workflows.create_plan.prerequisites.IssueManager",
             side_effect=ValueError("Invalid configuration"),
         ):
-            success, issue_data = check_prerequisites(tmp_path, 123)
-
-        assert success is False
-        assert issue_data["number"] == 0
+            with pytest.raises(IssueReadError, match="Invalid configuration"):
+                check_prerequisites(tmp_path, 123)
 
     def test_check_prerequisites_returns_complete_issue_data(
         self, tmp_path: Path
@@ -164,7 +168,7 @@ class TestCheckPrerequisites:
             "mcp_coder.workflows.create_plan.prerequisites.IssueManager"
         ) as mock_manager_class:
             mock_manager = MagicMock()
-            mock_manager.get_issue.return_value = mock_issue_data
+            mock_manager.find_issue.return_value = mock_issue_data
             mock_manager_class.return_value = mock_manager
 
             success, issue_data = check_prerequisites(tmp_path, 789)
@@ -186,12 +190,12 @@ class TestCheckPrerequisites:
     def test_check_prerequisites_empty_issue_data_structure(
         self, tmp_path: Path
     ) -> None:
-        """Test check_prerequisites returns correctly structured empty IssueData on failure."""
-        # Mock IssueManager to raise an exception (simulating a failure)
+        """A missing issue yields a correctly structured empty IssueData."""
         with patch(
-            "mcp_coder.workflows.create_plan.prerequisites.IssueManager",
-            side_effect=Exception("API failure"),
-        ):
+            "mcp_coder.workflows.create_plan.prerequisites.IssueManager"
+        ) as mock_manager_class:
+            mock_manager_class.return_value.find_issue.return_value = None
+
             success, issue_data = check_prerequisites(tmp_path, 123)
 
         # Verify empty IssueData has correct structure

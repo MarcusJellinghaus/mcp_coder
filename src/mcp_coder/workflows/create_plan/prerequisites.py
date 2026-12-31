@@ -31,6 +31,10 @@ class BaseBranchMissingError(Exception):
     """The issue's base branch does not exist on origin."""
 
 
+class IssueReadError(Exception):
+    """The issue could not be read from GitHub."""
+
+
 @log_phase("prerequisites")
 def check_prerequisites(project_dir: Path, issue_number: int) -> tuple[bool, IssueData]:
     """Validate prerequisites for plan creation workflow.
@@ -47,29 +51,29 @@ def check_prerequisites(project_dir: Path, issue_number: int) -> tuple[bool, Iss
 
     Returns:
         Tuple of (success: bool, issue_data: IssueData)
-        - success: True if all prerequisites pass, False otherwise
-        - issue_data: IssueData object with issue details, or empty IssueData on failure
+        - success: True if all prerequisites pass, False if the issue is not found
+        - issue_data: IssueData object with issue details, or empty IssueData if
+          the issue is not found
+
+    Raises:
+        IssueReadError: If the issue could not be read from GitHub.
     """
     logger.info("Checking prerequisites for plan creation...")
-
-    # Create empty IssueData for failure cases
-    empty_issue_data = create_empty_issue_data()
 
     # Fetch and validate GitHub issue
     try:
         issue_manager = IssueManager(project_dir)
-        issue_data = issue_manager.get_issue(issue_number)  # pylint: disable=no-member
-
-        # Check if issue was found (number == 0 indicates not found)
-        if issue_data["number"] == 0:
-            logger.error(f"✗ Issue #{issue_number} not found or not accessible")
-            return (False, empty_issue_data)
-
-        logger.info(f"✓ Issue #{issue_data['number']} exists: '{issue_data['title']}'")
-
+        issue_data = issue_manager.find_issue(issue_number)  # pylint: disable=no-member
     except Exception as e:  # pylint: disable=broad-exception-caught  # TODO: narrow exception type
-        logger.error(f"✗ Error fetching issue #{issue_number}: {e}")
-        return (False, empty_issue_data)
+        raise IssueReadError(
+            f"Could not read issue #{issue_number} from GitHub: {e}"
+        ) from e
+
+    if issue_data is None:
+        logger.error(f"✗ Issue #{issue_number} not found")
+        return (False, create_empty_issue_data())
+
+    logger.info(f"✓ Issue #{issue_data['number']} exists: '{issue_data['title']}'")
 
     # Warn only: the plan run continues on an untrusted body
     try:

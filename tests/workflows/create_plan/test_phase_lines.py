@@ -62,7 +62,7 @@ def test_check_prerequisites_logs_one_pair(
     """The real check_prerequisites logs one prerequisites pair."""
     issue = make_issue_data(number=123, title="Test Issue")
     with patch(f"{_PREREQ}.IssueManager") as manager_class:
-        manager_class.return_value.get_issue.return_value = issue
+        manager_class.return_value.find_issue.return_value = issue
         success, _ = check_prerequisites(tmp_path, 123)
 
     assert success is True

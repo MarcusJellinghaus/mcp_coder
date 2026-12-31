@@ -4,6 +4,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
+from github import GithubException
 
 from mcp_coder.mcp_workspace_github import IssueData, create_empty_issue_data
 from mcp_coder.workflow_utils.failure_handling import WorkflowAbort
@@ -14,6 +15,7 @@ from tests.github_factories import make_issue_data
 # Common patch prefixes
 _STEPS = "mcp_coder.workflows.create_plan.steps"
 _FH = "mcp_coder.workflow_utils.failure_handling"
+_PREREQ = "mcp_coder.workflows.create_plan.prerequisites"
 
 
 def test_failed_comment_uses_the_create_plan_definition(tmp_path: Path) -> None:
@@ -97,6 +99,29 @@ class TestFailureHandling:
         failure = mock_handler.call_args[0][0]
         assert failure.category == "planning_prereq_failed"
         assert failure.stage == "Prerequisites (issue not found)"
+        assert mock_handler.call_args.kwargs["issue_number"] == 123
+
+    def test_prerequisites_github_read_failure(self, tmp_path: Path) -> None:
+        """A failed issue read is reported as such, not as "not found"."""
+        (tmp_path / ".git").mkdir()
+
+        with (
+            patch(f"{_STEPS}.is_working_directory_clean", return_value=True),
+            patch(f"{_PREREQ}.IssueManager") as manager_class,
+            patch(f"{_FH}.handle_workflow_failure") as mock_handler,
+        ):
+            manager_class.return_value.find_issue.side_effect = GithubException(
+                502, "Bad Gateway"
+            )
+            result = run_create_plan_workflow(123, tmp_path, "claude")
+
+        assert result == 1
+        mock_handler.assert_called_once()
+        failure = mock_handler.call_args[0][0]
+        assert failure.category == "planning_prereq_failed"
+        assert failure.stage == "Prerequisites (GitHub read failed)"
+        assert "502" in failure.message
+        assert "not found" not in failure.message
         assert mock_handler.call_args.kwargs["issue_number"] == 123
 
     def test_branch_failure(self, mock_issue_data: IssueData, tmp_path: Path) -> None:

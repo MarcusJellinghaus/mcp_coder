@@ -15,7 +15,10 @@ from mcp_coder.workflow_utils.failure_handling import WorkflowAbort
 from mcp_coder.workflow_utils.runtime import RunContext
 from mcp_coder.workflows.create_plan import steps
 from mcp_coder.workflows.create_plan.definition import CREATE_PLAN
-from mcp_coder.workflows.create_plan.prerequisites import BaseBranchMissingError
+from mcp_coder.workflows.create_plan.prerequisites import (
+    BaseBranchMissingError,
+    IssueReadError,
+)
 from tests.github_factories import make_issue_data
 
 _STEPS = "mcp_coder.workflows.create_plan.steps"
@@ -75,6 +78,7 @@ def _patch_helpers(
 
 _CLEAN_STAGE = "Prerequisites (git working directory not clean)"
 _BASE_MISSING = "Base branch 'epic/x' not found on origin."
+_READ_FAILED = "Could not read issue #123 from GitHub: 502 Bad Gateway"
 _PROMPT_ABORT = WorkflowAbort(
     "timeout", "Prompt 2 (timeout)", "LLM request timed out after 600s"
 )
@@ -127,6 +131,17 @@ def _commit(run: RunContext) -> None:
             ),
             "Prerequisites validation failed",
             id="issue_not_found",
+        ),
+        pytest.param(
+            steps.require_issue,
+            {
+                f"{_STEPS}.check_prerequisites": {
+                    "side_effect": IssueReadError(_READ_FAILED)
+                }
+            },
+            ("prereq", "Prerequisites (GitHub read failed)", _READ_FAILED),
+            _READ_FAILED,
+            id="issue_read_failed",
         ),
         pytest.param(
             _checkout,
