@@ -1046,7 +1046,7 @@ mcp-coder coordinator --repo mcp-workspace
 
 ## Test Command
 
-When you trigger a coordinator test, Jenkins executes a comprehensive verification script that validates the entire environment setup. This ensures the containerized environment is properly configured before running actual tests.
+When you trigger a coordinator test, Jenkins executes a comprehensive verification script that validates the entire environment setup before running actual tests. There is one script for Linux and one for Windows; the repo's `executor_os` selects it.
 
 ### What Gets Tested
 
@@ -1062,8 +1062,8 @@ The templates don't probe `mcp-tools-py`: whether a repo needs it follows from i
 
 #### 2. Environment Setup
 
-- Sets `MCP_CODER_PROJECT_DIR=/workspace/repo`
-- Sets `MCP_CODER_VENV_DIR=/workspace/.venv`
+- Linux: sets `MCP_CODER_PROJECT_DIR=/workspace/repo`
+- Windows: runs `mcp-coder setup` for `%WORKSPACE%\repo` and points `VIRTUAL_ENV` to its `.venv`
 
 #### 3. Claude CLI Verification
 
@@ -1085,7 +1085,13 @@ The Linux test template does not run `mcp-coder setup`; the Windows test templat
 
 ### Test Command Script
 
-The full test script executed by Jenkins:
+| | Linux | Windows |
+|---|---|---|
+| Constant in `workflows/coordinator/command_templates.py` | `DEFAULT_TEST_COMMAND` | `DEFAULT_TEST_COMMAND_WINDOWS` |
+| Project folder | `/workspace/repo` | `%WORKSPACE%\repo` |
+| MCP config file | `.mcp.linux.json` | `.mcp.json` |
+
+The Linux script:
 
 ```bash
 # Tool verification
@@ -1096,20 +1102,19 @@ export DISABLE_AUTOUPDATER=1
 export MCP_TIMEOUT=30000
 # Environment setup
 export MCP_CODER_PROJECT_DIR='/workspace/repo'
-export MCP_CODER_VENV_DIR='/workspace/.venv'
 # Claude CLI verification
 which claude
-claude --mcp-config .mcp.json --strict-mcp-config mcp list
-claude --mcp-config .mcp.json --strict-mcp-config -p "What is 1 + 1?"
+claude --mcp-config .mcp.linux.json --strict-mcp-config mcp list
+claude --mcp-config .mcp.linux.json --strict-mcp-config -p "What is 1 + 1?"
 # MCP Coder functionality test
 mcp-coder --log-level {log_level} prompt "Which MCP server can you use?"
-mcp-coder --log-level {log_level} prompt --timeout 300 "For testing, please create a file, ..." --project-dir /workspace/repo --mcp-config .mcp.json
+mcp-coder --log-level {log_level} prompt --timeout 300 "For testing, please create a file, ..." --project-dir /workspace/repo
 # Project environment verification
 if [ -f .venv/bin/activate ]; then source .venv/bin/activate; fi
 which mcp-coder && mcp-coder --version
 ```
 
-Source of truth: `DEFAULT_TEST_COMMAND` in `workflows/coordinator/command_templates.py` (the prompt is shortened here).
+The prompt is shortened here. The constants above are the source of truth.
 
 ### Customization
 

@@ -601,19 +601,34 @@ class TestReviewTemplateVerbs:
             assert "--update-issue-labels" not in template
 
 
+class TestMcpConfigPerPlatform:
+    """Linux templates must not name the Windows MCP config file."""
+
+    def test_linux_templates_leave_mcp_config_to_auto_detection(self) -> None:
+        """Without --mcp-config, mcp-coder prefers .mcp.linux.json."""
+        for workflow, (linux, windows) in WORKFLOW_TEMPLATES.items():
+            assert "--mcp-config" not in linux, workflow
+            assert "--mcp-config .mcp.json" in windows, workflow
+
+    def test_linux_test_command_uses_linux_config(self) -> None:
+        """The smoke test calls claude directly, which has no auto-detection."""
+        assert ".mcp.json" not in DEFAULT_TEST_COMMAND
+        assert "claude --mcp-config .mcp.linux.json" in DEFAULT_TEST_COMMAND
+        assert "MCP_CODER_VENV_DIR" not in DEFAULT_TEST_COMMAND
+
+
 class TestFixConflictTemplateLlmArgs:
     """The fix-conflict templates set up the LLM rebase fallback."""
 
     def test_only_test_commands_export_mcp_timeout(self) -> None:
         """Only the test-command templates export MCP_TIMEOUT.
 
-        Fix-conflict templates still pass --mcp-config; no workflow template sets
-        MCP_TIMEOUT, so prepare_llm_environment supplies it for their LLM runs.
+        No workflow template sets MCP_TIMEOUT, so prepare_llm_environment
+        supplies it for their LLM runs.
         """
         export = f"MCP_TIMEOUT={MCP_TIMEOUT_MS}"
         for template in (FIX_CONFLICT_COMMAND_TEMPLATE, FIX_CONFLICT_COMMAND_WINDOWS):
             assert "fix-conflict" in template
-            assert "--mcp-config .mcp.json" in template
         for linux, windows in WORKFLOW_TEMPLATES.values():
             assert "MCP_TIMEOUT" not in linux
             assert "MCP_TIMEOUT" not in windows
