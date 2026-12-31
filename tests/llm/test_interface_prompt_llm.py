@@ -42,9 +42,35 @@ class TestPromptLLMRouting:
             append_system_prompt=None,
             system_prompt_replace=None,
             bash_grants=None,
+            blocked_tools=None,
             on_stream_file=ANY,
         )
         assert result["text"] == "Test response from Claude"
+
+    @patch("mcp_coder.llm.interface.ask_claude_code_cli")
+    def test_prompt_llm_passes_blocked_tools(
+        self, mock_ask_claude_code_cli: MagicMock
+    ) -> None:
+        """A blocked_tools list reaches ask_claude_code_cli unchanged."""
+        mock_ask_claude_code_cli.return_value = {
+            "text": "ok",
+            "session_id": "s",
+            "version": "1.0",
+            "timestamp": "2025-10-01T10:30:00",
+            "provider": "claude",
+            "raw_response": {},
+        }
+        blocked = ["mcp__mcp-workspace__github_search"]
+
+        prompt_llm(
+            "Test question",
+            provider="claude",
+            project_dir=PROJECT_DIR,
+            blocked_tools=blocked,
+        )
+
+        kwargs = mock_ask_claude_code_cli.call_args.kwargs
+        assert kwargs["blocked_tools"] == blocked
 
     @patch("mcp_coder.llm.interface.mlflow_conversation")
     @patch("mcp_coder.llm.interface.ask_claude_code_cli")
@@ -99,6 +125,7 @@ class TestPromptLLMRouting:
             append_system_prompt=None,
             system_prompt_replace=None,
             bash_grants=None,
+            blocked_tools=None,
             on_stream_file=ANY,
         )
         assert result["text"] == "Default response"
@@ -147,6 +174,7 @@ class TestPromptLLMRouting:
             append_system_prompt=None,
             system_prompt_replace=None,
             bash_grants=None,
+            blocked_tools=None,
             on_stream_file=ANY,
         )
         assert result["text"] == "Timeout response"
@@ -185,6 +213,7 @@ class TestPromptLLMRouting:
             append_system_prompt=None,
             system_prompt_replace=None,
             bash_grants=None,
+            blocked_tools=None,
             on_stream_file=ANY,
         )
         assert result["text"] == "Response with session"
@@ -218,6 +247,7 @@ class TestPromptLLMRouting:
             append_system_prompt=None,
             system_prompt_replace=None,
             bash_grants=None,
+            blocked_tools=None,
             on_stream_file=ANY,
         )
         assert result["text"] == "Response without session"
@@ -276,6 +306,7 @@ class TestPromptLLMRouting:
             append_system_prompt=None,
             system_prompt_replace=None,
             bash_grants=None,
+            blocked_tools=None,
             on_stream_file=ANY,
         )
         assert result["text"] == "Response with env vars"
@@ -384,6 +415,7 @@ class TestPromptLLM:
             append_system_prompt=None,
             system_prompt_replace=None,
             bash_grants=None,
+            blocked_tools=None,
             on_stream_file=ANY,
         )
         assert isinstance(result, dict)
@@ -424,6 +456,7 @@ class TestPromptLLM:
             append_system_prompt=None,
             system_prompt_replace=None,
             bash_grants=None,
+            blocked_tools=None,
             on_stream_file=ANY,
         )
         assert result["session_id"] == "existing-session"
@@ -507,6 +540,7 @@ class TestPromptLLM:
             append_system_prompt=None,
             system_prompt_replace=None,
             bash_grants=None,
+            blocked_tools=None,
             on_stream_file=ANY,
         )
         assert result["text"] == "Response with custom timeout"
@@ -541,6 +575,7 @@ class TestPromptLLM:
             append_system_prompt=None,
             system_prompt_replace=None,
             bash_grants=None,
+            blocked_tools=None,
             on_stream_file=ANY,
         )
         assert result["provider"] == "claude"
@@ -578,6 +613,7 @@ class TestPromptLLM:
             append_system_prompt=None,
             system_prompt_replace=None,
             bash_grants=None,
+            blocked_tools=None,
             on_stream_file=ANY,
         )
         assert result["text"] == "CLI response with env vars"

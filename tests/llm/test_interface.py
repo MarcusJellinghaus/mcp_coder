@@ -57,6 +57,7 @@ class TestPromptLLMProjectDirRouting:
             append_system_prompt=None,
             system_prompt_replace=None,
             bash_grants=None,
+            blocked_tools=None,
             on_stream_file=ANY,
         )
         assert result["text"] == "Response with project_dir"
@@ -93,6 +94,7 @@ class TestPromptLLMProjectDirRouting:
             append_system_prompt=None,
             system_prompt_replace=None,
             bash_grants=None,
+            blocked_tools=None,
             on_stream_file=ANY,
         )
         assert result["text"] == "Response with absolute path"
@@ -133,6 +135,7 @@ class TestIntegration:
             append_system_prompt=None,
             system_prompt_replace=None,
             bash_grants=None,
+            blocked_tools=None,
             on_stream_file=ANY,
         )
         assert result["text"] == "Full chain response"
@@ -178,6 +181,7 @@ class TestIntegration:
             append_system_prompt=None,
             system_prompt_replace=None,
             bash_grants=None,
+            blocked_tools=None,
             on_stream_file=ANY,
         )
         assert result["text"] == "Full chain response with session"
@@ -222,6 +226,7 @@ class TestPromptLLMProjectDir:
             append_system_prompt=None,
             system_prompt_replace=None,
             bash_grants=None,
+            blocked_tools=None,
             on_stream_file=ANY,
         )
         assert result["text"] == "CLI response with project_dir"

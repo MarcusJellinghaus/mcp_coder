@@ -115,6 +115,7 @@ def prompt_llm(
     inject_prompts: bool = False,
     bash_grants: Sequence[str] | None = None,
     step_name: str | None = None,
+    blocked_tools: Sequence[str] | None = None,
 ) -> LLMResponseDict:
     """Ask a question to an LLM provider with full session management.
 
@@ -146,6 +147,8 @@ def prompt_llm(
             non-empty. Claude provider only; ignored for other providers.
         step_name: Workflow step label logged to MLflow; unrelated to MLflow's
             step_N artifact counter.
+        blocked_tools: Full `mcp__<server>__<tool>` names the session must not
+            use. None or empty blocks nothing.
 
     Returns:
         LLMResponseDict containing:
@@ -318,6 +321,7 @@ def prompt_llm(
                     append_system_prompt=claude_append,
                     system_prompt_replace=claude_replace,
                     bash_grants=bash_grants,
+                    blocked_tools=blocked_tools,
                     on_stream_file=mlflow_ctx["on_stream_file"],
                 )
             except TimeoutExpired as e:
@@ -356,7 +360,8 @@ def prompt_llm_stream(
 ) -> Iterator[StreamEvent]:
     """Stream LLM responses as events.
 
-    Same parameters as prompt_llm(). Returns an iterator of StreamEvent
+    Same parameters as prompt_llm(), except step_name and blocked_tools.
+    Returns an iterator of StreamEvent
     dicts instead of a single LLMResponseDict.
 
     Does NOT wrap in mlflow_conversation context — the caller should handle

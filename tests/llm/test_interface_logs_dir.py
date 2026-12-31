@@ -40,6 +40,7 @@ class TestPromptLLMLogsDirDerivation:
             append_system_prompt=None,
             system_prompt_replace=None,
             bash_grants=None,
+            blocked_tools=None,
             on_stream_file=ANY,
         )
         assert result["text"] == "Response with logs_dir"
@@ -76,6 +77,7 @@ class TestPromptLLMLogsDirDerivation:
             append_system_prompt=None,
             system_prompt_replace=None,
             bash_grants=None,
+            blocked_tools=None,
             on_stream_file=ANY,
         )
         assert result["text"] == "Response without project dir"
@@ -109,6 +111,7 @@ class TestPromptLLMLogsDirDerivation:
             append_system_prompt=None,
             system_prompt_replace=None,
             bash_grants=None,
+            blocked_tools=None,
             on_stream_file=ANY,
         )
         assert result["text"] == "Response with no env vars"
