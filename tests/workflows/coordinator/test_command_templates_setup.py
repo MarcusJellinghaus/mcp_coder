@@ -26,6 +26,7 @@ from mcp_coder.workflows.coordinator import (
     REVIEW_IMPLEMENTATION_COMMAND_WINDOWS,
     REVIEW_PLAN_COMMAND_TEMPLATE,
     REVIEW_PLAN_COMMAND_WINDOWS,
+    WORKFLOW_TEMPLATES,
 )
 
 SETUP_LINE = "if ! mcp-coder setup --project-dir /workspace/repo; then"
@@ -107,6 +108,13 @@ SETUP_CASES = [
         ),
         id="analyse-issue-auto",
     ),
+    pytest.param(
+        CREATE_PR_COMMAND_TEMPLATE,
+        "create-pr",
+        "{branch_name}",
+        _watchdog("status-09f:pr-creating-failed", "status-09:pr-creating"),
+        id="create-pr",
+    ),
 ]
 
 
@@ -120,7 +128,7 @@ def _command_index(lines: list[str], command: str) -> int:
 
 @pytest.mark.parametrize("template,command,checkout,watchdog", SETUP_CASES)
 class TestLinuxSetupTemplates:
-    """The six project-setup Linux templates run ``mcp-coder setup``."""
+    """All Linux workflow templates run ``mcp-coder setup``."""
 
     def test_setup_between_pull_and_command(
         self, template: str, command: str, checkout: str, watchdog: str
@@ -388,13 +396,23 @@ def test_linux_workflow_lists_sessions(template: str) -> None:
     assert "create_plan_sessions" not in template
 
 
-@pytest.mark.parametrize(
-    "template",
-    [CREATE_PR_COMMAND_TEMPLATE, DEFAULT_TEST_COMMAND],
-)
-def test_other_templates_do_not_run_setup(template: str) -> None:
-    """The Linux create-pr and test templates skip setup."""
-    assert "mcp-coder setup" not in template
+def test_every_linux_workflow_is_covered() -> None:
+    """A new workflow needs an entry in ``SETUP_CASES``."""
+    covered = {case.values[0] for case in SETUP_CASES}
+    assert covered == {linux for linux, _ in WORKFLOW_TEMPLATES.values()}
+
+
+def test_linux_test_command_sets_up_project_first() -> None:
+    """Setup and ``VIRTUAL_ENV`` come before anything that starts MCP servers."""
+    lines = DEFAULT_TEST_COMMAND.splitlines()
+    setup_index = lines.index(f"{SETUP_LINE} exit 1; fi")
+    venv_index = lines.index(VENV_LINE)
+    first_use = min(
+        i
+        for i, line in enumerate(lines)
+        if line.startswith(("mcp-coder verify", "claude "))
+    )
+    assert setup_index < venv_index < first_use
 
 
 def test_test_template_activates_venv_only_if_present() -> None:
