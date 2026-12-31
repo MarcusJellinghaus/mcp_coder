@@ -24,7 +24,7 @@ def mock_issue_manager() -> MagicMock:
     mock = MagicMock()
 
     # Configure mock to return issue data
-    mock.get_issue.return_value = make_issue_data(
+    mock.find_issue.return_value = make_issue_data(
         number=123,
         title="Test Issue",
         body="Test body",
@@ -73,7 +73,7 @@ class TestFromStatusFlag:
         mock_is_working_directory_clean.return_value = True
 
         # Issue currently has status-03:planning
-        mock_issue_manager.get_issue.return_value = make_issue_data(
+        mock_issue_manager.find_issue.return_value = make_issue_data(
             number=123,
             title="Test Issue",
             labels=["status-03:planning", "bug"],
@@ -118,7 +118,7 @@ class TestFromStatusFlag:
         mock_is_working_directory_clean.return_value = True
 
         # Issue currently has status-07:code-review, NOT status-06:implementing
-        mock_issue_manager.get_issue.return_value = make_issue_data(
+        mock_issue_manager.find_issue.return_value = make_issue_data(
             number=123,
             title="Test Issue",
             labels=["status-07:code-review", "bug"],
@@ -164,7 +164,7 @@ class TestFromStatusFlag:
         mock_is_working_directory_clean.return_value = True
 
         # Issue has no status labels
-        mock_issue_manager.get_issue.return_value = make_issue_data(
+        mock_issue_manager.find_issue.return_value = make_issue_data(
             number=123,
             title="Test Issue",
             labels=["bug"],
@@ -237,7 +237,7 @@ class TestFromStatusFlag:
         mock_issue_manager_class.return_value = mock_issue_manager
 
         # Issue currently has matching label
-        mock_issue_manager.get_issue.return_value = make_issue_data(
+        mock_issue_manager.find_issue.return_value = make_issue_data(
             number=456,
             title="Test Issue",
             labels=["status-06:implementing"],
@@ -276,7 +276,7 @@ class TestFromStatusFlag:
         mock_issue_manager: MagicMock,
         caplog: pytest.LogCaptureFixture,
     ) -> None:
-        """Verify get_issue is called exactly once (reuses existing fetch)."""
+        """Verify find_issue is called exactly once (reuses existing fetch)."""
         project_dir = tmp_path / "project"
         project_dir.mkdir()
         mock_resolve_dir.return_value = project_dir
@@ -294,7 +294,7 @@ class TestFromStatusFlag:
         with caplog.at_level(logging.DEBUG):
             execute_set_status(args)
 
-        mock_issue_manager.get_issue.assert_called_once_with(123)
+        mock_issue_manager.find_issue.assert_called_once_with(123)
 
     @patch("mcp_coder.cli.commands.set_status.is_working_directory_clean")
     @patch("mcp_coder.cli.commands.set_status.IssueManager")
@@ -316,7 +316,7 @@ class TestFromStatusFlag:
         mock_is_working_directory_clean.return_value = True
 
         # Mismatch: issue has status-07, but from_status expects status-06
-        mock_issue_manager.get_issue.return_value = make_issue_data(
+        mock_issue_manager.find_issue.return_value = make_issue_data(
             number=123,
             title="Test Issue",
             labels=["status-07:code-review"],
@@ -380,7 +380,7 @@ class TestFromStatusFlag:
         mock_is_working_directory_clean.return_value = False  # Dirty wd
 
         # Mismatch: issue already past in-progress
-        mock_issue_manager.get_issue.return_value = make_issue_data(
+        mock_issue_manager.find_issue.return_value = make_issue_data(
             number=123,
             title="Test Issue",
             labels=["status-07:code-review"],

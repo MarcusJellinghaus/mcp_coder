@@ -127,18 +127,14 @@ def _update_issue_labels(
         - (True, None, True) if skipped (precondition mismatch)
         - (False, error_message, False) if failed
     """
-    issue_data = manager.get_issue(issue_number)
+    # Caught here: the caller's boundary would log a second traceback.
+    try:
+        issue_data = manager.find_issue(issue_number)
+    except Exception as e:  # pylint: disable=broad-exception-caught  # any read failure
+        return False, f"Failed to read issue #{issue_number} from GitHub: {e}", False
 
-    # Check for error (number=0 indicates error)
-    if issue_data["number"] == 0:
-        return (
-            False,
-            (
-                f"Failed to get issue #{issue_number}. "
-                "Issue may not exist or there may be a GitHub API error."
-            ),
-            False,
-        )
+    if issue_data is None:
+        return False, f"Issue #{issue_number} not found.", False
 
     current_labels = set(issue_data["labels"])
 
