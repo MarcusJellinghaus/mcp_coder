@@ -48,7 +48,9 @@ The list given to `create_react_agent` lacks the blocked tools.
 
 - `tests/llm/providers/langchain/test_tool_build_helper.py` (it has the mock MCP client
   helpers):
-  - `create_react_agent` does not receive a blocked tool of server `mcp-workspace`
+  - `create_react_agent` does not receive a blocked tool of server `mcp-workspace`; this
+    test calls `run_agent`, not `run_agent_stream`, so it covers the hand-off on the
+    non-streaming path `analyse-issue` uses
   - the same tool name on another server stays
   - without `blocked_tools` all tools arrive
 - `tests/llm/test_interface_langchain.py`:
