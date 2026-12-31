@@ -20,7 +20,7 @@ from ._messages import assemble_messages, serialize_messages, text_parts
 from ._product import BASE_EXTRA
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator
+    from collections.abc import AsyncIterator, Sequence
 
     from langchain_core.language_models import BaseChatModel
 
@@ -206,6 +206,7 @@ async def run_agent(
     env_vars: dict[str, str] | None = None,
     timeout: int = 30,
     system_messages: list[Any] | None = None,
+    blocked_tools: Sequence[str] | None = None,
 ) -> tuple[str, list[dict[str, Any]], dict[str, Any], str | None]:
     """Run a LangGraph ReAct agent with MCP tools (non-streaming).
 
@@ -232,6 +233,7 @@ async def run_agent(
             ``ainvoke`` call and left tool loading untimed.
         system_messages: Optional list of system messages to prepend to the
             conversation.
+        blocked_tools: Full ``mcp__<server>__<tool>`` names the agent must not get.
 
     Returns:
         ``(final_text, stored_messages, stats_dict, session_id)``.
@@ -263,6 +265,7 @@ async def run_agent(
             session_id=session_id,
             env_vars=env_vars,
             system_messages=system_messages,
+            blocked_tools=blocked_tools,
         ):
             if event.get("type") == "done":
                 final_text = str(event.get("result", ""))
@@ -286,6 +289,7 @@ async def run_agent_stream(
     env_vars: dict[str, str] | None = None,
     tools: list[Any] | None = None,
     system_messages: list[Any] | None = None,
+    blocked_tools: Sequence[str] | None = None,
 ) -> AsyncIterator[StreamEvent]:
     """Stream agent execution events as an async generator.
 
@@ -304,6 +308,9 @@ async def run_agent_stream(
             When provided, skips MultiServerMCPClient creation.
         system_messages: Optional list of system messages to prepend to the
             conversation.
+        blocked_tools: Full ``mcp__<server>__<tool>`` names the agent must not
+            get. Filters only the tools discovered here: pre-built ``tools`` are
+            passed by the streaming path only, which has no block.
 
     Yields:
         ``StreamEvent`` dicts: ``text_delta``, ``tool_use_start``,
@@ -334,7 +341,14 @@ async def run_agent_stream(
     else:
         server_config = _load_mcp_server_config(mcp_config_path, env_vars)
         servers = await discover_tools(server_config)
-        all_tools = [lc for _name, pairs in servers for _raw, lc in pairs]
+        # Matched on the raw MCP name: the LangChain tool name may differ.
+        blocked = set(blocked_tools or ())
+        all_tools = [
+            lc
+            for name, pairs in servers
+            for raw, lc in pairs
+            if f"mcp__{name}__{raw.name}" not in blocked
+        ]
 
     agent = create_react_agent(chat_model, all_tools)
 

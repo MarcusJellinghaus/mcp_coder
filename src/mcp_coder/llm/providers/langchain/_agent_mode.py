@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncIterator, Iterator, Sequence
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
@@ -31,6 +31,7 @@ def _ask_agent(
     env_vars: dict[str, str] | None = None,
     timeout: int = 30,
     system_messages: list[Any] | None = None,
+    blocked_tools: Sequence[str] | None = None,
 ) -> LLMResponseDict:
     """Agent mode: route through LangGraph ReAct agent with MCP tools.
 
@@ -42,6 +43,7 @@ def _ask_agent(
         env_vars: Optional environment variables for agent subprocesses.
         timeout: Request timeout in seconds.
         system_messages: Optional list of system messages to prepend.
+        blocked_tools: Full ``mcp__<server>__<tool>`` names the agent must not get.
 
     Returns:
         LLMResponseDict with the agent's text response and tool usage stats.
@@ -69,6 +71,7 @@ def _ask_agent(
                 env_vars=env_vars,
                 timeout=timeout,
                 system_messages=system_messages,
+                blocked_tools=blocked_tools,
             )
         )
     except Exception as exc:

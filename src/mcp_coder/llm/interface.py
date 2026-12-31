@@ -242,6 +242,7 @@ def prompt_llm(
                     env_vars=env_vars,
                     system_prompt=system_prompt,
                     project_prompt=project_prompt,
+                    blocked_tools=blocked_tools,
                 )
             except TimeoutError as e:
                 logger.error("LLM request timed out after %ds", timeout)
