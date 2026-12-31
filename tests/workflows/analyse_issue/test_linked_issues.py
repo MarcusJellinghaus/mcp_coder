@@ -1,7 +1,10 @@
 """Tests for reading the linked issues in the analyse-issue workflow."""
 
+import logging
 from typing import Any
 from unittest.mock import MagicMock
+
+import pytest
 
 from mcp_coder.mcp_workspace_github import BodyTrust, BodyTrustResult, IssueData
 from mcp_coder.workflow_utils.runtime import RunContext
@@ -17,8 +20,8 @@ def _ref(repo: str, number: int) -> MagicMock:
     return ref
 
 
-def _linked_reader(issues: dict[int, IssueData | Exception]) -> Any:
-    def read(number: int) -> IssueData:
+def _linked_reader(issues: dict[int, IssueData | Exception | None]) -> Any:
+    def read(number: int) -> IssueData | None:
         value = issues[number]
         if isinstance(value, Exception):
             raise value
@@ -39,7 +42,7 @@ class TestReadLinkedIssues:
             _ref("someone/else", 8),
             _ref("OWNER/REPO", 2),
         ]
-        manager.get_issue_or_raise.side_effect = _linked_reader(
+        manager.find_issue.side_effect = _linked_reader(
             {n: _issue(number=n, title=f"T{n}", body=f"B{n}") for n in (1, 2, 3)}
         )
 
@@ -63,14 +66,14 @@ class TestReadLinkedIssues:
         linked = steps.read_linked_issues(run, issue)
 
         assert linked.texts == []
-        manager.get_issue_or_raise.assert_not_called()
+        manager.find_issue.assert_not_called()
 
     def test_cap_and_unlisted(
         self, run: RunContext, manager: MagicMock, trust: MagicMock
     ) -> None:
         numbers = list(range(100, 108))
         issue = _issue(body=" ".join(f"#{n}" for n in numbers))
-        manager.get_issue_or_raise.side_effect = _linked_reader(
+        manager.find_issue.side_effect = _linked_reader(
             {n: _issue(number=n, title="T", body="B") for n in numbers}
         )
 
@@ -78,14 +81,14 @@ class TestReadLinkedIssues:
 
         assert len(linked.texts) == steps.MAX_LINKED_ISSUES
         assert linked.unlisted == numbers[steps.MAX_LINKED_ISSUES :]
-        assert manager.get_issue_or_raise.call_count == steps.MAX_LINKED_ISSUES
+        assert manager.find_issue.call_count == steps.MAX_LINKED_ISSUES
 
     def test_unreadable_and_untrusted(
         self, run: RunContext, manager: MagicMock, trust: MagicMock
     ) -> None:
         issue = _issue(body="#5 #6 #7")
         untrusted = _issue(number=6, body=SECRET)
-        manager.get_issue_or_raise.side_effect = _linked_reader(
+        manager.find_issue.side_effect = _linked_reader(
             {
                 5: RuntimeError("gone"),
                 6: untrusted,
@@ -110,7 +113,7 @@ class TestReadLinkedIssues:
         self, run: RunContext, manager: MagicMock, trust: MagicMock
     ) -> None:
         issue = _issue(body="#5 #6")
-        manager.get_issue_or_raise.side_effect = _linked_reader(
+        manager.find_issue.side_effect = _linked_reader(
             {
                 5: _issue(
                     number=5,
@@ -132,7 +135,7 @@ class TestReadLinkedIssues:
         self, run: RunContext, manager: MagicMock, trust: MagicMock
     ) -> None:
         issue = _issue(body="#5")
-        manager.get_issue_or_raise.return_value = _issue(
+        manager.find_issue.return_value = _issue(
             number=5,
             title=SECRET,
             body="B5",
@@ -149,9 +152,64 @@ class TestReadLinkedIssues:
     ) -> None:
         issue = _issue(body="#5")
         manager.list_dependencies.side_effect = RuntimeError("boom")
-        manager.get_issue_or_raise.return_value = _issue(number=5, title="T", body="B")
+        manager.find_issue.return_value = _issue(number=5, title="T", body="B")
 
         linked = steps.read_linked_issues(run, issue)
 
         assert linked.blockers_unreadable is True
         assert linked.texts == ["#5 T\nB"]
+
+    def test_missing_issue_unreadable_without_warning(
+        self,
+        run: RunContext,
+        manager: MagicMock,
+        trust: MagicMock,
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        issue = _issue(body="#5")
+        manager.find_issue.return_value = None
+        caplog.set_level(logging.DEBUG)
+
+        linked = steps.read_linked_issues(run, issue)
+
+        assert linked.texts == []
+        assert linked.unreadable == [5]
+        assert [r for r in caplog.records if r.levelno >= logging.WARNING] == []
+
+    @pytest.mark.parametrize(
+        "outcome",
+        [
+            BodyTrustResult(status=BodyTrust.LOOKUP_FAILED, reason=""),
+            RuntimeError("boom"),
+        ],
+        ids=["lookup_failed", "raises"],
+    )
+    def test_failed_trust_check_unreadable(
+        self,
+        run: RunContext,
+        manager: MagicMock,
+        trust: MagicMock,
+        outcome: BodyTrustResult | Exception,
+    ) -> None:
+        issue = _issue(body="#5")
+        manager.find_issue.return_value = _issue(number=5, title="T", body=SECRET)
+        # A one-item list makes the mock return the result or raise the exception.
+        trust.side_effect = [outcome]
+
+        linked = steps.read_linked_issues(run, issue)
+
+        assert linked.texts == []
+        assert linked.unreadable == [5]
+
+    def test_comments_of_linked_issues_never_read(
+        self, run: RunContext, manager: MagicMock, trust: MagicMock
+    ) -> None:
+        issue = _issue(body="#5")
+        manager.find_issue.return_value = _issue(number=5, title="T", body="B")
+
+        steps.read_linked_issues(run, issue)
+
+        assert {c[0] for c in manager.method_calls} == {
+            "list_dependencies",
+            "find_issue",
+        }

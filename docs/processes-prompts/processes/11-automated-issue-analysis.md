@@ -45,7 +45,7 @@ Tier: automated, started by `/analyse` or `/analyse_auto` (flag on) or by hand. 
 ### How a run works
 
 1. **Start.** The issue must be open and at `status-01`, `01b`, `11`, `11i`, `11q` or a `11f*` label. Otherwise the command refuses with exit 1: no label, no comment. Then it sets `status-11i`.
-2. **Input.** Python reads the body, the comments and the linked issues (parent, native blockers, `#N` references in the body; same repo, at most 5) and passes only trusted text to the LLM. A reference to a pull request is not read; the summary lists it with the linked issues that could not be read. An issue body from an untrusted author ends at `status-11f` with a short comment; nothing is rewritten.
+2. **Input.** Python reads the body, the comments and the linked issues (parent, native blockers, `#N` references in the body; same repo, at most 5) and passes only trusted text to the LLM. A reference to a pull request is not read; the summary lists it with the linked issues that could not be read. A reference to a missing issue is not read either; the summary lists it there too, and it does not mark the build UNSTABLE. An issue body from an untrusted author ends at `status-11f` with a short comment; nothing is rewritten.
 3. **LLM.** A drafter session writes the draft; a supervisor session reviews it and returns a verdict. At most 3 review rounds; points still open after that become questions. If the upper part breaks its limits (3 sentences, 5 questions), the drafter gets two repair attempts, then the run ends at `status-11f`.
 4. **Write.** Python, not the LLM, builds and writes the body: your original text goes in unchanged between the "Original idea" markers, and Python writes `### Base Branch` itself.
 5. **Summary.** One comment per run: which answers were used, how many questions are left, which linked issues could not be read. A hidden marker in it records the last comment read; the next run reads only the comments after it. Then `status-11q`.
@@ -59,7 +59,7 @@ Answer by editing the body, by commenting, or both, then run again (see **Run ag
 - **Issue closed or status changed during a run:** nothing is changed, not even on a failure.
 - **Crashes and SIGTERM are not guarded:** they can still set a failure label after you closed the issue or changed its status.
 - **"Label is stuck" in the hub:** applies to runs by hand. Such a run sets `status-11i` without a Jenkins build, so the hub reports the label as stuck after a few minutes. Ignore it while the command is running.
-- **mcp-workspace version:** the command needs an up-to-date mcp-workspace in the tool environment. An old one fails with `AttributeError`.
+- **mcp-workspace version:** the command needs an mcp-workspace with `find_issue` in the tool environment (release 0.1.14 does not have it). An older one fails with `AttributeError`.
 - **Connection down:** an abort cannot report itself and the issue stays at `status-11i`. Run again once the connection is back (see **Run again** above).
 - **Stuck at `status-11i`:** `/analyse` refuses it, since a second run could start next to a live one. Use `mcp-coder gh-tool set-status status-11:issue-analysis-bot --issue <N>` (flag on) or `mcp-coder analyse-issue <N>`. Stuck at `11ai`: `set-status status-11a:issue-analysis-auto-bot`, or `analyse-issue <N> --auto-approve`.
 - **`status-11f` without a comment:** a refused start (missing repo section, `update_issue_labels` or `post_issue_comments` off, failed issue read) or a dead job. Look in the Jenkins log.

@@ -92,8 +92,8 @@ class LinkedIssues:
 
     Attributes:
         texts: ``"#N <title>\\n<body>"`` of the trusted linked issues read.
-        unreadable: Linked issues that failed to read, are not trusted or are
-            pull requests.
+        unreadable: Linked issues that are missing, failed to read, are not
+            trusted or are pull requests.
         unlisted: Linked issues over :data:`MAX_LINKED_ISSUES`, not read.
         blockers_unreadable: The list of blockers could not be read.
     """
@@ -307,7 +307,7 @@ def _title(issue: IssueData, trusted: frozenset[str]) -> str:
 def _is_pull_request(issue: IssueData) -> bool:
     """Return True when ``issue`` is a pull request (its web URL is ``/pull/N``).
 
-    ``get_issue_or_raise`` accepts pull request numbers and drops the payload's
+    ``find_issue`` accepts pull request numbers and drops the payload's
     ``pull_request`` field, so the web URL is the only sign left.
     """
     return "/pull/" in (issue.get("url") or "")
@@ -317,8 +317,9 @@ def read_linked_issues(run: RunContext, issue: IssueData) -> LinkedIssues:
     """Read the parent, the blockers and the ``#N`` issues the body names.
 
     Only issues of this repository count. The first :data:`MAX_LINKED_ISSUES`
-    are read; an issue that fails to read, whose body is not trusted, or that
-    is a pull request is listed as unreadable and its text is not passed on.
+    are read; an issue that is missing or fails to read, whose body is not
+    trusted, or that is a pull request is listed as unreadable and its text is
+    not passed on.
     A failed blocker lookup only sets a flag.
 
     Returns:
@@ -351,15 +352,20 @@ def read_linked_issues(run: RunContext, issue: IssueData) -> LinkedIssues:
 
     texts: list[str] = []
     unreadable: list[int] = []
+    # Looked up outside the ``try``: an mcp-workspace without ``find_issue`` must
+    # fail with AttributeError, not list every linked issue as unreadable.
+    find_issue = manager.find_issue
     for linked_number in unique[:MAX_LINKED_ISSUES]:
         try:
-            linked = manager.get_issue_or_raise(linked_number)
-            trusted_body = not _is_pull_request(linked) and (
-                evaluate_body_trust(manager, linked).status is BodyTrust.TRUSTED
-            )
+            linked = find_issue(linked_number)
+            if linked is not None and (
+                _is_pull_request(linked)
+                or evaluate_body_trust(manager, linked).status is not BodyTrust.TRUSTED
+            ):
+                linked = None
         except Exception:  # pylint: disable=broad-exception-caught
-            trusted_body = False
-        if not trusted_body:
+            linked = None
+        if linked is None:
             unreadable.append(linked_number)
             continue
         texts.append(f"#{linked_number} {_title(linked, trusted)}\n{linked['body']}")
