@@ -25,4 +25,47 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 <!-- Tasks populated from pr_info/steps/ by prepare_task_tracker -->
 
+### Step 1: `gh-tool set-status` uses `find_issue`
+
+Details: [step_1.md](./steps/step_1.md)
+
+- [ ] Implementation (tests + production code)
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared
+
+### Step 2: `gh-tool checkout-issue-branch` uses `find_issue`
+
+Details: [step_2.md](./steps/step_2.md)
+
+- [ ] Implementation (tests + production code)
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared
+
+### Step 3: `create_plan` separates "not found" from "GitHub read failed"
+
+Details: [step_3.md](./steps/step_3.md)
+
+- [ ] Implementation (tests + production code + docs)
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared
+
+### Step 4: vscodeclaude status uses `find_issue`
+
+Details: [step_4.md](./steps/step_4.md)
+
+- [ ] Implementation (tests + production code)
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared
+
+### Step 5: vscodeclaude intervention uses `find_issue`; hub docs
+
+Details: [step_5.md](./steps/step_5.md)
+
+- [ ] Implementation (tests + production code + docs)
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared
+
 ## Pull Request
+
+- [ ] PR review
+- [ ] PR summary prepared
