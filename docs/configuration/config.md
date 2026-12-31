@@ -1063,7 +1063,6 @@ The templates don't probe `mcp-tools-py`: whether a repo needs it follows from i
 #### 2. Environment Setup
 
 - Sets `MCP_CODER_PROJECT_DIR=/workspace/repo`
-- Sets `MCP_CODER_VENV_DIR=/workspace/.venv`
 
 #### 3. Claude CLI Verification
 
@@ -1096,14 +1095,13 @@ export DISABLE_AUTOUPDATER=1
 export MCP_TIMEOUT=30000
 # Environment setup
 export MCP_CODER_PROJECT_DIR='/workspace/repo'
-export MCP_CODER_VENV_DIR='/workspace/.venv'
 # Claude CLI verification
 which claude
-claude --mcp-config .mcp.json --strict-mcp-config mcp list
-claude --mcp-config .mcp.json --strict-mcp-config -p "What is 1 + 1?"
+claude --mcp-config .mcp.linux.json --strict-mcp-config mcp list
+claude --mcp-config .mcp.linux.json --strict-mcp-config -p "What is 1 + 1?"
 # MCP Coder functionality test
 mcp-coder --log-level {log_level} prompt "Which MCP server can you use?"
-mcp-coder --log-level {log_level} prompt --timeout 300 "For testing, please create a file, ..." --project-dir /workspace/repo --mcp-config .mcp.json
+mcp-coder --log-level {log_level} prompt --timeout 300 "For testing, please create a file, ..." --project-dir /workspace/repo
 # Project environment verification
 if [ -f .venv/bin/activate ]; then source .venv/bin/activate; fi
 which mcp-coder && mcp-coder --version

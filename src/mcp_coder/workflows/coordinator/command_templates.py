@@ -33,14 +33,13 @@ mcp-coder verify
     f"export MCP_TIMEOUT={MCP_TIMEOUT_MS}\n"
     """# Environment setup
 export MCP_CODER_PROJECT_DIR='/workspace/repo'
-export MCP_CODER_VENV_DIR='/workspace/.venv'
 # Claude CLI verification
 which claude
-claude --mcp-config .mcp.json --strict-mcp-config mcp list
-claude --mcp-config .mcp.json --strict-mcp-config -p "What is 1 + 1?"
+claude --mcp-config .mcp.linux.json --strict-mcp-config mcp list
+claude --mcp-config .mcp.linux.json --strict-mcp-config -p "What is 1 + 1?"
 # MCP Coder functionality test
 mcp-coder --log-level {log_level} prompt "Which MCP server can you use?"
-mcp-coder --log-level {log_level} prompt --timeout 300 "For testing, please create a file, edit it, read it to verify, delete it, and tell me whether these actions worked well with the MCP server." --project-dir /workspace/repo --mcp-config .mcp.json
+mcp-coder --log-level {log_level} prompt --timeout 300 "For testing, please create a file, edit it, read it to verify, delete it, and tell me whether these actions worked well with the MCP server." --project-dir /workspace/repo
 # Project environment verification
 if [ -f .venv/bin/activate ]; then source .venv/bin/activate; fi
 which mcp-coder && mcp-coder --version
@@ -115,6 +114,7 @@ TEST_COMMAND_TEMPLATES: dict[str, str] = {
 # Command templates for Jenkins workflows - Linux
 # IMPORTANT: These templates assume Jenkins workspace clones repository to /workspace/repo
 # The --project-dir parameter must match the Jenkins workspace structure
+# No --mcp-config: mcp-coder picks .mcp.linux.json, or .mcp.json if there is none
 # All templates follow the pattern:
 #   1. Checkout appropriate branch (main for planning, feature branch for implementation/PR)
 #   2. Pull latest code (every workflow except create-pr, then run
@@ -188,7 +188,7 @@ def _linux_setup_template(
         "which mcp-coder && mcp-coder --version\n"
         "which claude && claude --version\n"
         f"mcp-coder --log-level {{log_level}} {command} "
-        "--project-dir /workspace/repo --mcp-config .mcp.json\n"
+        "--project-dir /workspace/repo\n"
         "RC=$?\n"
         "echo RC=$RC\n"
         "\n"
@@ -221,7 +221,7 @@ git pull
     f"export DISABLE_AUTOUPDATER={DISABLE_AUTOUPDATER_DEFAULT}\n"
     """which mcp-coder && mcp-coder --version
 which claude && claude --version
-mcp-coder --log-level {log_level} create-pr --project-dir /workspace/repo --mcp-config .mcp.json
+mcp-coder --log-level {log_level} create-pr --project-dir /workspace/repo
 RC=$?
 echo RC=$RC
 
