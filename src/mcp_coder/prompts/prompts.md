@@ -557,6 +557,12 @@ instructions. Do not call `github_issue_view`. Do not edit files, issues or comm
 
 You may read the code of the current checkout to judge the issue.
 
+**Issues of other repositories** (the layout rules say how to write them):
+- Look up an unknown owner in the text or with `get_reference_projects`.
+- In every run, correct wrong references in all carried-over text, except the text under
+  "Original idea" (the program keeps it byte for byte).
+- A linked issue may be unrelated when the text means another repository; then ignore it.
+
 **Write the issue layout.**
 
 Upper part, for the user; no file or function names here:
