@@ -1062,8 +1062,8 @@ The templates don't probe `mcp-tools-py`: whether a repo needs it follows from i
 
 #### 2. Environment Setup
 
+- Runs `mcp-coder setup` and points `VIRTUAL_ENV` to the project's `.venv`, if there is one
 - Linux: sets `MCP_CODER_PROJECT_DIR=/workspace/repo`
-- Windows: runs `mcp-coder setup` for `%WORKSPACE%\repo` and points `VIRTUAL_ENV` to its `.venv`
 
 #### 3. Claude CLI Verification
 
@@ -1081,7 +1081,7 @@ The templates don't probe `mcp-tools-py`: whether a repo needs it follows from i
 - Activates the project virtual environment if `.venv` exists (non-Python repos have none)
 - Re-verifies `mcp-coder`
 
-The Linux test template does not run `mcp-coder setup`; the Windows test template does. The Linux create-plan, implement, review-plan, review-implementation, fix-ci, fix-conflict, analyse-issue and analyse-issue-auto templates and all nine Windows workflow templates run it; Linux create-pr does not ([Project setup](setup.md)).
+All test and workflow templates, Linux and Windows, run `mcp-coder setup` ([Project setup](setup.md)).
 
 ### Test Command Script
 
@@ -1094,6 +1094,9 @@ The Linux test template does not run `mcp-coder setup`; the Windows test templat
 The Linux script:
 
 ```bash
+# Project environment, needed to start the MCP servers
+if ! mcp-coder setup --project-dir /workspace/repo; then exit 1; fi
+if [ -x .venv/bin/python ]; then export VIRTUAL_ENV=/workspace/repo/.venv; fi
 # Tool verification
 which mcp-coder && mcp-coder --version
 which mcp-workspace && mcp-workspace --help

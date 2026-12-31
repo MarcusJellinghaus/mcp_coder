@@ -17,6 +17,12 @@ from mcp_coder.jenkins_operations.executor import (
 )
 from mcp_coder.llm.claude_settings import DISABLE_AUTOUPDATER_DEFAULT, MCP_TIMEOUT_MS
 
+# Points mcp-tools-py at the project venv; without VIRTUAL_ENV the server does not
+# start and every LLM run aborts. No $, braces or backticks: see _linux_setup_template.
+_LINUX_VENV_LINE: str = (
+    "if [ -x .venv/bin/python ]; then export VIRTUAL_ENV=/workspace/repo/.venv; fi"
+)
+
 # Only the test-command scripts call `claude` with MCP servers directly
 # (`mcp list`, `-p`), so only they export MCP_TIMEOUT. Every LLM run mcp-coder
 # launches gets it from prepare_llm_environment (llm/env.py), where a value
@@ -24,6 +30,10 @@ from mcp_coder.llm.claude_settings import DISABLE_AUTOUPDATER_DEFAULT, MCP_TIMEO
 # Default test command for coordinator integration tests
 # This comprehensive script verifies the complete environment setup
 DEFAULT_TEST_COMMAND: str = (
+    f"""# Project environment, needed to start the MCP servers
+if ! mcp-coder setup --project-dir /workspace/repo; then exit 1; fi
+{_LINUX_VENV_LINE}
+"""
     """# Tool verification
 which mcp-coder && mcp-coder --version
 which mcp-workspace && mcp-workspace --help
@@ -117,8 +127,7 @@ TEST_COMMAND_TEMPLATES: dict[str, str] = {
 # No --mcp-config: mcp-coder picks .mcp.linux.json, or .mcp.json if there is none
 # All templates follow the pattern:
 #   1. Checkout appropriate branch (main for planning, feature branch for implementation/PR)
-#   2. Pull latest code (every workflow except create-pr, then run
-#      `mcp-coder setup`; see _linux_setup_template)
+#   2. Pull latest code, then run `mcp-coder setup`; see _linux_setup_template
 #   3. Verify tool versions
 #   4. Execute mcp-coder command
 #   5. Capture exit code and run watchdog set-status
@@ -183,7 +192,7 @@ def _linux_setup_template(
         f"{watchdog}\n"
         "exit 1\n"
         "fi\n"
-        "if [ -x .venv/bin/python ]; then export VIRTUAL_ENV=/workspace/repo/.venv; fi\n"
+        f"{_LINUX_VENV_LINE}\n"
         f"export DISABLE_AUTOUPDATER={DISABLE_AUTOUPDATER_DEFAULT}\n"
         "which mcp-coder && mcp-coder --version\n"
         "which claude && claude --version\n"
@@ -214,25 +223,8 @@ IMPLEMENT_COMMAND_TEMPLATE: str = _linux_setup_template(
     "implement", "status-06f:implementing-failed", "status-06:implementing"
 )
 
-CREATE_PR_COMMAND_TEMPLATE: str = (
-    """git checkout {branch_name}
-git pull
-"""
-    f"export DISABLE_AUTOUPDATER={DISABLE_AUTOUPDATER_DEFAULT}\n"
-    """which mcp-coder && mcp-coder --version
-which claude && claude --version
-mcp-coder --log-level {log_level} create-pr --project-dir /workspace/repo
-RC=$?
-echo RC=$RC
-
-mcp-coder gh-tool set-status status-09f:pr-creating-failed --from-status status-09:pr-creating --project-dir /workspace/repo --force || true
-
-echo "archive after execution ======================================="
-ls -laR .mcp-coder || true
-ls -la logs || true
-
-exit $RC
-"""
+CREATE_PR_COMMAND_TEMPLATE: str = _linux_setup_template(
+    "create-pr", "status-09f:pr-creating-failed", "status-09:pr-creating"
 )
 
 REVIEW_PLAN_COMMAND_TEMPLATE: str = _linux_setup_template(

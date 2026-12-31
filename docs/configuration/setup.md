@@ -15,11 +15,11 @@ Callers pass only these flags, so setup changes land in mcp-coder alone:
   ([coordinator and VSCodeClaude](../coordinator-vscodeclaude.md#session-lifecycle)).
 - Linux Jenkins templates (create-plan, implement, review-plan,
   review-implementation, fix-ci, fix-conflict, analyse-issue,
-  analyse-issue-auto): right after
+  analyse-issue-auto, create-pr): right after
   `git pull`. A failure moves the issue to its failed label and stops the run.
   create-plan runs setup on `main`, before the plan branch is checked out;
-  analyse-issue and analyse-issue-auto run on `main` throughout. Linux create-pr
-  and the coordinator test template do not run setup.
+  analyse-issue and analyse-issue-auto run on `main` throughout.
+  The coordinator test template runs setup first and stops if it fails.
 - Windows Jenkins templates (all workflows and the coordinator test): `--refresh`, before the workflow command. A workflow's failure moves the issue to its failed label and stops the run.
 
 `mcp-coder install` is unchanged; it also builds tool envs and stays Python-only.
