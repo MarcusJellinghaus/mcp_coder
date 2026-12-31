@@ -35,7 +35,7 @@ For a complete overview of the process, see [development-process.md](development
 | **General** | |
 | `/discuss` | Step-by-step Q&A on open questions, on any topic |
 | `/commit_push` | Format, commit, and push changes |
-| `/check_branch_status [issue] [--repo owner/repo]` | Check CI, rebase need, tasks and labels for the current branch, another issue's branch, or a reference project's issue; recommends next steps |
+| `/check_branch_status [issue or PR] [--repo owner/repo]` | Check CI, rebase need, tasks and labels for the current branch, another issue's branch, or a reference project's issue; recommends next steps |
 | `/implement_direct <issue>` | Implement a small issue directly; sets `status-07:code-review` |
 | `/jenkins_watch [issue] [repo] [--since <minutes\|HH:MM>]` | Follow an issue's (or all) Jenkins builds in the background, or find unresolved failures from a time window; each new build and status change reported in the chat; analyse when one fails, stalls, goes idle, or it's your turn / the issue is done. repo: section name or `owner/repo`; omitted → from the git remote |
 | `/epic_run <epic> \| --issues <N,N,...>` | Work through an epic's sub-issues in work order (the sub-issue that unblocks most first), or a list of issues in list order, gated by native blockers: early analysis in [`[epic_run]`](../configuration/config.md#epic_run) `lanes` parallel analysis lanes, human steps, Jenkins watching, follow-up after each merge; merges through [`gh-tool merge-pr`](../cli-reference.md#gh-tool-merge-pr) when merging is on for the run ([`[epic_run]`](../configuration/config.md#epic_run) `merge`; default: asks at start); stops for reviews, merges, refused merges and failures |

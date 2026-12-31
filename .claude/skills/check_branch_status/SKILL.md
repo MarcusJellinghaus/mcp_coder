@@ -1,6 +1,6 @@
 ---
-description: Check branch readiness (CI, rebase needs, tasks, labels) for the current branch, another issue's branch, or an issue in a reference project
-argument-hint: "[<issue-number>] [--repo owner/repo]"
+description: Check branch readiness (CI, rebase needs, tasks, labels) for the current branch, the branch of another issue or pull request, or an issue or pull request in a reference project
+argument-hint: "[<issue-or-pr-number>] [--repo owner/repo]"
 allowed-tools:
   - mcp__mcp-workspace__check_branch_status
   - mcp__mcp-workspace__get_reference_projects
@@ -12,27 +12,27 @@ allowed-tools:
 
 Checks CI status, rebase needs, task completion, and GitHub labels. Reports actionable recommendations.
 
-Usage: `/check_branch_status [<issue-number>] [--repo owner/repo]`
+Usage: `/check_branch_status [<issue-or-pr-number>] [--repo owner/repo]`
 
 ## Arguments
 
 Parse `$ARGUMENTS`:
 
 - Empty → call `mcp__mcp-workspace__check_branch_status` without arguments: the checked-out branch. Don't look up an issue number anywhere else.
-- Valid tokens: one issue number, `N` or `#N` (strip the `#`, pass as `issue`), and `--repo owner/repo`. Anything else — a non-numeric token, a second number, a token starting with `-` other than `--repo` (e.g. `-5`, unknown flags) → stop and print the usage line.
+- Valid tokens: one issue or pull request number, `N` or `#N` (strip the `#`, pass as `issue`), and `--repo owner/repo`. Anything else — a non-numeric token, a second number, a token starting with `-` other than `--repo` (e.g. `-5`, unknown flags) → stop and print the usage line.
 - `--repo owner/repo` is resolved first, as in the "Cross-Repo Issues" section of `.claude/skills/issue_approve/SKILL.md` (read it):
   - Same repo as `origin` → drop `--repo`; pass no `reference_name` (the tool would treat it as a remote target). `--repo` naming `origin` alone is a call without arguments.
   - Matching reference project → pass its `name` as `reference_name`.
   - No match → stop and report "not a reference project".
   - Known edge: if `origin` can't be read, the repo is treated as cross-repo.
-- `reference_name` resolved but no issue number → stop and report "issue number required". Don't ask: this skill may run with no user present.
+- `reference_name` resolved but no issue number → stop and report "issue or pull request number required". Don't ask: this skill may run with no user present.
 - Only `--repo owner/repo` is supported; no `owner/repo#N` shorthand.
 
-Call the tool with `issue` and `reference_name` as resolved. A tool error (`Error: …`, or a resolution message such as "several linked branches" or "no linked branch and no open PR that closes it") → report it verbatim; no follow-up action.
+Call the tool with `issue` and `reference_name` as resolved. A tool error (`Error: …`; rate-limit and retry messages have no prefix), e.g. "several linked branches", "no linked branch and no open PR that closes it", "PR #N is merged", "PR #N '<head>' cannot be checked (…)", "no issue or pull request #N" → report it verbatim; no follow-up action.
 
 ## Remote targets
 
-A report is a remote target when it starts with `Target: owner/repo#N → <branch> (remote — not checked out)`. Decide by that line, not by whether an issue was given: an issue whose branch is checked out gets the full local check and no `Target:` line.
+A report is a remote target when it starts with `Target: owner/repo#N → <branch> (remote — not checked out)`. Decide by that line, not by whether an issue was given: an issue whose branch is checked out, or a pull request whose head branch is checked out, gets the full local check and no `Target:` line. `N` in `Target: owner/repo#N → <branch>` can be a pull request number. For a pull request that closes no issue or several, the linked-branch line is missing, and the label is `unknown` if the branch name has no issue number either: both are informational, not a fault (`CI=UNKNOWN` still means retry later).
 
 On a remote target, report the recommendations and run nothing branch-bound: `/rebase`, `/commit_push`, `/pr_comment_triage` and fixes need the branch checked out in the right repo. This covers CI failures, rebase needed, `Rebase=UNKNOWN` / `CI=UNKNOWN` (retry later or check out the branch), `Rebase onto origin/X`, `Pull origin/<default>`, `Address review comments`, and `Not ready to merge — non-green checks: …` (waiting is fine). A remote target never reports `Ready to merge`; the `Ready to merge` and "CI green + tasks done" rows below don't apply.
 

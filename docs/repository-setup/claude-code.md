@@ -57,7 +57,7 @@ Skills provide structured workflows for common tasks. Run `mcp-coder init` to de
 
 | Command | Purpose |
 |---------|---------|
-| `/check_branch_status [issue] [--repo owner/repo]` | Check CI, rebase needs, tasks, labels (current branch, another issue's branch, or a reference project's issue) |
+| `/check_branch_status [issue or PR] [--repo owner/repo]` | Check CI, rebase needs, tasks, labels (current branch, another issue's branch, or a reference project's issue) |
 | `/commit_push` | Format, commit, and push changes |
 | `/rebase` | Rebase feature branch onto base branch with conflict resolution |
 
