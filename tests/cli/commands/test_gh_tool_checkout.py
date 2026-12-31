@@ -8,6 +8,8 @@ from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
+import requests
+from github import GithubException
 
 from mcp_coder.cli.commands.gh_tool import (
     _find_precreate_candidates,
@@ -31,7 +33,7 @@ def mock_resolve_project_dir() -> Generator[MagicMock, None, None]:
 def mock_issue_manager() -> Generator[MagicMock, None, None]:
     """Mock IssueManager for checkout-issue-branch tests."""
     with patch("mcp_coder.cli.commands.gh_tool.IssueManager") as mock:
-        mock.return_value.get_issue.return_value = {
+        mock.return_value.find_issue.return_value = {
             "number": 123,
             "title": "Test issue",
             "base_branch": "main",
@@ -158,7 +160,7 @@ class TestCheckoutIssueBranchExitCodes:
         """The real IssueBranchManager constructor accepts the arguments passed."""
         with (
             patch(
-                "mcp_coder.mcp_workspace_github.IssueManager.get_issue",
+                "mcp_coder.mcp_workspace_github.IssueManager.find_issue",
                 return_value={"number": 123, "title": "T", "base_branch": "main"},
             ),
             patch(
@@ -182,7 +184,7 @@ class TestCheckoutIssueBranchExitCodes:
         capsys: pytest.CaptureFixture[str],
     ) -> None:
         """No branch found, no candidates, creation succeeds -> exit 0."""
-        checkout_mocks["issue"].return_value.get_issue.return_value = {
+        checkout_mocks["issue"].return_value.find_issue.return_value = {
             "number": 456,
             "title": "New feature",
             "base_branch": "develop",
@@ -211,7 +213,7 @@ class TestCheckoutIssueBranchExitCodes:
         caplog: pytest.LogCaptureFixture,
     ) -> None:
         """No branch found, creation fails -> exit 1."""
-        checkout_mocks["issue"].return_value.get_issue.return_value = {
+        checkout_mocks["issue"].return_value.find_issue.return_value = {
             "number": 789,
             "title": "Some issue",
             "base_branch": "main",
@@ -255,12 +257,8 @@ class TestCheckoutIssueBranchExitCodes:
         checkout_mocks: dict[str, MagicMock],
         caplog: pytest.LogCaptureFixture,
     ) -> None:
-        """get_issue returns empty issue (number=0) -> exit 1."""
-        checkout_mocks["issue"].return_value.get_issue.return_value = {
-            "number": 0,
-            "title": "",
-            "base_branch": None,
-        }
+        """find_issue returns None -> exit 1."""
+        checkout_mocks["issue"].return_value.find_issue.return_value = None
 
         args = argparse.Namespace(issue_number=999, project_dir=None)
         with caplog.at_level(logging.DEBUG):
@@ -268,6 +266,39 @@ class TestCheckoutIssueBranchExitCodes:
 
         assert result == 1
         assert "Could not find issue" in caplog.text
+
+    @pytest.mark.parametrize(
+        "error",
+        [
+            GithubException(502, {"message": "Bad Gateway"}),
+            requests.exceptions.ConnectionError("connection refused"),
+            RuntimeError("repository not accessible"),
+            ValueError("invalid issue number"),
+        ],
+        ids=["bad-gateway", "connection", "runtime", "value"],
+    )
+    def test_checkout_read_failure(
+        self,
+        checkout_mocks: dict[str, MagicMock],
+        caplog: pytest.LogCaptureFixture,
+        error: Exception,
+    ) -> None:
+        """A failed read is reported once, with exit 2, not as "not found"."""
+        checkout_mocks["issue"].return_value.find_issue.side_effect = error
+
+        args = argparse.Namespace(issue_number=123, project_dir=None)
+        with caplog.at_level(logging.DEBUG):
+            result = execute_checkout_issue_branch(args)
+
+        assert result == 2
+        errors = [r for r in caplog.records if r.levelno >= logging.ERROR]
+        assert len(errors) == 1
+        assert errors[0].exc_info is None
+        assert str(error) in errors[0].getMessage()
+        assert "Could not find issue" not in caplog.text
+        mgr = checkout_mocks["branch"].return_value
+        mgr.create_remote_branch_for_issue.assert_not_called()
+        checkout_mocks["checkout"].assert_not_called()
 
     def test_checkout_invalid_project_dir(
         self,
@@ -290,7 +321,7 @@ class TestCheckoutIssueBranchExitCodes:
         caplog: pytest.LogCaptureFixture,
     ) -> None:
         """Unexpected exception -> exit 2."""
-        checkout_mocks["issue"].return_value.get_issue.side_effect = RuntimeError(
+        checkout_mocks["issue"].return_value.find_issue.side_effect = RuntimeError(
             "Unexpected"
         )
 
@@ -483,7 +514,7 @@ class TestCheckoutIssueBranchBehavior:
         checkout_mocks: dict[str, MagicMock],
     ) -> None:
         """Verifies base_branch from issue data is passed to create_remote_branch_for_issue."""
-        checkout_mocks["issue"].return_value.get_issue.return_value = {
+        checkout_mocks["issue"].return_value.find_issue.return_value = {
             "number": 100,
             "title": "Feature",
             "base_branch": "develop",
