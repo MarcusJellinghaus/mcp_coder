@@ -2,12 +2,11 @@
 
 import logging
 from pathlib import Path
-from typing import Any, cast
+from typing import Any
 from unittest.mock import MagicMock
 
 import pytest
 
-from mcp_coder.config.label_config import load_label_catalogue
 from mcp_coder.llm.interface import LLMTimeoutError
 from mcp_coder.mcp_workspace_github import (
     BodyTrust,
@@ -36,16 +35,7 @@ from mcp_coder.workflows.analyse_issue.llm import (
     AnalysisResult,
 )
 
-ISSUE_NUMBER = 42
-FULL_NAME = "Owner/Repo"
-SECRET = "SECRET-BODY-TEXT"
-
-LABELS = load_label_catalogue()
-
-
-def _name(label_id: str) -> str:
-    return LABELS.by_id(label_id).name
-
+from ._helpers import ISSUE_NUMBER, SECRET, _issue, _name
 
 DRAFT = """## Summary
 
@@ -64,25 +54,6 @@ None.
 - X is used."""
 
 
-def _issue(**overrides: Any) -> IssueData:
-    data: dict[str, Any] = {
-        "number": ISSUE_NUMBER,
-        "title": "Issue title",
-        "body": f"Body {SECRET}",
-        "state": "open",
-        "labels": [_name("created")],
-        "assignees": [],
-        "user": "alice",
-        "created_at": None,
-        "updated_at": None,
-        "url": f"https://github.com/{FULL_NAME}/issues/{ISSUE_NUMBER}",
-        "locked": False,
-        "author_association": "OWNER",
-    }
-    data.update(overrides)
-    return cast(IssueData, data)
-
-
 def _comment(comment_id: int, body: str = "text") -> CommentData:
     return CommentData(
         id=comment_id,
@@ -95,49 +66,10 @@ def _comment(comment_id: int, body: str = "text") -> CommentData:
     )
 
 
-@pytest.fixture(name="run")
-def fixture_run(tmp_path: Path) -> RunContext:
-    return RunContext(
-        project_dir=tmp_path,
-        issue_number=ISSUE_NUMBER,
-        provider="claude",
-        mcp_config=None,
-        settings_file=None,
-        update_issue_labels=True,
-        post_issue_comments=True,
-        start_time=0.0,
-        definition=ANALYSE_ISSUE,
-    )
-
-
-@pytest.fixture(name="manager")
-def fixture_manager(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
-    manager = MagicMock()
-    manager.repo_identifier.full_name = FULL_NAME
-    manager.repo_identifier.hostname = "github.com"
-    manager.list_dependencies.return_value = []
-    monkeypatch.setattr(steps, "IssueManager", MagicMock(return_value=manager))
-    return manager
-
-
-@pytest.fixture(name="trust")
-def fixture_trust(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
-    mock = MagicMock(return_value=BodyTrustResult(status=BodyTrust.TRUSTED, reason=""))
-    monkeypatch.setattr(steps, "evaluate_body_trust", mock)
-    return mock
-
-
 @pytest.fixture(name="label_update")
 def fixture_label_update(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
     mock = MagicMock(return_value=True)
     monkeypatch.setattr(steps, "update_workflow_label", mock)
-    return mock
-
-
-@pytest.fixture(name="trusted", autouse=True)
-def fixture_trusted(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
-    mock = MagicMock(return_value=frozenset())
-    monkeypatch.setattr(steps, "get_trusted_commenters", mock)
     return mock
 
 
@@ -438,156 +370,6 @@ class TestCheckoutSnapshot:
         assert snapshot.status is None
         assert snapshot.branch == "main"
         assert snapshot.head == "abc123"
-
-
-# --- read_linked_issues ----------------------------------------------------
-
-
-def _ref(repo: str, number: int) -> MagicMock:
-    ref = MagicMock()
-    ref.repo_full_name = repo
-    ref.number = number
-    return ref
-
-
-def _linked_reader(issues: dict[int, IssueData | Exception]) -> Any:
-    def read(number: int) -> IssueData:
-        value = issues[number]
-        if isinstance(value, Exception):
-            raise value
-        return value
-
-    return read
-
-
-class TestReadLinkedIssues:
-    def test_order_and_cross_repo_skipped(
-        self, run: RunContext, manager: MagicMock, trust: MagicMock
-    ) -> None:
-        issue = _issue(
-            body="See #3 and other/repo#9 and #42 and #3.",
-            parent={"repo": "owner/repo", "number": 1},
-        )
-        manager.list_dependencies.return_value = [
-            _ref("someone/else", 8),
-            _ref("OWNER/REPO", 2),
-        ]
-        manager.get_issue_or_raise.side_effect = _linked_reader(
-            {n: _issue(number=n, title=f"T{n}", body=f"B{n}") for n in (1, 2, 3)}
-        )
-
-        linked = steps.read_linked_issues(run, issue)
-
-        manager.list_dependencies.assert_called_once_with(
-            FULL_NAME, ISSUE_NUMBER, "blocked_by"
-        )
-        assert linked == steps.LinkedIssues(
-            texts=["#1 T1\nB1", "#2 T2\nB2", "#3 T3\nB3"],
-            unreadable=[],
-            unlisted=[],
-            blockers_unreadable=False,
-        )
-
-    def test_cross_repo_parent_skipped(
-        self, run: RunContext, manager: MagicMock, trust: MagicMock
-    ) -> None:
-        issue = _issue(body="", parent={"repo": "other/repo", "number": 1})
-
-        linked = steps.read_linked_issues(run, issue)
-
-        assert linked.texts == []
-        manager.get_issue_or_raise.assert_not_called()
-
-    def test_cap_and_unlisted(
-        self, run: RunContext, manager: MagicMock, trust: MagicMock
-    ) -> None:
-        numbers = list(range(100, 108))
-        issue = _issue(body=" ".join(f"#{n}" for n in numbers))
-        manager.get_issue_or_raise.side_effect = _linked_reader(
-            {n: _issue(number=n, title="T", body="B") for n in numbers}
-        )
-
-        linked = steps.read_linked_issues(run, issue)
-
-        assert len(linked.texts) == steps.MAX_LINKED_ISSUES
-        assert linked.unlisted == numbers[steps.MAX_LINKED_ISSUES :]
-        assert manager.get_issue_or_raise.call_count == steps.MAX_LINKED_ISSUES
-
-    def test_unreadable_and_untrusted(
-        self, run: RunContext, manager: MagicMock, trust: MagicMock
-    ) -> None:
-        issue = _issue(body="#5 #6 #7")
-        untrusted = _issue(number=6, body=SECRET)
-        manager.get_issue_or_raise.side_effect = _linked_reader(
-            {
-                5: RuntimeError("gone"),
-                6: untrusted,
-                7: _issue(number=7, title="T7", body="B7"),
-            }
-        )
-
-        def body_trust(_manager: Any, data: IssueData) -> BodyTrustResult:
-            if data is untrusted:
-                return BodyTrustResult(status=BodyTrust.UNTRUSTED, reason="")
-            return BodyTrustResult(status=BodyTrust.TRUSTED, reason="")
-
-        trust.side_effect = body_trust
-
-        linked = steps.read_linked_issues(run, issue)
-
-        assert linked.texts == ["#7 T7\nB7"]
-        assert linked.unreadable == [5, 6]
-        assert all(SECRET not in text for text in linked.texts)
-
-    def test_pull_request_reference_skipped_and_reported(
-        self, run: RunContext, manager: MagicMock, trust: MagicMock
-    ) -> None:
-        issue = _issue(body="#5 #6")
-        manager.get_issue_or_raise.side_effect = _linked_reader(
-            {
-                5: _issue(
-                    number=5,
-                    title="PR",
-                    body=SECRET,
-                    url=f"https://github.com/{FULL_NAME}/pull/5",
-                ),
-                6: _issue(number=6, title="T6", body="B6"),
-            }
-        )
-
-        linked = steps.read_linked_issues(run, issue)
-
-        assert linked.texts == ["#6 T6\nB6"]
-        assert linked.unreadable == [5]
-        assert all(SECRET not in text for text in linked.texts)
-
-    def test_untrusted_author_title_withheld(
-        self, run: RunContext, manager: MagicMock, trust: MagicMock
-    ) -> None:
-        issue = _issue(body="#5")
-        manager.get_issue_or_raise.return_value = _issue(
-            number=5,
-            title=SECRET,
-            body="B5",
-            user="stranger",
-            author_association="NONE",
-        )
-
-        linked = steps.read_linked_issues(run, issue)
-
-        assert linked.texts == ["#5 (title withheld)\nB5"]
-
-    def test_blocker_list_error(
-        self, run: RunContext, manager: MagicMock, trust: MagicMock
-    ) -> None:
-        issue = _issue(body="#5")
-        manager.list_dependencies.side_effect = RuntimeError("boom")
-        manager.get_issue_or_raise.return_value = _issue(number=5, title="T", body="B")
-
-        linked = steps.read_linked_issues(run, issue)
-
-        assert linked.blockers_unreadable is True
-        assert linked.texts == ["#5 T\nB"]
 
 
 # --- analyse_with_llm ------------------------------------------------------

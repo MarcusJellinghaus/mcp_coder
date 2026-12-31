@@ -223,6 +223,7 @@ def test_supervisor_first_prompt_carries_data_rules_and_draft(
         assert f"{fence}\n{text}\n{fence}" in first
     assert f"{fence}\n#7 Linked title\nLinked body\n{fence}" in first
     assert "Layout rules:" in first
+    assert "`owner/repo#N`" in first
     assert "round 1 of 3" in first
     assert _sid(mock_llm, 3) == "s1"
 
@@ -318,6 +319,7 @@ def test_drafter_prompt_has_data_fences_and_no_issue_view_call(
     assert "first run" in prompt
     assert "Do not call `github_issue_view`" in prompt
     assert "mcp__mcp-workspace__github_issue_view" not in prompt
+    assert "`owner/repo#N`" in prompt
 
 
 def test_later_run_leaves_out_recognised_sections(mock_llm: MagicMock) -> None:

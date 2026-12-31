@@ -66,7 +66,17 @@ _LAYOUT_RULES = (
     "`## Implementation approach`, `## Dependencies / references`; empty "
     "sections are left out.\n"
     "- The draft never contains `## Original idea`, its marker comments, "
-    "`### Base Branch`, a `---` line or the implementation-notes heading."
+    "`### Base Branch`, a `---` line or the implementation-notes heading.\n"
+    "- A bare `#N` is only for issues of this repository.\n"
+    "- An issue of another repository is written `owner/repo#N`, with the prefix "
+    "on every number in a list, in one piece: no formatting such as backticks or "
+    "bold ends between the repository name and `#`.\n"
+    "- Never write a repository name followed by a bare `#N`, and no link whose "
+    "text is a bare `#N` for another repository.\n"
+    '- Never invent an owner. Owner not known: write "issue N of `repo`" without '
+    "`#`.\n"
+    "- The drafter may take the owner from its list of reference projects; an "
+    "owner that does not appear in the issue text is not an error by itself."
 )
 
 
