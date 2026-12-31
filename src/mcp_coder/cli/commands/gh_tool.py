@@ -143,9 +143,9 @@ def execute_checkout_issue_branch(args: argparse.Namespace) -> int:
 
         # Get issue data
         issue_number: int = args.issue_number
-        issue_data = IssueManager(project_dir).get_issue(issue_number)
+        issue_data = IssueManager(project_dir).find_issue(issue_number)
 
-        if issue_data["number"] == 0:
+        if issue_data is None:
             logger.error("Could not find issue #%s", issue_number)
             return 1
 

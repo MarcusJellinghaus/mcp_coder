@@ -23,16 +23,24 @@ def _rest_rate_limit() -> GithubException:
 
 
 @pytest.fixture
-def prepare_mock(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
-    """Patch the intervention collaborators; return the launch mock."""
-    issue_manager = MagicMock()
-    issue_manager.get_issue.return_value = {
+def issue_manager() -> MagicMock:
+    """Issue manager that finds issue 42."""
+    manager = MagicMock()
+    manager.find_issue.return_value = {
         "number": 42,
         "title": "Test",
         "labels": [],
         "state": "open",
         "url": "",
     }
+    return manager
+
+
+@pytest.fixture
+def prepare_mock(
+    monkeypatch: pytest.MonkeyPatch, issue_manager: MagicMock
+) -> MagicMock:
+    """Patch the intervention collaborators; return the launch mock."""
     branch_manager = MagicMock()
     branch_manager.get_branch_with_pr_fallback.return_value = "feature-branch"
     monkeypatch.setattr(
@@ -72,7 +80,7 @@ class TestSkipGithubInstallWiring:
             "repo_url": "https://github.com/owner/repo.git",
         }
         mock_issue_mgr = MagicMock()
-        mock_issue_mgr.get_issue.return_value = {
+        mock_issue_mgr.find_issue.return_value = {
             "number": 42,
             "title": "Test",
             "labels": [],
@@ -129,3 +137,60 @@ class TestInterventionRateLimit:
             run_intervention("repo", 42, _CONFIG, skip_github_install=False)
 
         assert exc_info.value is error
+
+
+class TestInterventionIssueRead:
+    """A missing issue and a failed read are reported apart."""
+
+    def test_missing_issue_is_not_found(
+        self,
+        issue_manager: MagicMock,
+        prepare_mock: MagicMock,
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        issue_manager.find_issue.return_value = None
+
+        result = run_intervention("repo", 42, _CONFIG, skip_github_install=False)
+
+        assert result == 1
+        assert "Issue #42 not found" in caplog.messages
+        prepare_mock.assert_not_called()
+
+    @pytest.mark.parametrize(
+        "error",
+        [
+            GithubException(502, {"message": "Bad Gateway"}),
+            ConnectionError("connection refused"),
+        ],
+    )
+    def test_read_failure_is_not_reported_as_missing(
+        self,
+        issue_manager: MagicMock,
+        prepare_mock: MagicMock,
+        caplog: pytest.LogCaptureFixture,
+        error: Exception,
+    ) -> None:
+        issue_manager.find_issue.side_effect = error
+
+        result = run_intervention("repo", 42, _CONFIG, skip_github_install=False)
+
+        assert result == 1
+        errors = [r for r in caplog.records if r.levelno == logging.ERROR]
+        assert [r.getMessage() for r in errors] == [
+            f"Could not read issue #42 from GitHub: {error}"
+        ]
+        assert errors[0].exc_info is None
+        assert not [m for m in caplog.messages if "not found" in m]
+        prepare_mock.assert_not_called()
+
+    def test_rate_limit_keeps_original_cause(
+        self, issue_manager: MagicMock, prepare_mock: MagicMock
+    ) -> None:
+        error = _rest_rate_limit()
+        issue_manager.find_issue.side_effect = error
+
+        with pytest.raises(GitHubRateLimitError) as exc_info:
+            run_intervention("repo", 42, _CONFIG, skip_github_install=False)
+
+        assert exc_info.value.__cause__ is error
+        prepare_mock.assert_not_called()

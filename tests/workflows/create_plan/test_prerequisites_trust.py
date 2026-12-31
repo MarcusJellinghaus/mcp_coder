@@ -12,7 +12,6 @@ from mcp_coder.mcp_workspace_github import (
     BodyTrustResult,
     GitHubRateLimitError,
     IssueData,
-    create_empty_issue_data,
 )
 from mcp_coder.workflows.create_plan import check_prerequisites
 from tests.github_factories import make_issue_data
@@ -28,10 +27,10 @@ def fixture_issue() -> IssueData:
 
 @pytest.fixture(name="manager")
 def fixture_manager(issue: IssueData) -> Iterator[MagicMock]:
-    """Patch IssueManager so get_issue returns the issue fixture."""
+    """Patch IssueManager so find_issue returns the issue fixture."""
     with patch(f"{_MODULE}.IssueManager") as manager_class:
         manager = MagicMock()
-        manager.get_issue.return_value = issue
+        manager.find_issue.return_value = issue
         manager_class.return_value = manager
         yield manager
 
@@ -124,9 +123,7 @@ class TestCheckPrerequisitesBodyTrust:
             patch(f"{_MODULE}.IssueManager") as manager_class,
             patch(f"{_MODULE}.evaluate_body_trust") as evaluate,
         ):
-            manager_class.return_value.get_issue.return_value = (
-                create_empty_issue_data()
-            )
+            manager_class.return_value.find_issue.return_value = None
             success, _ = check_prerequisites(tmp_path, 42)
         assert success is False
         evaluate.assert_not_called()

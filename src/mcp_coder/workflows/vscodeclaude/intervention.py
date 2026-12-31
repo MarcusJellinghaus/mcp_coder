@@ -5,6 +5,7 @@ import logging
 from ...mcp_workspace_github import IssueBranchManager, IssueManager
 from ...utils.log_utils import OUTPUT
 from ...utils.repo_config import load_repo_config
+from ...workflow_utils.rate_limit import raise_if_rate_limited
 from .config import load_repo_vscodeclaude_config, repo_full_name_from_url
 from .cycle import rate_limit_or_raise
 from .session_launch import prepare_and_launch_session
@@ -39,6 +40,9 @@ def run_intervention(
         )
     except Exception as exc:  # pylint: disable=broad-exception-caught
         rate_limit = rate_limit_or_raise(exc)
+        if rate_limit is exc:
+            # "raise exc from exc" would replace the original GitHub cause.
+            raise
         raise rate_limit from exc
 
 
@@ -72,8 +76,13 @@ def _launch_intervention(
     branch_manager = IssueBranchManager(repo_url=repo_url)
 
     # Get issue
-    issue = issue_manager.get_issue(issue_number)
-    if issue["number"] == 0:
+    try:
+        issue = issue_manager.find_issue(issue_number)
+    except Exception as exc:  # pylint: disable=broad-exception-caught
+        raise_if_rate_limited(exc)
+        logger.error("Could not read issue #%s from GitHub: %s", issue_number, exc)
+        return 1
+    if issue is None:
         logger.error("Issue #%s not found", issue_number)
         return 1
 

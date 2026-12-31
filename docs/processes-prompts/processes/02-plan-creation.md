@@ -40,4 +40,4 @@ Steps ask only for what the `implement` run can do ([What a step may do](../../.
 | `status-03f:planning-failed` | Any other error or crash | Fix the cause, then `mcp-coder gh-tool set-status status-02:awaiting-planning` |
 | `status-03f-timeout:planning-llm-timeout` | LLM timeout | Same |
 | `status-03f-mcp:planning-mcp-unavailable` | MCP server(s) failed to connect | Same |
-| `status-03f-prereq:planning-prereq-failed` | Dirty working dir, issue not found, base branch missing, branch creation failed, `pr_info/` already exists, or `pr_info/` creation failed | Same |
+| `status-03f-prereq:planning-prereq-failed` | Dirty working dir, issue not found, GitHub could not be read, base branch missing, branch creation failed, `pr_info/` already exists, or `pr_info/` creation failed | Same |

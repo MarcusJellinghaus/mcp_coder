@@ -31,7 +31,7 @@ def _rest_rate_limit() -> GithubException:
 def intervention_mocks(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
     """Patch every collaborator of the intervention path with a MagicMock."""
     issue_manager = MagicMock()
-    issue_manager.get_issue.return_value = {
+    issue_manager.find_issue.return_value = {
         "number": 42,
         "title": "Test",
         "labels": [],

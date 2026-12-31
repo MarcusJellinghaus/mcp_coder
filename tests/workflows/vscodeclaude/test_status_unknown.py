@@ -8,7 +8,6 @@ import pytest
 from mcp_coder.mcp_workspace_github import (
     GithubException,
     GitHubRateLimitError,
-    create_empty_issue_data,
 )
 from mcp_coder.workflows.vscodeclaude.assessment import _known_issue
 from mcp_coder.workflows.vscodeclaude.status import (
@@ -41,24 +40,58 @@ def _patch_manager(monkeypatch: pytest.MonkeyPatch, manager: MagicMock) -> None:
 
 def _failing_manager(side_effect: BaseException) -> MagicMock:
     manager = MagicMock()
-    manager.get_issue.side_effect = side_effect
+    manager.find_issue.side_effect = side_effect
     return manager
 
 
-def _empty_manager() -> MagicMock:
+def _missing_manager() -> MagicMock:
     manager = MagicMock()
-    manager.get_issue.return_value = create_empty_issue_data()
+    manager.find_issue.return_value = None
     return manager
+
+
+def _bad_gateway() -> GithubException:
+    return GithubException(502, {"message": "Bad Gateway"})
 
 
 UNKNOWN_CASES = [
-    pytest.param(lambda: _failing_manager(_auth_error()), id="exception"),
-    pytest.param(_empty_manager, id="empty-issue-data"),
+    pytest.param(lambda: _failing_manager(_auth_error()), id="auth-error"),
+    pytest.param(lambda: _failing_manager(_bad_gateway()), id="bad-gateway"),
+    pytest.param(_missing_manager, id="not-found"),
 ]
 
 
 class TestUnknownState:
-    """Live fetch failures yield (None, None) and are neither closed nor stale."""
+    """Missing issues and failed fetches are neither closed nor stale."""
+
+    @pytest.mark.parametrize(
+        ("make_manager", "expected", "unexpected"),
+        [
+            pytest.param(
+                _missing_manager,
+                "Issue #42 not found",
+                "Failed to get issue",
+                id="not-found",
+            ),
+            pytest.param(
+                lambda: _failing_manager(_bad_gateway()),
+                "Failed to get issue #42",
+                "not found",
+                id="bad-gateway",
+            ),
+        ],
+    )
+    def test_warning_tells_missing_from_failed(
+        self,
+        caplog: pytest.LogCaptureFixture,
+        make_manager: Callable[[], MagicMock],
+        expected: str,
+        unexpected: str,
+    ) -> None:
+        get_issue_current_status(42, issue_manager=make_manager())
+
+        assert expected in caplog.text
+        assert unexpected not in caplog.text
 
     @pytest.mark.parametrize("make_manager", UNKNOWN_CASES)
     def test_get_issue_current_status_unknown(
@@ -96,7 +129,7 @@ class TestUnknownState:
         found = _known_issue(make_session(), {"owner/repo": {}}, fetch_missing=True)
 
         assert found is None
-        manager.get_issue.assert_not_called()
+        manager.find_issue.assert_not_called()
 
 
 class TestRateLimitPropagates:
@@ -120,7 +153,7 @@ class TestKnownState:
 
     def test_open_issue(self) -> None:
         manager = MagicMock()
-        manager.get_issue.return_value = make_issue_data(
+        manager.find_issue.return_value = make_issue_data(
             number=42, state="open", labels=["status-07:code-review"]
         )
 
@@ -131,7 +164,7 @@ class TestKnownState:
 
     def test_closed_issue(self, monkeypatch: pytest.MonkeyPatch) -> None:
         manager = MagicMock()
-        manager.get_issue.return_value = make_issue_data(
+        manager.find_issue.return_value = make_issue_data(
             number=42, state="closed", labels=[]
         )
         _patch_manager(monkeypatch, manager)
