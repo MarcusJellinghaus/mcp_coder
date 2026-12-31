@@ -269,6 +269,6 @@ Everything under "Stops that need the user" is asked first. "Without asking" mea
 
 - Reads, status changes, analysis and watching work across repos.
 - The analysis skills take `--repo owner/repo`, resolved as in `issue_approve`'s "Cross-Repo Issues" section.
-- `check_branch_status` takes `<issue> --repo owner/repo`, resolved the same way.
+- `check_branch_status` takes `<issue-or-pr-number> --repo owner/repo`, resolved the same way.
 - Branch-bound skills (`pr_comment_triage`, `rebase`, `implementation_finalise`) aren't extended → for another repo's issue, one line to the user.
 - `mcp-coder watch --repo` takes a coordinator section name or `owner/repo`; `merge-pr`'s `--repo` takes `owner/repo`.
