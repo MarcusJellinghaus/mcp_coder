@@ -6,7 +6,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from mcp_coder.mcp_workspace_github import IssueData, create_empty_issue_data
+from mcp_coder.mcp_workspace_github import IssueData
 from mcp_coder.workflows.vscodeclaude.status import (
     ACTION_DISPLAY,
     check_folder_dirty,
@@ -35,7 +35,7 @@ class TestStatusDisplay:
     def test_get_issue_current_status_returns_status(self) -> None:
         """Returns status label and open state when found."""
         mock_manager = Mock()
-        mock_manager.get_issue.return_value = make_issue_data(
+        mock_manager.find_issue.return_value = make_issue_data(
             number=123, state="open", labels=["status-07:code-review", "other-label"]
         )
 
@@ -43,12 +43,12 @@ class TestStatusDisplay:
 
         assert status == "status-07:code-review"
         assert is_open is True
-        mock_manager.get_issue.assert_called_once_with(123)
+        mock_manager.find_issue.assert_called_once_with(123)
 
     def test_get_issue_current_status_returns_closed_state(self) -> None:
         """Returns correct closed state."""
         mock_manager = Mock()
-        mock_manager.get_issue.return_value = make_issue_data(
+        mock_manager.find_issue.return_value = make_issue_data(
             number=123, state="closed", labels=["status-07:code-review"]
         )
 
@@ -60,7 +60,7 @@ class TestStatusDisplay:
     def test_get_issue_current_status_returns_none_no_status(self) -> None:
         """Returns None status when no status label found."""
         mock_manager = Mock()
-        mock_manager.get_issue.return_value = make_issue_data(
+        mock_manager.find_issue.return_value = make_issue_data(
             number=123, state="open", labels=["other-label"]
         )
 
@@ -72,7 +72,7 @@ class TestStatusDisplay:
     def test_get_issue_current_status_returns_none_on_error(self) -> None:
         """Returns None status and unknown state on API error."""
         mock_manager = Mock()
-        mock_manager.get_issue.side_effect = Exception("API error")
+        mock_manager.find_issue.side_effect = Exception("API error")
 
         status, is_open = get_issue_current_status(123, issue_manager=mock_manager)
 
@@ -82,7 +82,7 @@ class TestStatusDisplay:
     def test_get_issue_current_status_returns_none_issue_not_found(self) -> None:
         """Returns None status and unknown state when issue not found."""
         mock_manager = Mock()
-        mock_manager.get_issue.return_value = create_empty_issue_data()
+        mock_manager.find_issue.return_value = None
 
         status, is_open = get_issue_current_status(123, issue_manager=mock_manager)
 
@@ -175,9 +175,9 @@ class TestStatusDisplay:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """Returns False when status cannot be retrieved (state unknown)."""
-        # Mock IssueManager to return empty IssueData (issue not found)
+        # Mock IssueManager to report a missing issue
         mock_manager = Mock()
-        mock_manager.get_issue.return_value = create_empty_issue_data()
+        mock_manager.find_issue.return_value = None
 
         monkeypatch.setattr(
             "mcp_coder.workflows.vscodeclaude.status.IssueManager",

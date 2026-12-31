@@ -34,7 +34,7 @@ class TestCacheAwareFunctions:
         """Verify fallback to API when issue not in cache."""
         cached_issues: dict[int, IssueData] = {}  # Empty cache
         mock_manager = Mock()
-        mock_manager.get_issue.return_value = make_issue_data(
+        mock_manager.find_issue.return_value = make_issue_data(
             number=123, state="open", labels=["status-07:code-review"]
         )
 
@@ -44,7 +44,7 @@ class TestCacheAwareFunctions:
 
         assert status == "status-07:code-review"
         assert is_open is True
-        mock_manager.get_issue.assert_called_once_with(123)
+        mock_manager.find_issue.assert_called_once_with(123)
 
     def test_get_issue_current_status_raises_without_manager_or_cache(self) -> None:
         """Verify ValueError raised when neither cache nor manager provided."""

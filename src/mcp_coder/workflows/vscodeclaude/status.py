@@ -84,15 +84,15 @@ def get_issue_current_status(
         raise ValueError("Either cached_issues or issue_manager must be provided")
 
     try:
-        issue = issue_manager.get_issue(issue_number)
+        found = issue_manager.find_issue(issue_number)
     except Exception as e:  # pylint: disable=broad-exception-caught  # TODO: narrow exception type
         raise_if_rate_limited(e)
         logger.warning("Failed to get issue #%d status: %s", issue_number, e)
         return None, None
-    if issue["number"] == 0:
-        # get_issue returns empty IssueData when the fetch failed
-        logger.warning("Could not fetch issue #%d", issue_number)
+    if found is None:
+        logger.warning("Issue #%d not found", issue_number)
         return None, None
+    issue = found
 
     is_open = issue["state"] == "open"
     return get_issue_status(issue) or None, is_open
