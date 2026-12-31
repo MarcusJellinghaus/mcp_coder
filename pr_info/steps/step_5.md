@@ -7,7 +7,8 @@
 
 ## WHERE
 
-- `src/mcp_coder/workflows/vscodeclaude/intervention.py` (`_launch_intervention`)
+- `src/mcp_coder/workflows/vscodeclaude/intervention.py` (`_launch_intervention`,
+  `run_intervention`)
 - `tests/workflows/vscodeclaude/test_intervention.py`
 - `tests/cli/commands/coordinator/test_vscodeclaude_trust.py`
 - `docs/hub/data-inventory/issue.md`, `docs/hub/mcp-workspace-improvements.md`
@@ -18,8 +19,10 @@
 
 ## HOW
 
-Import `raise_if_rate_limited` from `...workflow_utils.rate_limit`. Leave the outer handler in
-`run_intervention` as it is.
+Import `raise_if_rate_limited` from `...workflow_utils.rate_limit`. The outer handler in
+`run_intervention` must re-raise an already converted `GitHubRateLimitError` (the one
+`raise_if_rate_limited` raises) with a bare `raise`: `raise exc from exc` would point `__cause__`
+at itself and drop the original GitHub exception from the chain.
 
 ## ALGORITHM
 
@@ -29,6 +32,12 @@ except Exception as exc:
     raise_if_rate_limited(exc)
     log ERROR "Could not read issue #%s from GitHub: %s"; return 1
 if issue is None: log ERROR "Issue #%s not found"; return 1
+
+# run_intervention
+except Exception as exc:
+    rate_limit = rate_limit_or_raise(exc)
+    if rate_limit is exc: raise
+    raise rate_limit from exc
 ```
 
 ## DATA
@@ -46,5 +55,6 @@ that pointed at `get_issue`.
 - Missing issue: returns 1, "not found", no session launched.
 - Read failure (502, connection error): returns 1, one ERROR record without `exc_info`, no
   "not found", no session launched.
-- Rate limit from `find_issue`: raises `GitHubRateLimitError`.
+- Rate limit from `find_issue`, called through `run_intervention`: raises `GitHubRateLimitError`
+  whose `__cause__` is the original GitHub exception.
 - Slow or integration tests: none.
