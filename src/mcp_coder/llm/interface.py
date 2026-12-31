@@ -279,6 +279,7 @@ def prompt_llm(
                     logs_dir=logs_dir,
                     branch_name=branch_name,
                     system_prompt=copilot_system_prompt,
+                    blocked_tools=blocked_tools,
                 )
             except TimeoutExpired as e:
                 logger.error("LLM request timed out after %ds", timeout)

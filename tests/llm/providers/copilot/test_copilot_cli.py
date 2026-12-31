@@ -2,7 +2,7 @@
 
 import json
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -539,3 +539,139 @@ class TestAskCopilotCli:
         """FileNotFoundError from find_executable."""
         with pytest.raises(FileNotFoundError):
             ask_copilot_cli("hello")
+
+
+BLOCKED = [
+    "mcp__mcp-workspace__github_issue_view",
+    "mcp__mcp-workspace__github_search",
+]
+
+
+def _write_settings(base_dir: Path, content: str) -> None:
+    """Write .claude/settings.local.json below base_dir."""
+    claude_dir = base_dir / ".claude"
+    claude_dir.mkdir()
+    (claude_dir / "settings.local.json").write_text(content, encoding="utf-8")
+
+
+def _allow_json(*entries: str) -> str:
+    """Settings file content with the given permissions.allow entries."""
+    return json.dumps({"permissions": {"allow": list(entries)}})
+
+
+class TestAskCopilotCliBlockedTools:
+    """ask_copilot_cli removes blocked tools from --available-tools."""
+
+    @pytest.fixture
+    def mock_exec(
+        self, make_copilot_jsonl_output: Callable[..., list[str]]
+    ) -> Iterator[MagicMock]:
+        """Run no Copilot process; yield the mocked subprocess call."""
+        result = MagicMock(
+            stdout="\n".join(make_copilot_jsonl_output()),
+            stderr="",
+            return_code=0,
+            timed_out=False,
+        )
+        module = "mcp_coder.llm.providers.copilot.copilot_cli"
+        with (
+            patch(f"{module}.find_executable", return_value="/usr/bin/copilot"),
+            patch(f"{module}.execute_subprocess", return_value=result) as mock,
+        ):
+            yield mock
+
+    def _run(
+        self,
+        tmp_path: Path,
+        blocked_tools: list[str] | None,
+        session_id: str | None = None,
+    ) -> None:
+        ask_copilot_cli(
+            "hello",
+            session_id=session_id,
+            cwd=str(tmp_path),
+            logs_dir=str(tmp_path),
+            blocked_tools=blocked_tools,
+        )
+
+    @pytest.mark.parametrize("session_id", [None, "session-1"])
+    def test_blocked_tools_are_not_available(
+        self, mock_exec: MagicMock, tmp_path: Path, session_id: str | None
+    ) -> None:
+        """New and resumed sessions offer only the tools that are not blocked."""
+        _write_settings(
+            tmp_path,
+            _allow_json(
+                "mcp__mcp-workspace__read_file",
+                *BLOCKED,
+                "mcp__mcp-tools-py__*",
+            ),
+        )
+
+        self._run(tmp_path, BLOCKED, session_id)
+
+        command = mock_exec.call_args[0][0]
+        assert "--available-tools=mcp-workspace-read_file,mcp-tools-py-*" in command
+        assert not any(arg.startswith("--excluded-tools") for arg in command)
+
+    @pytest.mark.parametrize(
+        "content",
+        [
+            pytest.param(None, id="no-settings-file"),
+            pytest.param("{broken", id="unreadable-json"),
+            pytest.param(json.dumps({"permissions": {}}), id="no-allow"),
+            pytest.param(_allow_json("Bash(git diff:*)"), id="no-mcp-entry"),
+            pytest.param(_allow_json(*BLOCKED), id="only-blocked"),
+            pytest.param(_allow_json("mcp__mcp-workspace__*"), id="server-wildcard"),
+            pytest.param(
+                _allow_json(
+                    "mcp__mcp-workspace__read_file", "mcp__mcp-workspace__github_*"
+                ),
+                id="tool-wildcard-with-exact-entry",
+            ),
+        ],
+    )
+    def test_block_that_cannot_be_applied_raises(
+        self,
+        mock_exec: MagicMock,
+        tmp_path: Path,
+        caplog: pytest.LogCaptureFixture,
+        content: str | None,
+    ) -> None:
+        """No session starts when Copilot could still offer a blocked tool."""
+        if content is not None:
+            _write_settings(tmp_path, content)
+
+        with pytest.raises(ValueError, match=r"permissions\.allow"):
+            self._run(tmp_path, BLOCKED)
+
+        mock_exec.assert_not_called()
+        assert any(
+            record.levelno == logging.ERROR and "permissions.allow" in record.message
+            for record in caplog.records
+        )
+
+    @pytest.mark.parametrize("blocked", [None, []])
+    @pytest.mark.parametrize(
+        "content", [None, _allow_json("mcp__mcp-workspace__github_search")]
+    )
+    def test_nothing_blocked_leaves_command_unchanged(
+        self,
+        mock_exec: MagicMock,
+        tmp_path: Path,
+        blocked: list[str] | None,
+        content: str | None,
+    ) -> None:
+        """Without blocked tools the command carries the settings as they are."""
+        if content is not None:
+            _write_settings(tmp_path, content)
+
+        self._run(tmp_path, blocked)
+
+        assert mock_exec.call_args[0][0] == build_copilot_command(
+            "hello",
+            "/usr/bin/copilot",
+            available_tools=(
+                ["mcp-workspace-github_search"] if content is not None else None
+            ),
+        )

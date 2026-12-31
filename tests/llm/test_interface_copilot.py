@@ -70,6 +70,7 @@ class TestPromptLlmCopilotRouting:
             logs_dir=None,
             branch_name=None,
             system_prompt=None,
+            blocked_tools=None,
         )
         assert result["text"] == "Copilot response"
         assert result["provider"] == "copilot"
@@ -97,6 +98,32 @@ class TestPromptLlmCopilotRouting:
         )
         assert len(events) == 2
         assert events[0]["type"] == "text_delta"
+
+
+class TestCopilotBlockedTools:
+    """Tests for blocked_tools routing to the copilot provider."""
+
+    @patch("mcp_coder.llm.providers.copilot.ask_copilot_cli")
+    def test_prompt_llm_passes_blocked_tools(self, mock_ask_copilot: MagicMock) -> None:
+        """A blocked_tools list reaches ask_copilot_cli unchanged."""
+        mock_ask_copilot.return_value = {
+            "text": "ok",
+            "session_id": "s",
+            "version": "1.0",
+            "timestamp": "2025-01-01",
+            "provider": "copilot",
+            "raw_response": {},
+        }
+        blocked = ["mcp__mcp-workspace__github_search"]
+
+        prompt_llm(
+            "Test question",
+            provider="copilot",
+            project_dir=PROJECT_DIR,
+            blocked_tools=blocked,
+        )
+
+        assert mock_ask_copilot.call_args.kwargs["blocked_tools"] == blocked
 
 
 class TestCopilotSystemPromptHandling:
