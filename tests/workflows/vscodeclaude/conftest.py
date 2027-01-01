@@ -12,6 +12,7 @@ from mcp_coder.workflows.vscodeclaude.assessment_layers import (
     IssueFacts,
     assess_issue_state,
 )
+from mcp_coder.workflows.vscodeclaude.macos_windows import clear_window_memory
 from mcp_coder.workflows.vscodeclaude.types import (
     Decision,
     DetectionSignals,
@@ -22,6 +23,7 @@ from mcp_coder.workflows.vscodeclaude.types import (
     SessionAssessment,
     Transition,
     VSCodeClaudeSession,
+    WindowCheck,
 )
 
 # Mock vscodeclaude config data for tests
@@ -81,6 +83,21 @@ def _no_user_extra_mcp_config(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
         "mcp_coder.workflows.vscodeclaude.session_setup.get_config_values",
         lambda keys: {(s, k): None for s, k, _ in keys},
+    )
+
+
+@pytest.fixture(autouse=True)
+def _no_window_memory() -> None:
+    """Start every test without remembered window answers."""
+    clear_window_memory()
+
+
+@pytest.fixture
+def queued_deletable(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Let the ``.to_be_deleted`` retry delete, whatever the platform can check."""
+    monkeypatch.setattr(
+        "mcp_coder.workflows.vscodeclaude.cleanup.queued_folder_deletable",
+        lambda workspace_file: True,
     )
 
 
@@ -160,6 +177,9 @@ def make_signals(
     window_count: int = 0,
     title_authoritative: bool = False,
     inactive_seconds: float | None = None,
+    setup_match: bool = False,
+    windows_uncheckable: bool = False,
+    window_check: WindowCheck | None = None,
 ) -> DetectionSignals:
     """Build DetectionSignals with everything off by default."""
     return DetectionSignals(
@@ -174,6 +194,9 @@ def make_signals(
         window_count=window_count,
         title_authoritative=title_authoritative,
         inactive_seconds=inactive_seconds,
+        setup_match=setup_match,
+        windows_uncheckable=windows_uncheckable,
+        window_check=window_check,
     )
 
 

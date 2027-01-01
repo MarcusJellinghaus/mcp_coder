@@ -21,6 +21,8 @@ from tests.workflows.vscodeclaude.test_cleanup import (
     _session,
 )
 
+pytestmark = pytest.mark.usefixtures("queued_deletable")
+
 _SAFE_DELETE = "mcp_coder.workflows.vscodeclaude.cleanup.safe_delete_folder"
 
 

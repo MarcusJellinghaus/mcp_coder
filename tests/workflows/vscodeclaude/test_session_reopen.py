@@ -144,6 +144,16 @@ def test_reopen_refusal(
     assert reopen_refusal(assessment, issue_number) == expected
 
 
+def test_reopen_refusal_unassigned_held_names_the_manual_removal() -> None:
+    """Where windows can't be checked the session is not removed automatically."""
+    assessment = _closed_session(is_unassigned=True, is_eligible=False)
+    held = replace(
+        assessment,
+        signals=replace(assessment.signals, windows_uncheckable=True),
+    )
+    assert reopen_refusal(held, 42) == "unassigned — remove folder (right-click)"
+
+
 @pytest.mark.parametrize(
     ("blockers", "expected"),
     [

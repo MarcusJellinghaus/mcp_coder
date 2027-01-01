@@ -17,6 +17,7 @@ from ...workflow_utils.issue_helpers import get_issue_status, lookup_branch_stat
 from ...workflow_utils.rate_limit import raise_if_rate_limited
 from .config import _get_configured_repos
 from .issues import status_requires_linked_branch
+from .macos_windows import Answer, remember
 from .session_launch import (
     launch_vscode,
     regenerate_session_files,
@@ -423,9 +424,14 @@ def restart_closed_sessions(
     try:
         for session in store["sessions"]:
             folder = session["folder"]
-            if _skip_non_restart(session, assessments.get(folder)):
+            assessment = assessments.get(folder)
+            if assessment is None or _skip_non_restart(session, assessment):
                 continue
-            results.append(_restart_session(session, run))
+            result = _restart_session(session, run)
+            # Only macOS asks VS Code before acting; don't ask again at once.
+            if result.session is None and assessment.signals.window_check is not None:
+                remember(folder, Answer.FAILED)
+            results.append(result)
     finally:
         for cache in run.branch_caches.values():
             cache.save()

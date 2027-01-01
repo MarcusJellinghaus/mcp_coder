@@ -528,6 +528,10 @@ _._fake_deny_bridge
 # @pytest.mark.usefixtures("fake_deny_bridge"); vulture cannot see that string.
 _.fake_deny_bridge
 
+# tests/workflows/vscodeclaude/conftest.py - fixture requested by name via
+# pytest.mark.usefixtures("queued_deletable"); vulture cannot see that string.
+_.queued_deletable
+
 # tests/langchain_doubles.py - _ScriptedChatModel implements the
 # BaseChatModel contract for create_react_agent; langchain calls these through
 # the framework (bind_tools during agent construction, _agenerate per turn,
@@ -644,6 +648,10 @@ _._trusted_body
 # tests/workflows/vscodeclaude/conftest.py - autouse fixture keeping the user's
 # [vscodeclaude] extra_mcp_config out of tests; injected by pytest.
 _._no_user_extra_mcp_config
+
+# tests/workflows/vscodeclaude/conftest.py - autouse fixture clearing the
+# remembered macOS window answers before each test; injected by pytest.
+_._no_window_memory
 
 # tests/workflows/vscodeclaude/test_repo_session.py - fixture registered via
 # @pytest.fixture(name="repo_folder") and injected by pytest.

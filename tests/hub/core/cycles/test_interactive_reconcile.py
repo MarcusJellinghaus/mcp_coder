@@ -26,6 +26,7 @@ from mcp_coder.hub.core.model import Fact, HubSnapshot, RepoName, RepoState
 from mcp_coder.hub.core.options import HubOptions
 from mcp_coder.hub.core.settings import Settings
 from mcp_coder.mcp_workspace_github import GitHubRateLimitError
+from mcp_coder.workflows.vscodeclaude.assessment import WindowAsker
 from mcp_coder.workflows.vscodeclaude.session_restart import RestartResult
 from mcp_coder.workflows.vscodeclaude.types import (
     LaunchCycleResult,
@@ -91,6 +92,7 @@ class Fakes:  # pylint: disable=too-many-instance-attributes
         self.start_ok = True
         self.raises: dict[str, Exception] = {}
         self.assess_calls: list[tuple[list[str], Locks]] = []
+        self.askers: list[Any] = []
         self.stamp_calls = 0
         self.audit_calls: list[list[str]] = []
         self.cleanup_calls: list[str] = []
@@ -106,6 +108,7 @@ class Fakes:  # pylint: disable=too-many-instance-attributes
         assert cache is not None
         first = not self.assess_calls
         self.assess_calls.append(([s["folder"] for s in sessions], _locks()))
+        self.askers.append(kwargs.get("window_asker"))
         source = self.batch if first else {**self.batch, **self.fresh}
         return {
             s["folder"]: source[s["folder"]] for s in sessions if s["folder"] in source
@@ -327,6 +330,20 @@ def test_one_batch_assessment_under_both_locks_then_stamping(fakes: Fakes) -> No
 
     assert fakes.assess_calls == [(["C:/w/a_1"], (True, True))]
     assert fakes.stamp_calls == 1
+
+
+def test_one_window_asker_for_the_operations_only(fakes: Fakes) -> None:
+    rows = []
+    for number in (1, 2):
+        fakes.add_session(number, SessionAction.DELETE)
+        rows.append(_row(number, SessionAction.DELETE))
+
+    fakes.cycle().run(_ctx(_snapshot(rows)))
+
+    batch, first, second = fakes.askers
+    assert batch is None
+    assert isinstance(first, WindowAsker)
+    assert first is second
 
 
 @pytest.mark.parametrize("stamped", [True, False])

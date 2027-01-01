@@ -56,6 +56,8 @@ def assess_liveness(signals: DetectionSignals) -> LivenessVerdict:
     Ordering is the contract:
 
     - A title match always wins (``TITLE``).
+    - A running setup process for the folder is next (``SETUP``), ahead of any
+      title miss: it proves the session is open where titles cannot.
     - Past launch grace with an authoritative title, a title miss is decisive:
       ``NO_ARTIFACTS`` when the folder is gone, ``NO_WINDOW`` when only VSCode's
       shared main process still references the folder (pid/cmdline), else
@@ -70,6 +72,8 @@ def assess_liveness(signals: DetectionSignals) -> LivenessVerdict:
     """
     if signals.title_match:
         return LivenessVerdict(active=True, rule=LivenessRule.TITLE)
+    if signals.setup_match:
+        return LivenessVerdict(active=True, rule=LivenessRule.SETUP)
     if signals.title_authoritative and not signals.within_grace:
         if not signals.folder_exists:
             return LivenessVerdict(active=False, rule=LivenessRule.NO_ARTIFACTS)
@@ -83,6 +87,21 @@ def assess_liveness(signals: DetectionSignals) -> LivenessVerdict:
     if not signals.folder_exists:
         return LivenessVerdict(active=False, rule=LivenessRule.NO_ARTIFACTS)
     return LivenessVerdict(active=False, rule=LivenessRule.NO_MATCH)
+
+
+def only_remembered_window(signals: DetectionSignals) -> bool:
+    """Whether a remembered "listed" answer is all that makes the session active.
+
+    Such a session may be force-deleted: the answer can be outdated, so the
+    delete asks VS Code anew.
+
+    Returns:
+        True for a remembered window without a setup process, stored PID or
+        command-line match.
+    """
+    return signals.window_remembered and not (
+        signals.setup_match or signals.pid_alive or signals.cmdline_match
+    )
 
 
 def assess_issue_state(issue_facts: IssueFacts) -> IssueState:
@@ -185,12 +204,26 @@ CONFIRMING_REASON = (
 )
 
 
+CANT_CHECK_REASON = "can't check for an open window"
+
+
+def _waited(transition: Transition) -> bool:
+    """Whether the session has been inactive long enough for the time guard.
+
+    Returns:
+        ``False`` while ``inactive_seconds`` is not stamped or below
+        :data:`INACTIVE_CONFIRM_SECONDS`.
+    """
+    seconds = transition.inactive_seconds
+    return seconds is not None and seconds >= INACTIVE_CONFIRM_SECONDS
+
+
 def guard_reason(
     verdict: LivenessVerdict,
     transition: Transition,
     action: SessionAction,
     *,
-    user_requested: bool = False,
+    skip_time_guard: bool = False,
 ) -> str | None:
     """Reason to hold back a DELETE/RESTART, or None if it may proceed.
 
@@ -200,19 +233,16 @@ def guard_reason(
       process may still hold the folder). Applies even to user requests.
     - Time guard: DELETE/RESTART only once the session has been inactive for
       at least :data:`INACTIVE_CONFIRM_SECONDS` (``transition.inactive_seconds``;
-      ``None`` = not stamped yet, held). ``user_requested`` skips this guard.
+      ``None`` = not stamped yet, held). ``skip_time_guard`` skips this guard.
 
     Returns:
         The SKIP reason, or ``None`` when the action may proceed.
     """
     if action == SessionAction.DELETE and verdict.rule == LivenessRule.NO_WINDOW:
         return NO_WINDOW_REASON
-    if user_requested:
+    if skip_time_guard or _waited(transition):
         return None
-    seconds = transition.inactive_seconds
-    if seconds is None or seconds < INACTIVE_CONFIRM_SECONDS:
-        return CONFIRMING_REASON
-    return None
+    return CONFIRMING_REASON
 
 
 def decide(
@@ -223,6 +253,8 @@ def decide(
     directory_empty: bool,
     *,
     user_requested: bool = False,
+    skip_time_guard: bool = False,
+    windows_uncheckable: bool = False,
 ) -> Decision:
     """Pure: the decision matrix of :func:`_decide_unguarded`, then the checks.
 
@@ -234,10 +266,14 @@ def decide(
     2. A RESTART for an issue without any ``status-*`` label and without an
        open native blocker becomes a SKIP with :data:`NO_STATUS_LABEL_REASON`,
        also with ``user_requested``. A DELETE is unchanged.
-    3. :func:`guard_reason` may hold it back as a SKIP: the ``NO_WINDOW``
+    3. With ``windows_uncheckable`` it becomes a SKIP with
+       :data:`CANT_CHECK_REASON`: a DELETE always, a RESTART unless
+       ``user_requested``. A natively blocked RESTART that has waited (or
+       skips the time guard) is left to the HOLD below.
+    4. :func:`guard_reason` may hold it back as a SKIP: the ``NO_WINDOW``
        override, or the time guard (inactive for less than
-       :data:`INACTIVE_CONFIRM_SECONDS`), which ``user_requested`` skips.
-    4. A RESTART that passes the guards becomes HOLD when the issue has an
+       :data:`INACTIVE_CONFIRM_SECONDS`), which ``skip_time_guard`` skips.
+    5. A RESTART that passes the guards becomes HOLD when the issue has an
        open native blocker: the session is kept but not restarted until the
        blocker closes.
 
@@ -268,8 +304,21 @@ def decide(
         return Decision(
             action=SessionAction.SKIP, reason=NO_STATUS_LABEL_REASON, destructive=False
         )
+    hold_wins = (
+        decision.action == SessionAction.RESTART
+        and issue_state.dependency_blocked
+        and (skip_time_guard or _waited(transition))
+    )
+    if (
+        windows_uncheckable
+        and not hold_wins
+        and (decision.action == SessionAction.DELETE or not user_requested)
+    ):
+        return Decision(
+            action=SessionAction.SKIP, reason=CANT_CHECK_REASON, destructive=False
+        )
     reason = guard_reason(
-        verdict, transition, decision.action, user_requested=user_requested
+        verdict, transition, decision.action, skip_time_guard=skip_time_guard
     )
     if reason is not None:
         return Decision(action=SessionAction.SKIP, reason=reason, destructive=False)
@@ -345,13 +394,15 @@ def _decide_unguarded(
 def decision_after_wait(assessment: SessionAssessment) -> Decision:
     """The decision once the 5-minute time guard has passed.
 
-    Unknown facts, the NO_WINDOW guard and HOLD still apply; only the time
-    guard is skipped. The hub's Session tooltip shows it during the wait,
-    where ``assessment.decision`` is a SKIP with ``CONFIRMING_REASON``.
+    Unknown facts, the NO_WINDOW guard, uncheckable windows and HOLD still
+    apply; only the time guard is skipped. ``user_requested`` stays unset, so
+    no automatic action is announced where it would be held. The hub's Session
+    tooltip shows it during the wait, where ``assessment.decision`` is a SKIP
+    with ``CONFIRMING_REASON``.
 
     Returns:
         A frozen :class:`Decision` from :func:`decide` with
-        ``user_requested=True``.
+        ``skip_time_guard=True``.
     """
     a = assessment
     return decide(
@@ -360,7 +411,8 @@ def decision_after_wait(assessment: SessionAssessment) -> Decision:
         a.transition,
         a.git_status,
         a.signals.directory_empty,
-        user_requested=True,
+        skip_time_guard=True,
+        windows_uncheckable=a.signals.windows_uncheckable,
     )
 
 
@@ -391,7 +443,8 @@ def assess_session(
     that EMBEDS the typed sub-results, so cleanup and status can never disagree
     on the same snapshot. ``dirty_reason`` is carried along for display only;
     the decision reads ``git_status``. ``signals.inactive_seconds`` feeds the
-    transition; ``user_requested`` skips the time guard in :func:`decide`.
+    transition; ``user_requested`` skips the time guard in :func:`decide` and
+    lets a RESTART through where windows can't be checked.
 
     Returns:
         A frozen :class:`SessionAssessment` embedding the verdict, issue-state,
@@ -407,6 +460,8 @@ def assess_session(
         git_status,
         directory_empty,
         user_requested=user_requested,
+        skip_time_guard=user_requested,
+        windows_uncheckable=signals.windows_uncheckable,
     )
     return SessionAssessment(
         folder=folder,

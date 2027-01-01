@@ -1,18 +1,22 @@
 """Detection snapshot + signal gathering for vscodeclaude session state.
 
 This module is the ``detect`` stage of the detect -> assess -> decide ->
-render/apply pipeline and is the **only** place that touches psutil/win32. It
-produces :class:`DetectionSignals`; everything downstream is pure.
+render/apply pipeline. It and :mod:`.macos_windows` are the only places that
+touch psutil/win32. It produces :class:`DetectionSignals`; everything
+downstream is pure.
 
 The whole point of :class:`DetectionSnapshot` is R4 (no age-skew): all three
-module caches (processes, window titles, PIDs) are populated in immediate
-succession so no signal ages relative to another. ``gather_signals`` then reads
-only the frozen snapshot + the session dict + ``Path`` existence + the stored
-PID, computing the raw signals plus ``directory_empty`` / ``within_grace`` /
+module caches (processes, window titles, PIDs) are populated, the folders of
+running setup processes and, on macOS, the open workspaces scanned, in
+immediate succession so no signal ages relative to another. ``gather_signals``
+then reads only the frozen snapshot + the session dict + ``Path`` existence +
+the stored PID, computing the raw signals plus ``directory_empty`` / ``within_grace`` /
 ``window_count`` / ``title_authoritative`` as plain values.
 """
 
 import logging
+import os
+import platform
 import re
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -21,7 +25,16 @@ from typing import Any
 
 import psutil
 
-from .types import DetectionSignals, VSCodeClaudeSession
+from .macos_windows import (
+    Answer,
+    OpenWorkspaces,
+    check_window,
+    forget,
+    recall,
+    scan_open_workspaces,
+)
+from .types import DetectionSignals, VSCodeClaudeSession, WindowCheck
+from .workspace import get_workspace_file_path
 
 # Optional Windows-only imports for window title detection
 try:
@@ -46,6 +59,9 @@ VSCODE_PROCESS_NAMES = {"code.exe", "code"}  # Windows / Linux+macOS
 # available, window enumeration succeeded, the session has a repo, and at
 # least one VSCode window was seen while Code.exe runs.
 LAUNCH_GRACE_SECONDS = 60.0
+
+# Module the session's startup script runs; its argument is the session folder.
+SETUP_MODULE = "mcp_coder.workflows.vscodeclaude.session_setup"
 
 
 def check_vscode_running(
@@ -292,6 +308,36 @@ def get_pid_create_time(pid: int) -> float | None:
         return None
 
 
+def _scan_setup_folders() -> frozenset[str]:
+    """Resolved folders that a running setup process was started for.
+
+    Processes are not filtered by name, because the interpreter's name varies.
+    The argument list stays unjoined so a folder with spaces stays one path.
+    Windows relies on window titles and returns nothing, also without pywin32.
+
+    Returns:
+        The ``realpath`` of each argument following :data:`SETUP_MODULE`.
+    """
+    if platform.system() == "Windows":
+        return frozenset()
+    folders: set[str] = set()
+    for proc in psutil.process_iter():
+        try:
+            argv = proc.cmdline()
+        except (
+            psutil.NoSuchProcess,
+            psutil.AccessDenied,
+            psutil.ZombieProcess,
+            OSError,
+        ):
+            continue
+        if SETUP_MODULE in argv:
+            index = argv.index(SETUP_MODULE) + 1
+            if index < len(argv):
+                folders.add(os.path.realpath(argv[index]))
+    return frozenset(folders)
+
+
 @dataclass(frozen=True)
 class DetectionSnapshot:
     """Immutable snapshot of all VSCode detection state at one instant.
@@ -305,14 +351,17 @@ class DetectionSnapshot:
     pids: frozenset[int]
     window_enum_ok: bool
     captured_at: datetime
+    setup_folders: frozenset[str] = frozenset()  # resolved paths
+    open_workspaces: OpenWorkspaces | None = None  # scanned on macOS only
 
 
 def capture_detection_snapshot() -> DetectionSnapshot:
     """Populate ALL THREE caches at one instant and freeze the result.
 
     Refreshes the process cache, then the window-title cache (which also
-    refreshes the PID cache), then reads the PID cache. Capturing them in
-    immediate succession is what guarantees R4 (no age-skew between signals).
+    refreshes the PID cache), then reads the PID cache, scans for setup
+    processes and, on macOS, for open workspaces. Capturing them in immediate
+    succession is what guarantees R4 (no age-skew between signals).
 
     Returns:
         A frozen :class:`DetectionSnapshot` over the just-refreshed caches.
@@ -326,6 +375,10 @@ def capture_detection_snapshot() -> DetectionSnapshot:
         pids=frozenset(pids),
         window_enum_ok=window_enum_ok,
         captured_at=datetime.now(UTC),
+        setup_folders=_scan_setup_folders(),
+        open_workspaces=(
+            scan_open_workspaces() if platform.system() == "Darwin" else None
+        ),
     )
 
 
@@ -374,12 +427,12 @@ def _title_binds(
         return False
 
     return any(
-        _title_matches(title, issue_number, repo)
+        title_matches(title, issue_number, repo)
         for _pid, title in snapshot.window_titles
     )
 
 
-def _title_matches(title: str, issue_number: int, repo: str) -> bool:
+def title_matches(title: str, issue_number: int, repo: str) -> bool:
     """Whether one window title shows ``[#N`` and the bounded repo name.
 
     ``[#N`` must not be followed by a digit and the repo name (the part after
@@ -418,7 +471,7 @@ def find_session_window(issue_number: int, repo: str) -> int | None:
             Always True to continue enumeration.
         """
         try:
-            if win32gui.IsWindowVisible(hwnd) and _title_matches(
+            if win32gui.IsWindowVisible(hwnd) and title_matches(
                 win32gui.GetWindowText(hwnd), issue_number, repo
             ):
                 hwnds.append(hwnd)
@@ -526,10 +579,51 @@ def launch_grace_end(session: VSCodeClaudeSession, now: datetime) -> datetime | 
     return now + timedelta(seconds=LAUNCH_GRACE_SECONDS - age)
 
 
+def windows_uncheckable(window_check: WindowCheck | None = None) -> bool:
+    """Whether open VSCode windows cannot be ruled out without win32gui.
+
+    A failed window enumeration does not count: it is a one-off, not a platform
+    without window detection. A "possibly open" macOS window does not count
+    either: VS Code is asked before anything is done to it.
+
+    Args:
+        window_check: The session's macOS check, None elsewhere.
+
+    Returns:
+        ``True`` without win32gui, unless the check says ``closed`` or
+        ``possibly_open``.
+    """
+    return not HAS_WIN32GUI and window_check in (None, "cant_tell")
+
+
+def queued_folder_deletable(workspace_file: Path) -> bool:
+    """Whether a folder queued in ``.to_be_deleted`` may be deleted now.
+
+    A queued folder may be open again, so the retry needs a window check.
+
+    Args:
+        workspace_file: The session's ``.code-workspace`` file.
+
+    Returns:
+        ``True`` with win32gui; on macOS only when the silent check says
+        ``closed``; ``False`` where windows can't be checked.
+    """
+    if HAS_WIN32GUI:
+        return True
+    if platform.system() != "Darwin":
+        return False
+    return check_window(scan_open_workspaces(), workspace_file) == "closed"
+
+
 def gather_signals(
     session: VSCodeClaudeSession, snapshot: DetectionSnapshot
 ) -> DetectionSignals:
     """Compute the raw signals for one session from the frozen snapshot.
+
+    ``window_check`` is set when the snapshot holds a macOS scan. A silent
+    ``closed`` drops the folder's window memory; otherwise a remembered
+    "listed" answer counts as a title match and a remembered "can't tell"
+    replaces the silent result.
 
     This is the IO/Windows boundary: it reads only the snapshot, the session
     dict, ``Path`` existence, and the stored PID. ``folder_exists`` and
@@ -563,6 +657,24 @@ def gather_signals(
     since = _age_since(session.get("inactive_since"), snapshot.captured_at)
     inactive_seconds = None if since == float("inf") else min(since, age_seconds)
 
+    window_check = (
+        None
+        if snapshot.open_workspaces is None
+        else check_window(
+            snapshot.open_workspaces,
+            get_workspace_file_path(str(folder_path.parent), folder_path.name),
+        )
+    )
+    window_remembered = False
+    if window_check == "closed":
+        forget(folder)
+    elif window_check is not None:
+        remembered = recall(folder)
+        if remembered is not None and remembered[0] == Answer.LISTED:
+            title_match = window_remembered = True
+        elif remembered is not None and remembered[0] == Answer.CANT_TELL:
+            window_check = "cant_tell"
+
     window_count = len(snapshot.window_titles)
     title_authoritative = bool(
         HAS_WIN32GUI
@@ -589,4 +701,8 @@ def gather_signals(
         window_count=window_count,
         title_authoritative=title_authoritative,
         inactive_seconds=inactive_seconds,
+        setup_match=os.path.realpath(folder) in snapshot.setup_folders,
+        windows_uncheckable=windows_uncheckable(window_check),
+        window_check=window_check,
+        window_remembered=window_remembered,
     )

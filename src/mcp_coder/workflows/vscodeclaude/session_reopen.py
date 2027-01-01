@@ -50,7 +50,9 @@ def reopen_refusal(
 ) -> str | None:
     """Why a closed session cannot be reopened, or None when it can.
 
-    Reads only ``verdict``, ``git_status`` and ``issue_state``. The
+    Reads only ``verdict``, ``git_status``, ``issue_state`` and
+    ``signals.windows_uncheckable`` (an unassigned session there is not removed
+    automatically, so the refusal names the manual removal). The
     ``decision`` is ignored on purpose: its time guard turns every DELETE /
     RESTART into a SKIP until the session has been inactive for
     ``INACTIVE_CONFIRM_SECONDS``, and a reopen must not wait. Staleness does not
@@ -83,6 +85,8 @@ def reopen_refusal(
             return f"status {state.stale_target} needs no session"
         return "status needs no session"
     if state.is_unassigned:
+        if assessment.signals.windows_uncheckable:
+            return "unassigned — remove folder (right-click)"
         return "unassigned — session will be removed"
     if state.is_blocked:
         return f"on hold: label {state.blocked_label}"

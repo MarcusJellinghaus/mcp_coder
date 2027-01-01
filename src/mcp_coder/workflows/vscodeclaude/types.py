@@ -31,6 +31,7 @@ class LivenessRule(StrEnum):
     """Which detection rule decided a session's liveness verdict."""
 
     TITLE = "title"
+    SETUP = "setup_process"
     PID = "pid"
     CMDLINE = "cmdline"
     NO_ARTIFACTS = "no_artifacts"
@@ -52,6 +53,10 @@ class SessionAction(StrEnum):
     )
 
 
+WindowCheck = Literal["closed", "possibly_open", "cant_tell"]
+"""Result of the silent macOS check for a session's VS Code window."""
+
+
 @dataclass(frozen=True)
 class DetectionSignals:
     """Immutable detection inputs captured at the IO/Windows boundary."""
@@ -68,6 +73,10 @@ class DetectionSignals:
     title_authoritative: bool  # a title miss is trusted (past grace only)
     # min(age since inactive_since, age_seconds); None without a usable stamp.
     inactive_seconds: float | None = None
+    setup_match: bool = False  # a setup process runs for this folder
+    windows_uncheckable: bool = False  # automatic DELETE / RESTART are held
+    window_check: WindowCheck | None = None  # macOS only; None elsewhere
+    window_remembered: bool = False  # title_match is a remembered "listed" answer
 
 
 @dataclass(frozen=True)
@@ -181,6 +190,10 @@ class SessionAssessment:
                 "window_count": self.signals.window_count,
                 "title_authoritative": self.signals.title_authoritative,
                 "inactive_seconds": self.signals.inactive_seconds,
+                "setup_match": self.signals.setup_match,
+                "windows_uncheckable": self.signals.windows_uncheckable,
+                "window_check": self.signals.window_check,
+                "window_remembered": self.signals.window_remembered,
             },
             "verdict": {
                 "active": self.verdict.active,

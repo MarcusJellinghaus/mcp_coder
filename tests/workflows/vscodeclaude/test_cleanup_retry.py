@@ -1,5 +1,7 @@
+import os
 import shutil
 from pathlib import Path
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -11,12 +13,29 @@ from mcp_coder.workflows.vscodeclaude.cleanup import (
     cleanup_stale_sessions,
     delete_session_folder,
 )
-from mcp_coder.workflows.vscodeclaude.types import LivenessRule, SessionAction
+from mcp_coder.workflows.vscodeclaude.detection import queued_folder_deletable
+from mcp_coder.workflows.vscodeclaude.helpers import (
+    TO_BE_DELETED_FILENAME,
+    load_to_be_deleted,
+)
+from mcp_coder.workflows.vscodeclaude.macos_windows import OpenWorkspaces
+from mcp_coder.workflows.vscodeclaude.sessions import load_sessions
+from mcp_coder.workflows.vscodeclaude.types import (
+    LivenessRule,
+    SessionAction,
+    WindowCheck,
+)
+from tests.workflows.vscodeclaude._detection_helpers import DETECTION, _force_windows
 from tests.workflows.vscodeclaude.test_cleanup import (
     _assessment,
     _patch_sessions_file,
     _session,
 )
+
+pytestmark = pytest.mark.usefixtures("queued_deletable")
+
+_SAFE_DELETE = "mcp_coder.workflows.vscodeclaude.cleanup.safe_delete_folder"
+_DELETABLE = "mcp_coder.workflows.vscodeclaude.cleanup.queued_folder_deletable"
 
 
 class TestSoftDeleteAndRetry:
@@ -543,3 +562,114 @@ class TestExcludeRepos:
 
         assert not folder.exists()
         assert load_to_be_deleted(str(tmp_path)) == set()
+
+
+class TestQueuedFolderNotDeletable:
+    """Where windows can't be checked, queued folders wait."""
+
+    @pytest.mark.parametrize("assessed", [True, False])
+    def test_retry_keeps_folder_queued(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, assessed: bool
+    ) -> None:
+        folder = tmp_path / "queued"
+        folder.mkdir()
+        (tmp_path / TO_BE_DELETED_FILENAME).write_text("queued\n")
+        _patch_sessions_file(monkeypatch, tmp_path / "sessions.json", [])
+        asked: list[Path] = []
+
+        def not_deletable(workspace_file: Path) -> bool:
+            asked.append(workspace_file)
+            return False
+
+        monkeypatch.setattr(_DELETABLE, not_deletable)
+        monkeypatch.setattr(_SAFE_DELETE, _rmtree_delete)
+        assessments = (
+            {str(folder): _assessment(folder, action=SessionAction.SKIP)}
+            if assessed
+            else {}
+        )
+
+        cleanup_stale_sessions(str(tmp_path), assessments)
+
+        assert asked == [tmp_path / "queued.code-workspace"]
+        assert folder.exists()
+        assert load_to_be_deleted(str(tmp_path)) == {"queued"}
+
+    def test_retry_still_drops_entry_of_gone_folder(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        (tmp_path / TO_BE_DELETED_FILENAME).write_text("gone\n")
+        _patch_sessions_file(monkeypatch, tmp_path / "sessions.json", [])
+        monkeypatch.setattr(_DELETABLE, lambda workspace_file: False)
+
+        cleanup_stale_sessions(str(tmp_path), {})
+
+        assert load_to_be_deleted(str(tmp_path)) == set()
+
+    def test_failed_delete_without_queueing(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        folder = tmp_path / "locked"
+        folder.mkdir()
+        session = _session(folder, issue_number=1)
+        sessions_file = tmp_path / "sessions.json"
+        _patch_sessions_file(monkeypatch, sessions_file, [session])
+        monkeypatch.setattr(_SAFE_DELETE, lambda path: DeletionResult(success=False))
+
+        result = delete_session_folder(
+            session, workspace_base=str(tmp_path), queue_on_failure=False
+        )
+
+        assert result is False
+        assert load_to_be_deleted(str(tmp_path)) == set()
+        assert str(folder) in [s["folder"] for s in load_sessions()["sessions"]]
+
+
+@pytest.mark.parametrize("has_win32gui", [True, False])
+def test_queued_folder_deletable_needs_win32gui(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, has_win32gui: bool
+) -> None:
+    _force_windows(monkeypatch, enabled=has_win32gui)
+    monkeypatch.setattr(f"{DETECTION}.platform.system", lambda: "Linux")
+    scan = MagicMock()
+    monkeypatch.setattr(f"{DETECTION}.scan_open_workspaces", scan)
+
+    assert queued_folder_deletable(tmp_path / "s.code-workspace") is has_win32gui
+    scan.assert_not_called()
+
+
+@pytest.mark.parametrize("assessed", [True, False])
+@pytest.mark.parametrize("check", ["closed", "possibly_open", "cant_tell"])
+def test_retry_on_macos_deletes_only_closed(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    check: WindowCheck,
+    assessed: bool,
+) -> None:
+    folder = tmp_path / "queued"
+    folder.mkdir()
+    (tmp_path / TO_BE_DELETED_FILENAME).write_text("queued\n")
+    _patch_sessions_file(monkeypatch, tmp_path / "sessions.json", [])
+    targets = (
+        frozenset({os.path.realpath(tmp_path / "queued.code-workspace").casefold()})
+        if check == "possibly_open"
+        else frozenset()
+    )
+    scan = OpenWorkspaces(targets, check != "cant_tell", None)
+    _force_windows(monkeypatch, enabled=False)
+    monkeypatch.setattr(f"{DETECTION}.platform.system", lambda: "Darwin")
+    monkeypatch.setattr(f"{DETECTION}.scan_open_workspaces", lambda: scan)
+    # The real check, in place of the module's ``queued_deletable`` stand-in.
+    monkeypatch.setattr(_DELETABLE, queued_folder_deletable)
+    monkeypatch.setattr(_SAFE_DELETE, _rmtree_delete)
+    assessments = (
+        {str(folder): _assessment(folder, action=SessionAction.SKIP)}
+        if assessed
+        else {}
+    )
+
+    cleanup_stale_sessions(str(tmp_path), assessments)
+
+    closed = check == "closed"
+    assert folder.exists() is not closed
+    assert load_to_be_deleted(str(tmp_path)) == (set() if closed else {"queued"})

@@ -1,14 +1,16 @@
 """Tests for the cache, enabled repos, skips and log level of run_launch_cycle."""
 
 import logging
+from dataclasses import replace
 from types import SimpleNamespace
 from typing import Any
-from unittest.mock import MagicMock
+from unittest.mock import ANY, MagicMock
 
 import pytest
 
 from mcp_coder.mcp_workspace_github import GitHubRateLimitError, IssueData
 from mcp_coder.utils.log_utils import OUTPUT
+from mcp_coder.workflows.vscodeclaude.assessment import WindowAsker
 from mcp_coder.workflows.vscodeclaude.cycle import run_launch_cycle
 from mcp_coder.workflows.vscodeclaude.session_restart import RestartResult
 from mcp_coder.workflows.vscodeclaude.types import (
@@ -18,6 +20,8 @@ from mcp_coder.workflows.vscodeclaude.types import (
     VSCodeClaudeConfig,
     VSCodeClaudeSession,
 )
+
+from .conftest import make_assessment
 
 _MOD = "mcp_coder.workflows.vscodeclaude.cycle"
 _CONFIG: VSCodeClaudeConfig = {"workspace_base": "/tmp", "max_sessions": 5}
@@ -130,7 +134,7 @@ class TestSuppliedCache:
         _run(supplied)
 
         launch_mocks.build_assessments.assert_called_once_with(
-            sessions, supplied, decision_log_level=logging.DEBUG
+            sessions, supplied, decision_log_level=logging.DEBUG, window_asker=ANY
         )
         passed = launch_mocks.build_assessments.call_args.args[1]
         assert passed is supplied
@@ -368,6 +372,36 @@ class TestSkipIssues:
         assert launch_kwargs["all_cached_issues"] == [issues[1], issues[2]]
 
 
+class TestWindowAsker:
+    """The cycle asks VS Code only for sessions it may act on."""
+
+    def test_may_act_excludes_disabled_repos_and_skipped_restarts(
+        self, launch_mocks: SimpleNamespace
+    ) -> None:
+        _run(
+            enabled_repos=["repo1"],
+            skip_issues=frozenset({("owner/repo1", 1)}),
+        )
+
+        asker = launch_mocks.build_assessments.call_args.kwargs["window_asker"]
+        assert isinstance(asker, WindowAsker)
+
+        def wants(session: VSCodeClaudeSession, action: SessionAction) -> bool:
+            assessment = make_assessment(session["folder"], action=action)
+            assessment = replace(
+                assessment,
+                signals=replace(assessment.signals, window_check="possibly_open"),
+            )
+            return asker.wants(session, assessment)
+
+        restart, delete = SessionAction.RESTART, SessionAction.DELETE
+        assert not wants(_session("C:/w/b", "owner/repo2", 2), delete)
+        assert not wants(_session("C:/w/b", "owner/repo2", 2), restart)
+        assert not wants(_session("C:/w/a", "Owner/Repo1", 1), restart)
+        assert wants(_session("C:/w/a", "owner/repo1", 1), delete)
+        assert wants(_session("C:/w/c", "owner/repo1", 3), restart)
+
+
 @pytest.mark.parametrize("log_level", [logging.DEBUG, OUTPUT])
 class TestLogLevel:
     """log_level sets one level for the decision and summary lines."""
@@ -447,7 +481,7 @@ class TestLogLevel:
         _run(cache, repo_names=["repo1"], log_level=log_level)
 
         launch_mocks.build_assessments.assert_called_once_with(
-            sessions, cache, decision_log_level=log_level
+            sessions, cache, decision_log_level=log_level, window_asker=ANY
         )
         cleanup_kwargs = launch_mocks.cleanup_stale_sessions.call_args.kwargs
         assert cleanup_kwargs["log_level"] == log_level

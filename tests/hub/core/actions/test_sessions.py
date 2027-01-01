@@ -21,6 +21,10 @@ from mcp_coder.hub.core.model import CellMap, RowView
 from mcp_coder.hub.core.options import HubOptions
 from mcp_coder.hub.core.settings import Settings
 from mcp_coder.mcp_workspace_github import IssueData
+from mcp_coder.workflows.vscodeclaude.macos_windows import (
+    clear_window_memory,
+    recall,
+)
 from mcp_coder.workflows.vscodeclaude.status import DIRTY_REASON_TEXT
 from mcp_coder.workflows.vscodeclaude.types import (
     DirtyReason,
@@ -28,6 +32,7 @@ from mcp_coder.workflows.vscodeclaude.types import (
     LivenessVerdict,
     SessionAssessment,
     VSCodeClaudeSession,
+    WindowCheck,
 )
 from tests.hub.builders import (
     make_registry,
@@ -80,9 +85,21 @@ def _ctx(issues: dict[tuple[str, int], IssueData] | None = None) -> ActionContex
     )
 
 
-def _assessment(folder: str, *, active: bool) -> SessionAssessment:
+def _assessment(
+    folder: str,
+    *,
+    active: bool,
+    windows_uncheckable: bool = False,
+    window_check: WindowCheck | None = None,
+) -> SessionAssessment:
+    assessment = make_assessment(folder)
     return dataclasses.replace(
-        make_assessment(folder),
+        assessment,
+        signals=dataclasses.replace(
+            assessment.signals,
+            windows_uncheckable=windows_uncheckable,
+            window_check=window_check,
+        ),
         verdict=LivenessVerdict(
             active=active, rule=LivenessRule.TITLE if active else LivenessRule.NO_MATCH
         ),
@@ -99,10 +116,15 @@ class _FakeG2:
         stored: list[VSCodeClaudeSession],
         active: bool = False,
         deleted: bool = True,
+        windows_uncheckable: bool = False,
+        window_check: WindowCheck | None = None,
     ) -> None:
+        self.window_check: WindowCheck | None = window_check
         self.stored = stored
         self.active = active
         self.deleted = deleted
+        self.windows_uncheckable = windows_uncheckable
+        self.queue_on_failure: list[bool] = []
         self.assessed: list[list[VSCodeClaudeSession]] = []
         self.assess_kwargs: list[dict[str, Any]] = []
         self.delete_calls: list[tuple[VSCodeClaudeSession, str]] = []
@@ -133,11 +155,23 @@ class _FakeG2:
         self.assessed.append(session_list)
         self.assess_kwargs.append(kwargs)
         return {
-            s["folder"]: _assessment(s["folder"], active=self.active)
+            s["folder"]: _assessment(
+                s["folder"],
+                active=self.active,
+                windows_uncheckable=self.windows_uncheckable,
+                window_check=self.window_check,
+            )
             for s in session_list
         }
 
-    def delete(self, session: VSCodeClaudeSession, workspace_base: str) -> bool:
+    def delete(
+        self,
+        session: VSCodeClaudeSession,
+        workspace_base: str,
+        *,
+        queue_on_failure: bool = True,
+    ) -> bool:
+        self.queue_on_failure.append(queue_on_failure)
         self.locks_in_delete.append((SESSIONS_LOCK.locked(), DETECTION_LOCK.locked()))
         self.delete_calls.append((session, workspace_base))
         return self.deleted
@@ -289,6 +323,67 @@ def test_run_locked_folder_is_not_ok_and_mentions_to_be_deleted(
     assert result.ok is False
     assert ".to_be_deleted" in result.message
     assert FOLDER in result.message
+
+
+def test_run_deletes_closed_session_where_windows_cannot_be_checked(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    session = make_session(1, folder=FOLDER)
+    g2 = _FakeG2(monkeypatch, stored=[session], windows_uncheckable=True)
+
+    result = DELETE_SESSION_FOLDER.run(_ctx(), _row(_cell()))
+
+    assert result.ok is True
+    assert g2.delete_calls == [(session, WORKSPACE_BASE)]
+    assert g2.queue_on_failure == [False]
+
+
+def test_run_failed_delete_is_not_queued_where_windows_cannot_be_checked(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    g2 = _FakeG2(
+        monkeypatch,
+        stored=[make_session(1, folder=FOLDER)],
+        deleted=False,
+        windows_uncheckable=True,
+    )
+
+    result = DELETE_SESSION_FOLDER.run(_ctx(), _row(_cell()))
+
+    assert result.ok is False
+    assert result.message == (
+        f"could not delete {FOLDER} — close what holds it, then Force-delete again"
+    )
+    assert g2.queue_on_failure == [False]
+
+
+def test_run_failed_delete_is_queued_where_windows_can_be_checked(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    g2 = _FakeG2(monkeypatch, stored=[make_session(1, folder=FOLDER)], deleted=False)
+
+    DELETE_SESSION_FOLDER.run(_ctx(), _row(_cell()))
+
+    assert g2.queue_on_failure == [True]
+
+
+@pytest.mark.parametrize("window_check", [None, "possibly_open"])
+def test_run_failed_delete_records_a_wait_only_with_a_window_check(
+    monkeypatch: pytest.MonkeyPatch, window_check: WindowCheck | None
+) -> None:
+    clear_window_memory()
+    _FakeG2(
+        monkeypatch,
+        stored=[make_session(1, folder=FOLDER)],
+        deleted=False,
+        window_check=window_check,
+    )
+
+    DELETE_SESSION_FOLDER.run(_ctx(), _row(_cell()))
+
+    entry = recall(FOLDER)
+    assert (entry is not None) is (window_check is not None)
+    clear_window_memory()
 
 
 def test_run_without_cell_is_not_ok(monkeypatch: pytest.MonkeyPatch) -> None:

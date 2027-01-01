@@ -204,6 +204,27 @@ def test_one_inactive_session() -> None:
 
 
 @pytest.mark.parametrize(
+    ("signals", "offered"),
+    [
+        ({}, True),
+        ({"setup_match": True}, False),
+        ({"pid_alive": True}, False),
+        ({"cmdline_match": True}, False),
+    ],
+    ids=["window only", "setup process", "pid", "cmdline"],
+)
+def test_force_delete_of_a_remembered_window(
+    signals: dict[str, Any], offered: bool
+) -> None:
+    part = _part()
+    remembered = replace(part.assessment.signals, window_remembered=True, **signals)
+    part = replace(part, assessment=replace(part.assessment, signals=remembered))
+    cell, _ = _run(_facts(part), _ctx(SessionAction.KEEP_ACTIVE))
+    assert cell.can_delete is offered
+    assert cell.open_mode == "show"
+
+
+@pytest.mark.parametrize(
     "parts",
     [
         (_part(), _part("C:/w/repo_1b")),
@@ -540,6 +561,32 @@ def test_lines_without_status_row_use_the_verdict() -> None:
         "Git: Clean",
         "VS Code: open",
     )
+
+
+@pytest.mark.parametrize(
+    ("signals", "git", "text", "suffix"),
+    [
+        ({"windows_uncheckable": True}, "Clean", "remove by hand", "remove by hand"),
+        (
+            {"windows_uncheckable": True, "window_check": "cant_tell"},
+            "Clean",
+            "deleting",
+            "to be deleted",
+        ),
+        ({"windows_uncheckable": True}, "Missing", "deleting", "to be deleted"),
+        ({}, "Clean", "deleting", "to be deleted"),
+    ],
+    ids=["can't check windows", "macOS can't tell", "folder gone", "checkable"],
+)
+def test_queued_folder_announces_only_a_delete_that_happens(
+    signals: dict[str, Any], git: str, text: str, suffix: str
+) -> None:
+    part = _part(active=False, tbd=True, git=git)
+    changed = replace(part.assessment.signals, **signals)
+    part = replace(part, assessment=replace(part.assessment, signals=changed))
+    cell, _ = _run(_facts(part), _ctx())
+    assert cell.text == text
+    assert cell.lines[0] == f"Folder: C:/w/repo_1 ({suffix})"
 
 
 def test_dirty_reason_reaches_the_cell_and_the_git_line() -> None:
