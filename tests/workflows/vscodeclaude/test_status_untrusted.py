@@ -1,86 +1,21 @@
-"""Status table marker and finder for launch rows with an untrusted body."""
+"""Finder for launch rows with an untrusted body."""
 
-from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
 
 from mcp_coder.mcp_workspace_github import BodyTrust, BodyTrustResult, IssueData
 from mcp_coder.workflows.vscodeclaude.issues import find_untrusted_launch_keys
-from mcp_coder.workflows.vscodeclaude.status import display_status_table
 from tests.github_factories import make_issue_data
-from tests.workflows.vscodeclaude.conftest import _build_assessment, make_session_at
+from tests.workflows.vscodeclaude.conftest import make_session_at
 
 _ISSUES = "mcp_coder.workflows.vscodeclaude.issues"
-_MARKER = "(untrusted body: review-only)"
 
 
 def _issue(number: int, status: str = "status-01:created") -> IssueData:
     return make_issue_data(
         number=number, labels=[status], assignees=["testuser"], url=""
     )
-
-
-def _row(output: str, number: int) -> str:
-    return next(line for line in output.splitlines() if f"#{number} " in line)
-
-
-class TestDisplayUntrustedMarker:
-    """display_status_table marks only "Create and start" rows."""
-
-    def test_create_and_start_row_marked(
-        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
-    ) -> None:
-        display_status_table(
-            sessions=[],
-            eligible_issues=[("owner/repo", _issue(1)), ("owner/repo", _issue(2))],
-            workspace_base=str(tmp_path),
-            assessments={},
-            untrusted_keys={("owner/repo", 1)},
-        )
-
-        out = capsys.readouterr().out
-        assert f"-> Create and start {_MARKER}" in _row(out, 1)
-        assert _MARKER not in _row(out, 2)
-
-    def test_needs_branch_and_awaiting_merge_rows_unmarked(
-        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
-    ) -> None:
-        display_status_table(
-            sessions=[],
-            eligible_issues=[
-                ("owner/repo", _issue(3, "status-04:plan-review")),
-                ("owner/repo", _issue(4, "status-10:pr-created")),
-            ],
-            workspace_base=str(tmp_path),
-            assessments={},
-            issues_without_branch={("owner/repo", 3)},
-            untrusted_keys={("owner/repo", 3), ("owner/repo", 4)},
-        )
-
-        out = capsys.readouterr().out
-        assert "-> Needs branch" in _row(out, 3)
-        assert "(awaiting merge)" in _row(out, 4)
-        assert _MARKER not in out
-
-    def test_session_row_unmarked(
-        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
-    ) -> None:
-        folder = tmp_path / "issue-42"
-        folder.mkdir()
-        session = make_session_at(str(folder), issue_number=42)
-
-        display_status_table(
-            sessions=[session],
-            eligible_issues=[("owner/repo", _issue(42))],
-            workspace_base=str(tmp_path),
-            assessments={session["folder"]: _build_assessment(session)},
-            untrusted_keys={("owner/repo", 42)},
-        )
-
-        out = capsys.readouterr().out
-        assert "#42" in out
-        assert _MARKER not in out
 
 
 @pytest.fixture

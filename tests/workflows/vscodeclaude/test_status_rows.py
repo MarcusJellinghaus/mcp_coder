@@ -33,7 +33,6 @@ def _rows(
     without_branch: set[tuple[str, int]] | None = None,
     untrusted: set[tuple[str, int]] | None = None,
     to_be_deleted: set[str] | None = None,
-    repo_filter: str | None = None,
 ) -> list[StatusRow]:
     return status_rows(
         sessions or [],
@@ -42,7 +41,6 @@ def _rows(
         without_branch or set(),
         untrusted or set(),
         to_be_deleted or set(),
-        repo_filter=repo_filter,
     )
 
 
@@ -149,7 +147,7 @@ class TestSessionRows:
     @pytest.mark.parametrize(
         ("decided", "text"),
         [
-            (SessionAction.DELETE, "-> Delete (with --cleanup)"),
+            (SessionAction.DELETE, "-> Delete"),
             (SessionAction.KEEP_ACTIVE, "(active)"),
         ],
     )
@@ -264,27 +262,3 @@ class TestNoSessionRows:
 
     def test_no_input_gives_no_rows(self) -> None:
         assert _rows() == []  # pylint: disable=use-implicit-booleaness-not-comparison
-
-
-class TestRepoFilter:
-    """``repo_filter`` matches the short repo name in both loops."""
-
-    def test_filter_applies_to_sessions_and_eligible_issues(self) -> None:
-        kept = make_session_at("/work/repo-1", issue_number=1)
-        dropped = make_session_at("/work/other-2", issue_number=2)
-        dropped["repo"] = "owner/other"
-
-        rows = _rows(
-            [kept, dropped],
-            {
-                "/work/repo-1": make_assessment("/work/repo-1"),
-                "/work/other-2": make_assessment("/work/other-2"),
-            },
-            [("owner/repo", _issue(3)), ("owner/other", _issue(4))],
-            repo_filter="repo",
-        )
-
-        assert [(row.repo_full_name, row.number) for row in rows] == [
-            ("owner/repo", 1),
-            ("owner/repo", 3),
-        ]
