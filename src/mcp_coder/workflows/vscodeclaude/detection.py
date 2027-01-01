@@ -1,15 +1,16 @@
 """Detection snapshot + signal gathering for vscodeclaude session state.
 
 This module is the ``detect`` stage of the detect -> assess -> decide ->
-render/apply pipeline and is the **only** place that touches psutil/win32. It
-produces :class:`DetectionSignals`; everything downstream is pure.
+render/apply pipeline. It and :mod:`.macos_windows` are the only places that
+touch psutil/win32. It produces :class:`DetectionSignals`; everything
+downstream is pure.
 
 The whole point of :class:`DetectionSnapshot` is R4 (no age-skew): all three
-module caches (processes, window titles, PIDs) are populated, and the folders of
-running setup processes scanned, in immediate succession so no signal ages
-relative to another. ``gather_signals`` then reads
-only the frozen snapshot + the session dict + ``Path`` existence + the stored
-PID, computing the raw signals plus ``directory_empty`` / ``within_grace`` /
+module caches (processes, window titles, PIDs) are populated, the folders of
+running setup processes and, on macOS, the open workspaces scanned, in
+immediate succession so no signal ages relative to another. ``gather_signals``
+then reads only the frozen snapshot + the session dict + ``Path`` existence +
+the stored PID, computing the raw signals plus ``directory_empty`` / ``within_grace`` /
 ``window_count`` / ``title_authoritative`` as plain values.
 """
 
@@ -24,7 +25,9 @@ from typing import Any
 
 import psutil
 
-from .types import DetectionSignals, VSCodeClaudeSession
+from .macos_windows import OpenWorkspaces, check_window, scan_open_workspaces
+from .types import DetectionSignals, VSCodeClaudeSession, WindowCheck
+from .workspace import get_workspace_file_path
 
 # Optional Windows-only imports for window title detection
 try:
@@ -342,15 +345,16 @@ class DetectionSnapshot:
     window_enum_ok: bool
     captured_at: datetime
     setup_folders: frozenset[str] = frozenset()  # resolved paths
+    open_workspaces: OpenWorkspaces | None = None  # scanned on macOS only
 
 
 def capture_detection_snapshot() -> DetectionSnapshot:
     """Populate ALL THREE caches at one instant and freeze the result.
 
     Refreshes the process cache, then the window-title cache (which also
-    refreshes the PID cache), then reads the PID cache and scans for setup
-    processes. Capturing them in immediate succession is what guarantees R4
-    (no age-skew between signals).
+    refreshes the PID cache), then reads the PID cache, scans for setup
+    processes and, on macOS, for open workspaces. Capturing them in immediate
+    succession is what guarantees R4 (no age-skew between signals).
 
     Returns:
         A frozen :class:`DetectionSnapshot` over the just-refreshed caches.
@@ -365,6 +369,9 @@ def capture_detection_snapshot() -> DetectionSnapshot:
         window_enum_ok=window_enum_ok,
         captured_at=datetime.now(UTC),
         setup_folders=_scan_setup_folders(),
+        open_workspaces=(
+            scan_open_workspaces() if platform.system() == "Darwin" else None
+        ),
     )
 
 
@@ -565,16 +572,19 @@ def launch_grace_end(session: VSCodeClaudeSession, now: datetime) -> datetime | 
     return now + timedelta(seconds=LAUNCH_GRACE_SECONDS - age)
 
 
-def windows_uncheckable() -> bool:
-    """Whether open VSCode windows cannot be checked (no win32gui).
+def windows_uncheckable(window_check: WindowCheck | None = None) -> bool:
+    """Whether open VSCode windows cannot be ruled out without win32gui.
 
     A failed window enumeration does not count: it is a one-off, not a platform
     without window detection.
 
+    Args:
+        window_check: The session's silent macOS check, None elsewhere.
+
     Returns:
-        ``True`` without win32gui.
+        ``True`` without win32gui, unless the silent check says ``closed``.
     """
-    return not HAS_WIN32GUI
+    return not HAS_WIN32GUI and window_check != "closed"
 
 
 def queued_folder_deletable(workspace_file: Path) -> bool:
@@ -586,16 +596,22 @@ def queued_folder_deletable(workspace_file: Path) -> bool:
         workspace_file: The session's ``.code-workspace`` file.
 
     Returns:
-        ``True`` with win32gui; ``False`` where windows can't be checked.
+        ``True`` with win32gui; on macOS only when the silent check says
+        ``closed``; ``False`` where windows can't be checked.
     """
-    del workspace_file  # window titles are matched per session, not per file
-    return HAS_WIN32GUI
+    if HAS_WIN32GUI:
+        return True
+    if platform.system() != "Darwin":
+        return False
+    return check_window(scan_open_workspaces(), workspace_file) == "closed"
 
 
 def gather_signals(
     session: VSCodeClaudeSession, snapshot: DetectionSnapshot
 ) -> DetectionSignals:
     """Compute the raw signals for one session from the frozen snapshot.
+
+    ``window_check`` is set when the snapshot holds a macOS scan.
 
     This is the IO/Windows boundary: it reads only the snapshot, the session
     dict, ``Path`` existence, and the stored PID. ``folder_exists`` and
@@ -629,6 +645,15 @@ def gather_signals(
     since = _age_since(session.get("inactive_since"), snapshot.captured_at)
     inactive_seconds = None if since == float("inf") else min(since, age_seconds)
 
+    window_check = (
+        None
+        if snapshot.open_workspaces is None
+        else check_window(
+            snapshot.open_workspaces,
+            get_workspace_file_path(str(folder_path.parent), folder_path.name),
+        )
+    )
+
     window_count = len(snapshot.window_titles)
     title_authoritative = bool(
         HAS_WIN32GUI
@@ -656,5 +681,6 @@ def gather_signals(
         title_authoritative=title_authoritative,
         inactive_seconds=inactive_seconds,
         setup_match=os.path.realpath(folder) in snapshot.setup_folders,
-        windows_uncheckable=windows_uncheckable(),
+        windows_uncheckable=windows_uncheckable(window_check),
+        window_check=window_check,
     )

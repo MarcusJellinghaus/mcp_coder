@@ -5,6 +5,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from mcp_coder.workflows.vscodeclaude.detection import DetectionSnapshot
+from mcp_coder.workflows.vscodeclaude.macos_windows import OpenWorkspaces
 from mcp_coder.workflows.vscodeclaude.types import VSCodeClaudeSession
 
 DETECTION = "mcp_coder.workflows.vscodeclaude.detection"
@@ -44,6 +45,7 @@ def _snapshot(
     pids: frozenset[int] = frozenset(),
     window_enum_ok: bool = True,
     captured_at: datetime | None = None,
+    open_workspaces: OpenWorkspaces | None = None,
 ) -> DetectionSnapshot:
     """Build a DetectionSnapshot with empty defaults."""
     return DetectionSnapshot(
@@ -52,6 +54,7 @@ def _snapshot(
         pids=pids,
         window_enum_ok=window_enum_ok,
         captured_at=captured_at or datetime.now(UTC),
+        open_workspaces=open_workspaces,
     )
 
 

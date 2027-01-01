@@ -22,6 +22,7 @@ from mcp_coder.workflows.vscodeclaude.types import (
     SessionAssessment,
     Transition,
     VSCodeClaudeSession,
+    WindowCheck,
 )
 
 # Mock vscodeclaude config data for tests
@@ -171,6 +172,7 @@ def make_signals(
     inactive_seconds: float | None = None,
     setup_match: bool = False,
     windows_uncheckable: bool = False,
+    window_check: WindowCheck | None = None,
 ) -> DetectionSignals:
     """Build DetectionSignals with everything off by default."""
     return DetectionSignals(
@@ -187,6 +189,7 @@ def make_signals(
         inactive_seconds=inactive_seconds,
         setup_match=setup_match,
         windows_uncheckable=windows_uncheckable,
+        window_check=window_check,
     )
 
 

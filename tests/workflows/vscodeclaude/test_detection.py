@@ -19,7 +19,10 @@ from unittest.mock import MagicMock
 import psutil
 import pytest
 
-from mcp_coder.workflows.vscodeclaude.assessment_layers import assess_liveness
+from mcp_coder.workflows.vscodeclaude.assessment_layers import (
+    assess_liveness,
+    assess_session,
+)
 from mcp_coder.workflows.vscodeclaude.detection import (
     SETUP_MODULE,
     _scan_setup_folders,
@@ -27,7 +30,13 @@ from mcp_coder.workflows.vscodeclaude.detection import (
     clear_vscode_window_cache,
     gather_signals,
 )
-from mcp_coder.workflows.vscodeclaude.types import LivenessRule, LivenessVerdict
+from mcp_coder.workflows.vscodeclaude.macos_windows import OpenWorkspaces
+from mcp_coder.workflows.vscodeclaude.types import (
+    LivenessRule,
+    LivenessVerdict,
+    SessionAction,
+    WindowCheck,
+)
 from tests.workflows.vscodeclaude._detection_helpers import (
     DETECTION,
     _force_windows,
@@ -35,6 +44,7 @@ from tests.workflows.vscodeclaude._detection_helpers import (
     _snapshot,
     _stub_pid_alive,
 )
+from tests.workflows.vscodeclaude.conftest import make_issue_facts
 
 
 class TestGatherSignalsToVerdict:
@@ -143,6 +153,102 @@ class TestGatherSignalsWindowsUncheckable:
         assert signals.windows_uncheckable is expected
 
 
+def _scan_for(check: WindowCheck, folder: Path) -> OpenWorkspaces:
+    """A scan for which the silent check of ``folder`` answers ``check``."""
+    workspace_file = folder.parent / f"{folder.name}.code-workspace"
+    targets = (
+        frozenset({os.path.realpath(workspace_file).casefold()})
+        if check == "possibly_open"
+        else frozenset()
+    )
+    return OpenWorkspaces(targets, check != "cant_tell", None)
+
+
+class TestGatherSignalsMacOSWindowCheck:
+    """The silent macOS check decides whether DELETE / RESTART are held."""
+
+    @pytest.mark.parametrize(
+        ("check", "uncheckable"),
+        [("closed", False), ("possibly_open", True), ("cant_tell", True)],
+    )
+    def test_window_check_sets_signals(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        check: WindowCheck,
+        uncheckable: bool,
+    ) -> None:
+        folder = tmp_path / "work"
+        folder.mkdir()
+        _force_windows(monkeypatch, enabled=False)
+        _stub_pid_alive(monkeypatch, False)
+
+        signals = gather_signals(
+            _session(str(folder)),
+            _snapshot(open_workspaces=_scan_for(check, folder)),
+        )
+
+        assert signals.window_check == check
+        assert signals.windows_uncheckable is uncheckable
+
+    def test_no_scan_leaves_window_check_unset(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        _force_windows(monkeypatch, enabled=False)
+        _stub_pid_alive(monkeypatch, False)
+
+        signals = gather_signals(_session(str(tmp_path)), _snapshot())
+
+        assert signals.window_check is None
+        assert signals.windows_uncheckable is True
+
+    @pytest.mark.parametrize(
+        ("stale", "action"),
+        [(True, SessionAction.DELETE), (False, SessionAction.RESTART)],
+        ids=["delete", "restart"],
+    )
+    @pytest.mark.parametrize(
+        ("check", "inactive", "acts"),
+        [
+            ("closed", timedelta(minutes=6), True),
+            ("closed", timedelta(minutes=1), False),
+            ("possibly_open", timedelta(minutes=6), False),
+            ("cant_tell", timedelta(minutes=6), False),
+        ],
+        ids=["closed", "closed too recent", "possibly open", "can't tell"],
+    )
+    def test_action_follows_window_check(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        stale: bool,
+        action: SessionAction,
+        check: WindowCheck,
+        inactive: timedelta,
+        acts: bool,
+    ) -> None:
+        folder = tmp_path / "work"
+        folder.mkdir()
+        _force_windows(monkeypatch, enabled=False)
+        _stub_pid_alive(monkeypatch, False)
+        session = _session(str(folder))
+        session["inactive_since"] = (datetime.now(UTC) - inactive).isoformat()
+
+        assessment = assess_session(
+            folder=str(folder),
+            signals=gather_signals(
+                session, _snapshot(open_workspaces=_scan_for(check, folder))
+            ),
+            issue_facts=make_issue_facts(is_stale=stale),
+            git_status="Clean",
+            directory_empty=False,
+            prior_last_active=None,
+        )
+
+        expected = action if acts else SessionAction.SKIP
+        assert assessment.decision.action == expected
+
+
 class TestGatherSignalsIndependence:
     """R6: folder_exists and pid_alive are gathered independently."""
 
@@ -226,6 +332,34 @@ class TestGatherSignalsDirectoryEmpty:
 
 class TestCaptureDetectionSnapshot:
     """capture_detection_snapshot refreshes all three caches once and freezes."""
+
+    @pytest.fixture(autouse=True)
+    def scan(self, monkeypatch: pytest.MonkeyPatch) -> MagicMock:
+        """Keep the real open-files scan out of every capture."""
+        scan = MagicMock(return_value=OpenWorkspaces(frozenset(), True, None))
+        monkeypatch.setattr(f"{DETECTION}.scan_open_workspaces", scan)
+        return scan
+
+    @pytest.mark.parametrize(
+        ("system", "scans"), [("Darwin", 1), ("Linux", 0), ("Windows", 0)]
+    )
+    def test_scans_open_workspaces_on_macos_only(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        scan: MagicMock,
+        system: str,
+        scans: int,
+    ) -> None:
+        _force_windows(monkeypatch, enabled=False)
+        monkeypatch.setattr(f"{DETECTION}.platform.system", lambda: system)
+        monkeypatch.setattr(f"{DETECTION}._get_vscode_processes", lambda **_: [])
+        monkeypatch.setattr(f"{DETECTION}._get_vscode_pids", set)
+        monkeypatch.setattr(f"{DETECTION}._scan_setup_folders", frozenset)
+
+        snapshot = capture_detection_snapshot()
+
+        assert scan.call_count == scans
+        assert snapshot.open_workspaces == (scan.return_value if scans else None)
 
     def test_refreshes_each_cache_once_and_freezes(
         self, monkeypatch: pytest.MonkeyPatch

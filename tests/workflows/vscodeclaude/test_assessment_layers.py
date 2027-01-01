@@ -147,7 +147,7 @@ class TestAssessLiveness:
         self,
         authoritative: bool,
         within_grace: bool,
-        signals: dict[str, bool],
+        signals: dict[str, Any],
         expected: tuple[bool, LivenessRule],
     ) -> None:
         """Past grace an authoritative title miss is decisive; else fallback."""

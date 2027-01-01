@@ -158,7 +158,7 @@ def _log_assessment(
         "assess #%s signals: folder_exists=%s title=%s cmdline=%s pid_alive=%s "
         "found_pid=%s age=%.0fs within_grace=%s directory_empty=%s "
         "window_count=%s title_authoritative=%s setup_match=%s "
-        "windows_uncheckable=%s",
+        "windows_uncheckable=%s window_check=%s",
         session["issue_number"],
         signals.folder_exists,
         signals.title_match,
@@ -172,6 +172,7 @@ def _log_assessment(
         signals.title_authoritative,
         signals.setup_match,
         signals.windows_uncheckable,
+        signals.window_check,
     )
     if assessment.transition.flipped_to_inactive:
         logger.log(
@@ -206,7 +207,9 @@ def stamp_inactive_since(
     ``inactive_since`` drives the restart/delete time guard: an active session
     loses the stamp; an inactive one outside launch grace gets it once (an
     existing stamp is kept, so the inactive time keeps growing); an inactive
-    one within grace is left unstamped.
+    one within grace is left unstamped. An inactive one whose window check is
+    "can't tell" is left untouched, so time in which its window may be open
+    does not count as inactive.
 
     Args:
         assessments: Folder -> assessment map from :func:`build_assessments`.
@@ -225,6 +228,8 @@ def stamp_inactive_since(
         if assessment is None or _in_exclude(session["folder"], exclude):
             continue
         active = assessment.verdict.active
+        if not active and assessment.signals.window_check == "cant_tell":
+            continue
         rule = assessment.verdict.rule.value
         if (
             session.get("last_active") != active

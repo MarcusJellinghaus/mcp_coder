@@ -18,7 +18,7 @@ from mcp_coder.workflows.vscodeclaude.assessment import (
     stamp_inactive_since,
 )
 from mcp_coder.workflows.vscodeclaude.assessment_layers import assess_session
-from mcp_coder.workflows.vscodeclaude.types import SessionAssessment
+from mcp_coder.workflows.vscodeclaude.types import SessionAssessment, WindowCheck
 from tests.workflows.vscodeclaude.conftest import (
     make_issue_facts,
     make_session_at,
@@ -32,13 +32,20 @@ _OLD_STAMP = "2026-01-01T00:00:00+00:00"
 
 
 def _assess(
-    folder: str, *, active: bool, within_grace: bool = False
+    folder: str,
+    *,
+    active: bool,
+    within_grace: bool = False,
+    window_check: WindowCheck | None = None,
 ) -> SessionAssessment:
     """Assess one session as active (title match) or inactive (no match)."""
     return assess_session(
         folder=folder,
         signals=make_signals(
-            folder_exists=True, title_match=active, within_grace=within_grace
+            folder_exists=True,
+            title_match=active,
+            within_grace=within_grace,
+            window_check=window_check,
         ),
         issue_facts=make_issue_facts(),
         git_status="Clean",
@@ -211,6 +218,57 @@ class TestStampInactiveSince:
         assert "inactive_since" not in session
         assert session["last_active"] is None
         mock_save.assert_not_called()
+
+
+class TestStampWindowCheck:
+    """A "can't tell" window check freezes the stamps of a closed session."""
+
+    @pytest.mark.parametrize("stamp", [None, _OLD_STAMP])
+    @patch(_SAVE)
+    @patch(_LOAD)
+    def test_closed_cant_tell_leaves_session_unchanged(
+        self, mock_load: Mock, mock_save: Mock, stamp: str | None
+    ) -> None:
+        session = make_session_at("C:/work/a", 1)
+        session["last_active"] = True
+        if stamp is not None:
+            session["inactive_since"] = stamp
+        before = dict(session)
+        mock_load.return_value = {"sessions": [session], "last_updated": ""}
+
+        assert not stamp_inactive_since(
+            {"C:/work/a": _assess("C:/work/a", active=False, window_check="cant_tell")}
+        )
+        assert session == before
+        mock_save.assert_not_called()
+
+    @patch(_SAVE)
+    @patch(_LOAD)
+    def test_active_cant_tell_clears_stamp(
+        self, mock_load: Mock, mock_save: Mock
+    ) -> None:
+        session = make_session_at("C:/work/a", 1)
+        session["inactive_since"] = _OLD_STAMP
+        mock_load.return_value = {"sessions": [session], "last_updated": ""}
+
+        assert stamp_inactive_since(
+            {"C:/work/a": _assess("C:/work/a", active=True, window_check="cant_tell")}
+        )
+        assert "inactive_since" not in session
+
+    @pytest.mark.parametrize("window_check", [None, "closed", "possibly_open"])
+    @patch(_SAVE)
+    @patch(_LOAD)
+    def test_other_results_still_stamp(
+        self, mock_load: Mock, mock_save: Mock, window_check: WindowCheck | None
+    ) -> None:
+        session = make_session_at("C:/work/a", 1)
+        mock_load.return_value = {"sessions": [session], "last_updated": ""}
+
+        assert stamp_inactive_since(
+            {"C:/work/a": _assess("C:/work/a", active=False, window_check=window_check)}
+        )
+        assert "inactive_since" in session
 
 
 class TestOccupiedCount:

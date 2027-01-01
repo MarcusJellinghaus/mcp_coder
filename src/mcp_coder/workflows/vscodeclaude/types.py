@@ -53,6 +53,10 @@ class SessionAction(StrEnum):
     )
 
 
+WindowCheck = Literal["closed", "possibly_open", "cant_tell"]
+"""Result of the silent macOS check for a session's VS Code window."""
+
+
 @dataclass(frozen=True)
 class DetectionSignals:
     """Immutable detection inputs captured at the IO/Windows boundary."""
@@ -71,6 +75,7 @@ class DetectionSignals:
     inactive_seconds: float | None = None
     setup_match: bool = False  # a setup process runs for this folder
     windows_uncheckable: bool = False  # automatic DELETE / RESTART are held
+    window_check: WindowCheck | None = None  # macOS only; None elsewhere
 
 
 @dataclass(frozen=True)
@@ -121,10 +126,6 @@ class Decision:
 
 DirtyReason = Literal["uncommitted", "unpushed", "stash"]
 """Why a folder is Dirty: the first of these found, in this order."""
-
-
-WindowCheck = Literal["closed", "possibly_open", "cant_tell"]
-"""Result of the silent macOS check for a session's VS Code window."""
 
 
 @dataclass(frozen=True)
@@ -190,6 +191,7 @@ class SessionAssessment:
                 "inactive_seconds": self.signals.inactive_seconds,
                 "setup_match": self.signals.setup_match,
                 "windows_uncheckable": self.signals.windows_uncheckable,
+                "window_check": self.signals.window_check,
             },
             "verdict": {
                 "active": self.verdict.active,
