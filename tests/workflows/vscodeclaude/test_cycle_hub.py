@@ -106,7 +106,6 @@ def _run(
     return run_launch_cycle(
         names,
         {"workspace_base": _CONFIG["workspace_base"], "max_sessions": max_sessions},
-        cleanup=True,
         cached_issues_by_repo=_full_cache() if cache is None else cache,
         enabled_repos=names if enabled_repos is None else enabled_repos,
         log_level=log_level,

@@ -109,7 +109,6 @@ class TestBuildOnceInvariant:
         run_launch_cycle(
             ["myrepo"],
             {"workspace_base": str(tmp_path), "max_sessions": 5},
-            cleanup=False,
             cached_issues_by_repo={},
             enabled_repos=[],
             log_level=logging.DEBUG,

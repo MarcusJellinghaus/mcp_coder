@@ -286,7 +286,7 @@ class StatusRow(NamedTuple):
 
 # Kinds of launch-cycle outcomes recorded into a caller-owned sink.
 LaunchOutcomeKind = Literal[
-    "started", "restarted", "deleted", "would_delete", "removed_missing", "skipped"
+    "started", "restarted", "deleted", "removed_missing", "skipped"
 ]
 
 

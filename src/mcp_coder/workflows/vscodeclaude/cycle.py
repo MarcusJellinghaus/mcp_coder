@@ -76,7 +76,6 @@ def run_launch_cycle(
     repo_names: list[str],
     vscodeclaude_config: VSCodeClaudeConfig,
     *,
-    cleanup: bool,
     cached_issues_by_repo: dict[str, dict[int, IssueData]],
     enabled_repos: list[str],
     log_level: int,
@@ -93,8 +92,6 @@ def run_launch_cycle(
         repo_names: Configured repository names.
         vscodeclaude_config: VSCodeClaude config; ``max_sessions`` is the
             session capacity.
-        cleanup: Delete stale folders (otherwise a dry run lists them).
-            The records of missing folders are removed either way.
         cached_issues_by_repo: Issue cache owned by the caller. Issues missing
             from it are not fetched (their facts are unknown), a repo missing
             from it is skipped at DEBUG, and an empty cache skips the launch
@@ -156,16 +153,12 @@ def run_launch_cycle(
     }
 
     # Step 1: Handle cleanup (BEFORE restart)
-    # - Always runs: a dry run (dry_run=True) lists stale folders and removes
-    #   the records of missing folders; dry_run=False also deletes stale folders
-    # - This ensures users always see what's cleanable
     # Folders the queued-delete retry deleted already have their ``deleted``
     # outcome; HOLD and restart must not record a second one.
     deleted_by_retry: set[str] = set()
     cleanup_result = cleanup_stale_sessions(
         workspace_base=vscodeclaude_config["workspace_base"],
         assessments=assessments,
-        dry_run=not cleanup,
         exclude_repos=exclude,
         log_level=log_level,
         outcomes=outcomes,
@@ -222,9 +215,8 @@ def run_launch_cycle(
     # set (captured before cleanup/restart removed any), so the audit trail
     # still records the destructive deletes that cleanup persisted out of the
     # store. The audit gets a run block only when this run acted or a stamp
-    # changed (a dry run deletes no folders, but removes the records of missing
-    # ones). Restarted folders are not stamped:
-    # their assessment predates the restart, which cleared the stamp.
+    # changed. Restarted folders are not stamped: their assessment predates the
+    # restart, which cleared the stamp.
     acted = bool(cleanup_result["deleted"]) or bool(deleted_by_retry) or bool(restarted)
     apply_assessments(
         assessments,

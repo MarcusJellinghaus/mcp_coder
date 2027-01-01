@@ -104,12 +104,11 @@ def _run(
     outcomes: list[LaunchOutcome] | None = None,
     max_sessions: int = 5,
     *,
-    cleanup: bool = True,
+    workspace_base: str = "/tmp",
 ) -> Any:
     return run_launch_cycle(
         ["repo1"],
-        {"workspace_base": "/tmp", "max_sessions": max_sessions},
-        cleanup=cleanup,
+        {"workspace_base": workspace_base, "max_sessions": max_sessions},
         cached_issues_by_repo={_REPO: {9: MagicMock()}},
         enabled_repos=["repo1"],
         log_level=logging.DEBUG,
@@ -169,9 +168,10 @@ class TestAuditOnChange:
         cycle: SimpleNamespace,
         audit_file: Path,
         monkeypatch: pytest.MonkeyPatch,
+        tmp_path: Path,
     ) -> None:
-        """Without --cleanup, removing an orphan still counts as acting."""
-        folder = "C:/w/gone"
+        """Removing an orphan record counts as acting."""
+        folder = str(tmp_path / "gone")
         cycle.store["sessions"] = [_session(folder, 1, active=False)]
         cycle.assessments = {
             folder: make_assessment(folder, action=SessionAction.REMOVE_MISSING)
@@ -189,7 +189,8 @@ class TestAuditOnChange:
             f"{_CYCLE}.cleanup_stale_sessions", cleanup_module.cleanup_stale_sessions
         )
 
-        _run(cleanup=False)
+        # The real cleanup scans and deletes inside the workspace base.
+        _run(workspace_base=str(tmp_path))
 
         assert cycle.store["sessions"] == []
         assert len(_runs(audit_file)) == 1

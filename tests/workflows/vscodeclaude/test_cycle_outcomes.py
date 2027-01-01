@@ -107,7 +107,6 @@ def _run(
     return run_launch_cycle(
         ["repo1", "repo2"],
         _CONFIG,
-        cleanup=True,
         cached_issues_by_repo={
             "owner/repo1": {1: MagicMock()},
             "owner/repo2": {2: MagicMock()},
@@ -260,13 +259,11 @@ class TestRateLimit:
             (o.repo, o.issue, o.kind) for o in outcomes
         ]
 
-    @pytest.mark.parametrize("cleanup", [True, False])
     def test_orphan_removed_after_assessment_rate_limit(
         self,
         launch_mocks: SimpleNamespace,
         monkeypatch: pytest.MonkeyPatch,
         tmp_path: Path,
-        cleanup: bool,
     ) -> None:
         """Cleanup is disk-only: an orphan goes even when the assessment is limited."""
         folder = str(tmp_path / "gone")
@@ -295,7 +292,6 @@ class TestRateLimit:
             run_launch_cycle(
                 ["repo1"],
                 {"workspace_base": str(tmp_path), "max_sessions": 5},
-                cleanup=cleanup,
                 cached_issues_by_repo={},
                 enabled_repos=["repo1"],
                 log_level=logging.DEBUG,

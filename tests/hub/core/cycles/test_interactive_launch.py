@@ -247,7 +247,6 @@ def test_launch_parameters_with_every_enabled_repo_delivered() -> None:
     (args, kwargs) = launch.calls[0]
     assert args == (["a", "b", "c"], CONFIG)
     assert kwargs["enabled_repos"] == ["a", "b"]
-    assert kwargs["cleanup"] is True
     assert kwargs["log_level"] == logging.DEBUG
 
 

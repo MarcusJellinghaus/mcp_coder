@@ -37,7 +37,7 @@ def _capture(caplog: pytest.LogCaptureFixture) -> pytest.LogCaptureFixture:
 
 @pytest.mark.parametrize(
     "kind",
-    ["started", "restarted", "deleted", "would_delete", "removed_missing", "skipped"],
+    ["started", "restarted", "deleted", "removed_missing", "skipped"],
 )
 def test_format_outcome_every_kind(kind: LaunchOutcomeKind) -> None:
     assert format_outcome(_o(kind, "why")) == f"owner/repo#7 {kind}: why"

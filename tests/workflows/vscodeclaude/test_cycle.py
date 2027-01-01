@@ -77,7 +77,6 @@ def _run(max_sessions: int = 5) -> LaunchCycleResult:
     return run_launch_cycle(
         ["repo1", "repo2"],
         {"workspace_base": "/tmp", "max_sessions": max_sessions},
-        cleanup=False,
         cached_issues_by_repo=_supplied_cache(),
         enabled_repos=["repo1", "repo2"],
         log_level=logging.DEBUG,
