@@ -55,6 +55,7 @@ from .links import LinkIndexBuilder, build_links
 from .model import (
     ISSUE,
     AssessContext,
+    ConfigProblem,
     Fact,
     GroupNode,
     HubSnapshot,
@@ -124,7 +125,7 @@ class PublishInputs:  # pylint: disable=too-many-instance-attributes
 
     state: StateView
     registry: RepoRegistry
-    config_error: str | None
+    config_error: ConfigProblem | None
     settings: Settings
     options: HubOptions
     now: datetime
@@ -443,7 +444,10 @@ def _with_footer(
     """Return ``snapshot`` with the footer its segments render from it."""
     footer = tuple(
         dataclasses.replace(
-            item, id=segment.id, zone=segment.zone, action=segment.action
+            item,
+            id=segment.id,
+            zone=segment.zone,
+            action=item.action or segment.action,
         )
         for segment in sorted(segments, key=lambda s: s.order)
         if (item := segment.render(snapshot)) is not None

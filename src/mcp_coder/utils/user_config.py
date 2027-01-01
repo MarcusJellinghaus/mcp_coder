@@ -16,7 +16,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any, TypeVar
 
-from ..config.toml_utils import format_toml_error
+from ..config.toml_utils import format_toml_error, toml_error_line
 from .config_hints import unknown_key_hint
 from .config_readable import (
     READABLE,
@@ -39,15 +39,36 @@ def get_config_file_path() -> Path:
     return get_user_app_data_dir("mcp_coder") / "config.toml"
 
 
+class UserConfigError(ValueError):
+    """config.toml exists but cannot be read or parsed."""
+
+    def __init__(self, path: Path, line: int | None, message: str) -> None:
+        """Store where the file is faulty alongside the message.
+
+        Args:
+            path: The config file.
+            line: 1-based faulty line, or None when there is no line to name.
+            message: User-facing message; shows no file content.
+        """
+        super().__init__(message)
+        self.path = path
+        self.line = line
+
+
 def load_config() -> dict[str, Any]:
     """Load user configuration from TOML file.
+
+    The file holds tokens, so no error shows its content. Every error is raised
+    ``from None``: the parser's exception quotes key and table names, which a
+    logged traceback would leak.
 
     Returns:
         Configuration dictionary. Empty dict if file doesn't exist.
 
     Raises:
-        ValueError: If config file exists but has invalid TOML syntax.
-                   Error message includes file path, line content, and pointer.
+        UserConfigError: If config file exists but can't be read, is not UTF-8
+            or has invalid TOML syntax. The message names the file and, where
+            known, the line.
     """
     config_path = get_config_file_path()
 
@@ -59,9 +80,22 @@ def load_config() -> dict[str, Any]:
         with open(config_path, "rb") as f:
             return tomllib.load(f)
     except tomllib.TOMLDecodeError as e:
-        raise ValueError(format_toml_error(config_path, e)) from e
-    except OSError as e:
-        raise ValueError(f"Error reading config file: {config_path}\n{e}") from e
+        raise UserConfigError(
+            config_path,
+            toml_error_line(e),
+            format_toml_error(config_path, e, show_content=False),
+        ) from None
+    except UnicodeDecodeError as e:
+        line = e.object[: e.start].count(b"\n") + 1
+        raise UserConfigError(
+            config_path,
+            line,
+            f'  File "{config_path}", line {line}\nTOML parse error: not valid UTF-8',
+        ) from None
+    except (OSError, ValueError) as e:
+        raise UserConfigError(
+            config_path, None, f"Error reading config file: {config_path}\n{e}"
+        ) from None
 
 
 def _get_nested_value(
@@ -175,7 +209,7 @@ def get_config_values(
             raise ValueError(
                 f"Config error in [{section}] {key}: "
                 f"expected {field_def.field_type.__name__}, "
-                f"got {type(value).__name__} ('{value}'). "
+                f"got {type(value).__name__}. "
                 f"Check your config.toml \u2014 use native TOML types."
             )
 
@@ -250,8 +284,7 @@ def _verify_section(
                         "status": "error",
                         "value": (
                             f"{key}: expected {field_def.field_type.__name__}, "
-                            f"got {type(config_value).__name__} "
-                            f"('{config_value}')"
+                            f"got {type(config_value).__name__}"
                         ),
                     }
                 )

@@ -198,7 +198,7 @@ class TestGetReadableValues:
         assert lanes["value"] == 2
         assert lanes["source"] == "default"
         assert "lanes" in lanes["warning"]
-        assert "'3'" in lanes["warning"]
+        assert "expected int, got str" in lanes["warning"]
         assert result["epic_run.merge"] == {"value": "off", "source": "config"}
 
     @pytest.mark.parametrize("selector", ["epic_run.lanes", "epic_run", None])

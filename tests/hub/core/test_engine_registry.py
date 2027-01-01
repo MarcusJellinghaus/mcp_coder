@@ -9,6 +9,7 @@ from mcp_coder.hub.core.engine import HubEngine
 from mcp_coder.hub.core.model import (
     AssessContext,
     CellKey,
+    ConfigProblem,
     Fact,
     RepoName,
     RowFacts,
@@ -21,7 +22,13 @@ from mcp_coder.hub.core.sources.issue_cache import (
     SOURCE_NAME,
     LaunchPreview,
 )
-from tests.hub.builders import NOW, FnContributor, issue_facts, make_repo_ref
+from tests.hub.builders import (
+    NOW,
+    FnContributor,
+    issue_facts,
+    make_config_problem,
+    make_repo_ref,
+)
 from tests.hub.fakes import EngineFactory, FakeSource, wait_for
 
 ISSUE_ERROR: CellKey[str | None] = CellKey("issue_error")
@@ -35,11 +42,13 @@ def _issue_error(facts: RowFacts, _ctx: AssessContext, draft: RowDraft) -> None:
 class Registry:
     """Registry provider whose answer the test changes."""
 
-    def __init__(self, registry: RepoRegistry, error: str | None = None) -> None:
-        self.value: tuple[RepoRegistry, str | None] = (registry, error)
+    def __init__(
+        self, registry: RepoRegistry, error: ConfigProblem | None = None
+    ) -> None:
+        self.value: tuple[RepoRegistry, ConfigProblem | None] = (registry, error)
         self.calls = 0
 
-    def __call__(self) -> tuple[RepoRegistry, str | None]:
+    def __call__(self) -> tuple[RepoRegistry, ConfigProblem | None]:
         self.calls += 1
         return self.value
 
@@ -62,9 +71,10 @@ def test_config_error_is_published_and_engine_keeps_running(
     engine_factory: EngineFactory,
 ) -> None:
     source = FakeSource(SOURCE_NAME, result=SourceResult(issues=issue_facts(1)))
-    registry = Registry(RepoRegistry(), "config.toml: invalid TOML")
+    problem = make_config_problem()
+    registry = Registry(RepoRegistry(), problem)
     engine = _engine(engine_factory, source, registry)
-    assert engine.snapshot.config_error == "config.toml: invalid TOML"
+    assert engine.snapshot.config_error == problem
     assert not engine.snapshot.rows
     assert engine.snapshot.sources[SOURCE_NAME].last_error is None
 

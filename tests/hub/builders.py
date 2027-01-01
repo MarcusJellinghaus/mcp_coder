@@ -14,6 +14,7 @@ import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from pathlib import Path
 from types import CodeType
 from typing import Any, cast
 
@@ -29,6 +30,7 @@ from mcp_coder.hub.core.model import (
     Attention,
     CellKey,
     CellMap,
+    ConfigProblem,
     Fact,
     HubSnapshot,
     IssueKey,
@@ -157,6 +159,13 @@ def make_registry(*names: str) -> RepoRegistry:
     return RepoRegistry(
         refs=tuple(make_repo_ref(name, i) for i, name in enumerate(names))
     )
+
+
+def make_config_problem(
+    message: str = "config.toml: invalid TOML", line: int | None = None
+) -> ConfigProblem:
+    """Return the ``ConfigProblem`` of a faulty ``config.toml``."""
+    return ConfigProblem(Path("config.toml"), line, message)
 
 
 def make_context(**overrides: Any) -> AssessContext:

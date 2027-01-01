@@ -11,11 +11,12 @@ from __future__ import annotations
 
 from functools import partial
 
+from ...core.model import CONFIG_ERROR_ACTION
 from .. import chart_dialog, filter_header, tray
 from ..base import RunAction, UiActionHandler
 from ..chart_dialog import open_dependency_chart
 from ..comments_handled import mark_comments_handled_handler
-from ..desktop import open_config
+from ..desktop import open_config, show_config_error
 from ..extra_labels_dialog import open_extra_labels_dialog
 from ..favourite_dialog import open_add_favourite_dialog, set_favourite_handler
 from ..history_dialog import open_history_dialog
@@ -38,6 +39,7 @@ __all__ = [
 UI_ACTIONS: dict[str, UiActionHandler] = {
     "repos": open_repo_dialog,
     "open_config": open_config,
+    CONFIG_ERROR_ACTION: show_config_error,
     "run_verify": show_verify_output,
     "history": open_history_dialog,
     "verify_repo": show_verify_output,

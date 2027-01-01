@@ -17,16 +17,18 @@ from mcp_coder.workflows.vscodeclaude.types import StatusRow
 
 from .memory import RowMemory
 from .options import HubOptions
-from .repos import RepoName, RepoRef, RepoRegistry
+from .repos import ConfigProblem, RepoName, RepoRef, RepoRegistry
 from .settings import Settings, SettingsLoadProblem
 
 __all__ = [
+    "CONFIG_ERROR_ACTION",
     "ISSUE",
     "AssessContext",
     "Attention",
     "CellKey",
     "CellMap",
     "CellRender",
+    "ConfigProblem",
     "Cost",
     "CycleState",
     "Fact",
@@ -60,6 +62,8 @@ GroupKey = IssueKey
 
 ISSUE = "issue"
 """Reserved part name of the issue fact itself (``ColumnSpec.parts``, staleness)."""
+CONFIG_ERROR_ACTION = "config_error_dialog"
+"""Action id a click on the footer's config error runs."""
 
 Cost = Literal["github", "local"]
 Scope = Literal["active", "groups", "all"]
@@ -260,8 +264,10 @@ class GroupNode:
 class FooterItem:
     """One footer segment's text.
 
-    ``id``, ``zone`` and ``action`` are copied from the rendering segment by
+    ``id`` and ``zone`` are copied from the rendering segment by
     ``publish.build_snapshot``; renderers leave them at their defaults.
+    ``action`` is the segment's too, unless the renderer sets one: that one
+    wins.
     """
 
     text: str
@@ -339,7 +345,7 @@ class HubSnapshot:
     cycles: Mapping[str, CycleState]
     taken_at: datetime
     paused_until: datetime | None = None
-    config_error: str | None = None
+    config_error: ConfigProblem | None = None
     column_filters: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
     """Excluded values per registered filterable column (dormant filters left out)."""
     settings_problem: SettingsLoadProblem | None = None

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import Counter
 from typing import Any
 
 import pytest
@@ -111,6 +112,49 @@ def test_dark_palette_uses_the_dark_attention_background(qtbot: Any) -> None:
     sheet = footer.labels["last_fetch"].styleSheet()
     assert DARK_BACKGROUNDS["#f9c9c9"] in sheet
     assert "#f9c9c9" not in sheet
+
+
+def _main_colour(widget: Any) -> str:
+    """The most frequent pixel colour of the painted ``widget``."""
+    image = widget.grab().toImage()
+    colours = Counter(
+        image.pixelColor(x, y).name()
+        for x in range(image.width())
+        for y in range(image.height())
+    )
+    return str(colours.most_common(1)[0][0])
+
+
+def test_tint_colours_the_label_but_not_its_tooltip(qtbot: Any) -> None:
+    from PySide6.QtGui import QColor, QPalette
+    from PySide6.QtWidgets import QApplication, QToolTip
+
+    from mcp_coder.hub.ui.theme import background
+    from mcp_coder.hub.ui.tree_model import ATTENTION_COLOURS
+
+    footer = _footer(qtbot)
+    palette = QPalette()
+    palette.setColor(QPalette.ColorRole.Window, QColor("#2d2d2d"))
+    footer.setPalette(palette)
+    footer.update_items((_item("engine", "left", attention=Attention.RED),))
+    footer.show()
+    qtbot.waitExposed(footer)
+    label = footer.labels["engine"]
+    tint = background(ATTENTION_COLOURS[Attention.RED], True).name()
+
+    assert _main_colour(label) == tint
+
+    QToolTip.showText(label.mapToGlobal(label.rect().center()), label.toolTip(), label)
+    try:
+        tips = [
+            widget
+            for widget in QApplication.topLevelWidgets()
+            if widget.metaObject().className() == "QTipLabel" and widget.isVisible()
+        ]
+        assert len(tips) == 1
+        assert _main_colour(tips[0]) != tint
+    finally:
+        QToolTip.hideText()
 
 
 def test_missing_id_hides_its_label_and_returns_in_place(qtbot: Any) -> None:

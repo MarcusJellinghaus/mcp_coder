@@ -7,15 +7,27 @@ from pathlib import Path
 
 import pytest
 
+from mcp_coder.hub.core import footer
 from mcp_coder.hub.core import repos as repos_module
+from mcp_coder.hub.core.columns import COLUMNS
+from mcp_coder.hub.core.diagnostics import build_diagnostics
+from mcp_coder.hub.core.groups import FlatGrouper
+from mcp_coder.hub.core.model import HubSnapshot
+from mcp_coder.hub.core.options import HubOptions
+from mcp_coder.hub.core.publish import PublishInputs, Registries, build_snapshot
 from mcp_coder.hub.core.repos import (
+    ConfigProblem,
     RegistryLoader,
     RepoName,
     RepoRef,
     RepoRegistry,
     load_registry,
 )
+from mcp_coder.hub.core.settings import Settings
+from mcp_coder.hub.core.state import StateView
+from mcp_coder.hub.core.view_modes import VIEW_MODES
 from mcp_coder.utils import user_config
+from tests.hub.builders import NOW
 
 GOOD_CONFIG = """
 [coordinator.repos.coder]
@@ -271,3 +283,104 @@ def test_loader_keeps_previous_registry_on_parse_error(config_path: Path) -> Non
 def test_loader_without_config_file(config_path: Path) -> None:
     assert RegistryLoader().current() == (RepoRegistry(), None)
     assert not config_path.exists()
+
+
+@pytest.mark.parametrize(
+    ("content", "line"),
+    [
+        ("[coordinator]\na = 1\nb = = 2\nc = 3\n", 3),
+        ('a = """unterminated', None),
+    ],
+    ids=["line", "end-of-document"],
+)
+def test_loader_problem_names_file_and_line(
+    config_path: Path, content: str, line: int | None
+) -> None:
+    config_path.write_text(content, encoding="utf-8")
+    _, problem = RegistryLoader().current()
+    assert problem is not None
+    assert problem.file == config_path
+    assert problem.line == line
+    assert str(config_path) in problem.message
+
+
+SECRET = "made_up_secret_zq81"
+
+
+def _publish(
+    registry: RepoRegistry,
+    problem: ConfigProblem | None,
+    settings: Settings,
+) -> HubSnapshot:
+    """Return the snapshot, footer included, a hub would publish."""
+    state = StateView(
+        issues={},
+        row_facts={},
+        global_facts={},
+        memory={},
+        sources={},
+        cycles={},
+        repo_fetched={},
+        repo_errors={},
+    )
+    inputs = PublishInputs(
+        state=state,
+        registry=registry,
+        config_error=problem,
+        settings=settings,
+        options=HubOptions(),
+        now=NOW,
+    )
+    registries = Registries(
+        selectors=[],
+        contributors=[],
+        view_modes=VIEW_MODES,
+        link_builders=[],
+        grouper=FlatGrouper(),
+        segments=footer.SEGMENTS,
+    )
+    return build_snapshot(inputs, registries)[0]
+
+
+def _shown_text(snapshot: HubSnapshot, settings: Settings) -> str:
+    """Return everything a user can read off the footer and the diagnostics."""
+    texts = [f"{item.text}\n{item.tooltip}" for item in snapshot.footer]
+    texts.append(build_diagnostics(snapshot, "about", None, settings, COLUMNS))
+    return "\n".join(texts)
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        f"[github]\ntoken = {SECRET}\n",
+        f"[github]\n{SECRET} = 1\n{SECRET} = 2\n",
+        f"[{SECRET}]\na = 1\n[{SECRET}]\nb = 2\n",
+    ],
+    ids=["value", "key", "table"],
+)
+def test_broken_file_content_is_never_shown(config_path: Path, content: str) -> None:
+    config_path.write_text(content, encoding="utf-8")
+    registry, problem = RegistryLoader().current()
+    assert problem is not None
+    settings = Settings({})
+    snapshot = _publish(registry, problem, settings)
+    assert any(item.text.startswith("config error") for item in snapshot.footer)
+    assert SECRET not in problem.message
+    assert SECRET not in _shown_text(snapshot, settings)
+
+
+def test_wrongly_typed_secret_is_never_shown(config_path: Path) -> None:
+    config_path.write_text(
+        '[coordinator.repos.bad]\nrepo_url = "https://github.com/o/bad"\n'
+        f'auto_merge = "{SECRET}"\n',
+        encoding="utf-8",
+    )
+    registry, problem = RegistryLoader().current()
+    assert problem is None
+    error = registry.errors[RepoName("bad")]
+    settings = Settings({"repos": {"bad": {"show": True}}})
+    snapshot = _publish(registry, problem, settings)
+    assert snapshot.repos[RepoName("bad")].error == error
+    last_fetch = next(i for i in snapshot.footer if i.id == "last_fetch")
+    assert last_fetch.tooltip is not None and error in last_fetch.tooltip
+    assert SECRET not in _shown_text(snapshot, settings)

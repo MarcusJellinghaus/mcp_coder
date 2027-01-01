@@ -8,7 +8,7 @@ from collections.abc import Mapping
 from .cycles.base import no_executor_repos
 from .cycles.bot_summary import LOGGER_NAME as BOT_LOGGER_NAME
 from .cycles.launch_log import LOGGER_NAME
-from .repos import RepoName, RepoRegistry
+from .repos import ConfigProblem, RepoName, RepoRegistry
 from .settings import Settings, SettingsStore
 
 __all__ = ["apply_settings_notices", "log_launch_changes", "log_settings_problem"]
@@ -25,7 +25,7 @@ def log_settings_problem(store: SettingsStore) -> None:
 
 
 def apply_settings_notices(
-    store: SettingsStore, registry: RepoRegistry, config_error: str | None
+    store: SettingsStore, registry: RepoRegistry, config_error: ConfigProblem | None
 ) -> bool:
     """Migrate the launch defaults and log the repos that kept ``false``.
 

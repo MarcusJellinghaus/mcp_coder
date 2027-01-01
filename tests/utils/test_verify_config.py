@@ -70,6 +70,30 @@ class TestVerifyConfig:
         assert entries[1]["status"] == "error"
         assert "TOML parse error" in entries[1]["value"]
 
+    @pytest.mark.parametrize(
+        "content",
+        [
+            '[github]\ntoken = "sk-made-up-secret-123\n',
+            '[github]\ntoken = ["sk-made-up-secret-123"]\n',
+        ],
+        ids=["broken-file", "wrong-type"],
+    )
+    def test_verify_config_never_shows_secret(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, content: str
+    ) -> None:
+        """No entry quotes the file, whether it fails to parse or to type-check."""
+        config_file = tmp_path / "config.toml"
+        config_file.write_text(content, encoding="utf-8")
+        monkeypatch.setattr(
+            "mcp_coder.utils.user_config.get_config_file_path", lambda: config_file
+        )
+        self._clear_env_vars(monkeypatch)
+
+        result = verify_config()
+
+        assert result["has_error"] is True
+        assert "sk-made-up-secret-123" not in str(result["entries"])
+
     def test_verify_config_valid_with_all_sections(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:

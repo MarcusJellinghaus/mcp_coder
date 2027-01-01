@@ -9,7 +9,7 @@ Times are shown in local time.
 
 from __future__ import annotations
 
-from ..model import Attention, FooterItem, HubSnapshot
+from ..model import CONFIG_ERROR_ACTION, Attention, FooterItem, HubSnapshot
 from ..rows.merged import is_kept_merged
 from .base import FooterSegment, hhmm
 from .rate_limit import resource_lines
@@ -49,12 +49,22 @@ def render_engine_state(snapshot: HubSnapshot) -> FooterItem | None:
     """Render the most severe engine problem.
 
     Returns:
-        The config error (dark red), else the rate-limit pause (red, tooltip
-        with the per-resource budget lines), else the failing sources
-        (yellow); ``None`` when the engine is healthy.
+        The config error with its file and line (dark red, a click shows the
+        message), else the rate-limit pause (red, tooltip with the
+        per-resource budget lines), else the failing sources (yellow);
+        ``None`` when the engine is healthy.
     """
-    if snapshot.config_error is not None:
-        return FooterItem("config error", snapshot.config_error, Attention.DARK_RED)
+    problem = snapshot.config_error
+    if problem is not None:
+        text = f"config error: {problem.file.name}"
+        if problem.line is not None:
+            text += f" line {problem.line}"
+        return FooterItem(
+            text,
+            f"{problem.message}\n\nClick for details",
+            Attention.DARK_RED,
+            action=CONFIG_ERROR_ACTION,
+        )
     if snapshot.paused_until is not None:
         until = hhmm(snapshot.paused_until)
         tooltip = "\n".join(

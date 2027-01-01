@@ -155,6 +155,53 @@ class TestFormatTomlError:
             assert "my_special_key" in result  # line content
             assert "^" in result  # caret pointer
 
+    @pytest.mark.parametrize(
+        ("content", "location"),
+        [
+            ('key = "sk-made-up-secret-123\n', "line 1"),
+            ('key = "sk-made-up-secret-123', "at end of document"),
+            ('["sk-made-up-secret-123"]\n["sk-made-up-secret-123"]\n', "line 2"),
+        ],
+    )
+    def test_format_without_content(
+        self, tmp_path: Path, content: str, location: str
+    ) -> None:
+        """show_content=False gives the location but no file content or pointer."""
+        config_file = tmp_path / "config.toml"
+        _write(config_file, content)
+        with pytest.raises(tomllib.TOMLDecodeError) as exc_info:
+            tomllib.loads(content)
+
+        result = format_toml_error(config_file, exc_info.value, show_content=False)
+
+        assert str(config_file) in result
+        assert location in result
+        assert "TOML parse error" in result
+        assert "sk-made-up-secret-123" not in result
+        assert "^" not in result
+        assert "line None" not in result
+
+    @pytest.mark.parametrize(
+        ("content", "hint"),
+        [
+            ('path = "C:\\Users\\sk-made-up-secret-123"\n', "Backslashes in paths"),
+            ("key = \u201csk-made-up-secret-123\u201d\n", "Curly/smart quotes"),
+        ],
+    )
+    def test_format_without_content_keeps_hints(
+        self, tmp_path: Path, content: str, hint: str
+    ) -> None:
+        """Both hints appear although the offending line is not shown."""
+        config_file = tmp_path / "config.toml"
+        _write(config_file, content)
+        with pytest.raises(tomllib.TOMLDecodeError) as exc_info:
+            tomllib.loads(content)
+
+        result = format_toml_error(config_file, exc_info.value, show_content=False)
+
+        assert hint in result
+        assert "sk-made-up-secret-123" not in result
+
     def test_format_handles_file_read_error(self, tmp_path: Path) -> None:
         """Gracefully handles if file cannot be read for context."""
         # Setup - create error but then delete file

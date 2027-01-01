@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sys
+from dataclasses import replace
 from typing import Any
 
 import pytest
@@ -10,18 +11,19 @@ import pytest
 from mcp_coder.hub.core.actions import ACTIONS, menu
 from mcp_coder.hub.core.actions.base import ActionContext
 from mcp_coder.hub.core.actions.menu import (
+    CONFIG_ERROR,
     OPEN_CONFIG,
     REPOS,
     RUN_VERIFY,
     ReposPayload,
 )
-from mcp_coder.hub.core.model import RepoName
+from mcp_coder.hub.core.model import CONFIG_ERROR_ACTION, ConfigProblem, RepoName
 from mcp_coder.hub.core.options import HubOptions
 from mcp_coder.hub.core.results import ActionResult
 from mcp_coder.hub.core.settings import Settings
 from mcp_coder.hub.core.ui_registry import MENU_ENTRIES
 from mcp_coder.utils.subprocess_runner import CommandResult
-from tests.hub.builders import make_registry, make_snapshot
+from tests.hub.builders import make_config_problem, make_registry, make_snapshot
 
 
 def _ctx(no_launch: bool = False) -> ActionContext:
@@ -74,6 +76,25 @@ def test_open_config_is_registered_global_and_always_applies() -> None:
 
 def test_open_config_run_is_an_ok_no_op() -> None:
     assert OPEN_CONFIG.run(_ctx(), None) == ActionResult(ok=True)
+
+
+def test_config_error_is_registered_global_and_always_applies() -> None:
+    assert CONFIG_ERROR in ACTIONS
+    assert ACTIONS.index(CONFIG_ERROR) == ACTIONS.index(RUN_VERIFY) + 1
+    assert CONFIG_ERROR.id == CONFIG_ERROR_ACTION
+    assert CONFIG_ERROR.scope == "global"
+    assert CONFIG_ERROR.order == 55
+    assert CONFIG_ERROR.applies(None, None, make_snapshot()) is True
+
+
+@pytest.mark.parametrize(
+    "problem", [make_config_problem(), None], ids=["error", "gone"]
+)
+def test_config_error_payload_is_the_snapshot_problem(
+    problem: ConfigProblem | None,
+) -> None:
+    ctx = replace(_ctx(), snapshot=make_snapshot(config_error=problem))
+    assert CONFIG_ERROR.run(ctx, None) == ActionResult(ok=True, payload=problem)
 
 
 def _patch_verify(

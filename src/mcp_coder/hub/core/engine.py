@@ -36,6 +36,7 @@ from .launch_notices import (
 )
 from .links import LinkIndexBuilder
 from .model import (
+    ConfigProblem,
     HubSnapshot,
     IssueKey,
     RepoName,
@@ -71,7 +72,7 @@ __all__ = [
 
 logger = logging.getLogger(__name__)
 
-RegistryProvider = Callable[[], tuple[RepoRegistry, str | None]]
+RegistryProvider = Callable[[], tuple[RepoRegistry, ConfigProblem | None]]
 
 
 class DefaultIntervalPolicy:
@@ -85,7 +86,7 @@ class DefaultIntervalPolicy:
         return item.interval
 
 
-def empty_registry() -> tuple[RepoRegistry, str | None]:
+def empty_registry() -> tuple[RepoRegistry, ConfigProblem | None]:
     """Registry provider without repos and without a config error.
 
     Returns:
@@ -153,7 +154,10 @@ class HubEngine(EngineCommands):  # pylint: disable=too-many-instance-attributes
         self._intervals: dict[str, timedelta | None] = {}
         self._paused_until: datetime | None = None
         self._active_keys: frozenset[IssueKey] = frozenset()
-        self._registry: tuple[RepoRegistry, str | None] = (RepoRegistry(), None)
+        self._registry: tuple[RepoRegistry, ConfigProblem | None] = (
+            RepoRegistry(),
+            None,
+        )
         # Scheduler only: the launch-defaults migration has not run yet.
         self._migration_pending = True
         self._shown: set[RepoName] = set()
@@ -342,7 +346,7 @@ class HubEngine(EngineCommands):  # pylint: disable=too-many-instance-attributes
                 self._publish_workers.submit(self._publish)
 
     def _migrate_launch_defaults(
-        self, registry: tuple[RepoRegistry, str | None]
+        self, registry: tuple[RepoRegistry, ConfigProblem | None]
     ) -> None:
         """Run the launch-defaults migration while it is pending.
 

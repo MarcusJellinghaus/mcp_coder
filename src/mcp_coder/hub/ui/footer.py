@@ -36,12 +36,14 @@ _SPACING = 12
 def _style(item: FooterItem, dark: bool) -> str:
     """Return the label stylesheet of ``item``: its attention background.
 
-    ``dark`` picks the dark replacement of the attention tint.
+    ``dark`` picks the dark replacement of the attention tint. The class selector
+    keeps the tint off the label's tooltip, which a sheet without a selector
+    would also colour; ``QLabel`` would not do, as the tooltip is one too.
     """
     if item.attention == Attention.NONE:
         return ""
     colour = background(ATTENTION_COLOURS[item.attention], dark)
-    return f"background-color: {colour.name()};"
+    return f"_FooterLabel {{ background-color: {colour.name()}; }}"
 
 
 def _message_style(dark: bool) -> str:
