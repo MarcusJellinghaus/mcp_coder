@@ -12,7 +12,7 @@ from .favourites import ADD_FAVOURITE, ADD_FAVOURITE_DIALOG, REMOVE_FAVOURITE
 from .hand_to_bot import HAND_TO_BOT_CI, HAND_TO_BOT_CONFLICT, START_REVIEW_FOLLOW_UP
 from .issue_history import HISTORY
 from .kept_merged import CLEAR_MERGED, DISMISS_MERGED
-from .menu import OPEN_CONFIG, REPOS, RUN_VERIFY
+from .menu import CONFIG_ERROR, OPEN_CONFIG, REPOS, RUN_VERIFY
 from .merge import MERGE, MERGE_PR
 from .open_console import OPEN_CONSOLE
 from .open_issue import OPEN_ISSUE
@@ -33,6 +33,7 @@ ACTIONS: list[Action] = [
     REPOS,
     OPEN_CONFIG,
     RUN_VERIFY,
+    CONFIG_ERROR,
     ADD_FAVOURITE_DIALOG,
     EXTRA_LABELS_DIALOG,
     SECURITY_ALERTS_DIALOG,

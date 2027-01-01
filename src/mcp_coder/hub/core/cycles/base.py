@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from datetime import timedelta
 from typing import Literal, Protocol, runtime_checkable
 
-from ..model import Cost, HubSnapshot, RepoName
+from ..model import ConfigProblem, Cost, HubSnapshot, RepoName
 from ..options import HubOptions
 from ..repos import RepoRegistry
 from ..results import CycleResult
@@ -129,7 +129,7 @@ def launch_repo_sets(
     registry: RepoRegistry,
     settings: Settings,
     options: HubOptions,
-    config_error: str | None,
+    config_error: ConfigProblem | None,
 ) -> dict[str, tuple[RepoName, ...]]:
     """Return the repo set of every launch toggle that is on.
 

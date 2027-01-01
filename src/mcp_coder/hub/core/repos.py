@@ -14,7 +14,11 @@ from typing import NewType
 
 from mcp_coder.mcp_workspace_github import RepoIdentifier
 from mcp_coder.utils import user_config
-from mcp_coder.utils.user_config import get_config_values, load_config
+from mcp_coder.utils.user_config import (
+    UserConfigError,
+    get_config_values,
+    load_config,
+)
 
 RepoName = NewType("RepoName", str)
 
@@ -27,6 +31,19 @@ _REPO_KEYS = (
     "local_path",
     "issue_conversation",
 )
+
+
+@dataclass(frozen=True)
+class ConfigProblem:
+    """Why config.toml could not be loaded, and where.
+
+    ``line`` is 1-based, ``None`` when there is no line to name; ``message``
+    shows no file content, as the file holds tokens.
+    """
+
+    file: Path
+    line: int | None
+    message: str
 
 
 @dataclass(frozen=True)
@@ -138,11 +155,11 @@ class RegistryLoader:
 
     def __init__(self) -> None:
         self._registry = RepoRegistry()
-        self._error: str | None = None
+        self._error: ConfigProblem | None = None
         self._mtime: float | None = None
         self._loaded = False
 
-    def current(self) -> tuple[RepoRegistry, str | None]:
+    def current(self) -> tuple[RepoRegistry, ConfigProblem | None]:
         """Return the registry and the engine-level config error.
 
         The config path is looked up on every call. An unparseable file keeps
@@ -158,8 +175,8 @@ class RegistryLoader:
         try:
             self._registry = load_registry()
             self._error = None
-        except ValueError as exc:
-            self._error = str(exc)
+        except UserConfigError as exc:
+            self._error = ConfigProblem(exc.path, exc.line, str(exc))
         self._mtime = mtime
         self._loaded = True
         return self._registry, self._error

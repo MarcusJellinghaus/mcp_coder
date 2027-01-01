@@ -15,7 +15,7 @@ from mcp_coder.hub.core.footer.rate_limit import (
 from mcp_coder.hub.core.model import Attention, Fact, FooterItem, HubSnapshot
 from mcp_coder.hub.core.rate_budget import RATE_LIMIT
 from mcp_coder.mcp_workspace_github import RateLimitStatus
-from tests.hub.builders import NOW, make_snapshot
+from tests.hub.builders import NOW, make_config_problem, make_snapshot
 
 RESET = NOW + timedelta(minutes=30)
 
@@ -168,7 +168,7 @@ def test_shown_during_pause_when_config_error_wins() -> None:
         global_facts={RATE_LIMIT: Fact(status, NOW)},
         taken_at=NOW,
         paused_until=RESET,
-        config_error="config.toml: bad syntax",
+        config_error=make_config_problem(),
     )
     item = render_rate_limit(paused)
     assert item is not None

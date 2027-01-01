@@ -37,7 +37,9 @@ from mcp_coder.hub.core.footer.rate_limit import RATE_LIMIT_SEGMENT
 from mcp_coder.hub.core.footer.repo_alerts import REPO_ALERTS_SEGMENT
 from mcp_coder.hub.core.footer.sessions import SESSIONS_SEGMENT
 from mcp_coder.hub.core.model import (
+    CONFIG_ERROR_ACTION,
     Attention,
+    ConfigProblem,
     Fact,
     FooterItem,
     HubSnapshot,
@@ -53,6 +55,7 @@ from mcp_coder.mcp_workspace_github import RateLimitStatus
 from tests.hub.builders import (
     DEFAULT_REPO,
     NOW,
+    make_config_problem,
     make_registry,
     make_row,
     make_snapshot,
@@ -118,12 +121,22 @@ def test_last_fetch_error_is_red() -> None:
     assert item.tooltip == f"a: {_hhmm(NOW)} (stale)\nb: never — repo_url missing"
 
 
-def test_engine_state_config_error() -> None:
-    snapshot = make_snapshot(
-        config_error="config.toml: bad syntax", paused_until=NOW, repos={}
-    )
+@pytest.mark.parametrize(
+    ("line", "text"),
+    [
+        (7, "config error: config.toml line 7"),
+        (None, "config error: config.toml"),
+    ],
+    ids=["line", "no-line"],
+)
+def test_engine_state_config_error(line: int | None, text: str) -> None:
+    problem = make_config_problem("config.toml: bad syntax", line)
+    snapshot = make_snapshot(config_error=problem, paused_until=NOW, repos={})
     assert render_engine_state(snapshot) == FooterItem(
-        "config error", "config.toml: bad syntax", Attention.DARK_RED
+        text,
+        "config.toml: bad syntax\n\nClick for details",
+        Attention.DARK_RED,
+        action=CONFIG_ERROR_ACTION,
     )
 
 
@@ -135,6 +148,7 @@ def test_engine_state_pause() -> None:
     assert item is not None
     assert item.text == f"GitHub paused until {_hhmm(NOW)}"
     assert item.attention is Attention.RED
+    assert item.action is None
 
 
 RESET = NOW + timedelta(minutes=30)
@@ -153,7 +167,7 @@ def _budget_snapshot(
     status: dict[str, RateLimitStatus],
     *,
     paused_until: datetime | None = None,
-    config_error: str | None = None,
+    config_error: ConfigProblem | None = None,
 ) -> HubSnapshot:
     return make_snapshot(
         global_facts={RATE_LIMIT: Fact(status, NOW)},
@@ -197,14 +211,14 @@ def test_engine_state_pause_tooltip_missing_and_expired() -> None:
     ("paused_until", "config_error", "engine_text", "budget_shown"),
     [
         (PAUSED_UNTIL, None, f"GitHub paused until {_hhmm(PAUSED_UNTIL)}", False),
-        (PAUSED_UNTIL, "config.toml: bad syntax", "config error", True),
+        (PAUSED_UNTIL, make_config_problem(), "config error: config.toml", True),
         (None, None, None, True),
     ],
     ids=["pause", "pause-and-config-error", "no-pause"],
 )
 def test_whole_footer_describes_github_once(
     paused_until: datetime | None,
-    config_error: str | None,
+    config_error: ConfigProblem | None,
     engine_text: str | None,
     budget_shown: bool,
 ) -> None:
@@ -234,9 +248,11 @@ def test_engine_state_source_errors() -> None:
             "ok": SourceState(last_ok=NOW),
         }
     )
-    assert render_engine_state(snapshot) == FooterItem(
+    item = render_engine_state(snapshot)
+    assert item == FooterItem(
         "2 source error(s)", "issue_cache: boom\nsessions: no file", Attention.YELLOW
     )
+    assert item is not None and item.action is None
 
 
 def test_engine_state_healthy_is_hidden() -> None:

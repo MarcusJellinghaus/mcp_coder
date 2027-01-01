@@ -22,8 +22,8 @@ class FooterSegment:
     """One footer item; ``render`` returns ``None`` to hide it.
 
     ``zone`` places the item in the footer's left, centre or right zone.
-    ``action`` is the registered action id a click on the item runs;
-    ``None`` keeps it display-only.
+    ``action`` is the registered action id a click on the item runs, unless the
+    rendered item sets its own; with neither, the item is display-only.
     """
 
     id: str

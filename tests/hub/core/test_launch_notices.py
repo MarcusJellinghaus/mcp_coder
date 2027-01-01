@@ -21,7 +21,7 @@ from mcp_coder.hub.core.settings import (
     Settings,
     SettingsStore,
 )
-from tests.hub.builders import make_registry, make_repo_ref
+from tests.hub.builders import make_config_problem, make_registry, make_repo_ref
 
 LAUNCH_LOGGER = "mcp_coder.hub.launch"
 BOT_LOGGER = "mcp_coder.hub.bot"
@@ -41,7 +41,7 @@ def test_config_error_skips_migration(
     store = SettingsStore(hub_json)
 
     with caplog.at_level(logging.INFO, logger=LAUNCH_LOGGER):
-        apply_settings_notices(store, make_registry("a"), "config.toml broken")
+        apply_settings_notices(store, make_registry("a"), make_config_problem())
 
     assert SETTINGS_VERSION_KEY not in json.loads(hub_json.read_text("utf-8"))
     assert store.get("repos.a") is None

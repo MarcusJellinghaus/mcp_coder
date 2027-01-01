@@ -301,7 +301,7 @@ def test_footer_snapshot_keeps_rows_and_refreshes_the_envelope() -> None:
 
 def test_footer_items_carry_the_segment_action() -> None:
     def render(_snapshot: Any) -> FooterItem:
-        return FooterItem("click me", action="ignored")
+        return FooterItem("click me")
 
     registries = dataclasses.replace(
         _registries(),

@@ -18,7 +18,7 @@ from mcp_coder.hub.core.model import RepoName
 from mcp_coder.hub.core.options import HubOptions
 from mcp_coder.hub.core.repos import RepoRegistry
 from mcp_coder.hub.core.settings import Settings
-from tests.hub.builders import make_repo_ref
+from tests.hub.builders import make_config_problem, make_repo_ref
 
 # config.toml order: "late" is listed first in refs but ordered last
 REGISTRY = RepoRegistry(
@@ -153,7 +153,7 @@ def test_launch_repo_sets_no_launch_is_empty() -> None:
 
 def test_launch_repo_sets_config_error_is_empty() -> None:
     sets = launch_repo_sets(
-        RepoRegistry(), Settings(BOTH_ON), HubOptions(), "config.toml unreadable"
+        RepoRegistry(), Settings(BOTH_ON), HubOptions(), make_config_problem()
     )
     assert sets == {}
 

@@ -7,11 +7,18 @@ import time
 
 import pytest
 
-from mcp_coder.hub.core.model import Fact, PartKey
+from mcp_coder.hub.core.model import ConfigProblem, Fact, PartKey
 from mcp_coder.hub.core.options import HubOptions
 from mcp_coder.hub.core.repos import RepoRegistry
 from mcp_coder.hub.core.results import CycleResult
-from tests.hub.builders import NOW, PART_CELL, issue_facts, make_registry, part_cell
+from tests.hub.builders import (
+    NOW,
+    PART_CELL,
+    issue_facts,
+    make_config_problem,
+    make_registry,
+    part_cell,
+)
 from tests.hub.core.test_engine_cycles import MINUTE, _engine, _ran
 from tests.hub.fakes import EngineFactory, FakeCycle, FakeSource, wait_for
 
@@ -75,12 +82,12 @@ class _BrokenThenFixedRegistry:
         self.raises = raises
         self.fixed = False
 
-    def __call__(self) -> tuple[RepoRegistry, str | None]:
+    def __call__(self) -> tuple[RepoRegistry, ConfigProblem | None]:
         if self.fixed:
             return make_registry("repo", "other"), None
         if self.raises:
             raise RuntimeError("registry read failed")
-        return RepoRegistry(), "config.toml: invalid TOML"
+        return RepoRegistry(), make_config_problem()
 
 
 @pytest.mark.parametrize("raises", [False, True], ids=["config_error", "raises"])

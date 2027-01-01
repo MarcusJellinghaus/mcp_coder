@@ -15,6 +15,7 @@ from mcp_coder.hub.core import publish
 from mcp_coder.hub.core.assess import CONTRIBUTORS
 from mcp_coder.hub.core.assess.base import RowContributor, RowDraft
 from mcp_coder.hub.core.columns.basic import REPO_COLUMN
+from mcp_coder.hub.core.footer.base import FooterSegment
 from mcp_coder.hub.core.groups import GROUPER, FlatGrouper
 from mcp_coder.hub.core.links import LINK_INDEX_BUILDERS, LinkIndexBuilder
 from mcp_coder.hub.core.memory import RowMemory
@@ -22,6 +23,7 @@ from mcp_coder.hub.core.model import (
     AssessContext,
     CellKey,
     Fact,
+    FooterItem,
     GroupNode,
     IssueKey,
     LinkIndex,
@@ -240,6 +242,19 @@ def test_one_catalogue_load_and_one_status_rows_call_per_publish(
     assert seen == [1, 1]
     build_snapshot(_inputs(state), registries)
     assert (calls.catalogue, calls.status) == (2, 2)
+
+
+def test_footer_item_action_wins_over_the_segment_action(calls: Calls) -> None:
+    del calls
+    own = FooterSegment("own", 1, lambda _s: FooterItem("a", action="item"))
+    inherited = FooterSegment("inherited", 2, lambda _s: FooterItem("b"), "left", "seg")
+    both = FooterSegment(
+        "both", 3, lambda _s: FooterItem("c", action="item"), "left", "seg"
+    )
+    snapshot, _ = build_snapshot(
+        _inputs(_view()), _registries(segments=[own, inherited, both])
+    )
+    assert [item.action for item in snapshot.footer] == ["item", "seg", "item"]
 
 
 def test_show_off_drops_repo_issues_and_rows(calls: Calls) -> None:

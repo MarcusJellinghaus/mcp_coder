@@ -16,7 +16,7 @@ from .cycles.base import Cycle, TriggeredCycle, cycle_repos
 from .engine_cycles import CycleRunner
 from .favourite_entries import LOCAL_FAVOURITES_KEY, clean_local_favourites
 from .launch_notices import log_launch_changes
-from .model import HubSnapshot, IssueKey
+from .model import ConfigProblem, HubSnapshot, IssueKey
 from .options import HubOptions
 from .publish import (
     FullBuild,
@@ -67,7 +67,7 @@ class EnginePublish:
     _intervals: dict[str, timedelta | None]
     _paused_until: datetime | None
     _active_keys: frozenset[IssueKey]
-    _registry: tuple[RepoRegistry, str | None]
+    _registry: tuple[RepoRegistry, ConfigProblem | None]
     _snapshot: HubSnapshot
     _last_full: FullBuild | None
     _signatures: dict[str, object]

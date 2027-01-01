@@ -1,5 +1,6 @@
-"""Global actions behind the Settings menu entries.
+"""Global actions behind the Settings menu entries and the footer's config error.
 
+``config_error_dialog`` only hands the current config error to its UI handler.
 ``repos`` has no side effects: it hands the repo settings dialog what only
 the core action context has (every configured repo, hidden ones too, and
 ``--no-launch``). ``open_config`` is a no-op here: opening a file is a
@@ -15,7 +16,7 @@ from dataclasses import dataclass
 
 from mcp_coder.utils.subprocess_runner import execute_command
 
-from ..model import HubSnapshot, RepoName, RowView
+from ..model import CONFIG_ERROR_ACTION, HubSnapshot, RepoName, RowView
 from ..results import ActionResult
 from .base import Action, ActionContext
 
@@ -61,6 +62,17 @@ def _no_op(ctx: ActionContext, row: RowView | None) -> ActionResult:
     """
     del ctx, row
     return ActionResult(ok=True)
+
+
+def _config_error(ctx: ActionContext, row: RowView | None) -> ActionResult:
+    """Return the current config error for the UI handler to show.
+
+    Returns:
+        An ok result whose payload is the snapshot's ``ConfigProblem``, or
+        ``None`` when the error is gone.
+    """
+    del row
+    return ActionResult(ok=True, payload=ctx.snapshot.config_error)
 
 
 def _run_verify(ctx: ActionContext, row: RowView | None) -> ActionResult:
@@ -114,4 +126,13 @@ RUN_VERIFY = Action(
     scope="global",
     applies=_always,
     run=_run_verify,
+)
+
+CONFIG_ERROR = Action(
+    id=CONFIG_ERROR_ACTION,
+    label="Config error",
+    order=55,
+    scope="global",
+    applies=_always,
+    run=_config_error,
 )

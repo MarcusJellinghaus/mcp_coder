@@ -48,6 +48,7 @@ from tests.hub.builders import (
     NOW,
     issue_facts,
     make_catalogue,
+    make_config_problem,
     make_registry,
     select_all,
 )
@@ -296,7 +297,7 @@ def test_config_error_gives_no_launch_repos(
     del calls
     inputs = dataclasses.replace(
         _inputs(_view(), registry=RepoRegistry(), settings=LAUNCH_ON),
-        config_error="config.toml unreadable",
+        config_error=make_config_problem(),
     )
     with caplog.at_level(logging.INFO, logger="mcp_coder.hub.bot"):
         snapshot, _ = build_snapshot(
