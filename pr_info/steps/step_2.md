@@ -91,6 +91,11 @@ Write first.
   clears once the file is fixed. Leak test: for a made-up secret as a value, a key and a table
   name in a broken file, it is absent from the footer item's text and tooltip, from the problem's
   message and from `build_diagnostics(...)`.
+  Wrong-type case: the made-up secret is a value of the wrong type in a repo section (e.g.
+  `auto_merge`). Load it, check it lands in `registry.errors`, and publish a snapshot with that repo
+  shown (`repos.<name>.show`), so `RepoState.error` holds the message. The secret is absent from
+  every footer item's text and tooltip (including `last_fetch`, which must name the repo's error) and
+  from `build_diagnostics(...)`.
 - `core/footer/test_basic.py`: text with and without line, tooltip hint, action set; pause and
   source errors have no action.
 - `core/test_publish.py`: an item's own action survives publishing; otherwise the segment's.
