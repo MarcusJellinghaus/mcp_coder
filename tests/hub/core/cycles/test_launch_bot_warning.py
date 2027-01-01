@@ -31,8 +31,13 @@ from mcp_coder.hub.core.options import HubOptions
 from mcp_coder.hub.core.repos import RepoRegistry
 from mcp_coder.hub.core.results import CycleResult
 from mcp_coder.hub.core.settings import Settings
-from mcp_coder.hub.core.sources.jenkins import EXECUTORS, JenkinsExecutors
-from mcp_coder.jenkins_operations.models import ExecutorSummary
+from mcp_coder.hub.core.sources.jenkins import (
+    BUILD_LIST,
+    EXECUTORS,
+    BuildList,
+    JenkinsExecutors,
+)
+from mcp_coder.jenkins_operations.models import BuildInfo, ExecutorSummary
 from mcp_coder.mcp_workspace_github import IssueData
 from mcp_coder.workflows.coordinator.cycle import DispatchCycleResult
 from mcp_coder.workflows.coordinator.dispatch_lock import LockHolder
@@ -81,9 +86,10 @@ def _ctx(
     executors: ExecutorSummary | None = None,
     capacity: int | None = None,
     registry: RepoRegistry | None = None,
+    builds: tuple[BuildInfo, ...] = (),
 ) -> CycleContext:
     """Run over repo ``a``; a timer run unless ``requested``."""
-    facts: dict[Any, Fact[Any]] = {}
+    facts: dict[Any, Fact[Any]] = {BUILD_LIST: Fact(BuildList((), builds), START)}
     if previous is not None:
         facts[BOT_SUMMARY] = Fact(previous, None)
     if executors is not None:
@@ -334,6 +340,46 @@ def test_analyse_issue_pickup_waits_only_with_issue_conversation_on(
     cycle.run(_ctx(issues, requested=True, executors=IDLE, registry=registry))
     clock.now = START + timedelta(minutes=11)
     result = cycle.run(_ctx(issues, requested=True, executors=IDLE, registry=registry))
+    expected = _waiting_warning("owner/a#1") if warns else None
+    assert _summary(result).warning == expected
+    assert _warnings(bot_log) == ([expected] if expected else [])
+
+
+def _build(display_name: str, status: str = "running") -> BuildInfo:
+    return BuildInfo(
+        job_path="Jobs/A",
+        folder="Jobs",
+        job_name="A",
+        number=7,
+        status=status,
+        timestamp=START,
+        duration_ms=None,
+        url="https://jenkins.example.com/job/Jobs/job/A/7/",
+        display_name=display_name,
+    )
+
+
+@pytest.mark.usefixtures("config_errors", "ignore_labels")
+@pytest.mark.parametrize(
+    ("build", "warns"),
+    [
+        (_build("a - #1 - implement - #7"), False),
+        (_build("a - #1 - create-plan - #7"), True),
+        (_build("a - #2 - implement - #7"), True),
+        (_build("a - #1 - implement - #7", status="success"), True),
+    ],
+    ids=["same-step", "other-step", "other-issue", "finished"],
+)
+def test_issue_whose_step_already_runs_never_counts_as_waiting(
+    clock: Clock,
+    bot_log: pytest.LogCaptureFixture,
+    build: BuildInfo,
+    warns: bool,
+) -> None:
+    cycle = LaunchBotCycle(FakeDispatch(), FakeClientFactory())
+    cycle.run(_ctx(PENDING, requested=True, executors=IDLE, builds=(build,)))
+    clock.now = START + timedelta(minutes=11)
+    result = cycle.run(_ctx(PENDING, requested=True, executors=IDLE, builds=(build,)))
     expected = _waiting_warning("owner/a#1") if warns else None
     assert _summary(result).warning == expected
     assert _warnings(bot_log) == ([expected] if expected else [])
