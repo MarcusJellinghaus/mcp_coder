@@ -149,7 +149,7 @@ dispatch lock held by <owner> (pid N, since T), cycle skipped (lock file: <path>
 
 ### Session States
 
-The hub's **Session** column shows `▶ open`, `closed`, `dirty`, `folder gone`, `N sessions`, `deleting` or `?`; its tooltip has the folder, Git and VS Code state and a `Decision:` line. **Next Action** says what to do or what happens next. The tables below name each decision with a short indicator:
+The hub's **Session** column shows `▶ open`, `closed`, `dirty`, `folder gone`, `N sessions`, `deleting`, `remove by hand` or `?`; its tooltip has the folder, Git and VS Code state and a `Decision:` line. **Next Action** says what to do or what happens next. The tables below name each decision with a short indicator:
 
 | State | VSCode | Folder | Description | Indicator |
 |-------|--------|--------|-------------|-----------|
@@ -199,7 +199,7 @@ Between Claude exiting and the first question, a session with an open window sho
 - Closed sessions aren't restarted. Reopen them with **Open session**. It refuses a session whose folder is missing, or whose issue is closed, unassigned, natively blocked, has an ignore label (e.g. `Epic`), has no status label or a status that needs no session, or has unknown facts. For those, Force-delete is the only route.
 - No new session starts for an issue while its old folder exists, also after a status change; **Open session** on the old one continues it.
 - A window left open after Claude exits frees its slot, so open windows can exceed `max_sessions`.
-- On Linux and with a broken pywin32, folders already queued in `.to_be_deleted` are never retried: delete them by hand.
+- On Linux and with a broken pywin32, folders already queued in `.to_be_deleted` are never retried: delete them by hand. The Session column shows `remove by hand`.
 
 **Not detected:** VS Code Insiders, VSCodium, VS Code with a separate `--user-data-dir` (on macOS only the setup process protects such a session), and a `claude` started by hand after the setup process ended.
 

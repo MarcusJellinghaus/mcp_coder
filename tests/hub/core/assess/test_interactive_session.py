@@ -563,6 +563,32 @@ def test_lines_without_status_row_use_the_verdict() -> None:
     )
 
 
+@pytest.mark.parametrize(
+    ("signals", "git", "text", "suffix"),
+    [
+        ({"windows_uncheckable": True}, "Clean", "remove by hand", "remove by hand"),
+        (
+            {"windows_uncheckable": True, "window_check": "cant_tell"},
+            "Clean",
+            "deleting",
+            "to be deleted",
+        ),
+        ({"windows_uncheckable": True}, "Missing", "deleting", "to be deleted"),
+        ({}, "Clean", "deleting", "to be deleted"),
+    ],
+    ids=["can't check windows", "macOS can't tell", "folder gone", "checkable"],
+)
+def test_queued_folder_announces_only_a_delete_that_happens(
+    signals: dict[str, Any], git: str, text: str, suffix: str
+) -> None:
+    part = _part(active=False, tbd=True, git=git)
+    changed = replace(part.assessment.signals, **signals)
+    part = replace(part, assessment=replace(part.assessment, signals=changed))
+    cell, _ = _run(_facts(part), _ctx())
+    assert cell.text == text
+    assert cell.lines[0] == f"Folder: C:/w/repo_1 ({suffix})"
+
+
 def test_dirty_reason_reaches_the_cell_and_the_git_line() -> None:
     part = _part(active=False, git="Dirty", dirty_reason="stash")
     cell, _ = _run(_facts(part), _ctx())

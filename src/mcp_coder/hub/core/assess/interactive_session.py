@@ -59,6 +59,9 @@ SESSION_UNKNOWN = "?"
 SESSION_FOLDER_GONE = "folder gone"
 """Session cell text of a closed session whose folder no longer exists."""
 
+SESSION_REMOVE_BY_HAND = "remove by hand"
+"""Session cell text while a queued folder is never deleted automatically."""
+
 FIVE_MINUTE_RULE = (
     "Closed sessions are removed after 5 min closed, on the next Launch interactive run"
 )
@@ -152,7 +155,7 @@ class SessionCell:  # pylint: disable=too-many-instance-attributes
     """The sessions of the issue are known (summary and row fact without error)."""
     text: str = ""
     """Session column text: ``▶ open``, ``closed``, ``dirty``, ``folder gone``,
-    ``N sessions``, ``deleting``, ``?`` or ``""``."""
+    ``N sessions``, ``deleting``, ``remove by hand``, ``?`` or ``""``."""
     lines: tuple[str, ...] = ()
     """Folder / Git / VS Code tooltip lines, three per session."""
     refusal: str | None = None
@@ -209,6 +212,22 @@ def _open_mode(  # pylint: disable=too-many-arguments,too-many-return-statements
     return "intervention"
 
 
+def _never_retried(part: SessionPart) -> bool:
+    """Return whether a ``.to_be_deleted`` folder stays until removed by hand.
+
+    True where windows can't be checked at all (Linux, broken pywin32). On macOS
+    (``window_check`` set) the retry only waits; an entry whose folder is gone is
+    dropped everywhere.
+    """
+    signals = part.assessment.signals
+    return (
+        part.to_be_deleted
+        and signals.windows_uncheckable
+        and signals.window_check is None
+        and part.assessment.git_status != "Missing"
+    )
+
+
 def _session_text(known: bool, parts: Sequence[SessionPart]) -> str:
     """Return the Session column text of the issue's sessions."""
     if not known:
@@ -217,6 +236,8 @@ def _session_text(known: bool, parts: Sequence[SessionPart]) -> str:
         return ""
     live = [part for part in parts if not part.to_be_deleted]
     if not live:
+        if any(_never_retried(part) for part in parts):
+            return SESSION_REMOVE_BY_HAND
         return "deleting"
     if len(live) >= 2:
         return f"{len(live)} sessions"
@@ -244,6 +265,8 @@ def _session_lines(
     for part in parts:
         folder = part.session["folder"]
         suffix = " (to be deleted)" if part.to_be_deleted else ""
+        if _never_retried(part):
+            suffix = f" ({SESSION_REMOVE_BY_HAND})"
         vscode = "open" if part.assessment.verdict.active else "closed"
         if (
             len(live) == 1
