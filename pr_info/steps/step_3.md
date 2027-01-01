@@ -57,4 +57,7 @@ as free.
   (`before_first == used`); rhythm where the later line is 304; a slot with only
   304 lines is printed (`capsys`); `logged_between` returns both numbers and the
   `watch` total shows them. Update the existing `logged_between` assertion.
+  A `capsys` test runs `main` (with `--dir` under `tmp_path`) on a log holding a
+  304 line: the header reads `N logged requests, K answered with 304`, and the
+  logged column of the `print_rhythm` section leaves the 304 line out.
 - Slow or integration tests: none.
