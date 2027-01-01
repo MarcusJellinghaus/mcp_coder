@@ -22,6 +22,7 @@ from .helpers import (
     load_to_be_deleted,
     remove_from_to_be_deleted,
 )
+from .macos_windows import Answer, remember
 from .sessions import (
     load_sessions,
     remove_session,
@@ -306,6 +307,9 @@ def cleanup_session(
             if folder not in retried:
                 record_outcome(outcomes, repo, issue, "deleted", reason)
             return "deleted"
+        # Only macOS asks VS Code before acting; don't ask again at once.
+        if assessment.signals.window_check is not None:
+            remember(folder, Answer.FAILED)
         print(f"Failed to delete: {folder}")
         record_outcome(outcomes, repo, issue, "skipped", DELETE_FAILED_REASON)
         return "skipped"

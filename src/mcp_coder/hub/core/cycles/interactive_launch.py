@@ -40,6 +40,7 @@ from typing import Any, Literal
 
 from mcp_coder.mcp_workspace_github import GitHubRateLimitError, IssueData
 from mcp_coder.workflows.vscodeclaude.assessment import (
+    WindowAsker,
     append_assessment_audit,
     build_assessments,
     occupied_count,
@@ -372,7 +373,7 @@ class InteractiveLaunchCycle:
         outcomes: list[LaunchOutcome] = []
         rate_limit: GitHubRateLimitError | None = None
         try:
-            self._run_ops(ops, ctx, config, cache, batch, outcomes)
+            self._run_ops(ops, ctx, config, cache, batch, outcomes, WindowAsker())
         except GitHubRateLimitError as exc:
             rate_limit = exc
         finally:
@@ -400,6 +401,7 @@ class InteractiveLaunchCycle:
         cache: dict[str, dict[int, IssueData]],
         batch: _Batch,
         outcomes: list[LaunchOutcome],
+        window_asker: WindowAsker,
     ) -> None:
         """Run ``ops`` in order, updating back-off and ``batch``; stop on ``ctx.stop``.
 
@@ -409,7 +411,7 @@ class InteractiveLaunchCycle:
         for op in ops:
             if ctx.stop.is_set():
                 return
-            result = self._run_op(op, ctx, config, cache, batch, outcomes)
+            result = self._run_op(op, ctx, config, cache, batch, outcomes, window_asker)
             if result == "capacity":
                 return
             if result == "done":
@@ -428,6 +430,7 @@ class InteractiveLaunchCycle:
         cache: dict[str, dict[int, IssueData]],
         batch: _Batch,
         outcomes: list[LaunchOutcome],
+        window_asker: WindowAsker,
     ) -> OpResult:
         """Run one operation under ``SESSIONS_LOCK``, re-checked against the store.
 
@@ -453,6 +456,7 @@ class InteractiveLaunchCycle:
                     [session],
                     cache,
                     decision_log_level=logging.DEBUG,
+                    window_asker=window_asker,
                 ).get(session["folder"])
             if (
                 assessment is None

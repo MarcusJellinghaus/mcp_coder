@@ -25,7 +25,14 @@ from typing import Any
 
 import psutil
 
-from .macos_windows import OpenWorkspaces, check_window, scan_open_workspaces
+from .macos_windows import (
+    Answer,
+    OpenWorkspaces,
+    check_window,
+    forget,
+    recall,
+    scan_open_workspaces,
+)
 from .types import DetectionSignals, VSCodeClaudeSession, WindowCheck
 from .workspace import get_workspace_file_path
 
@@ -420,12 +427,12 @@ def _title_binds(
         return False
 
     return any(
-        _title_matches(title, issue_number, repo)
+        title_matches(title, issue_number, repo)
         for _pid, title in snapshot.window_titles
     )
 
 
-def _title_matches(title: str, issue_number: int, repo: str) -> bool:
+def title_matches(title: str, issue_number: int, repo: str) -> bool:
     """Whether one window title shows ``[#N`` and the bounded repo name.
 
     ``[#N`` must not be followed by a digit and the repo name (the part after
@@ -464,7 +471,7 @@ def find_session_window(issue_number: int, repo: str) -> int | None:
             Always True to continue enumeration.
         """
         try:
-            if win32gui.IsWindowVisible(hwnd) and _title_matches(
+            if win32gui.IsWindowVisible(hwnd) and title_matches(
                 win32gui.GetWindowText(hwnd), issue_number, repo
             ):
                 hwnds.append(hwnd)
@@ -576,15 +583,17 @@ def windows_uncheckable(window_check: WindowCheck | None = None) -> bool:
     """Whether open VSCode windows cannot be ruled out without win32gui.
 
     A failed window enumeration does not count: it is a one-off, not a platform
-    without window detection.
+    without window detection. A "possibly open" macOS window does not count
+    either: VS Code is asked before anything is done to it.
 
     Args:
-        window_check: The session's silent macOS check, None elsewhere.
+        window_check: The session's macOS check, None elsewhere.
 
     Returns:
-        ``True`` without win32gui, unless the silent check says ``closed``.
+        ``True`` without win32gui, unless the check says ``closed`` or
+        ``possibly_open``.
     """
-    return not HAS_WIN32GUI and window_check != "closed"
+    return not HAS_WIN32GUI and window_check in (None, "cant_tell")
 
 
 def queued_folder_deletable(workspace_file: Path) -> bool:
@@ -611,7 +620,10 @@ def gather_signals(
 ) -> DetectionSignals:
     """Compute the raw signals for one session from the frozen snapshot.
 
-    ``window_check`` is set when the snapshot holds a macOS scan.
+    ``window_check`` is set when the snapshot holds a macOS scan. A silent
+    ``closed`` drops the folder's window memory; otherwise a remembered
+    "listed" answer counts as a title match and a remembered "can't tell"
+    replaces the silent result.
 
     This is the IO/Windows boundary: it reads only the snapshot, the session
     dict, ``Path`` existence, and the stored PID. ``folder_exists`` and
@@ -653,6 +665,15 @@ def gather_signals(
             get_workspace_file_path(str(folder_path.parent), folder_path.name),
         )
     )
+    window_remembered = False
+    if window_check == "closed":
+        forget(folder)
+    elif window_check is not None:
+        remembered = recall(folder)
+        if remembered is not None and remembered[0] == Answer.LISTED:
+            title_match = window_remembered = True
+        elif remembered is not None and remembered[0] == Answer.CANT_TELL:
+            window_check = "cant_tell"
 
     window_count = len(snapshot.window_titles)
     title_authoritative = bool(
@@ -683,4 +704,5 @@ def gather_signals(
         setup_match=os.path.realpath(folder) in snapshot.setup_folders,
         windows_uncheckable=windows_uncheckable(window_check),
         window_check=window_check,
+        window_remembered=window_remembered,
     )

@@ -1,7 +1,7 @@
 """Tests for name-boundary matching in window titles and cmdlines.
 
 Covers ``_contains_bounded`` and its callers, ``_title_binds`` /
-``_title_matches`` and ``_cmdline_scan``: a name only matches when it is not
+``title_matches`` and ``_cmdline_scan``: a name only matches when it is not
 continued by a name character, so ``mcp_coder`` does not bind
 ``mcp_coder_utils`` and issue ``#134`` does not bind ``#1342``. Also covers the
 uncached window search behind Show session (``find_session_window``,
@@ -20,9 +20,9 @@ from mcp_coder.workflows.vscodeclaude.detection import (
     _cmdline_scan,
     _contains_bounded,
     _title_binds,
-    _title_matches,
     bring_window_to_front,
     find_session_window,
+    title_matches,
 )
 from tests.workflows.vscodeclaude._detection_helpers import (
     DETECTION,
@@ -140,7 +140,7 @@ class TestTitleBindsBoundaries:
 
 
 class TestTitleMatches:
-    """`_title_matches` checks one title with the same boundary rules."""
+    """`title_matches` checks one title with the same boundary rules."""
 
     @pytest.mark.parametrize(
         ("title", "issue_number", "repo", "matches"),
@@ -156,7 +156,7 @@ class TestTitleMatches:
         self, title: str, issue_number: int, repo: str, matches: bool
     ) -> None:
         """Only an exact ``[#N`` and an unextended repo name match."""
-        assert _title_matches(title, issue_number, repo) is matches
+        assert title_matches(title, issue_number, repo) is matches
 
 
 class _FakeWin32:

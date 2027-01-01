@@ -8,7 +8,9 @@ pure issue-state layer classifies issues identically to the cleanup path.
 """
 
 import logging
-from collections.abc import Collection, Mapping
+import time
+from collections.abc import Callable, Collection, Mapping
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -21,20 +23,44 @@ from ...config.label_config import (
 from ...mcp_workspace_github import IssueData
 from ...workflow_utils.issue_helpers import has_open_blocker
 from ...workflow_utils.rate_limit import raise_if_rate_limited
-from .assessment_layers import IssueFacts, assess_session
+from .assessment_layers import (
+    IssueFacts,
+    assess_liveness,
+    assess_session,
+    decision_after_wait,
+)
 from .audit import append_run, assessment_to_record
 from .config import get_github_username
-from .detection import capture_detection_snapshot, gather_signals
+from .detection import (
+    DetectionSnapshot,
+    capture_detection_snapshot,
+    gather_signals,
+    title_matches,
+)
 from .issues import (
     is_status_eligible_for_session,
+)
+from .macos_windows import (
+    ASK_AGAIN_SECONDS,
+    Answer,
+    CodeStatus,
+    check_window,
+    forget,
+    read_code_status,
+    recall,
+    remember,
 )
 from .sessions import load_sessions, save_sessions
 from .status import get_folder_git_state, is_session_stale
 from .types import (
+    Decision,
     DetectionSignals,
+    DirtyReason,
+    SessionAction,
     SessionAssessment,
     VSCodeClaudeSession,
 )
+from .workspace import get_workspace_file_path
 
 logger = logging.getLogger(__name__)
 
@@ -59,12 +85,145 @@ def _github_username() -> str | None:
         return None
 
 
+_ACTING = (SessionAction.DELETE, SessionAction.RESTART)
+_STATUS_REUSE_SECONDS = 60.0
+FAILED_ACTION_REASON = (
+    f"waiting {int(ASK_AGAIN_SECONDS // 60)} min after a failed delete or restart"
+)
+
+
+class WindowAsker:
+    """Asks VS Code for its windows before a session is acted on (macOS).
+
+    ``code --status`` is started only through this class. Use one object per
+    run: it reuses an answer for :data:`_STATUS_REUSE_SECONDS`.
+    """
+
+    def __init__(
+        self,
+        may_act: (Callable[[VSCodeClaudeSession, SessionAction], bool] | None) = None,
+    ) -> None:
+        """Create the asker of one run.
+
+        Args:
+            may_act: Whether the run may do this action to the session; None
+                allows every action.
+        """
+        self._may_act = may_act
+        self._cached: tuple[CodeStatus | None, float] | None = None
+
+    def wants(
+        self, session: VSCodeClaudeSession, assessment: SessionAssessment
+    ) -> bool:
+        """Whether this session's window has to be asked about now.
+
+        True for a "possibly open" window about to be deleted or restarted: one
+        with nothing remembered whose decision says so, or one last listed
+        :data:`ASK_AGAIN_SECONDS` ago that would be acted on if it were gone.
+
+        Returns:
+            Whether :meth:`ask` is needed for this session.
+        """
+        if assessment.signals.window_check != "possibly_open":
+            return False
+        remembered = recall(assessment.folder)
+        if remembered is None:
+            action = assessment.decision.action
+        elif remembered[0] == Answer.LISTED and remembered[1] >= ASK_AGAIN_SECONDS:
+            signals = replace(
+                assessment.signals, title_match=False, window_remembered=False
+            )
+            unlisted = replace(
+                assessment, signals=signals, verdict=assess_liveness(signals)
+            )
+            action = decision_after_wait(unlisted).action
+        else:
+            return False
+        return action in _ACTING and (
+            self._may_act is None or self._may_act(session, action)
+        )
+
+    def ask(self, snapshot: DetectionSnapshot) -> None:
+        """Remember an answer for every stored "possibly open" session.
+
+        A "not listed" answer never removes a failed-action wait: the question
+        may be about another session.
+
+        Args:
+            snapshot: The run's snapshot, holding the macOS scan.
+        """
+        scan = snapshot.open_workspaces
+        if scan is None:
+            return
+        for session in load_sessions()["sessions"]:
+            folder = session["folder"]
+            path = Path(folder)
+            workspace_file = get_workspace_file_path(str(path.parent), path.name)
+            if check_window(scan, workspace_file) != "possibly_open":
+                continue
+            # Without its workspace file a window can't be expected in the list.
+            status = (
+                self._status(scan.code_app) if _is_readable(workspace_file) else None
+            )
+            if status is not None and any(
+                title_matches(title, session["issue_number"], session["repo"])
+                for title in status.window_titles
+            ):
+                remember(folder, Answer.LISTED)
+            elif status is not None and status.has_process_list:
+                remembered = recall(folder)
+                if remembered is None or remembered[0] != Answer.FAILED:
+                    forget(folder)
+            else:
+                remember(folder, Answer.CANT_TELL)
+
+    def _status(self, code_app: Path | None) -> CodeStatus | None:
+        if (
+            self._cached is None
+            or time.monotonic() - self._cached[1] > _STATUS_REUSE_SECONDS
+        ):
+            status = read_code_status(code_app)
+            self._cached = (status, time.monotonic())
+        return self._cached[0]
+
+
+def _is_readable(path: Path) -> bool:
+    try:
+        with path.open("rb"):
+            return True
+    except OSError:
+        return False
+
+
+def _hold_after_failure(assessment: SessionAssessment) -> SessionAssessment:
+    """Turn a DELETE / RESTART into a SKIP while a failed action is remembered.
+
+    Returns:
+        The assessment, with the SKIP decision while the wait lasts.
+    """
+    if (
+        assessment.signals.window_check is None
+        or assessment.decision.action not in _ACTING
+    ):
+        return assessment
+    remembered = recall(assessment.folder)
+    if remembered is None or remembered[0] != Answer.FAILED:
+        return assessment
+    return replace(
+        assessment,
+        decision=Decision(
+            action=SessionAction.SKIP, reason=FAILED_ACTION_REASON, destructive=False
+        ),
+    )
+
+
 def build_assessments(
     sessions: list[VSCodeClaudeSession],
     cached_issues_by_repo: dict[str, dict[int, IssueData]] | None = None,
     *,
     decision_log_level: int = logging.INFO,
     user_requested: bool = False,
+    window_asker: WindowAsker | None = None,
 ) -> dict[str, SessionAssessment]:
     """Snapshot once, then gather + assess each session.
 
@@ -90,6 +249,10 @@ def build_assessments(
             guard (a user asked for the action), and a RESTART is not held
             where windows can't be checked; the ``NO_WINDOW`` override still
             applies.
+        window_asker: Passed by callers that act on the result. VS Code is
+            asked about "possibly open" windows first, all sessions are
+            assessed again with the answers, and a DELETE or RESTART after a
+            failed action is held. None never asks.
 
     Returns:
         Mapping of each session's folder path to its :class:`SessionAssessment`.
@@ -100,10 +263,9 @@ def build_assessments(
     # Without a cache, issue facts are not derived, so skip the GET /user call.
     github_username = _github_username() if cached_issues_by_repo else None
 
-    assessments: dict[str, SessionAssessment] = {}
+    # Read once per session; only the signals change when VS Code has answered.
+    facts: dict[str, tuple[IssueFacts, str, DirtyReason | None]] = {}
     for session in sessions:
-        signals = gather_signals(session, snapshot)
-
         found = _known_issue(session, cached_issues_by_repo)
         issue_facts = (
             _UNKNOWN_FACTS
@@ -114,8 +276,12 @@ def build_assessments(
         )
 
         git_status, dirty_reason = get_folder_git_state(Path(session["folder"]))
+        facts[session["folder"]] = (issue_facts, git_status, dirty_reason)
 
-        assessment = assess_session(
+    def assess(session: VSCodeClaudeSession) -> SessionAssessment:
+        signals = gather_signals(session, snapshot)
+        issue_facts, git_status, dirty_reason = facts[session["folder"]]
+        return assess_session(
             folder=session["folder"],
             signals=signals,
             issue_facts=issue_facts,
@@ -125,8 +291,18 @@ def build_assessments(
             dirty_reason=dirty_reason,
             user_requested=user_requested,
         )
-        assessments[session["folder"]] = assessment
-        _log_assessment(session, signals, assessment, decision_log_level)
+
+    assessments = {s["folder"]: assess(s) for s in sessions}
+    if window_asker is not None:
+        if any(window_asker.wants(s, assessments[s["folder"]]) for s in sessions):
+            window_asker.ask(snapshot)
+            assessments = {s["folder"]: assess(s) for s in sessions}
+        assessments = {
+            folder: _hold_after_failure(a) for folder, a in assessments.items()
+        }
+    for session in sessions:
+        result = assessments[session["folder"]]
+        _log_assessment(session, result.signals, result, decision_log_level)
     return assessments
 
 
@@ -158,7 +334,7 @@ def _log_assessment(
         "assess #%s signals: folder_exists=%s title=%s cmdline=%s pid_alive=%s "
         "found_pid=%s age=%.0fs within_grace=%s directory_empty=%s "
         "window_count=%s title_authoritative=%s setup_match=%s "
-        "windows_uncheckable=%s window_check=%s",
+        "windows_uncheckable=%s window_check=%s window_remembered=%s",
         session["issue_number"],
         signals.folder_exists,
         signals.title_match,
@@ -173,6 +349,7 @@ def _log_assessment(
         signals.setup_match,
         signals.windows_uncheckable,
         signals.window_check,
+        signals.window_remembered,
     )
     if assessment.transition.flipped_to_inactive:
         logger.log(

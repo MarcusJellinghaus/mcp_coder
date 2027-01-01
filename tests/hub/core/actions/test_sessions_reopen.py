@@ -179,6 +179,7 @@ def test_reopen_assesses_a_copy_with_the_current_status(
     assert copy["status"] == STATUS
     assert fake.assess_kwargs[0]["decision_log_level"] == logging.DEBUG
     assert fake.assess_kwargs[0]["user_requested"] is True
+    assert "window_asker" not in fake.assess_kwargs[0]
     assert fake.reopen_calls[0][0] == session
     assert session["last_active"] is True
     assert "inactive_since" not in session

@@ -169,7 +169,7 @@ class TestGatherSignalsMacOSWindowCheck:
 
     @pytest.mark.parametrize(
         ("check", "uncheckable"),
-        [("closed", False), ("possibly_open", True), ("cant_tell", True)],
+        [("closed", False), ("possibly_open", False), ("cant_tell", True)],
     )
     def test_window_check_sets_signals(
         self,
@@ -212,7 +212,8 @@ class TestGatherSignalsMacOSWindowCheck:
         [
             ("closed", timedelta(minutes=6), True),
             ("closed", timedelta(minutes=1), False),
-            ("possibly_open", timedelta(minutes=6), False),
+            # The decision stands; the window asker confirms it before acting.
+            ("possibly_open", timedelta(minutes=6), True),
             ("cant_tell", timedelta(minutes=6), False),
         ],
         ids=["closed", "closed too recent", "possibly open", "can't tell"],

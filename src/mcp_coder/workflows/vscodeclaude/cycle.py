@@ -11,7 +11,12 @@ from pathlib import Path
 from ...mcp_workspace_github import GitHubRateLimitError, IssueData
 from ...utils.repo_config import load_repo_config
 from ...workflow_utils.rate_limit import as_rate_limit
-from .assessment import apply_assessments, build_assessments, occupied_count
+from .assessment import (
+    WindowAsker,
+    apply_assessments,
+    build_assessments,
+    occupied_count,
+)
 from .cleanup import cleanup_stale_sessions
 from .config import repo_full_name_from_url
 from .eligible_launch import process_eligible_issues
@@ -136,9 +141,20 @@ def run_launch_cycle(
     # the assessments directly; the active_set projection below serves only
     # the launch-capacity message.
     cache = cached_issues_by_repo
+    skip = frozenset((repo.casefold(), number) for repo, number in skip_issues)
+
+    def may_act(session: VSCodeClaudeSession, action: SessionAction) -> bool:
+        if session["repo"] in exclude:
+            return False
+        key = (session["repo"].casefold(), session["issue_number"])
+        return action != SessionAction.RESTART or key not in skip
+
     try:
         assessments = build_assessments(
-            sessions_list, cache, decision_log_level=log_level
+            sessions_list,
+            cache,
+            decision_log_level=log_level,
+            window_asker=WindowAsker(may_act),
         )
     except Exception as exc:  # pylint: disable=broad-exception-caught
         rate_limited = rate_limit_or_raise(exc)
@@ -170,7 +186,6 @@ def run_launch_cycle(
     # Restart skips folders without an assessment, so filtering the map is
     # enough to keep it off the excluded repos, the retry-deleted folders and
     # the sessions of skipped issues.
-    skip = frozenset((repo.casefold(), number) for repo, number in skip_issues)
     restart_assessments = assessments
     if exclude or deleted_by_retry or skip:
         repo_of = {s["folder"]: s["repo"] for s in sessions_list}

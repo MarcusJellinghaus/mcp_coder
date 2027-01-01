@@ -14,10 +14,15 @@ import pytest
 from mcp_coder.utils.subprocess_runner import CommandOptions, CommandResult, prepare_env
 from mcp_coder.workflows.vscodeclaude import macos_windows
 from mcp_coder.workflows.vscodeclaude.macos_windows import (
+    Answer,
     CodeStatus,
     OpenWorkspaces,
     check_window,
+    clear_window_memory,
+    forget,
     read_code_status,
+    recall,
+    remember,
     scan_open_workspaces,
 )
 
@@ -267,6 +272,52 @@ class TestScan:
 
         assert scan.code_app is None
         assert scan.complete
+
+
+class TestWindowMemory:
+    """Remembered answers, with the limits on how long they last."""
+
+    @pytest.fixture
+    def clock(self, monkeypatch: pytest.MonkeyPatch) -> list[float]:
+        now = [100.0]
+        monkeypatch.setattr(
+            macos_windows, "time", SimpleNamespace(monotonic=lambda: now[0])
+        )
+        return now
+
+    @pytest.mark.parametrize("answer", list(Answer))
+    def test_recall_gives_answer_and_age(
+        self, clock: list[float], answer: Answer
+    ) -> None:
+        remember("a", answer)
+        clock[0] += 5
+
+        assert recall("a") == (answer, 5.0)
+        assert recall("b") is None
+
+    @pytest.mark.parametrize(
+        ("answer", "kept"),
+        [(Answer.LISTED, True), (Answer.CANT_TELL, False), (Answer.FAILED, False)],
+    )
+    def test_only_listed_outlasts_30_minutes(
+        self, clock: list[float], answer: Answer, kept: bool
+    ) -> None:
+        remember("a", answer)
+        clock[0] += macos_windows.ASK_AGAIN_SECONDS
+
+        assert (recall("a") is not None) is kept
+
+    def test_forget_and_clear(self) -> None:
+        remember("a", Answer.LISTED)
+        remember("b", Answer.FAILED)
+
+        forget("a")
+        forget("unknown")
+
+        assert recall("a") is None
+        assert recall("b") is not None
+        clear_window_memory()
+        assert recall("b") is None
 
 
 def _patch_run(

@@ -27,6 +27,7 @@ from mcp_coder.workflows.vscodeclaude.detection import (
 )
 from mcp_coder.workflows.vscodeclaude.eligible_launch import process_eligible_issues
 from mcp_coder.workflows.vscodeclaude.intervention import run_intervention
+from mcp_coder.workflows.vscodeclaude.macos_windows import Answer, remember
 from mcp_coder.workflows.vscodeclaude.session_launch import launch_vscode
 from mcp_coder.workflows.vscodeclaude.session_reopen import (
     dirty_reopen_message,
@@ -153,6 +154,8 @@ def _delete_run(ctx: ActionContext, row: RowView | None) -> ActionResult:
             load_vscodeclaude_config()["workspace_base"],
             queue_on_failure=queue_on_failure,
         )
+        if not deleted and assessment.signals.window_check is not None:
+            remember(folder, Answer.FAILED)
     if deleted:
         message = f"deleted {folder}"
     elif queue_on_failure:

@@ -12,6 +12,7 @@ from mcp_coder.workflows.vscodeclaude.assessment_layers import (
     IssueFacts,
     assess_issue_state,
 )
+from mcp_coder.workflows.vscodeclaude.macos_windows import clear_window_memory
 from mcp_coder.workflows.vscodeclaude.types import (
     Decision,
     DetectionSignals,
@@ -83,6 +84,12 @@ def _no_user_extra_mcp_config(monkeypatch: pytest.MonkeyPatch) -> None:
         "mcp_coder.workflows.vscodeclaude.session_setup.get_config_values",
         lambda keys: {(s, k): None for s, k, _ in keys},
     )
+
+
+@pytest.fixture(autouse=True)
+def _no_window_memory() -> None:
+    """Start every test without remembered window answers."""
+    clear_window_memory()
 
 
 @pytest.fixture

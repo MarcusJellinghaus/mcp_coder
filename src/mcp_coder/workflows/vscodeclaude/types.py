@@ -76,6 +76,7 @@ class DetectionSignals:
     setup_match: bool = False  # a setup process runs for this folder
     windows_uncheckable: bool = False  # automatic DELETE / RESTART are held
     window_check: WindowCheck | None = None  # macOS only; None elsewhere
+    window_remembered: bool = False  # title_match is a remembered "listed" answer
 
 
 @dataclass(frozen=True)
@@ -192,6 +193,7 @@ class SessionAssessment:
                 "setup_match": self.signals.setup_match,
                 "windows_uncheckable": self.signals.windows_uncheckable,
                 "window_check": self.signals.window_check,
+                "window_remembered": self.signals.window_remembered,
             },
             "verdict": {
                 "active": self.verdict.active,

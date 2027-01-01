@@ -2,13 +2,18 @@
 
 Both stages answer "can't tell" rather than "no window" when something is
 unreadable or unknown, because "no window" lets a session be deleted.
+
+The answers of ``code --status`` and failed actions are remembered in memory
+only, per session folder, so VS Code is not asked again and again.
 """
 
 import json
 import logging
 import os
 import re
+import time
 from dataclasses import dataclass
+from enum import StrEnum
 from pathlib import Path
 from urllib.parse import urlsplit
 from urllib.request import url2pathname
@@ -51,6 +56,55 @@ class CodeStatus:
 
     window_titles: tuple[str, ...]
     has_process_list: bool
+
+
+class Answer(StrEnum):
+    """What is remembered about a session folder."""
+
+    LISTED = "listed"  # its window was listed
+    CANT_TELL = "cant_tell"
+    FAILED = "failed"  # a delete or restart failed
+
+
+ASK_AGAIN_SECONDS = 1800.0
+"""Age at which "can't tell" and "failed" expire and "listed" is asked again."""
+
+_memory: dict[str, tuple[Answer, float]] = {}  # folder -> (answer, monotonic time)
+
+
+def recall(folder: str) -> tuple[Answer, float] | None:
+    """Return what is remembered about a folder.
+
+    "Listed" never expires: the window counts as open until VS Code says
+    otherwise.
+
+    Returns:
+        ``(answer, age in seconds)``, or None when nothing is remembered.
+    """
+    entry = _memory.get(folder)
+    if entry is None:
+        return None
+    answer, at = entry
+    age = time.monotonic() - at
+    if answer != Answer.LISTED and age >= ASK_AGAIN_SECONDS:
+        forget(folder)
+        return None
+    return answer, age
+
+
+def remember(folder: str, answer: Answer) -> None:
+    """Remember an answer for a folder, replacing any earlier one."""
+    _memory[folder] = (answer, time.monotonic())
+
+
+def forget(folder: str) -> None:
+    """Drop whatever is remembered about a folder."""
+    _memory.pop(folder, None)
+
+
+def clear_window_memory() -> None:
+    """Drop everything remembered."""
+    _memory.clear()
 
 
 def _comparable(path: str | Path) -> str:

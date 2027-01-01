@@ -21,6 +21,10 @@ from mcp_coder.hub.core.model import CellMap, RowView
 from mcp_coder.hub.core.options import HubOptions
 from mcp_coder.hub.core.settings import Settings
 from mcp_coder.mcp_workspace_github import IssueData
+from mcp_coder.workflows.vscodeclaude.macos_windows import (
+    clear_window_memory,
+    recall,
+)
 from mcp_coder.workflows.vscodeclaude.status import DIRTY_REASON_TEXT
 from mcp_coder.workflows.vscodeclaude.types import (
     DirtyReason,
@@ -28,6 +32,7 @@ from mcp_coder.workflows.vscodeclaude.types import (
     LivenessVerdict,
     SessionAssessment,
     VSCodeClaudeSession,
+    WindowCheck,
 )
 from tests.hub.builders import (
     make_registry,
@@ -81,13 +86,19 @@ def _ctx(issues: dict[tuple[str, int], IssueData] | None = None) -> ActionContex
 
 
 def _assessment(
-    folder: str, *, active: bool, windows_uncheckable: bool = False
+    folder: str,
+    *,
+    active: bool,
+    windows_uncheckable: bool = False,
+    window_check: WindowCheck | None = None,
 ) -> SessionAssessment:
     assessment = make_assessment(folder)
     return dataclasses.replace(
         assessment,
         signals=dataclasses.replace(
-            assessment.signals, windows_uncheckable=windows_uncheckable
+            assessment.signals,
+            windows_uncheckable=windows_uncheckable,
+            window_check=window_check,
         ),
         verdict=LivenessVerdict(
             active=active, rule=LivenessRule.TITLE if active else LivenessRule.NO_MATCH
@@ -106,7 +117,9 @@ class _FakeG2:
         active: bool = False,
         deleted: bool = True,
         windows_uncheckable: bool = False,
+        window_check: WindowCheck | None = None,
     ) -> None:
+        self.window_check: WindowCheck | None = window_check
         self.stored = stored
         self.active = active
         self.deleted = deleted
@@ -146,6 +159,7 @@ class _FakeG2:
                 s["folder"],
                 active=self.active,
                 windows_uncheckable=self.windows_uncheckable,
+                window_check=self.window_check,
             )
             for s in session_list
         }
@@ -351,6 +365,25 @@ def test_run_failed_delete_is_queued_where_windows_can_be_checked(
     DELETE_SESSION_FOLDER.run(_ctx(), _row(_cell()))
 
     assert g2.queue_on_failure == [True]
+
+
+@pytest.mark.parametrize("window_check", [None, "possibly_open"])
+def test_run_failed_delete_records_a_wait_only_with_a_window_check(
+    monkeypatch: pytest.MonkeyPatch, window_check: WindowCheck | None
+) -> None:
+    clear_window_memory()
+    _FakeG2(
+        monkeypatch,
+        stored=[make_session(1, folder=FOLDER)],
+        deleted=False,
+        window_check=window_check,
+    )
+
+    DELETE_SESSION_FOLDER.run(_ctx(), _row(_cell()))
+
+    entry = recall(FOLDER)
+    assert (entry is not None) is (window_check is not None)
+    clear_window_memory()
 
 
 def test_run_without_cell_is_not_ok(monkeypatch: pytest.MonkeyPatch) -> None:
