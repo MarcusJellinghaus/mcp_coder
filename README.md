@@ -14,7 +14,8 @@ Every change to MCP Coder itself passes these checks ([details](docs/repository-
 - **Control and visibility.** Each stage ends in a written hand-over document: the refined issue, the plan, step files, commits, review comments. You can inspect or correct at every point.
 - **Quality gates on every step.** The LLM is told to run the project's checks, mcp-coder runs the configured bindings after each task and as a final gate, and every plan step carries its own tests, planned before the code. Tests are part of the review.
 - **Fewer tokens, shorter conversations.** Instead of one large implementation conversation, the work is split into small steps, each starting with a fresh context and only the hand-over documents it needs. This should reduce token consumption.
-- **Follow-up after the PR.** The coordinator watches open PRs: merge conflicts and failing CI are fixed automatically, code-scanning alerts and review comments are routed to you.
+- **One place to drive it.** The [hub](docs/hub/README.md) shows all active work, opens sessions and can start bot runs; [`/epic_run`](docs/processes-prompts/development-process.md#hub-and-epic_run) works through an epic or a list of issues in one session.
+- **Follow-up after the PR.** The coordinator (or the hub's Launch bot) watches open PRs: merge conflicts and failing CI are fixed automatically, code-scanning alerts and review comments are routed to you.
 - **Trust boundaries.** `/approve` and PR feedback only count from trusted authors (owner, member, collaborator). A watchdog moves crashed jobs to a failure label, so no issue silently sits at "in progress".
 
 ## Why a structured process
@@ -27,8 +28,8 @@ Spec-driven development, applied to GitHub issues:
 - Plan and code review are explicit approval points. You can do them interactively, or enable an optional automated review that hands over to you when it needs a human.
 - The LLM does the creative work; MCP Coder owns the process around it and verifies the result itself instead of trusting it.
 - The LLM reaches files, git and GitHub only through the [MCP](https://modelcontextprotocol.io) server [`mcp-workspace`](https://github.com/MarcusJellinghaus/mcp-workspace), configured per repository in `.mcp.json` plus `.mcp.macos.json` / `.mcp.linux.json` ([which file](docs/repository-setup/claude-code.md#platform-specific-configuration)). Quality checks go through the configured toolkit ([toolkits](docs/configuration/toolkits.md)): [`mcp-tools-py`](https://github.com/MarcusJellinghaus/mcp-tools-py) is the Python toolkit's MCP server; the `command` toolkit grants exact `Bash(...)` commands.
-- Unattended runs are driven by `mcp-coder coordinator`, which polls issues and dispatches workflows, typically as Jenkins jobs.
-- Interactive stages are driven by the hub (`mcp-coder hub`), which opens a VS Code Claude session for each issue that needs you.
+- Unattended runs are driven by `mcp-coder coordinator`, which polls issues and dispatches workflows, typically as Jenkins jobs. The hub's **Launch bot** (off by default) can do the same.
+- Interactive stages are driven by the hub (`mcp-coder hub`), which, with **Launch interactive** switched on (off by default), opens a VS Code Claude session for each issue assigned to you that needs you.
 
 ```mermaid
 flowchart LR
@@ -46,7 +47,7 @@ flowchart LR
     class P,M,PUB auto
 ```
 
-Yellow: you, in an interactive Claude session opened by the hub (or approving on GitHub). Green: automated by the coordinator. Full state machine, labels and failure handling: [Development Process](docs/processes-prompts/development-process.md).
+Yellow: you, in an interactive Claude session opened by the hub (or approving on GitHub). Green: automated, started by the coordinator or the hub's Launch bot. Full state machine, labels and failure handling: [Development Process](docs/processes-prompts/development-process.md).
 
 ## Status and scope
 
@@ -66,10 +67,10 @@ The label-driven process itself is language-agnostic. Each repo declares its set
 Requirements: Python 3.11+, Git, a GitHub-hosted repository and [Claude Code CLI](https://code.claude.com/docs) (recommended; [Copilot CLI](https://docs.github.com/copilot/how-tos/use-copilot-agents/use-copilot-cli) is experimental).
 
 ```bash
-pip install "mcp-coder[python]"
+pip install "mcp-coder[python,hub]"
 ```
 
-The `python` extra brings the Python toolkit (`mcp-tools-py`); repos on another stack install `pip install mcp-coder` and use the `command` toolkit. Other install paths (editable dev install, pinned GitHub ref, separate environment): [Installation Guide](docs/getting-started/installation.md).
+The `python` extra brings the Python toolkit (`mcp-tools-py`), the `hub` extra the [hub](docs/hub/README.md); repos on another stack install `pip install "mcp-coder[hub]"` and use the `command` toolkit. Other install paths (editable dev install, pinned GitHub ref, separate environment): [Installation Guide](docs/getting-started/installation.md).
 
 ### Set up a repository (once)
 
@@ -79,14 +80,14 @@ The checklist is in [Repository Setup](docs/repository-setup/README.md); every p
 2. Create the status labels with `mcp-coder gh-tool define-labels`, and the GitHub Actions that label new issues and handle `/approve` with `--generate-github-actions` ([Label Setup](docs/getting-started/label-setup.md)).
 3. Configure a toolkit in `pyproject.toml` (or `mcp-coder.toml`) ([Toolkits](docs/configuration/toolkits.md#configure-a-toolkit)) before `init`: `init` deploys `.claude/knowledge_base/python.md` only when the `mcp-tools-py` toolkit is already configured.
 4. Deploy the Claude skills and agents with `mcp-coder init` and commit the `.gitignore` and `.mcp-file-access` it writes. Add `.claude/CLAUDE.md`, `.mcp.json` plus the platform MCP file for each system you use (`.mcp.macos.json`, `.mcp.linux.json` — [which file](docs/repository-setup/claude-code.md#platform-specific-configuration)) and `docs/architecture/architecture.md` to the repository.
-5. Configure how stages run: `[vscodeclaude]` for interactive sessions ([guide](docs/coordinator-vscodeclaude.md)), `[jenkins]` and `[coordinator.repos.<name>]` for unattended runs ([Jenkins setup](docs/repository-setup/jenkins.md)). Without Jenkins, run the stages by hand.
+5. Configure how stages run: `[vscodeclaude]` for interactive sessions ([guide](docs/coordinator-vscodeclaude.md)), `[jenkins]` and `[coordinator.repos.<name>]` for unattended runs ([Jenkins setup](docs/repository-setup/jenkins.md)). The [hub](docs/hub/README.md) needs the `[coordinator.repos.<name>]` sections too. Without Jenkins, run the automated stages by hand.
 6. Check it all with `mcp-coder verify`.
 
 ### Work with it
 
 1. **Write an issue.** It gets `status-01:created` automatically.
 2. **Assign it to yourself and refine it.** Start `mcp-coder hub` and switch on **Launch interactive** (off by default). The hub then opens VS Code Claude sessions, up to `max_sessions` at a time, for issues that are assigned to you (the GitHub user of your token) and have a status that needs a human. It starts the right slash command: `/issue_analyse` then `/discuss` for a new issue. Approve in the session (`/issue_approve`) or comment `/approve` on GitHub. When switched on for the repository ([`issue_conversation`](docs/configuration/config.md)), comment `/analyse` to let the bot analyse the issue first, or `/analyse_auto` to have it also approve the issue when no questions remain.
-3. **Let the coordinator run the next stage.** `mcp-coder coordinator --all` dispatches planning, implementation and PR creation as the label advances.
+3. **Let the coordinator run the next stage.** A scheduled `mcp-coder coordinator --all` job, or the hub with **Launch bot** switched on (off by default), dispatches planning, implementation and PR creation as the label advances.
 4. **Review the plan and the code.** The hub opens sessions again for `status-04:plan-review` and `status-07:code-review`, again only for issues assigned to you. Where open VS Code windows can't be checked (e.g. Linux), the old session folder has to be [removed or reopened by hand](docs/coordinator-vscodeclaude.md#detecting-open-windows) first. Use `/plan_review` and `/implementation_review`, or the `_supervisor` variants that run the review through subagents, then approve.
 5. **Merge.** Conflicts, failing CI, code-scanning alerts and review comments come back as labelled issues.
 
