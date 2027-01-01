@@ -19,6 +19,7 @@ row has a single live session:
 from __future__ import annotations
 
 import math
+from dataclasses import replace
 from typing import Literal
 
 from mcp_coder.config.label_config import LabelCatalogue, status_labels
@@ -74,6 +75,15 @@ SUPERSEDED_OFF_WHY = (
 )
 """Why-line of an out-of-date active session whose folder the hub will not remove."""
 
+CANT_CHECK_WHY = "can't check for an open window — no automatic delete or restart"
+"""Why-line of a closed session while Launch interactive is on but held."""
+
+CANT_CHECK_SUPERSEDED_WHY = (
+    "can't check for an open window — remove the folder by right-click "
+    "after closing VS Code"
+)
+"""Why-line of an out-of-date active session while Launch interactive is on but held."""
+
 NEW_PROBLEM_CLOSE = (
     "new problem — close VS Code for a new session, "
     "or type /check_branch_status {n} in this one"
@@ -121,8 +131,8 @@ def _new_problem_action(
 
     ``NEW_PROBLEM_CLOSE`` only when closing VS Code lets the hub start a new
     session: stale (the status needs a session and the issue is assigned),
-    Launch interactive on, folder clean or empty, no open native blocker and
-    no missing linked branch (``LAUNCH_PREVIEW``; a missing fact counts as not
+    Launch interactive on, windows checkable, folder clean or empty, no open
+    native blocker and no missing linked branch (``LAUNCH_PREVIEW``; a missing fact counts as not
     missing). Else ``NEW_PROBLEM_TYPE``. Both are 👤 and add a why line equal
     to the text; the failure status already colours the row.
     """
@@ -133,6 +143,7 @@ def _new_problem_action(
     new_session = (
         st.is_stale
         and on
+        and not a.signals.windows_uncheckable
         and (a.git_status == "Clean" or a.signals.directory_empty)
         and not st.dependency_blocked
         and not branch_missing
@@ -153,8 +164,9 @@ def _superseded_action(
     """Return the text of an active session whose issue closed, merged or moved on.
 
     The tail says what happens to the folder once VS Code is closed: kept
-    (dirty), removed (Launch interactive on and clean or empty), else nothing
-    plus ``SUPERSEDED_OFF_WHY`` when Launch interactive is off. An open issue
+    (dirty), removed (Launch interactive on, windows checkable and clean or
+    empty), else nothing plus ``SUPERSEDED_OFF_WHY`` when Launch interactive is
+    off, or ``CANT_CHECK_SUPERSEDED_WHY`` when it is on but held. An open issue
     that moved on to a failure status reads ``_new_problem_action`` instead.
 
     Returns:
@@ -177,14 +189,17 @@ def _superseded_action(
     else:
         return None
     on = cell is not None and cell.launch_interactive
+    held = a.signals.windows_uncheckable
     if a.git_status == "Dirty":
         tail = "; folder kept (local work)"
-    elif on and (a.git_status == "Clean" or a.signals.directory_empty):
+    elif on and not held and (a.git_status == "Clean" or a.signals.directory_empty):
         tail = "; folder is then removed"
     else:
         tail = ""
         if not on:
             draft.why.append(SUPERSEDED_OFF_WHY)
+        elif held:
+            draft.why.append(CANT_CHECK_SUPERSEDED_WHY)
     return f"{what} — close VS Code{tail}", TURN_ME
 
 
@@ -314,6 +329,31 @@ def _closed_stale_action(
     return None
 
 
+def _dirty_action(
+    a: SessionAssessment, reopenable: bool, draft: RowDraft
+) -> Next | None:
+    """Return the text of a closed session whose folder has local work.
+
+    A reopenable one asks for the reopen. An ineligible one with known facts
+    asks to deal with the local work and is yellow.
+
+    Returns:
+        ``None`` for a folder that is not dirty, and for a dirty one that is
+        neither reopenable nor known to be ineligible.
+    """
+    if a.git_status != "Dirty":
+        return None
+    if reopenable:
+        return "double-click Session to reopen", TURN_ME
+    st = a.issue_state
+    if st.unknown or st.is_eligible:
+        return None
+    draft.raise_attention(Attention.YELLOW, "session folder has local work")
+    if a.dirty_reason in (None, "uncommitted"):
+        return "commit/push or discard changes", TURN_ME
+    return "push or drop local commits/stash", TURN_ME
+
+
 def session_action(  # pylint: disable=too-many-return-statements
     part: SessionPart,
     cell: SessionCell | None,
@@ -326,6 +366,10 @@ def session_action(  # pylint: disable=too-many-return-statements
     A stale clean closed session is both reopenable and no longer needed:
     with Launch interactive on, ``folder removed …`` (``_removal_text``) wins
     (the cycle deletes it); off, it reads ``double-click Session to reopen``.
+
+    Where windows can't be checked the cycle neither deletes nor restarts, so
+    the row reads as with Launch interactive off, plus ``CANT_CHECK_WHY`` when
+    it is on.
     """
     a = part.assessment
     st = a.issue_state
@@ -338,27 +382,27 @@ def session_action(  # pylint: disable=too-many-return-statements
         return _active_session_action(part, cell, draft, facts, ctx)
     if a.git_status == "Missing":
         return _folder_gone_action(st, cell, facts.key, ctx, draft)
+    held = a.signals.windows_uncheckable
+    auto = on and not held
+    if on and held:
+        draft.why.append(CANT_CHECK_WHY)
     if st.dependency_blocked and st.is_eligible:
         return hold_text(facts.key, draft.hold_reasons), TURN_HOLD
-    if a.git_status == "Dirty":
-        if reopenable:
-            return "double-click Session to reopen", TURN_ME
-        if not st.unknown and not st.is_eligible:
-            draft.raise_attention(Attention.YELLOW, "session folder has local work")
-            if a.dirty_reason in (None, "uncommitted"):
-                return "commit/push or discard changes", TURN_ME
-            return "push or drop local commits/stash", TURN_ME
-    if would_delete(a):
-        if on:
+    if (dirty := _dirty_action(a, reopenable, draft)) is not None:
+        return dirty
+    # Whether the folder is no longer needed, whoever ends up removing it.
+    unheld = replace(a, signals=replace(a.signals, windows_uncheckable=False))
+    if would_delete(unheld):
+        if auto:
             return _removal_text(a.transition.inactive_seconds), TURN_DONE
         if not reopenable:
             return "remove folder (right-click)", TURN_ME
-    if (closed := _closed_stale_action(a, on, reopenable, draft)) is not None:
+    if (closed := _closed_stale_action(a, auto, reopenable, draft)) is not None:
         return closed
     if reopenable:
         return (
             ("reopens automatically", TURN_BOT_WAIT)
-            if on
+            if auto
             else ("double-click Session to reopen", TURN_ME)
         )
     if a.decision.action == SessionAction.SKIP:
