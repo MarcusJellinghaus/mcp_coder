@@ -117,6 +117,32 @@ class TestGatherSignalsToVerdict:
         assert verdict == LivenessVerdict(active=False, rule=LivenessRule.NO_ARTIFACTS)
 
 
+class TestGatherSignalsWindowsUncheckable:
+    """``windows_uncheckable`` follows the availability of win32gui only."""
+
+    @pytest.mark.parametrize(
+        ("has_win32gui", "window_enum_ok", "expected"),
+        [(False, False, True), (True, True, False), (True, False, False)],
+        ids=["no win32gui", "win32gui", "enumeration failed"],
+    )
+    def test_follows_win32gui(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        has_win32gui: bool,
+        window_enum_ok: bool,
+        expected: bool,
+    ) -> None:
+        _force_windows(monkeypatch, enabled=has_win32gui)
+        _stub_pid_alive(monkeypatch, False)
+
+        signals = gather_signals(
+            _session(str(tmp_path)), _snapshot(window_enum_ok=window_enum_ok)
+        )
+
+        assert signals.windows_uncheckable is expected
+
+
 class TestGatherSignalsIndependence:
     """R6: folder_exists and pid_alive are gathered independently."""
 

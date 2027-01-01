@@ -87,8 +87,9 @@ def build_assessments(
         decision_log_level: Log level of the per-session decision line and the
             active->inactive flip line.
         user_requested: When True, the decisions skip the inactivity time
-            guard (a user asked for the action); the ``NO_WINDOW`` override
-            still applies.
+            guard (a user asked for the action), and a RESTART is not held
+            where windows can't be checked; the ``NO_WINDOW`` override still
+            applies.
 
     Returns:
         Mapping of each session's folder path to its :class:`SessionAssessment`.
@@ -156,7 +157,8 @@ def _log_assessment(
     logger.debug(
         "assess #%s signals: folder_exists=%s title=%s cmdline=%s pid_alive=%s "
         "found_pid=%s age=%.0fs within_grace=%s directory_empty=%s "
-        "window_count=%s title_authoritative=%s setup_match=%s",
+        "window_count=%s title_authoritative=%s setup_match=%s "
+        "windows_uncheckable=%s",
         session["issue_number"],
         signals.folder_exists,
         signals.title_match,
@@ -169,6 +171,7 @@ def _log_assessment(
         signals.window_count,
         signals.title_authoritative,
         signals.setup_match,
+        signals.windows_uncheckable,
     )
     if assessment.transition.flipped_to_inactive:
         logger.log(

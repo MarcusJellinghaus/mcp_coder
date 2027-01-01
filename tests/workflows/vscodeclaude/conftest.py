@@ -161,6 +161,7 @@ def make_signals(
     title_authoritative: bool = False,
     inactive_seconds: float | None = None,
     setup_match: bool = False,
+    windows_uncheckable: bool = False,
 ) -> DetectionSignals:
     """Build DetectionSignals with everything off by default."""
     return DetectionSignals(
@@ -176,6 +177,7 @@ def make_signals(
         title_authoritative=title_authoritative,
         inactive_seconds=inactive_seconds,
         setup_match=setup_match,
+        windows_uncheckable=windows_uncheckable,
     )
 
 

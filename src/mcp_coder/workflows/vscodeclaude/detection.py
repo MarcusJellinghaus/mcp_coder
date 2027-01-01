@@ -565,6 +565,18 @@ def launch_grace_end(session: VSCodeClaudeSession, now: datetime) -> datetime | 
     return now + timedelta(seconds=LAUNCH_GRACE_SECONDS - age)
 
 
+def windows_uncheckable() -> bool:
+    """Whether open VSCode windows cannot be checked (no win32gui).
+
+    A failed window enumeration does not count: it is a one-off, not a platform
+    without window detection.
+
+    Returns:
+        ``True`` without win32gui.
+    """
+    return not HAS_WIN32GUI
+
+
 def gather_signals(
     session: VSCodeClaudeSession, snapshot: DetectionSnapshot
 ) -> DetectionSignals:
@@ -629,4 +641,5 @@ def gather_signals(
         title_authoritative=title_authoritative,
         inactive_seconds=inactive_seconds,
         setup_match=os.path.realpath(folder) in snapshot.setup_folders,
+        windows_uncheckable=windows_uncheckable(),
     )

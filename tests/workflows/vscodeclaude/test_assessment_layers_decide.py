@@ -13,6 +13,7 @@ import pytest
 
 from mcp_coder.workflow_utils.issue_helpers import BLOCKED_BY_DEPENDENCY
 from mcp_coder.workflows.vscodeclaude.assessment_layers import (
+    CANT_CHECK_REASON,
     CONFIRMING_REASON,
     INACTIVE_CONFIRM_SECONDS,
     NO_STATUS_LABEL_REASON,
@@ -27,6 +28,7 @@ from mcp_coder.workflows.vscodeclaude.assessment_layers import (
     would_delete,
 )
 from mcp_coder.workflows.vscodeclaude.types import (
+    IssueState,
     LivenessRule,
     LivenessVerdict,
     SessionAction,
@@ -169,15 +171,15 @@ class TestDecideGuards:
             _NO_WINDOW,
             make_transition(False, _LONG),
             SessionAction.DELETE,
-            user_requested=True,
+            skip_time_guard=True,
         )
         assert reason == NO_WINDOW_REASON
 
     @pytest.mark.parametrize("action", [SessionAction.DELETE, SessionAction.RESTART])
-    def test_user_requested_skips_time_guard(self, action: SessionAction) -> None:
+    def test_skip_time_guard(self, action: SessionAction) -> None:
         transition = make_transition(None, None)
         assert (
-            guard_reason(make_inactive(), transition, action, user_requested=True)
+            guard_reason(make_inactive(), transition, action, skip_time_guard=True)
             is None
         )
 
@@ -185,7 +187,7 @@ class TestDecideGuards:
         ("eligible", "action"),
         [(True, SessionAction.RESTART), (False, SessionAction.DELETE)],
     )
-    def test_decide_user_requested_acts_without_stamp(
+    def test_decide_skip_time_guard_acts_without_stamp(
         self, eligible: bool, action: SessionAction
     ) -> None:
         state = make_eligible_state() if eligible else make_stale_state()
@@ -195,9 +197,136 @@ class TestDecideGuards:
             make_transition(None, None),
             "Clean",
             False,
-            user_requested=True,
+            skip_time_guard=True,
         )
         assert decision.action == action
+
+
+_ELIGIBLE = make_eligible_state()
+_BLOCKED = replace(_ELIGIBLE, dependency_blocked=True)
+
+
+class TestDecideWindowsUncheckable:
+    """Automatic DELETE/RESTART are held where windows can't be checked."""
+
+    @pytest.mark.parametrize("inactive", [None, _SHORT, _LONG])
+    @pytest.mark.parametrize("user_requested", [False, True])
+    def test_delete_is_held(self, inactive: float | None, user_requested: bool) -> None:
+        decision = decide(
+            make_inactive(),
+            make_stale_state(),
+            make_transition(False, inactive),
+            "Clean",
+            False,
+            user_requested=user_requested,
+            skip_time_guard=user_requested,
+            windows_uncheckable=True,
+        )
+        assert decision.action == SessionAction.SKIP
+        assert decision.reason == CANT_CHECK_REASON
+        assert decision.destructive is False
+
+    @pytest.mark.parametrize("inactive", [None, _SHORT, _LONG])
+    def test_restart_is_held(self, inactive: float | None) -> None:
+        decision = decide(
+            make_inactive(),
+            _ELIGIBLE,
+            make_transition(False, inactive),
+            "Clean",
+            False,
+            windows_uncheckable=True,
+        )
+        assert decision.action == SessionAction.SKIP
+        assert decision.reason == CANT_CHECK_REASON
+
+    def test_user_requested_restart_passes(self) -> None:
+        decision = decide(
+            make_inactive(),
+            _ELIGIBLE,
+            make_transition(None, None),
+            "Clean",
+            False,
+            user_requested=True,
+            skip_time_guard=True,
+            windows_uncheckable=True,
+        )
+        assert decision.action == SessionAction.RESTART
+
+    @pytest.mark.parametrize(
+        ("inactive", "action", "reason"),
+        [
+            (None, SessionAction.SKIP, CANT_CHECK_REASON),
+            (_SHORT, SessionAction.SKIP, CANT_CHECK_REASON),
+            (_LONG, SessionAction.HOLD, BLOCKED_BY_DEPENDENCY),
+        ],
+    )
+    def test_blocked_restart_holds_after_the_wait(
+        self, inactive: float | None, action: SessionAction, reason: str
+    ) -> None:
+        decision = decide(
+            make_inactive(),
+            _BLOCKED,
+            make_transition(False, inactive),
+            "Clean",
+            False,
+            windows_uncheckable=True,
+        )
+        assert decision.action == action
+        assert decision.reason == reason
+
+    @pytest.mark.parametrize(
+        ("state", "git_status", "reason"),
+        [
+            (replace(_ELIGIBLE, unknown=True), "Clean", UNKNOWN_FACTS_REASON),
+            (
+                replace(_ELIGIBLE, no_status_label=True),
+                "Clean",
+                NO_STATUS_LABEL_REASON,
+            ),
+            (_ELIGIBLE, "Dirty", "dirty"),
+        ],
+        ids=["unknown facts", "no status label", "dirty"],
+    )
+    def test_earlier_skip_reasons_win(
+        self, state: IssueState, git_status: str, reason: str
+    ) -> None:
+        decision = decide(
+            make_inactive(),
+            state,
+            NO_FLIP,
+            git_status,
+            False,
+            windows_uncheckable=True,
+        )
+        assert decision.reason == reason
+
+    @pytest.mark.parametrize("inactive", [None, _LONG])
+    @pytest.mark.parametrize("eligible", [True, False])
+    def test_nothing_is_announced_while_held(
+        self, inactive: float | None, eligible: bool
+    ) -> None:
+        assessment = _closed_session(
+            eligible=eligible,
+            inactive_seconds=inactive,
+            windows_uncheckable=True,
+        )
+        assert assessment.decision.reason == CANT_CHECK_REASON
+        decision = decision_after_wait(assessment)
+        assert decision.action == SessionAction.SKIP
+        assert decision.reason == CANT_CHECK_REASON
+        assert would_delete(assessment) is False
+
+    def test_blocked_session_announces_hold(self) -> None:
+        assessment = _closed_session(
+            eligible=True, dependency_blocked=True, windows_uncheckable=True
+        )
+        assert decision_after_wait(assessment).action == SessionAction.HOLD
+
+    def test_assess_session_user_requested_restarts(self) -> None:
+        assessment = _closed_session(
+            eligible=True, windows_uncheckable=True, user_requested=True
+        )
+        assert assessment.decision.action == SessionAction.RESTART
 
 
 class TestDecide:
@@ -387,6 +516,8 @@ def _closed_session(
     dependency_blocked: bool = False,
     no_status_label: bool = False,
     inactive_seconds: float | None = None,
+    windows_uncheckable: bool = False,
+    user_requested: bool = False,
 ) -> SessionAssessment:
     """A closed session: past grace, no title match, folder present."""
     signals = make_signals(
@@ -394,6 +525,7 @@ def _closed_session(
         pid_alive=no_window,
         within_grace=False,
         inactive_seconds=inactive_seconds,
+        windows_uncheckable=windows_uncheckable,
     )
     facts = make_issue_facts() if eligible else make_issue_facts(is_closed=True)
     if unknown:
@@ -409,6 +541,7 @@ def _closed_session(
         git_status=git_status,
         directory_empty=False,
         prior_last_active=None,
+        user_requested=user_requested,
     )
 
 

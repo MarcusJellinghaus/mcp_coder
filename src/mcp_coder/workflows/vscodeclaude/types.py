@@ -70,6 +70,7 @@ class DetectionSignals:
     # min(age since inactive_since, age_seconds); None without a usable stamp.
     inactive_seconds: float | None = None
     setup_match: bool = False  # a setup process runs for this folder
+    windows_uncheckable: bool = False  # automatic DELETE / RESTART are held
 
 
 @dataclass(frozen=True)
@@ -184,6 +185,7 @@ class SessionAssessment:
                 "title_authoritative": self.signals.title_authoritative,
                 "inactive_seconds": self.signals.inactive_seconds,
                 "setup_match": self.signals.setup_match,
+                "windows_uncheckable": self.signals.windows_uncheckable,
             },
             "verdict": {
                 "active": self.verdict.active,
