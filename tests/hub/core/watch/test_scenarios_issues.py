@@ -585,6 +585,8 @@ def test_wc116_no_stuck_or_waiting_on_an_old_build_list(
         ts("watching 43,owner/repo#12; 1 builds known"),
         ts(f"43 label: {REVIEW}"),
         ts(f"owner/repo#12 label: {PLAN_READY}"),
+        ts("Jenkins build list is old: listed HH:MM:SS"),
+        ts("Jenkins build list is fresh again: listed HH:MM:SS"),
         ts(
             f"RESULT: stuck 43 {REVIEW} "
             f"(build #1 implement still running, label already {REVIEW}){LISTED}"

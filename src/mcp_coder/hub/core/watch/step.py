@@ -9,12 +9,13 @@ each followed by its ``log:`` block), the ``  label:`` lines and
 ``log:`` blocks of newly finished builds, source-level GitHub check lines,
 GitHub-read ``label:`` lines, repo-error lines, ``Jenkins error:`` lines, then
 (when the start gate opens) the not-in-cache check and the start result or the
-``watching`` line, then results: ``problem`` (wins over labels), ``stalled``,
+``watching`` line, then (on steps after the start) the ``Jenkins build list is
+old`` / ``fresh again`` line, then results: ``problem`` (wins over labels), ``stalled``,
 ``heartbeat``, label results, ``stuck``, ``waiting:`` lines and the follow-up
 label timer, ``idle``. The result checks themselves are ``checks.WatchChecks``.
 
 ``stuck``, ``waiting:``, the follow-up timer and ``idle`` are decided only on a
-fresh build listing (``listing_fresh``).
+fresh build listing (``listing_fresh``, checked by ``_check_listing``).
 """
 
 from __future__ import annotations
@@ -53,7 +54,6 @@ from .state import (
     any_running,
     display_name,
     jenkins_state,
-    listing_fresh,
     newest,
 )
 
@@ -151,12 +151,13 @@ class Watch(WatchChecks):
             running, label and row checks, a GitHub failure label, ``idle``.
         """
         problems, turns = reported
+        # Before any result, so the line about the build list precedes it.
+        fresh = self._check_listing(out, snapshot)
         if problems:
             return self._end(out, "problem", self._ordered(problems), "")
         if turns:
             return self._label_turn(out, *turns[0])
         # An old build list may miss a running build: it decides no row, no idle.
-        fresh = listing_fresh(snapshot, out.now)
         if not fresh or any(any_running(own) for own in builds.values()):
             self._state.idle_anchor = out.now
         checks = [self._running_checks, self._label_results]

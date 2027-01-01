@@ -555,6 +555,8 @@ def test_wc118_no_idle_on_an_old_build_list(make_harness: MakeHarness) -> None:
     assert harness.lines() == [
         ts(f"newest {line('success')}"),
         WATCHING_ONE,
+        ts("Jenkins build list is old: listed HH:MM:SS"),
+        ts("Jenkins build list is fresh again: listed HH:MM:SS"),
         ts("Jenkins error: down"),
         ts(f"RESULT: idle; newest {line('success')}{LISTED}"),
     ]

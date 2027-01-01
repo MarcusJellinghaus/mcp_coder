@@ -73,6 +73,10 @@ class WatchState:  # pylint: disable=too-many-instance-attributes
     repo_errors: dict[RepoName, str | None] = field(default_factory=dict)
     fetched: dict[RepoName, datetime | None] = field(default_factory=dict)
     listed_at: datetime | None = None
+    old_list_since: datetime | None = None
+    """First step that saw the build list old; ``None`` while it is fresh."""
+    old_list_said: bool = False
+    """The ``Jenkins build list is old`` line was printed."""
     idle_anchor: datetime | None = None
     entries: dict[IssueKey, EntryState] = field(default_factory=dict)
     label_keys: set[IssueKey] = field(default_factory=set)

@@ -16,6 +16,7 @@ from mcp_coder.hub.core.results import SourceResult
 from mcp_coder.hub.core.sources.sessions import SessionPart
 from mcp_coder.hub.core.watch.options import Entry, WatchOptions
 from mcp_coder.jenkins_operations.models import ExecutorSummary
+from mcp_coder.utils import watch_follow
 from tests.hub.core.watch.harness import (
     JOB,
     KEY,
@@ -643,4 +644,38 @@ def test_wc117_follow_up_timer_waits_for_a_fresh_build_list(
     harness.advance()
 
     assert harness.exit_code == 0
-    assert harness.lines() == before + [ts(f"RESULT: your-turn {PR_CREATED}")]
+    assert harness.lines() == before + [
+        ts("Jenkins build list is old: listed HH:MM:SS"),
+        ts("Jenkins build list is fresh again: listed HH:MM:SS"),
+        ts(f"RESULT: your-turn {PR_CREATED}"),
+    ]
+
+
+def test_wc119_old_build_list_is_reported_once(make_harness: MakeHarness) -> None:
+    # A running build keeps every other result away.
+    harness = start_running(make_harness, IMPL)
+    before = harness.lines()
+    old = ts("Jenkins build list is old: listed HH:MM:SS")
+    fresh = ts("Jenkins build list is fresh again: listed HH:MM:SS")
+    harness.freeze_list()
+    # The first step on the old list comes after a gap, as after a sleep.
+    harness.advance(30 * MINUTE)
+    for _ in range(4):
+        harness.advance()
+    assert harness.lines() == before
+    harness.advance()
+    assert harness.lines() == before + [old]
+    for _ in range(10):
+        harness.advance()
+    assert harness.lines() == before + [old]
+    assert harness.exit_code is None
+
+    harness.thaw_list()
+    harness.advance()
+    harness.advance()
+
+    assert harness.lines() == before + [old, fresh]
+    # --important-only must show both lines.
+    said = [line for line in harness.out if "Jenkins build list" in line]
+    assert len(said) == 2
+    assert not any(watch_follow.NOISE.match(line) for line in said)

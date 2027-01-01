@@ -21,7 +21,8 @@ IDLE_MINUTES = timedelta(minutes=10)
 JENKINS_ERROR_WINDOW = timedelta(minutes=5)
 """Jenkins failing on every snapshot this long ends the watch (``jenkins-error``).
 
-Epic mode prints ``jenkins-down`` instead and goes on.
+Epic mode prints ``jenkins-down`` instead and goes on. In the other modes, a build
+list that stays old this long is reported once; the watch goes on.
 """
 LISTING_FRESH = timedelta(minutes=2)
 """``stuck`` / ``waiting`` only while the build listing is at most this old.

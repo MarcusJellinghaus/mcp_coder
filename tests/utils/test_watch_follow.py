@@ -262,7 +262,9 @@ _SHOWN = [
     "[10:00:15] GitHub check works again",
     "[10:00:16] EVENT: waiting 43 status-08:ready-pr (nothing running or queued)",
     "[10:00:17] EVENT: heartbeat 43",
-    "[10:00:18] RESULT: done 40",
+    "[10:00:18] Jenkins build list is old: listed 09:55:00",
+    "[10:00:19] Jenkins build list is fresh again: listed 10:00:19",
+    "[10:00:20] RESULT: done 40",
 ]
 
 
