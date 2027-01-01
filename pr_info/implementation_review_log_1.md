@@ -22,3 +22,20 @@ tasks
 applied
 applied
 applied
+
+## Round 2 — 2027-01-01
+
+**Findings**:
+
+docs/processes-prompts/development-process.md:109 — low — The list of `/epic_run` stops omits scope and design questions raised by the analysis, the first entry under "Stops that need the user" in `.claude/skills/epic_run/SKILL.md`, so it reads as if the analysis never needs you.
+
+**Decisions**:
+
+tasks
+
+- In `docs/processes-prompts/development-process.md` around line 109, add scope and design questions raised by the analysis to the list of `/epic_run` stops that need the user, matching the first entry under "Stops that need the user" in `.claude/skills/epic_run/SKILL.md`. Keep it to a short phrase.
+
+**Changes**:
+
+applied
+applied
