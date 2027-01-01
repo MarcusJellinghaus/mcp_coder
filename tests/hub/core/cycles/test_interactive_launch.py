@@ -82,7 +82,7 @@ class FakeLaunch:
             restarted=[],
             started=[],
             current_count=self.current,
-            max_sessions=kwargs["max_sessions"],
+            max_sessions=args[1]["max_sessions"],
             active_folders=[],
         )
 
@@ -248,9 +248,7 @@ def test_launch_parameters_with_every_enabled_repo_delivered() -> None:
     assert args == (["a", "b", "c"], CONFIG)
     assert kwargs["enabled_repos"] == ["a", "b"]
     assert kwargs["cleanup"] is True
-    assert kwargs["repo_filter"] is None
     assert kwargs["log_level"] == logging.DEBUG
-    assert kwargs["max_sessions"] == 4
 
 
 def test_undelivered_enabled_repo_is_left_out_of_enabled_repos() -> None:

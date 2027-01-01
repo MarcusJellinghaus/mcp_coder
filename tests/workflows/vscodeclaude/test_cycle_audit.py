@@ -6,6 +6,7 @@ in-memory session store and a temporary audit file.
 
 import copy
 import json
+import logging
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -21,7 +22,6 @@ from mcp_coder.workflows.vscodeclaude.types import (
     LaunchOutcome,
     SessionAction,
     SessionAssessment,
-    VSCodeClaudeConfig,
     VSCodeClaudeSession,
 )
 from tests.workflows.vscodeclaude.conftest import (
@@ -36,7 +36,6 @@ _CLEANUP = "mcp_coder.workflows.vscodeclaude.cleanup"
 _ASSESSMENT = "mcp_coder.workflows.vscodeclaude.assessment"
 _LAUNCH = "mcp_coder.workflows.vscodeclaude.eligible_launch"
 _AUDIT_PATH = "mcp_coder.workflows.vscodeclaude.audit.get_audit_file_path"
-_CONFIG: VSCodeClaudeConfig = {"workspace_base": "/tmp", "max_sessions": 5}
 _REPO = "owner/repo1"
 
 
@@ -109,12 +108,12 @@ def _run(
 ) -> Any:
     return run_launch_cycle(
         ["repo1"],
-        _CONFIG,
-        max_sessions=max_sessions,
+        {"workspace_base": "/tmp", "max_sessions": max_sessions},
         cleanup=cleanup,
-        repo_filter=None,
         cached_issues_by_repo={_REPO: {9: MagicMock()}},
-        outcomes=outcomes,
+        enabled_repos=["repo1"],
+        log_level=logging.DEBUG,
+        outcomes=[] if outcomes is None else outcomes,
     )
 
 

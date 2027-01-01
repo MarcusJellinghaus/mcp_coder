@@ -7,17 +7,14 @@ The cleanup → restart → apply → launch cycle. Rate limits are raised as
 import logging
 from collections.abc import Collection
 from pathlib import Path
-from typing import Any
 
 from ...mcp_workspace_github import GitHubRateLimitError, IssueData
-from ...utils.log_utils import OUTPUT
 from ...utils.repo_config import load_repo_config
 from ...workflow_utils.rate_limit import as_rate_limit
 from .assessment import apply_assessments, build_assessments, occupied_count
 from .cleanup import cleanup_stale_sessions
 from .config import repo_full_name_from_url
 from .eligible_launch import process_eligible_issues
-from .issue_cache import build_cached_issues_by_repo
 from .session_restart import (
     RestartResult,
     record_restarted,
@@ -48,7 +45,7 @@ def rate_limit_or_raise(exc: Exception) -> GitHubRateLimitError:
 def _restart_phase(
     assessments: dict[str, SessionAssessment],
     cache: dict[str, dict[int, IssueData]],
-    outcomes: list[LaunchOutcome] | None,
+    outcomes: list[LaunchOutcome],
     skip_reasons: dict[str, str] | None,
 ) -> tuple[list[VSCodeClaudeSession], Exception | None]:
     """Run restart; record outcomes and skip reasons even when it raises.
@@ -79,13 +76,11 @@ def run_launch_cycle(
     repo_names: list[str],
     vscodeclaude_config: VSCodeClaudeConfig,
     *,
-    max_sessions: int,
     cleanup: bool,
-    repo_filter: str | None,
-    cached_issues_by_repo: dict[str, dict[int, IssueData]] | None = None,
-    enabled_repos: list[str] | None = None,
-    log_level: int | None = None,
-    outcomes: list[LaunchOutcome] | None = None,
+    cached_issues_by_repo: dict[str, dict[int, IssueData]],
+    enabled_repos: list[str],
+    log_level: int,
+    outcomes: list[LaunchOutcome],
     skip_issues: Collection[tuple[str, int]] = frozenset(),
     restart_skip_reasons: dict[str, str] | None = None,
 ) -> LaunchCycleResult:
@@ -96,32 +91,28 @@ def run_launch_cycle(
 
     Args:
         repo_names: Configured repository names.
-        vscodeclaude_config: VSCodeClaude config.
-        max_sessions: Session capacity.
+        vscodeclaude_config: VSCodeClaude config; ``max_sessions`` is the
+            session capacity.
         cleanup: Delete stale folders (otherwise a dry run lists them).
             The records of missing folders are removed either way.
-        repo_filter: Only launch for this repository name, if given.
-        cached_issues_by_repo: Issue cache owned by the caller. When given,
-            no cache is built, issues missing from it are not fetched (their
-            facts are unknown), a repo missing from it is skipped at DEBUG,
-            and an empty cache skips the launch phase. The caller's dict is
-            not modified.
-        enabled_repos: Config section names allowed to launch. When given,
-            the sessions of the other configured repos (and of repos whose
-            ``repo_url`` cannot be parsed) are neither cleaned, restarted nor
-            launched; they are still assessed, applied and counted against
-            ``max_sessions``. ``None`` enables every repo.
+        cached_issues_by_repo: Issue cache owned by the caller. Issues missing
+            from it are not fetched (their facts are unknown), a repo missing
+            from it is skipped at DEBUG, and an empty cache skips the launch
+            phase. The caller's dict is not modified.
+        enabled_repos: Config section names allowed to launch. The sessions of
+            the other configured repos (and of repos whose ``repo_url`` cannot
+            be parsed) are neither cleaned, restarted nor launched; they are
+            still assessed, applied and counted against ``max_sessions``.
         log_level: One level for the decision lines, the summary lines
             ("Restarted", "Started N new session(s)", the capacity lines),
             cleanup's "Skipping" line and the "no linked branch" line.
-            ``None`` keeps each line at its default level.
         outcomes: Caller-owned sink, appended in place with one
             :class:`LaunchOutcome` per action of cleanup, restart and launch,
             plus one ``skipped`` outcome per HOLD session of a repo that is
             not excluded. A folder the queued-delete retry deleted gets only
             its ``deleted`` outcome: no HOLD outcome and no restart. Outcomes
             recorded before a rate limit stay in the list when the cycle
-            raises. ``None`` records nothing.
+            raises.
         skip_issues: ``(repo full name, issue number)`` pairs, repos compared
             casefolded: their sessions are not restarted and the issues are
             not launched. Assessment, cleanup, apply and the capacity count
@@ -133,50 +124,33 @@ def run_launch_cycle(
     Returns:
         The cycle's data; the summary lines are already logged.
     """
-    # Load sessions early so closed session issues are included in the cache
     store = load_sessions()
     sessions_list = store["sessions"]
 
     launch_names, exclude = _split_enabled(repo_names, enabled_repos)
-
-    supplied = cached_issues_by_repo is not None
-    # Keyword arguments only when a cache is supplied, so the CLI call stays
-    # build_assessments(sessions, cache).
-    assess_kwargs: dict[str, Any] = {"fetch_missing": False} if supplied else {}
-    summary_level = OUTPUT if log_level is None else log_level
-    # log_level is passed on only when set, so the CLI call shapes stay
-    # unchanged.
-    level_kwargs: dict[str, Any] = {}
-    if log_level is not None:
-        assess_kwargs["decision_log_level"] = log_level
-        level_kwargs["log_level"] = log_level
-    # outcomes likewise, passed on only when set.
-    sink_kwargs: dict[str, Any] = {} if outcomes is None else {"outcomes": outcomes}
 
     # Set on the first GitHub rate limit: later GitHub phases are skipped,
     # disk-only phases (cleanup, apply_assessments) still run.
     rate_limited: GitHubRateLimitError | None = None
     rate_limit_cause: Exception | None = None
 
-    # Build cached issues for all repos (used for staleness checks)
-    # Pass sessions so closed session issues are included
-    # Build the full assessment for every session once at command entry
-    # (read-only: snapshot taken once, no disk writes here). Cleanup and
-    # restart consume the assessments directly; the active_set projection
-    # below serves only the launch-capacity message.
-    cache: dict[str, dict[int, IssueData]]
+    # Build the full assessment for every session once at entry (read-only:
+    # snapshot taken once, no disk writes here). Cleanup and restart consume
+    # the assessments directly; the active_set projection below serves only
+    # the launch-capacity message.
+    cache = cached_issues_by_repo
     try:
-        if cached_issues_by_repo is not None:
-            cache = cached_issues_by_repo
-        else:
-            cache, _ = build_cached_issues_by_repo(repo_names, sessions_list)
-        assessments = build_assessments(sessions_list, cache, **assess_kwargs)
+        assessments = build_assessments(
+            sessions_list, cache, fetch_missing=False, decision_log_level=log_level
+        )
     except Exception as exc:  # pylint: disable=broad-exception-caught
         rate_limited = rate_limit_or_raise(exc)
         rate_limit_cause = exc
         cache = {}
         # Offline assessments: no cache, so no GitHub calls.
-        assessments = build_assessments(sessions_list, None, **assess_kwargs)
+        assessments = build_assessments(
+            sessions_list, None, fetch_missing=False, decision_log_level=log_level
+        )
     active_set = {
         folder: assessment.verdict.active for folder, assessment in assessments.items()
     }
@@ -185,10 +159,6 @@ def run_launch_cycle(
     # - Always runs: a dry run (dry_run=True) lists stale folders and removes
     #   the records of missing folders; dry_run=False also deletes stale folders
     # - This ensures users always see what's cleanable
-    # exclude_repos only when non-empty, so the CLI call shape is unchanged.
-    cleanup_kwargs: dict[str, Any] = {"exclude_repos": exclude} if exclude else {}
-    cleanup_kwargs.update(level_kwargs)
-    cleanup_kwargs.update(sink_kwargs)
     # Folders the queued-delete retry deleted already have their ``deleted``
     # outcome; HOLD and restart must not record a second one.
     deleted_by_retry: set[str] = set()
@@ -196,13 +166,14 @@ def run_launch_cycle(
         workspace_base=vscodeclaude_config["workspace_base"],
         assessments=assessments,
         dry_run=not cleanup,
+        exclude_repos=exclude,
+        log_level=log_level,
+        outcomes=outcomes,
         deleted_by_retry=deleted_by_retry,
-        **cleanup_kwargs,
     )
-    if outcomes is not None:
-        _record_hold_outcomes(
-            outcomes, sessions_list, assessments, exclude, deleted_by_retry
-        )
+    _record_hold_outcomes(
+        outcomes, sessions_list, assessments, exclude, deleted_by_retry
+    )
     # Restart skips folders without an assessment, so filtering the map is
     # enough to keep it off the excluded repos, the retry-deleted folders and
     # the sessions of skipped issues.
@@ -237,7 +208,7 @@ def run_launch_cycle(
     for session in restarted:
         repo_short = session["repo"].split("/")[-1]
         logger.log(
-            summary_level,
+            log_level,
             "Restarted: %s #%s (%s) PID:%s",
             repo_short,
             session["issue_number"],
@@ -274,41 +245,31 @@ def run_launch_cycle(
     current_count = occupied_count(assessments) + len(restarted)
     active_folders = [folder for folder, alive in active_set.items() if alive]
 
-    # Step 3: Check repo list (already loaded above)
-    if not repo_names:
-        logger.error("No repositories configured in config file")
-        return LaunchCycleResult(
-            restarted, [], current_count, max_sessions, active_folders, True
-        )
-
-    if supplied and not cache:
+    max_sessions = vscodeclaude_config["max_sessions"]
+    if not cache:
         logger.debug("No cached issues supplied, skipping launch")
         return LaunchCycleResult(
-            restarted, [], current_count, max_sessions, active_folders, False
+            restarted, [], current_count, max_sessions, active_folders
         )
 
-    # Step 4: Process each repository
+    # Step 3: Process each repository
     # Filled as sessions launch, so a rate limit in a later repo keeps them.
     total_started: list[VSCodeClaudeSession] = []
     try:
         _launch_for_repos(
-            repo_filter,
             launch_names,
             vscodeclaude_config,
-            max_sessions,
             current_count,
             _without_issues(cache, skip) if skip else cache,
             active_set,
             restarted,
             total_started,
-            missing_cache_level=logging.DEBUG if supplied else logging.ERROR,
-            summary_level=summary_level,
             log_level=log_level,
             outcomes=outcomes,
         )
     except Exception as exc:  # pylint: disable=broad-exception-caught
         rate_limit = rate_limit_or_raise(exc)
-        _log_started_sessions(total_started, summary_level)
+        _log_started_sessions(total_started, log_level)
         raise rate_limit from exc
     return LaunchCycleResult(
         restarted,
@@ -316,7 +277,6 @@ def run_launch_cycle(
         current_count + len(total_started),
         max_sessions,
         active_folders,
-        False,
     )
 
 
@@ -330,22 +290,19 @@ def _repo_full_name(repo_name: str) -> str:
 
 
 def _split_enabled(
-    repo_names: list[str], enabled_repos: list[str] | None
+    repo_names: list[str], enabled_repos: list[str]
 ) -> tuple[list[str], frozenset[str]]:
     """Split the configured repos into launch names and excluded full names.
 
     Args:
         repo_names: Configured repository names.
-        enabled_repos: Config section names allowed to launch; ``None``
-            enables every repo.
+        enabled_repos: Config section names allowed to launch.
 
     Returns:
         The repo names to launch for, and the full names of the configured
         repos that are not enabled. A repo without a parseable ``repo_url``
         is not enabled. Repos missing from the config are never excluded.
     """
-    if enabled_repos is None:
-        return repo_names, frozenset()
     full = {name: _repo_full_name(name) for name in repo_names}
     launch_names = [n for n in repo_names if n in enabled_repos and full[n]]
     launch_full = {full[n] for n in launch_names}
@@ -421,9 +378,7 @@ def _record_hold_outcomes(
             )
 
 
-def _log_started_sessions(
-    started: list[VSCodeClaudeSession], level: int = OUTPUT
-) -> None:
+def _log_started_sessions(started: list[VSCodeClaudeSession], level: int) -> None:
     """Log the "Started N new session(s)" summary; no-op when nothing started."""
     if not started:
         return
@@ -440,94 +395,65 @@ def _log_started_sessions(
 
 
 def _launch_for_repos(
-    repo_filter: str | None,
     repo_names: list[str],
     vscodeclaude_config: VSCodeClaudeConfig,
-    max_sessions: int,
     current_count: int,
     cached_issues_by_repo: dict[str, dict[int, IssueData]],
     active_set: dict[str, bool],
     restarted: list[VSCodeClaudeSession],
     total_started: list[VSCodeClaudeSession],
-    missing_cache_level: int = logging.ERROR,
-    summary_level: int = OUTPUT,
-    log_level: int | None = None,
-    outcomes: list[LaunchOutcome] | None = None,
+    *,
+    log_level: int,
+    outcomes: list[LaunchOutcome],
 ) -> None:
     """Launch eligible issues per repo, then summarise.
 
     Args:
-        repo_filter: Only launch for this repository name, if given.
-        repo_names: Configured repository names.
+        repo_names: Repository names to launch for, each with a parseable
+            ``repo_url``.
         vscodeclaude_config: VSCodeClaude config.
-        max_sessions: Session capacity.
         current_count: Active plus restarted sessions before launching.
         cached_issues_by_repo: Cached issues keyed by repo full name.
         active_set: Folder → active flag, for the capacity message.
         restarted: Sessions restarted in this run, for the capacity message.
         total_started: List that launched sessions are appended to per repo,
             so the caller keeps them when a rate limit raises partway through.
-        missing_cache_level: Log level of the line for a repo missing from
-            the cache.
-        summary_level: Log level of the summary lines.
-        log_level: Passed to ``process_eligible_issues`` when not ``None``.
-        outcomes: Passed to ``process_eligible_issues`` when not ``None``.
+        log_level: Log level of the summary lines, passed to
+            ``process_eligible_issues``.
+        outcomes: Passed to ``process_eligible_issues``.
     """
-    level_kwargs: dict[str, Any] = {} if log_level is None else {"log_level": log_level}
-    if outcomes is not None:
-        level_kwargs["outcomes"] = outcomes
+    max_sessions = vscodeclaude_config["max_sessions"]
     for repo_name in repo_names:
-        # Apply repo filter if specified
-        if repo_filter and repo_name != repo_filter:
-            continue
-
-        repo_config = load_repo_config(repo_name)
-
-        # Build validated config dict - use empty string fallback for optional repo_url
-        repo_url_val = repo_config.get("repo_url")
-        repo_url = repo_url_val if isinstance(repo_url_val, str) else ""
-        validated_config: dict[str, str] = {
-            "repo_url": repo_url,
-        }
-
-        if not repo_url:
-            logger.error(
-                "No repo_url configured for repo %s — skipping",
-                repo_name,
-            )
-            continue
-
+        repo_url = str(load_repo_config(repo_name)["repo_url"])
         repo_full_name = repo_full_name_from_url(repo_url)
-        if not repo_full_name or repo_full_name not in cached_issues_by_repo:
-            logger.log(
-                missing_cache_level,
+        if repo_full_name not in cached_issues_by_repo:
+            logger.debug(
                 "No cached issues available for repo %s (cache build may have failed) — skipping",
                 repo_name,
             )
             continue
 
-        all_cached_issues = list(cached_issues_by_repo.get(repo_full_name, {}).values())
-
         started = process_eligible_issues(
             repo_name=repo_name,
-            repo_config=validated_config,
+            repo_config={"repo_url": repo_url},
             vscodeclaude_config=vscodeclaude_config,
             max_sessions=max_sessions,
             current_count=current_count,
-            all_cached_issues=all_cached_issues,
-            **level_kwargs,
+            all_cached_issues=list(cached_issues_by_repo[repo_full_name].values()),
+            log_level=log_level,
+            outcomes=outcomes,
         )
         total_started.extend(started)
         current_count += len(started)
 
     # Print summary
     if total_started:
-        _log_started_sessions(total_started, summary_level)
+        _log_started_sessions(total_started, log_level)
     elif current_count >= max_sessions:
         active_folders = [Path(f).name for f, alive in active_set.items() if alive]
         restarted_folders = [Path(s["folder"]).name for s in restarted]
         logger.log(
-            summary_level,
+            log_level,
             "No new sessions started — at capacity (%d/%d). "
             "Counted: active=%s restarted=%s",
             current_count,
@@ -537,7 +463,7 @@ def _launch_for_repos(
         )
     else:
         logger.log(
-            summary_level,
+            log_level,
             "No new sessions started (active: %d/%d)",
             current_count,
             max_sessions,

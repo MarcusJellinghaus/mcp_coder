@@ -303,9 +303,7 @@ class InteractiveLaunchCycle:
                 result = self._launch(
                     [ref.name for ref in ctx.registry.refs],
                     config,
-                    max_sessions=config["max_sessions"],
                     cleanup=True,
-                    repo_filter=None,
                     cached_issues_by_repo=cache,
                     enabled_repos=delivered,
                     log_level=logging.DEBUG,

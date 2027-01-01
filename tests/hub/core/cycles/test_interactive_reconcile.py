@@ -171,7 +171,7 @@ class Fakes:  # pylint: disable=too-many-instance-attributes
 
     def launch(self, *args: Any, **kwargs: Any) -> LaunchCycleResult:
         self.launch_calls += 1
-        return LaunchCycleResult([], [], 0, kwargs["max_sessions"], [])
+        return LaunchCycleResult([], [], 0, args[1]["max_sessions"], [])
 
     # --- cycle wiring ------------------------------------------------------
     def load_store(self) -> VSCodeClaudeSessionStore:

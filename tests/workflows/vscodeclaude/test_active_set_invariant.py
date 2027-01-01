@@ -8,6 +8,7 @@ Verifies the observe/apply split of ``run_launch_cycle``:
   mutation point).
 """
 
+import logging
 from pathlib import Path
 from unittest.mock import Mock
 
@@ -81,12 +82,6 @@ def _patch_common(
         "mcp_coder.workflows.vscodeclaude.cycle.load_sessions",
         lambda: {"sessions": sessions, "last_updated": ""},
     )
-    # Avoid cache builds that hit GitHub
-    monkeypatch.setattr(
-        "mcp_coder.workflows.vscodeclaude.cycle.build_cached_issues_by_repo",
-        lambda repo_names, sessions=None: ({}, set()),
-    )
-
     return build_mock, apply_mock
 
 
@@ -114,10 +109,11 @@ class TestBuildOnceInvariant:
         run_launch_cycle(
             ["myrepo"],
             {"workspace_base": str(tmp_path), "max_sessions": 5},
-            max_sessions=5,
             cleanup=False,
-            repo_filter=None,
             cached_issues_by_repo={},
+            enabled_repos=[],
+            log_level=logging.DEBUG,
+            outcomes=[],
         )
 
         assert build_mock.call_count == 1

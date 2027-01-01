@@ -1,5 +1,6 @@
 """Tests for the outcomes sink of run_launch_cycle."""
 
+import logging
 from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
@@ -78,12 +79,6 @@ def launch_mocks(
         load_sessions=MagicMock(
             return_value={"sessions": sessions, "last_updated": ""}
         ),
-        build_cached_issues_by_repo=MagicMock(
-            return_value=(
-                {"owner/repo1": {1: MagicMock()}, "owner/repo2": {2: MagicMock()}},
-                set(),
-            )
-        ),
         build_assessments=MagicMock(
             return_value={
                 "C:/w/r1": _assessment(SessionAction.HOLD, _HOLD_REASON),
@@ -105,24 +100,22 @@ def launch_mocks(
 
 
 def _run(
-    outcomes: list[LaunchOutcome] | None,
+    outcomes: list[LaunchOutcome],
     enabled_repos: list[str] | None = None,
     restart_skip_reasons: dict[str, str] | None = None,
 ) -> LaunchCycleResult:
-    kwargs: dict[str, Any] = {}
-    if outcomes is not None:
-        kwargs["outcomes"] = outcomes
-    if enabled_repos is not None:
-        kwargs["enabled_repos"] = enabled_repos
-    if restart_skip_reasons is not None:
-        kwargs["restart_skip_reasons"] = restart_skip_reasons
     return run_launch_cycle(
         ["repo1", "repo2"],
         _CONFIG,
-        max_sessions=5,
         cleanup=True,
-        repo_filter=None,
-        **kwargs,
+        cached_issues_by_repo={
+            "owner/repo1": {1: MagicMock()},
+            "owner/repo2": {2: MagicMock()},
+        },
+        enabled_repos=["repo1", "repo2"] if enabled_repos is None else enabled_repos,
+        log_level=logging.DEBUG,
+        outcomes=outcomes,
+        restart_skip_reasons=restart_skip_reasons,
     )
 
 
@@ -137,9 +130,7 @@ class TestHoldOutcomes:
         held = [(o.repo, o.issue, o.kind, o.reason) for o in outcomes]
         assert held == [("owner/repo1", 1, "skipped", _HOLD_REASON)]
 
-    def test_hold_of_every_repo_without_enabled_repos(
-        self, launch_mocks: SimpleNamespace
-    ) -> None:
+    def test_hold_of_every_enabled_repo(self, launch_mocks: SimpleNamespace) -> None:
         outcomes: list[LaunchOutcome] = []
 
         _run(outcomes)
@@ -178,17 +169,6 @@ class TestPassThrough:
         assert launch_mocks.process_eligible_issues.call_count == 2
         for call in launch_mocks.process_eligible_issues.call_args_list:
             assert call.kwargs["outcomes"] is outcomes
-
-    def test_none_keeps_cli_call_shapes(self, launch_mocks: SimpleNamespace) -> None:
-        _run(None)
-
-        cleanup_kwargs = launch_mocks.cleanup_stale_sessions.call_args.kwargs
-        assert "outcomes" not in cleanup_kwargs
-        # Always collected: the audit rule counts retry deletes as acting.
-        assert cleanup_kwargs["deleted_by_retry"] == set()
-        assert "outcomes" not in launch_mocks.restart_closed_sessions.call_args.kwargs
-        for call in launch_mocks.process_eligible_issues.call_args_list:
-            assert "outcomes" not in call.kwargs
 
 
 def _retry_deletes(folder: str, repo: str, issue: int) -> Any:
@@ -281,14 +261,14 @@ class TestRateLimit:
         ]
 
     @pytest.mark.parametrize("cleanup", [True, False])
-    def test_orphan_removed_after_cache_rate_limit(
+    def test_orphan_removed_after_assessment_rate_limit(
         self,
         launch_mocks: SimpleNamespace,
         monkeypatch: pytest.MonkeyPatch,
         tmp_path: Path,
         cleanup: bool,
     ) -> None:
-        """Cleanup is disk-only: an orphan goes even when the cache build is limited."""
+        """Cleanup is disk-only: an orphan goes even when the assessment is limited."""
         folder = str(tmp_path / "gone")
         store: dict[str, Any] = {
             "sessions": [_session(folder, "owner/repo1", 5)],
@@ -300,12 +280,10 @@ class TestRateLimit:
             return True
 
         launch_mocks.load_sessions.return_value = store
-        launch_mocks.build_cached_issues_by_repo.side_effect = GitHubRateLimitError(
-            "limited"
-        )
-        launch_mocks.build_assessments.return_value = {
-            folder: make_assessment(folder, action=SessionAction.REMOVE_MISSING)
-        }
+        launch_mocks.build_assessments.side_effect = [
+            GitHubRateLimitError("limited"),
+            {folder: make_assessment(folder, action=SessionAction.REMOVE_MISSING)},
+        ]
         monkeypatch.setattr(f"{_CLEANUP}.load_sessions", lambda: store)
         monkeypatch.setattr(f"{_CLEANUP}.remove_session", remove_session)
         monkeypatch.setattr(
@@ -317,9 +295,10 @@ class TestRateLimit:
             run_launch_cycle(
                 ["repo1"],
                 {"workspace_base": str(tmp_path), "max_sessions": 5},
-                max_sessions=5,
                 cleanup=cleanup,
-                repo_filter=None,
+                cached_issues_by_repo={},
+                enabled_repos=["repo1"],
+                log_level=logging.DEBUG,
                 outcomes=outcomes,
             )
 

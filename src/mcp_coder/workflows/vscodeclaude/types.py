@@ -261,7 +261,6 @@ class LaunchCycleResult(NamedTuple):
     current_count: int  # active + restarted + started
     max_sessions: int
     active_folders: list[str]  # folders whose assessment is active
-    no_repos_configured: bool = False
 
 
 ISSUE_YOUR_TURN_ID = "issue_your_turn"

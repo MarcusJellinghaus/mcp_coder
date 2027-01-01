@@ -15,13 +15,11 @@ from mcp_coder.workflows.vscodeclaude.cycle import run_launch_cycle
 from mcp_coder.workflows.vscodeclaude.session_restart import RestartResult
 from mcp_coder.workflows.vscodeclaude.types import (
     LaunchCycleResult,
-    VSCodeClaudeConfig,
     VSCodeClaudeSession,
 )
 
 _MOD = "mcp_coder.workflows.vscodeclaude.cycle"
 _STOP_LINE = "GitHub rate limit hit"
-_CONFIG: VSCodeClaudeConfig = {"workspace_base": "/tmp", "max_sessions": 5}
 
 
 def _rest_rate_limit() -> GithubException:
@@ -59,12 +57,6 @@ def cycle_mocks(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
     """Patch every collaborator of run_launch_cycle with a MagicMock."""
     mocks = SimpleNamespace(
         load_sessions=MagicMock(return_value={"sessions": [], "last_updated": ""}),
-        build_cached_issues_by_repo=MagicMock(
-            return_value=(
-                {"owner/repo1": {1: MagicMock()}, "owner/repo2": {2: MagicMock()}},
-                set(),
-            )
-        ),
         build_assessments=MagicMock(
             return_value={"C:/w/a": _assessment(True), "C:/w/b": _assessment(False)}
         ),
@@ -81,19 +73,15 @@ def cycle_mocks(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
     return mocks
 
 
-def _run(
-    repo_names: list[str] | None = None,
-    *,
-    max_sessions: int = 5,
-    cached_issues_by_repo: dict[str, dict[int, IssueData]] | None = None,
-) -> LaunchCycleResult:
+def _run(max_sessions: int = 5) -> LaunchCycleResult:
     return run_launch_cycle(
-        ["repo1", "repo2"] if repo_names is None else repo_names,
-        _CONFIG,
-        max_sessions=max_sessions,
+        ["repo1", "repo2"],
+        {"workspace_base": "/tmp", "max_sessions": max_sessions},
         cleanup=False,
-        repo_filter=None,
-        cached_issues_by_repo=cached_issues_by_repo,
+        cached_issues_by_repo=_supplied_cache(),
+        enabled_repos=["repo1", "repo2"],
+        log_level=logging.DEBUG,
+        outcomes=[],
     )
 
 
@@ -127,40 +115,11 @@ class TestRunLaunchCycleResult:
         assert result.current_count == 3
         assert result.max_sessions == 5
         assert result.active_folders == ["C:/w/a"]
-        assert result.no_repos_configured is False
         cycle_mocks.apply_assessments.assert_called_once()
-
-    def test_no_repos_configured(
-        self, cycle_mocks: SimpleNamespace, caplog: pytest.LogCaptureFixture
-    ) -> None:
-        with caplog.at_level(logging.DEBUG):
-            result = _run([])
-
-        assert result.no_repos_configured is True
-        assert result.started == []
-        cycle_mocks.process_eligible_issues.assert_not_called()
-        errors = [r for r in caplog.records if r.levelno == logging.ERROR]
-        assert any("No repositories configured" in r.getMessage() for r in errors)
 
 
 class TestRunLaunchCycleRateLimit:
     """run_launch_cycle raises the rate limit and never logs the stop line."""
-
-    def test_cache_build_limit_raises(
-        self, cycle_mocks: SimpleNamespace, caplog: pytest.LogCaptureFixture
-    ) -> None:
-        cycle_mocks.build_cached_issues_by_repo.side_effect = GitHubRateLimitError(
-            "limited"
-        )
-
-        with caplog.at_level(logging.DEBUG), pytest.raises(GitHubRateLimitError):
-            _run()
-
-        cycle_mocks.build_assessments.assert_called_once_with([], None)
-        cycle_mocks.apply_assessments.assert_called_once()
-        cycle_mocks.restart_closed_sessions.assert_not_called()
-        cycle_mocks.process_eligible_issues.assert_not_called()
-        assert not _stop_lines(caplog)
 
     def test_restart_limit_raises(
         self, cycle_mocks: SimpleNamespace, caplog: pytest.LogCaptureFixture
@@ -198,7 +157,7 @@ class TestRunLaunchCycleRateLimit:
         ]
 
         with pytest.raises(GitHubRateLimitError):
-            _run(cached_issues_by_repo=_supplied_cache())
+            _run()
 
         assert cycle_mocks.build_assessments.call_count == 2
         offline_call = cycle_mocks.build_assessments.call_args_list[1]
@@ -221,7 +180,7 @@ class TestRunLaunchCycleRateLimit:
         cycle_mocks.restart_closed_sessions.side_effect = restart_one_then_limit
 
         with caplog.at_level(logging.DEBUG), pytest.raises(GitHubRateLimitError):
-            _run(cached_issues_by_repo=_supplied_cache())
+            _run()
 
         assert "Restarted: repo1 #7 (status-07:code-review) PID:4242" in caplog.text
 
@@ -233,7 +192,7 @@ class TestRunLaunchCycleRateLimit:
         cycle_mocks.process_eligible_issues.side_effect = wrapped
 
         with pytest.raises(GitHubRateLimitError):
-            _run(cached_issues_by_repo=_supplied_cache())
+            _run()
 
         cycle_mocks.process_eligible_issues.assert_called_once()
 
@@ -246,7 +205,7 @@ class TestRunLaunchCycleOtherErrors:
         cycle_mocks.process_eligible_issues.side_effect = error
 
         with pytest.raises(RuntimeError) as exc_info:
-            _run(cached_issues_by_repo=_supplied_cache())
+            _run()
 
         assert exc_info.value is error
 
@@ -257,7 +216,7 @@ class TestRunLaunchCycleOtherErrors:
         cycle_mocks.build_assessments.side_effect = error
 
         with pytest.raises(RuntimeError) as exc_info:
-            _run(cached_issues_by_repo=_supplied_cache())
+            _run()
 
         assert exc_info.value is error
         cycle_mocks.cleanup_stale_sessions.assert_not_called()
@@ -275,7 +234,7 @@ class TestRunLaunchCycleCapacityLog:
         }
 
         with caplog.at_level(logging.DEBUG):
-            _run(max_sessions=2, cached_issues_by_repo=_supplied_cache())
+            _run(max_sessions=2)
 
         assert "at capacity (2/2)" in caplog.text
         assert "active=['repo_111', 'repo_222']" in caplog.text
@@ -286,7 +245,7 @@ class TestRunLaunchCycleCapacityLog:
         cycle_mocks.build_assessments.return_value = {}
 
         with caplog.at_level(logging.DEBUG):
-            _run(max_sessions=3, cached_issues_by_repo=_supplied_cache())
+            _run(max_sessions=3)
 
         assert "No new sessions started (active: 0/3)" in caplog.text
         assert "at capacity" not in caplog.text
