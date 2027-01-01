@@ -277,7 +277,7 @@ class TestSameRunDispatch:
         env["dispatch"].assert_called_once()
         kwargs = env["dispatch"].call_args.kwargs
         assert kwargs["issue"]["number"] == 7
-        assert kwargs["workflow_name"] == "create-pr"
+        assert READY_PR in kwargs["issue"]["labels"]
 
 
 def _error_messages(caplog: pytest.LogCaptureFixture) -> list[str]:

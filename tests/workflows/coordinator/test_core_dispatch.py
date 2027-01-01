@@ -55,7 +55,6 @@ class TestDispatchWorkflow:
         # Execute
         result = dispatch_workflow(
             issue=issue,
-            workflow_name="create-plan",
             repo_config=repo_config,
             repo_name="mcp_coder",
             jenkins_client=mock_jenkins,
@@ -118,7 +117,6 @@ class TestDispatchWorkflow:
         # Execute
         dispatch_workflow(
             issue=issue,
-            workflow_name="create-plan",
             repo_config=repo_config,
             repo_name="mcp_coder",
             jenkins_client=mock_jenkins,
@@ -176,7 +174,6 @@ class TestDispatchWorkflow:
         # Execute - should complete gracefully without raising exception
         result = dispatch_workflow(
             issue=issue,
-            workflow_name="create-pr",
             repo_config=repo_config,
             repo_name="mcp_coder",
             jenkins_client=mock_jenkins,
@@ -229,7 +226,6 @@ class TestDispatchWorkflow:
 
         result = dispatch_workflow(
             issue=issue,
-            workflow_name="implement",
             repo_config=repo_config,
             repo_name="mcp_coder",
             jenkins_client=mock_jenkins,
@@ -289,7 +285,6 @@ class TestDispatchWorkflow:
         # Execute - should complete successfully
         result = dispatch_workflow(
             issue=issue,
-            workflow_name="implement",
             repo_config=repo_config,
             repo_name="mcp_coder",
             jenkins_client=mock_jenkins,
@@ -360,7 +355,6 @@ class TestDispatchWorkflowRateLimit:
         with pytest.raises(GithubException):
             dispatch_workflow(
                 issue=self._issue(),
-                workflow_name="implement",
                 repo_config=self.REPO_CONFIG,
                 repo_name="mcp_coder",
                 jenkins_client=mock_jenkins,
@@ -380,7 +374,6 @@ class TestDispatchWorkflowRateLimit:
 
         result = dispatch_workflow(
             issue=self._issue(),
-            workflow_name="implement",
             repo_config=self.REPO_CONFIG,
             repo_name="mcp_coder",
             jenkins_client=mock_jenkins,
@@ -498,7 +491,6 @@ class TestDispatchWorkflowSilentFallthroughGuard:
 
         dispatch_workflow(
             issue=issue,
-            workflow_name=workflow,
             repo_config=repo_config,
             repo_name="test_repo",
             jenkins_client=mock_jenkins,

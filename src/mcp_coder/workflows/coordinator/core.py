@@ -160,7 +160,6 @@ class DispatchResult(Enum):
 
 def dispatch_workflow(
     issue: IssueData,
-    workflow_name: str,  # pylint: disable=unused-argument
     repo_config: dict[str, str],
     repo_name: str,
     jenkins_client: JenkinsClient,
@@ -172,7 +171,6 @@ def dispatch_workflow(
 
     Args:
         issue: GitHub issue data
-        workflow_name: Workflow to execute ("create-plan", "implement", "create-pr")
         repo_config: Repository configuration with repo_url, executor_job_path, credentials
         repo_name: Repository name, used to build the Jenkins job's LABEL
         jenkins_client: Jenkins client for job triggering
@@ -187,7 +185,7 @@ def dispatch_workflow(
         label update failed, a GitHub rate limit included.
 
     Raises:
-        ValueError: If linked branch missing for implement/create-pr
+        ValueError: If the issue has no workflow label
     """
     # Step 1: Find current workflow label from issue
     current_label = first_workflow_label(issue["labels"])
@@ -229,7 +227,7 @@ def dispatch_workflow(
 
         branch_name = resolved_branch
 
-    # Step 3: Select appropriate command template based on executor_os and build command
+    # Step 3: Select the command template based on executor_os and format it
     # Data-driven lookup: an unknown workflow raises KeyError here instead of
     # silently misrouting. str.format() ignores extra kwargs, so all three
     # placeholders are passed uniformly (branch_name is always bound above).

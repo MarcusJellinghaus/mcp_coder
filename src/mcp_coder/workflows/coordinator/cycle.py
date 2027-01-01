@@ -557,7 +557,6 @@ def _dispatch_one(
     try:
         result = dispatch_workflow(
             issue=issue,
-            workflow_name=workflow_config["workflow"],
             repo_config=repo.config,
             repo_name=repo.name,
             jenkins_client=jenkins_client,

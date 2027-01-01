@@ -137,7 +137,6 @@ class TestResolvedLogLevel:
 
         dispatch_workflow(
             issue=issue,
-            workflow_name="create-plan",
             repo_config={
                 "repo_url": "https://github.com/user/repo.git",
                 "executor_job_path": JOB,
@@ -170,7 +169,6 @@ class TestDispatchLines:
 
         result = dispatch_workflow(
             issue=issue,
-            workflow_name="create-plan",
             repo_config={
                 "repo_url": "https://github.com/user/repo.git",
                 "executor_job_path": JOB,
