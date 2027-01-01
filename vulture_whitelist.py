@@ -528,6 +528,10 @@ _._fake_deny_bridge
 # @pytest.mark.usefixtures("fake_deny_bridge"); vulture cannot see that string.
 _.fake_deny_bridge
 
+# tests/workflows/vscodeclaude/conftest.py - fixture requested by name via
+# pytest.mark.usefixtures("queued_deletable"); vulture cannot see that string.
+_.queued_deletable
+
 # tests/langchain_doubles.py - _ScriptedChatModel implements the
 # BaseChatModel contract for create_react_agent; langchain calls these through
 # the framework (bind_tools during agent construction, _agenerate per turn,

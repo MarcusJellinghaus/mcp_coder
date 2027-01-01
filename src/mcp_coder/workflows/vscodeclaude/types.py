@@ -123,6 +123,10 @@ DirtyReason = Literal["uncommitted", "unpushed", "stash"]
 """Why a folder is Dirty: the first of these found, in this order."""
 
 
+WindowCheck = Literal["closed", "possibly_open", "cant_tell"]
+"""Result of the silent macOS check for a session's VS Code window."""
+
+
 @dataclass(frozen=True)
 class SessionAssessment:
     """Aggregated, frozen assessment built once per session per run.
