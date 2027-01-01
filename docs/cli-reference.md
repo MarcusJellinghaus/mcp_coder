@@ -40,8 +40,6 @@ Automated stages, normally dispatched by the coordinator. See the [Development P
 | Command | Description |
 |---------|-------------|
 | [`icoder`](#icoder) | Interactive terminal chat for LLM-assisted coding |
-| [`vscodeclaude launch`](#vscodeclaude-launch) | Launch VSCode/Claude session for issues |
-| [`vscodeclaude status`](#vscodeclaude-status) | Show current VSCode/Claude sessions |
 | [`hub`](#hub) | Open the hub window over all configured repos |
 
 ### Tools
@@ -342,7 +340,7 @@ Reuses the same `check_and_fix_ci` loop as `implement`. CI passing returns the i
 
 ### coordinator
 
-Monitor GitHub issues and dispatch workflows (create-plan, implement, create-pr, and the optional review-plan, review-implementation, analyse-issue and analyse-issue-auto — the last two for `status-11` / `status-11a` with `issue_conversation` on) as Jenkins jobs, based on each issue's status label. It also checks open PRs and routes merge conflicts, failing CI, code-scanning alerts and review comments — only while the repo's executor job has capacity; `vscodeclaude launch` no longer runs these checks. Repositories come from `[coordinator.repos.*]` in `config.toml`; Jenkins access from `[jenkins]`.
+Monitor GitHub issues and dispatch workflows (create-plan, implement, create-pr, and the optional review-plan, review-implementation, analyse-issue and analyse-issue-auto — the last two for `status-11` / `status-11a` with `issue_conversation` on) as Jenkins jobs, based on each issue's status label. It also checks open PRs and routes merge conflicts, failing CI, code-scanning alerts and review comments — only while the repo's executor job has capacity. Repositories come from `[coordinator.repos.*]` in `config.toml`; Jenkins access from `[jenkins]`.
 
 ```bash
 mcp-coder coordinator (--all | --repo REPO_NAME) [OPTIONS]
@@ -422,44 +420,6 @@ mcp-coder icoder
 mcp-coder icoder --llm-method langchain
 mcp-coder icoder --project-dir /path/to/project --mcp-config .mcp.linux.json
 ```
-
----
-
-### vscodeclaude launch
-
-Launch VS Code sessions with Claude Code for the issues that need you: `status-01:created`, `status-04:plan-review`, `status-07:code-review`, and the review-comment and failure labels. **Only issues assigned to you** (the GitHub user your token authenticates as) get a session.
-
-```bash
-mcp-coder vscodeclaude launch [OPTIONS]
-```
-
-**Prerequisites:** trust the workspace base folder once in VS Code (File → Open Folder, select it, "Yes, I trust the authors"); a `[vscodeclaude]` section in `~/.mcp_coder/config.toml`; a `.mcp.json` (Windows) or the platform MCP file (`.mcp.macos.json`, `.mcp.linux.json`) in each repository ([which file](repository-setup/claude-code.md#platform-specific-configuration)).
-
-- `--repo NAME` limits it to one repository; `--max-sessions N` overrides the concurrent session limit (default from config, or 3).
-- `--cleanup` deletes stale clean session folders; without it they are only listed. Records whose folder is missing (and their `.code-workspace` file) are removed even without `--cleanup`.
-- `--intervene --issue NUMBER` force-opens a `bot_busy` issue for debugging.
-- `--no-install-from-github` skips installing packages from GitHub even when configured in `pyproject.toml`.
-
-Details, session states and troubleshooting: [Coordinator and VSCodeClaude](coordinator-vscodeclaude.md).
-
-```bash
-mcp-coder vscodeclaude launch
-mcp-coder vscodeclaude launch --repo mcp_coder
-mcp-coder vscodeclaude launch --cleanup
-mcp-coder --log-level debug vscodeclaude launch
-```
-
----
-
-### vscodeclaude status
-
-Show a table of all tracked VS Code Claude sessions with their state (active, closed, stale, dirty, orphaned).
-
-```bash
-mcp-coder vscodeclaude status [OPTIONS]
-```
-
-`--repo NAME` filters to one repository. `--explain` dumps the detection signals and the decision per session (read-only).
 
 ---
 

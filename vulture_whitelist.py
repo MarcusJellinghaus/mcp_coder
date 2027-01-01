@@ -636,10 +636,6 @@ _.fixture_llm
 # stubbing the final check pass so the round-cap tests never run real checks.
 _._stub_final_check_pass
 
-# tests/cli/commands/coordinator/conftest.py - autouse fixture patching
-# find_untrusted_launch_keys so the status command stays off GitHub.
-_._no_untrusted_launch_keys
-
 # tests/workflows/create_plan/test_prerequisites_trust.py - fixtures registered
 # via @pytest.fixture(name="issue") and name="manager", injected by pytest.
 _.fixture_issue
@@ -867,7 +863,6 @@ _.configure_get_base_branch, _.configure_define_labels, _.configure_issue_stats
 _.configure_checkout_issue_branch, _.configure_set_status, _.configure_merge_pr
 _.configure_epic_run_hook
 _.configure_compact_diff, _.configure_config_get, _.configure_issue_timeline
-_.configure_vscodeclaude_launch, _.configure_vscodeclaude_status
 _.execute_watch, _.validate_watch, _.configure_watch
 
 # tests/cli/test_pipeline.py - fixture registered via

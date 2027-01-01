@@ -352,18 +352,14 @@ class TestTrafficLogContext:
                 "mcp_coder.mcp_workspace_github.set_traffic_log_context",
                 parent.set_context,
             ),
-            patch(
-                "mcp_coder.cli.commands.coordinator.commands_vscodeclaude"
-                ".execute_coordinator_vscodeclaude_status",
-                parent.execute,
-            ),
+            stub_handler("check file-size", side_effect=parent.execute),
             patch("mcp_coder.utils.ssl_setup.ensure_truststore"),
-            patch("sys.argv", ["mcp-coder", "vscodeclaude", "status"]),
+            patch("sys.argv", ["mcp-coder", "check", "file-size"]),
         ):
             rc = main()
 
         assert rc == 0
-        assert parent.mock_calls[0] == call.set_context("vscodeclaude status")
+        assert parent.mock_calls[0] == call.set_context("check file-size")
         assert parent.execute.call_count == 1
 
     @pytest.mark.parametrize(
@@ -477,20 +473,6 @@ class TestHelpHintIntegration:
         assert result == 1
         assert "Please specify a gh-tool subcommand" in caplog.text
         assert "Try 'mcp-coder gh-tool --help' for more information." in caplog.text
-
-    def test_vscodeclaude_no_subcommand_shows_help_hint(
-        self, caplog: pytest.LogCaptureFixture
-    ) -> None:
-        """Test that vscodeclaude without subcommand shows help hint."""
-        with caplog.at_level(logging.DEBUG):
-            with patch("sys.argv", ["mcp-coder", "vscodeclaude"]):
-                result = main()
-
-        assert result == 1
-        assert "Please specify a subcommand" in caplog.text
-        assert (
-            "Try 'mcp-coder vscodeclaude --help' for more information." in caplog.text
-        )
 
     def test_git_tool_no_subcommand_shows_help_hint(
         self, caplog: pytest.LogCaptureFixture

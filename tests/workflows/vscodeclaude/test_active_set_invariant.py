@@ -1,25 +1,18 @@
-"""Invariant tests: the assessment is built once per command at entry.
+"""Invariant tests: the assessment is built once per launch cycle at entry.
 
-Verifies the observe/apply split (Step 5b):
-- both ``run_launch_cycle`` (launch) and
-  ``execute_coordinator_vscodeclaude_status`` (status) build the per-session
-  assessment exactly once at entry via ``build_assessments`` (one
-  ``DetectionSnapshot`` per run), regardless of how many downstream
-  consumers (cleanup, restart, status table) read the result;
-- launch applies the assessment exactly once (``apply_assessments`` — the single
-  mutation point); status is WRITE-FREE and never applies.
+Verifies the observe/apply split of ``run_launch_cycle``:
+- it builds the per-session assessment exactly once at entry via
+  ``build_assessments`` (one ``DetectionSnapshot`` per run), regardless of how
+  many downstream consumers (cleanup, restart) read the result;
+- it applies the assessment exactly once (``apply_assessments`` — the single
+  mutation point).
 """
 
-import argparse
 from pathlib import Path
-from typing import Any
 from unittest.mock import Mock
 
 import pytest
 
-from mcp_coder.cli.commands.coordinator.commands_vscodeclaude import (
-    execute_coordinator_vscodeclaude_status,
-)
 from mcp_coder.workflows.vscodeclaude.cycle import run_launch_cycle
 from mcp_coder.workflows.vscodeclaude.types import (
     SessionAction,
@@ -85,26 +78,8 @@ def _patch_common(
 
     # Stub out load_sessions to return our fixture sessions
     monkeypatch.setattr(
-        "mcp_coder.cli.commands.coordinator.commands_vscodeclaude.load_sessions",
-        lambda: {"sessions": sessions, "last_updated": ""},
-    )
-    monkeypatch.setattr(
         "mcp_coder.workflows.vscodeclaude.cycle.load_sessions",
         lambda: {"sessions": sessions, "last_updated": ""},
-    )
-
-    # Skip auto-config creation
-    monkeypatch.setattr(
-        "mcp_coder.cli.commands.coordinator.commands_vscodeclaude.create_default_config",
-        lambda: False,
-    )
-    monkeypatch.setattr(
-        "mcp_coder.cli.commands.coordinator.commands_vscodeclaude.load_vscodeclaude_config",
-        lambda: {"workspace_base": str(tmp_path), "max_sessions": 10},
-    )
-    monkeypatch.setattr(
-        "mcp_coder.cli.commands.coordinator.commands_vscodeclaude.load_config",
-        lambda: {"coordinator": {"repos": {"myrepo": {}}}},
     )
     # Avoid cache builds that hit GitHub
     monkeypatch.setattr(
@@ -116,7 +91,7 @@ def _patch_common(
 
 
 class TestBuildOnceInvariant:
-    """build_assessments runs exactly once per command (one snapshot per command)."""
+    """build_assessments runs exactly once per cycle (one snapshot per cycle)."""
 
     def test_launch_builds_once_and_applies_once(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
@@ -148,38 +123,3 @@ class TestBuildOnceInvariant:
 
         assert build_mock.call_count == 1
         apply_mock.assert_called_once()
-
-    def test_status_builds_once_and_never_applies(
-        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-    ) -> None:
-        """Status builds the assessment once and is write-free (no apply)."""
-        sessions = _build_sessions(tmp_path, count=4)
-        build_mock, apply_mock = _patch_common(monkeypatch, sessions, tmp_path)
-
-        # Stub status-only collaborators
-        monkeypatch.setattr(
-            "mcp_coder.workflows.vscodeclaude.cycle."
-            "build_eligible_issues_with_branch_check",
-            lambda repo_names, cached_issues_by_repo=None: ([], set()),
-        )
-
-        captured: dict[str, Any] = {}
-
-        def _fake_display(**kwargs: Any) -> None:
-            captured.update(kwargs)
-
-        monkeypatch.setattr(
-            "mcp_coder.cli.commands.coordinator.commands_vscodeclaude."
-            "display_status_table",
-            _fake_display,
-        )
-
-        args = argparse.Namespace(repo=None)
-        result = execute_coordinator_vscodeclaude_status(args)
-
-        assert result == 0
-        assert build_mock.call_count == 1
-        apply_mock.assert_not_called()
-        # The prebuilt assessments were threaded through to the display function
-        assert "assessments" in captured
-        assert set(captured["assessments"].keys()) == {s["folder"] for s in sessions}

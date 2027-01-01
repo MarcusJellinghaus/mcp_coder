@@ -59,20 +59,6 @@ def _trusted_issue_bodies() -> Iterator[MagicMock]:
 
 
 @pytest.fixture(autouse=True)
-def _no_untrusted_launch_keys() -> Iterator[MagicMock]:
-    """Keep the status command's trust lookups off GitHub.
-
-    Yields:
-        The patched ``find_untrusted_launch_keys``, returning an empty set.
-    """
-    with patch(
-        "mcp_coder.workflows.vscodeclaude.cycle.find_untrusted_launch_keys",
-        return_value=set(),
-    ) as mock_finder:
-        yield mock_finder
-
-
-@pytest.fixture(autouse=True)
 def _no_dispatch_sleep() -> Iterator[MagicMock]:
     """Keep the delay between dispatches from sleeping.
 

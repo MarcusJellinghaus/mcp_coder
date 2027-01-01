@@ -58,9 +58,6 @@ class TestResolveLogLevel:
             "create-plan",
             "implement",
             "create-pr",
-            "vscodeclaude",
-            "vscodeclaude launch",
-            "vscodeclaude status",
         ],
     )
     def test_other_entries_default_output(self, name: str) -> None:
@@ -177,11 +174,6 @@ class TestGroupWithoutSubcommand:
                 "config",
                 None,
                 "Please specify a config subcommand (e.g., 'get')",
-            ),
-            (
-                "vscodeclaude",
-                "vscodeclaude subcommand required",
-                "Please specify a subcommand (e.g., 'launch', 'status')",
             ),
         ],
     )
