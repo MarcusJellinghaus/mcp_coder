@@ -262,26 +262,8 @@ def _collect_work(
     for index, repo_name in enumerate(repo_names):
         # Load and validate repo config
         repo_config = load_repo_config(repo_name)
-        validate_repo_config(repo_name, repo_config)
-
-        # Log repository header with URL
-        repo_url = repo_config["repo_url"]
-        logger.info(f"Processing repository: {repo_url}")
-
-        # Type narrowing: validate_repo_config raises if any fields are None
-        # Assert to help mypy understand the values are str after validation
-        assert isinstance(repo_config["repo_url"], str)  # noqa: S101
-        assert isinstance(repo_config["executor_job_path"], str)  # noqa: S101
-        assert isinstance(repo_config["github_credentials_id"], str)  # noqa: S101
-        executor_os_val = repo_config.get("executor_os")
-        validated_config: dict[str, str] = {
-            "repo_url": repo_config["repo_url"],
-            "executor_job_path": repo_config["executor_job_path"],
-            "github_credentials_id": repo_config["github_credentials_id"],
-            "executor_os": (
-                executor_os_val if isinstance(executor_os_val, str) else "linux"
-            ),
-        }
+        validated_config = validate_repo_config(repo_name, repo_config)
+        logger.info(f"Processing repository: {validated_config['repo_url']}")
 
         # Capacity gate, before any GitHub call
         job_path = validated_config["executor_job_path"]

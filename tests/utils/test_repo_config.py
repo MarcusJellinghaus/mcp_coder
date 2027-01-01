@@ -222,17 +222,6 @@ class TestLoadRepoConfig:
 class TestValidateRepoConfig:
     """Tests for validate_repo_config function."""
 
-    def test_validate_repo_config_complete(self) -> None:
-        """Test validation passes for complete configuration."""
-        config: dict[str, str | bool | int | list[str] | None] = {
-            "repo_url": "https://github.com/user/repo.git",
-            "executor_job_path": "Folder/job-name",
-            "github_credentials_id": "github-pat",
-            "executor_os": "linux",
-        }
-
-        validate_repo_config("mcp_coder", config)
-
     def test_validate_repo_config_missing_repo_url(self) -> None:
         """Test validation fails when repo_url is missing."""
         config: dict[str, str | bool | int | list[str] | None] = {
@@ -300,6 +289,35 @@ class TestValidateRepoConfig:
             }
 
             validate_repo_config("test_repo", config)
+
+    def test_validate_repo_config_returns_the_four_fields(self) -> None:
+        """The returned dict holds the required fields and executor_os only."""
+        config: dict[str, str | bool | int | list[str] | None] = {
+            "repo_url": "https://github.com/test/repo.git",
+            "executor_job_path": "Tests/test",
+            "github_credentials_id": "cred-id",
+            "executor_os": "windows",
+            "update_issue_labels": True,
+            "post_issue_comments": False,
+            "issue_conversation": True,
+        }
+
+        assert validate_repo_config("test_repo", config) == {
+            "repo_url": "https://github.com/test/repo.git",
+            "executor_job_path": "Tests/test",
+            "github_credentials_id": "cred-id",
+            "executor_os": "windows",
+        }
+
+    def test_validate_repo_config_returns_default_executor_os(self) -> None:
+        """A config without executor_os yields linux."""
+        config: dict[str, str | bool | int | list[str] | None] = {
+            "repo_url": "https://github.com/test/repo.git",
+            "executor_job_path": "Tests/test",
+            "github_credentials_id": "cred-id",
+        }
+
+        assert validate_repo_config("test_repo", config)["executor_os"] == "linux"
 
 
 def _with_repos(repos: Any) -> dict[str, Any]:

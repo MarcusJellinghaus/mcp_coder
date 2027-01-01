@@ -126,7 +126,6 @@ def env(
         ),
         patch(f"{_COMMANDS}.JenkinsClient") as jenkins_cls,
         patch(f"{_CYCLE}.load_repo_config") as load_repo,
-        patch(f"{_CYCLE}.validate_repo_config"),
         patch(f"{_CYCLE}.get_cache_refresh_minutes", return_value=1440),
         patch(f"{_CYCLE}.IssueManager") as issue_mgr_cls,
         patch(f"{_CYCLE}.IssueBranchManager"),

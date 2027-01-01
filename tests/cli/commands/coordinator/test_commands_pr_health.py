@@ -98,7 +98,6 @@ def env(_no_pr_health: MagicMock) -> Iterator[_Env]:
         ),
         patch(f"{_COMMANDS}.JenkinsClient") as jenkins_cls,
         patch(f"{_CYCLE}.load_repo_config", side_effect=_repo_config),
-        patch(f"{_CYCLE}.validate_repo_config"),
         patch(f"{_CYCLE}.get_cache_refresh_minutes", return_value=1440),
         patch(f"{_CYCLE}.IssueManager"),
         patch(f"{_CYCLE}.IssueBranchManager"),

@@ -71,7 +71,6 @@ def env() -> Iterator[_Env]:
                 "executor_os": "linux",
             },
         ),
-        patch(f"{_CYCLE}.validate_repo_config"),
         patch(f"{_CYCLE}.get_cache_refresh_minutes", return_value=1440),
         patch(f"{_CYCLE}.IssueManager") as issue_manager_cls,
         patch(f"{_CYCLE}.IssueBranchManager"),

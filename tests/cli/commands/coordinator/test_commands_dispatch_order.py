@@ -15,6 +15,7 @@ from mcp_coder.mcp_workspace_github import (
     IssueData,
     RepoIdentifier,
 )
+from mcp_coder.utils.repo_config import validate_repo_config
 from mcp_coder.workflows.coordinator import DispatchResult
 from mcp_coder.workflows.coordinator.cycle import _collect_work
 from tests.github_factories import make_issue_data
@@ -98,7 +99,7 @@ def mocks(_trusted_issue_bodies: MagicMock) -> Iterator[_Mocks]:
         ),
         patch(f"{_COMMANDS}.JenkinsClient") as jenkins_cls,
         patch(f"{_CYCLE}.load_repo_config", side_effect=_repo_config),
-        patch(f"{_CYCLE}.validate_repo_config") as validate,
+        patch(f"{_CYCLE}.validate_repo_config", wraps=validate_repo_config) as validate,
         patch(f"{_CYCLE}.get_cache_refresh_minutes", return_value=1440),
         patch(f"{_CYCLE}.IssueManager") as issue_mgr_cls,
         patch(f"{_CYCLE}.IssueBranchManager"),
