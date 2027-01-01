@@ -93,9 +93,9 @@ Details: [step_8.md](./steps/step_8.md)
 
 Details: [step_9.md](./steps/step_9.md)
 
-- [ ] Implementation (documentation only)
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (documentation only)
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ## Pull Request
 

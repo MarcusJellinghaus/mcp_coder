@@ -62,7 +62,7 @@ Each repository needs a `.mcp.json` (Windows) or the platform MCP file (`.mcp.ma
 - **When it acts**: cleanup → restart → launch, whenever sessions or launchable issues change, plus a periodic full pass.
 - **Selection**: see [Issue Selection](#issue-selection). At most `max_sessions` sessions (`[vscodeclaude]`, default 3) are launched.
 - **Folders**: one per issue under `workspace_base` (see [Session Lifecycle](#session-lifecycle)).
-- **Cleanup**: automatic. A session that is no longer needed is deleted with its folder once it has been closed for 5 minutes; a folder with local work is kept (see [Session States](#session-states)).
+- **Cleanup**: automatic where open windows can be checked (see [Detecting open windows](#detecting-open-windows)). A session that is no longer needed is deleted with its folder once it has been closed for 5 minutes; a folder with local work is kept (see [Session States](#session-states)).
 - **Rate limits**: GitHub work pauses until the limit resets (see [GitHub rate limits and caches](#github-rate-limits-and-caches)).
 - Sessions of repos no longer in `config.toml` are not handled: delete the folder by hand.
 
@@ -70,7 +70,7 @@ Row actions (right-click):
 
 - **Open session**: starts the issue's session (asks first when all slots are taken), or reopens a closed one after a confirmation. On an open issue that gets no session automatically it starts an intervention session (automation disabled), after a confirmation. It is not offered on a `bot_busy` row without a session: change the status label first.
 - **Show session**: brings the open window to front. Double-clicking the **Session** column shows or reopens.
-- **Force-delete session folder**: deletes a closed session's folder, also one with local work (the confirmation names what is lost).
+- **Force-delete session folder**: deletes a closed session's folder, also one with local work (the confirmation names what is lost). On macOS it is also offered while the session counts as open only because VS Code listed its window earlier: VS Code is asked again, and the delete is refused if the window is still listed.
 
 Why a session is treated as it is: hover **Next Action** for the detection signals and decision per session. The history is in `~/.mcp_coder/coordinator_cache/vscodeclaude_audit.json`.
 
@@ -161,14 +161,47 @@ The hub's **Session** column shows `▶ open`, `closed`, `dirty`, `folder gone`,
 | Orphaned | Closed | Missing | Folder deleted externally | `-> Remove` |
 
 **Automatic behavior** (while Launch interactive is on for the repo):
-- **Closed sessions** are automatically restarted
-- **Orphaned sessions** are automatically removed, including the leftover `.code-workspace` file
-- **Stale sessions** with a clean folder are automatically deleted
+- **Closed sessions** are automatically restarted, where open windows can be checked
+- **Orphaned sessions** are automatically removed, including the leftover `.code-workspace` file, on every system
+- **Stale sessions** with a clean folder are automatically deleted, where open windows can be checked
 - **Natively blocked sessions** (open "blocked by" issue) are neither restarted nor deleted; a label-blocked, stale, closed or unassigned session is still deleted
 - **Dirty sessions** require manual intervention. A folder is Dirty when it has uncommitted changes, unpushed commits (ahead of upstream, or a never-pushed branch with commits on no remote branch) or a stash; a gone upstream (e.g. the branch was deleted after a squash-merge) counts as pushed, and ignored files are not checked. A dirty folder is never deleted or restarted automatically. Only the checked-out branch is checked
 - **Restart and delete wait 5 minutes**: a closed or stale session is restarted or deleted once it has been inactive for 5 minutes (`inactive_since`), however often the cycle runs. Reopening a closed session with Open session does not wait
 - **Window closed, folder still referenced (Windows)**: VSCode's shared main process keeps the command line it was started with, so a session whose window is closed can still be referenced by it. Such a session shows `Closed (no_window)`. It is never deleted, only restarted if eligible. To clear it, close all VSCode windows
 - **Zombie sessions**: a live session whose folder is missing shows `Running (zombie: <rule>)` on the VS Code line, and Next Action asks you to close the stray window. With `title` it means the window is still open
+
+#### Detecting open windows
+
+| System | How an open session is recognised | Automatic delete and restart |
+|--------|-----------------------------------|------------------------------|
+| Windows with a working pywin32 | Window title, process command line, stored PID | Yes |
+| macOS | Process command line, stored PID, setup process, VS Code's open files, `code --status` | Yes, except while the check can't tell |
+| Linux; Windows with a broken pywin32 | Process command line, stored PID; on Linux also the setup process | No |
+
+**Setup process (macOS, Linux).** While the session's `session_setup` process runs (during setup, the automated steps and until Claude exits), the session shows as open and can't be force-deleted. A session without commands starts no Claude, so the process ends right after setup.
+
+**macOS.** Two checks:
+
+1. Every poll looks at the files VS Code holds open. It can rule a window out, but a file stays open after its window is closed, until VS Code quits.
+2. If it can't rule the window out, the hub asks `code --status`: only right before Launch interactive would delete or restart the session, and before a Force-delete. VS Code's icon appears in the Dock for a moment.
+
+The answer is remembered until the hub exits:
+
+- **Window listed**: the session counts as open. The hub asks again after 30 minutes at the earliest, so cleanup or restart can come more than 30 minutes after you close the window (quitting VS Code ends the wait).
+- **Can't tell**: no automatic delete or restart; asked again after 30 minutes at the earliest.
+- **A delete or restart failed**: not retried for 30 minutes.
+
+Between Claude exiting and the first question, a session with an open window shows as closed and doesn't count toward `max_sessions`. A folder queued in `.to_be_deleted` is retried only once the first check rules the window out.
+
+**Where windows can't be checked** (Linux, broken pywin32, macOS "can't tell"). The decision is Skip, `can't check for an open window`, and the hub's texts read as with Launch interactive off:
+
+- Closed session folders stay. Remove them with **Force-delete session folder**. If that fails, the folder is not queued for retry: close what holds it and Force-delete again.
+- Closed sessions aren't restarted. Reopen them with **Open session**. It refuses a session whose folder is missing, or whose issue is closed, unassigned, natively blocked, has an ignore label (e.g. `Epic`), has no status label or a status that needs no session, or has unknown facts. For those, Force-delete is the only route.
+- No new session starts for an issue while its old folder exists, also after a status change; **Open session** on the old one continues it.
+- A window left open after Claude exits frees its slot, so open windows can exceed `max_sessions`.
+- On Linux and with a broken pywin32, folders already queued in `.to_be_deleted` are never retried: delete them by hand.
+
+**Not detected:** VS Code Insiders, VSCodium, VS Code with a separate `--user-data-dir` (on macOS only the setup process protects such a session), and a `claude` started by hand after the setup process ended.
 
 ### Session decision rules
 
@@ -283,6 +316,10 @@ Blocked = Yes means an ignore label; Native means an open native "blocked by"
 issue and no other reason to delete the session. `Skip: <reason>` is a
 [restart skip reason](#restart-skip-reasons), not a status indicator.
 
+Delete and Restart in this table assume open windows can be checked; otherwise
+both are Skip, `can't check for an open window`
+([Detecting open windows](#detecting-open-windows)).
+
 ##### Status display (no existing session)
 
 | Status | Branch State | Issue State | Indicator |
@@ -319,6 +356,10 @@ Restart -> restart skip reasons
 4. Restart → -> Restart; restart itself may then skip with a
    [restart skip reason](#restart-skip-reasons) (No branch, Multi-branch,
    Git error, …)
+
+Where [windows can't be checked](#detecting-open-windows), Delete and Restart
+become Skip before the time guard is looked at; only a Hold still wins once the
+guard has passed.
 
 #### Scenarios
 
@@ -510,7 +551,17 @@ The folder is Dirty: uncommitted changes, unpushed commits or a stash (see [Sess
 1. Open the folder, commit and push your changes
 2. Or discard them: `git checkout .` for uncommitted changes, `git stash drop` for a stash, `git reset --hard @{u}` for unpushed commits on a branch with an upstream
 
-With Launch interactive on, the hub then restarts the session or, if it is no longer needed, removes it. To drop the local work instead, right-click → **Force-delete session folder**.
+With Launch interactive on, the hub then restarts the session or, if it is no longer needed, removes it (not [where windows can't be checked](#detecting-open-windows)). To drop the local work instead, right-click → **Force-delete session folder**.
+
+### Closed sessions are not removed or restarted
+
+- Next Action tooltip says `can't check for an open window` → see [Detecting open windows](#detecting-open-windows): use **Force-delete session folder** or **Open session**.
+- macOS, window closed recently → the hub may wait more than 30 minutes; **Force-delete session folder** works at once, as does quitting VS Code.
+
+### A session stays "▶ open" after its window is closed
+
+- macOS, Linux: its setup process still runs, e.g. waiting at an error prompt. End it in its terminal.
+- macOS: VS Code listed the window earlier. **Force-delete session folder** asks again.
 
 ### "Access is denied" errors on Windows
 
