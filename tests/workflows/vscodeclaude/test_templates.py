@@ -1,12 +1,107 @@
 """Tests for vscodeclaude template strings."""
 
+import json
+
 from mcp_coder.workflows.vscodeclaude.templates import (
+    BANNER_TEMPLATE,
     GITIGNORE_ENTRY,
+    INTERVENTION_LINE,
     INTERVENTION_WARNING,
     LAUNCHER_POSIX,
     LAUNCHER_WINDOWS,
+    STATUS_FILE_TEMPLATE,
     STATUS_NOTE_TEMPLATE,
+    TASKS_JSON_TEMPLATE,
 )
+
+
+def test_tasks_json_template_formats_to_valid_json() -> None:
+    """The formatted tasks.json runs the startup script when the folder opens."""
+    parsed = json.loads(TASKS_JSON_TEMPLATE.format(script_path="test.bat"))
+
+    assert len(parsed["tasks"]) == 1
+    task = parsed["tasks"][0]
+    assert task["label"] == "VSCodeClaude Startup"
+    assert task["command"] == "test.bat"
+    assert task["runOptions"]["runOn"] == "folderOpen"
+    assert task["presentation"]["reveal"] == "always"
+
+
+def test_status_file_template_has_placeholders() -> None:
+    """STATUS_FILE_TEMPLATE carries every placeholder its writer fills."""
+    for name in (
+        "issue_number",
+        "title",
+        "status_emoji",
+        "status_name",
+        "repo",
+        "branch",
+        "started_at",
+        "intervention_line",
+        "issue_url",
+    ):
+        assert "{" + name + "}" in STATUS_FILE_TEMPLATE
+
+
+def test_status_file_template_format_substitution() -> None:
+    """The formatted status file names the issue, its title and its URL."""
+    rendered = STATUS_FILE_TEMPLATE.format(
+        issue_number=123,
+        title="Test Issue",
+        status_emoji="U+1F504",
+        status_name="in-progress",
+        repo="owner/repo",
+        branch="main",
+        started_at="2024-01-01T00:00:00Z",
+        intervention_line="",
+        issue_url="https://github.com/owner/repo/issues/123",
+    )
+
+    assert "Issue #123" in rendered
+    assert "Test Issue" in rendered
+    assert "https://github.com/owner/repo/issues/123" in rendered
+
+
+def test_intervention_line_content() -> None:
+    """INTERVENTION_LINE flags the session as an intervention."""
+    assert "INTERVENTION" in INTERVENTION_LINE
+
+
+def test_banner_template_has_placeholders() -> None:
+    """BANNER_TEMPLATE carries every placeholder the banner fills."""
+    for name in ("emoji", "issue_number", "title", "repo", "status", "issue_url"):
+        assert "{" + name + "}" in BANNER_TEMPLATE
+
+
+def test_banner_template_format_substitution() -> None:
+    """The formatted banner shows the issue data between separator lines."""
+    rendered = BANNER_TEMPLATE.format(
+        emoji="\U0001f504",
+        issue_number=123,
+        title="Fix authentication bug in login handler",
+        repo="owner/repo",
+        status="status-07:code-review",
+        issue_url="https://github.com/owner/repo/issues/123",
+    )
+
+    assert "Issue #123" in rendered
+    assert "Fix authentication bug in login handler" in rendered
+    assert "owner/repo" in rendered
+    assert "status-07:code-review" in rendered
+    assert "https://github.com/owner/repo/issues/123" in rendered
+    assert "=" in rendered
+
+
+def test_gitignore_entry_has_session_files() -> None:
+    """GITIGNORE_ENTRY ignores the generated session files."""
+    for name in (
+        ".vscodeclaude_status.txt",
+        ".vscodeclaude_analysis.json",
+        ".vscodeclaude_start.bat",
+        ".vscodeclaude_start.sh",
+        "# VSCodeClaude session files",
+    ):
+        assert name in GITIGNORE_ENTRY
 
 
 def test_launcher_windows_format_substitution() -> None:

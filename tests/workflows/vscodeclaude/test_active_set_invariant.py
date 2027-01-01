@@ -1,10 +1,10 @@
 """Invariant tests: the assessment is built once per command at entry.
 
 Verifies the observe/apply split (Step 5b):
-- both ``execute_coordinator_vscodeclaude`` (launch) and
+- both ``run_launch_cycle`` (launch) and
   ``execute_coordinator_vscodeclaude_status`` (status) build the per-session
-  assessment exactly once at command entry via ``build_assessments`` (one
-  ``DetectionSnapshot`` per command), regardless of how many downstream
+  assessment exactly once at entry via ``build_assessments`` (one
+  ``DetectionSnapshot`` per run), regardless of how many downstream
   consumers (cleanup, restart, status table) read the result;
 - launch applies the assessment exactly once (``apply_assessments`` — the single
   mutation point); status is WRITE-FREE and never applies.
@@ -18,9 +18,9 @@ from unittest.mock import Mock
 import pytest
 
 from mcp_coder.cli.commands.coordinator.commands_vscodeclaude import (
-    execute_coordinator_vscodeclaude,
     execute_coordinator_vscodeclaude_status,
 )
+from mcp_coder.workflows.vscodeclaude.cycle import run_launch_cycle
 from mcp_coder.workflows.vscodeclaude.types import (
     SessionAction,
     VSCodeClaudeSession,
@@ -65,7 +65,7 @@ def _patch_common(
 
     # One assessment per session at command entry (the read-only build).
     build_mock = Mock(
-        side_effect=lambda sess, cached=None: {
+        side_effect=lambda sess, cached=None, **_kwargs: {
             s["folder"]: make_assessment(s["folder"], action=SessionAction.SKIP)
             for s in sess
         }
@@ -134,22 +134,18 @@ class TestBuildOnceInvariant:
             "mcp_coder.workflows.vscodeclaude.cycle.restart_closed_sessions",
             Mock(return_value=[]),
         )
-        monkeypatch.setattr(
-            "mcp_coder.workflows.vscodeclaude.cycle.process_eligible_issues",
-            Mock(return_value=[]),
-        )
 
-        args = argparse.Namespace(
-            repo=None,
+        # An empty cache skips the launch phase.
+        run_launch_cycle(
+            ["myrepo"],
+            {"workspace_base": str(tmp_path), "max_sessions": 5},
             max_sessions=5,
             cleanup=False,
-            intervene=False,
-            issue=None,
-            no_install_from_github=True,
+            repo_filter=None,
+            skip_github_install=True,
+            cached_issues_by_repo={},
         )
-        result = execute_coordinator_vscodeclaude(args)
 
-        assert result == 0
         assert build_mock.call_count == 1
         apply_mock.assert_called_once()
 

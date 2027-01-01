@@ -116,6 +116,20 @@ class TestSkipGithubInstallWiring:
         assert call_kwargs["skip_github_install"] is True
 
 
+class TestInterventionLaunch:
+    """run_intervention launches an intervention session."""
+
+    def test_passes_issue_manager_and_intervention_flag(
+        self, issue_manager: MagicMock, prepare_mock: MagicMock
+    ) -> None:
+        result = run_intervention("repo", 42, _CONFIG, skip_github_install=False)
+
+        assert result == 0
+        kwargs = prepare_mock.call_args.kwargs
+        assert kwargs["issue_manager"] is issue_manager
+        assert kwargs["is_intervention"] is True
+
+
 class TestInterventionRateLimit:
     """run_intervention converts a rate limit and raises it."""
 

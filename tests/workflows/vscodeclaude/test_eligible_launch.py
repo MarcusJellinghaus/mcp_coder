@@ -1,5 +1,6 @@
 """Tests for process_eligible_issues: capacity, outcomes, trust and install flag."""
 
+import logging
 from typing import Any
 from unittest.mock import MagicMock
 
@@ -31,6 +32,26 @@ class TestProcessEligibleIssuesMaxSessions:
         )
 
         assert sessions == []
+
+    def test_process_eligible_issues_at_capacity_log_is_debug(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """The per-repo 'Already at max sessions' line is emitted at DEBUG."""
+        with caplog.at_level(logging.DEBUG):
+            process_eligible_issues(
+                repo_name="test",
+                repo_config={"repo_url": "https://github.com/owner/repo.git"},
+                vscodeclaude_config={"workspace_base": "/tmp", "max_sessions": 2},
+                max_sessions=2,
+                current_count=2,
+            )
+
+        levels = [
+            r.levelno
+            for r in caplog.records
+            if "Already at max sessions" in r.getMessage()
+        ]
+        assert levels == [logging.DEBUG]
 
 
 class TestProcessEligibleIssuesPrefetchedIssues:
