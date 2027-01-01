@@ -358,7 +358,7 @@ class InteractiveLaunchCycle:
             cache = snapshot_cache(ctx.snapshot, ctx.registry, store)
             try:
                 assessments = build_assessments(
-                    store, cache, fetch_missing=False, decision_log_level=logging.DEBUG
+                    store, cache, decision_log_level=logging.DEBUG
                 )
             except GitHubRateLimitError as exc:
                 return CycleResult(
@@ -452,7 +452,6 @@ class InteractiveLaunchCycle:
                 assessment = build_assessments(
                     [session],
                     cache,
-                    fetch_missing=False,
                     decision_log_level=logging.DEBUG,
                 ).get(session["folder"])
             if (

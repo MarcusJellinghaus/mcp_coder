@@ -138,7 +138,7 @@ def run_launch_cycle(
     cache = cached_issues_by_repo
     try:
         assessments = build_assessments(
-            sessions_list, cache, fetch_missing=False, decision_log_level=log_level
+            sessions_list, cache, decision_log_level=log_level
         )
     except Exception as exc:  # pylint: disable=broad-exception-caught
         rate_limited = rate_limit_or_raise(exc)
@@ -146,7 +146,7 @@ def run_launch_cycle(
         cache = {}
         # Offline assessments: no cache, so no GitHub calls.
         assessments = build_assessments(
-            sessions_list, None, fetch_missing=False, decision_log_level=log_level
+            sessions_list, None, decision_log_level=log_level
         )
     active_set = {
         folder: assessment.verdict.active for folder, assessment in assessments.items()

@@ -9,7 +9,6 @@ from mcp_coder.mcp_workspace_github import (
     GithubException,
     GitHubRateLimitError,
 )
-from mcp_coder.workflows.vscodeclaude.assessment import _known_issue
 from mcp_coder.workflows.vscodeclaude.status import (
     get_issue_current_status,
     is_issue_closed,
@@ -19,7 +18,6 @@ from tests.github_factories import make_issue_data
 from tests.workflows.vscodeclaude.conftest import make_session
 
 STATUS = "mcp_coder.workflows.vscodeclaude.status"
-ASSESSMENT = "mcp_coder.workflows.vscodeclaude.assessment"
 
 
 def _auth_error() -> GithubException:
@@ -116,20 +114,6 @@ class TestUnknownState:
         _patch_manager(monkeypatch, make_manager())
 
         assert is_issue_closed(make_session()) is False
-
-    def test_failed_single_fetch_is_unknown_without_live_call(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setattr(
-            f"{ASSESSMENT}._fetch_issue_individually", Mock(return_value=None)
-        )
-        manager = _failing_manager(side_effect=_auth_error())
-        _patch_manager(monkeypatch, manager)
-
-        found = _known_issue(make_session(), {"owner/repo": {}}, fetch_missing=True)
-
-        assert found is None
-        manager.find_issue.assert_not_called()
 
 
 class TestRateLimitPropagates:

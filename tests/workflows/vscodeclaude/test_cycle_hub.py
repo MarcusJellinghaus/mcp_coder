@@ -130,7 +130,7 @@ class TestSuppliedCache:
         _run(supplied)
 
         launch_mocks.build_assessments.assert_called_once_with(
-            sessions, supplied, fetch_missing=False, decision_log_level=logging.DEBUG
+            sessions, supplied, decision_log_level=logging.DEBUG
         )
         passed = launch_mocks.build_assessments.call_args.args[1]
         assert passed is supplied
@@ -166,10 +166,7 @@ class TestSuppliedCache:
         assert launch_mocks.build_assessments.call_count == 2
         second = launch_mocks.build_assessments.call_args_list[1]
         assert second.args == (sessions, None)
-        assert second.kwargs == {
-            "fetch_missing": False,
-            "decision_log_level": logging.DEBUG,
-        }
+        assert second.kwargs == {"decision_log_level": logging.DEBUG}
         launch_mocks.process_eligible_issues.assert_not_called()
 
     def test_empty_cache_skips_launch(
@@ -450,7 +447,7 @@ class TestLogLevel:
         _run(cache, repo_names=["repo1"], log_level=log_level)
 
         launch_mocks.build_assessments.assert_called_once_with(
-            sessions, cache, fetch_missing=False, decision_log_level=log_level
+            sessions, cache, decision_log_level=log_level
         )
         cleanup_kwargs = launch_mocks.cleanup_stale_sessions.call_args.kwargs
         assert cleanup_kwargs["log_level"] == log_level

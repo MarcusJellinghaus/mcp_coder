@@ -103,7 +103,6 @@ class Fakes:  # pylint: disable=too-many-instance-attributes
     def build_assessments(
         self, sessions: list[VSCodeClaudeSession], cache: Any, **kwargs: Any
     ) -> dict[str, SessionAssessment]:
-        assert kwargs["fetch_missing"] is False
         assert cache is not None
         first = not self.assess_calls
         self.assess_calls.append(([s["folder"] for s in sessions], _locks()))

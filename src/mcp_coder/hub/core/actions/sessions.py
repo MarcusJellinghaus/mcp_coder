@@ -137,7 +137,6 @@ def _delete_run(ctx: ActionContext, row: RowView | None) -> ActionResult:
         assessments = build_assessments(
             [session],
             snapshot_cache(ctx.snapshot, ctx.registry, [session]),
-            fetch_missing=False,
             decision_log_level=logging.DEBUG,
         )
         if assessments[session["folder"]].verdict.active:
@@ -317,7 +316,6 @@ def _open_reopen(ctx: ActionContext, folder: str, row: RowView) -> tuple[bool, s
         assessment = build_assessments(
             [copy],
             cache,
-            fetch_missing=False,
             decision_log_level=logging.DEBUG,
             user_requested=True,
         )[folder]

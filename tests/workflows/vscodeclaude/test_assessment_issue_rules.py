@@ -22,7 +22,6 @@ _SNAP = "mcp_coder.workflows.vscodeclaude.assessment.capture_detection_snapshot"
 _GATHER = "mcp_coder.workflows.vscodeclaude.assessment.gather_signals"
 _GIT_STATUS = "mcp_coder.workflows.vscodeclaude.assessment.get_folder_git_state"
 _USERNAME = "mcp_coder.workflows.vscodeclaude.assessment.get_github_username"
-_FETCH = "mcp_coder.workflows.vscodeclaude.assessment._fetch_issue_individually"
 _STATUS_ISSUE_MANAGER = "mcp_coder.workflows.vscodeclaude.status.IssueManager"
 
 STATUS = "status-04:plan-review"
@@ -76,10 +75,9 @@ def test_issue_rule_decides_restart(
     """Each rule restart used to check is decided by the assessment, from the cache."""
     session = make_session_at("C:/work/a", 101)
     session["status"] = STATUS
-    fetch = MagicMock()
     issue_manager = MagicMock()
 
-    with patch(_FETCH, fetch), patch(_STATUS_ISSUE_MANAGER, issue_manager):
+    with patch(_STATUS_ISSUE_MANAGER, issue_manager):
         result = build_assessments(
             [session], {"owner/repo": {101: issue}}, user_requested=True
         )
@@ -88,5 +86,4 @@ def test_issue_rule_decides_restart(
     assert decision.action == action
     if reason is not None:
         assert decision.reason == reason
-    fetch.assert_not_called()
     issue_manager.assert_not_called()

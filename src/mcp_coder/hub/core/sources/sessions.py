@@ -85,7 +85,7 @@ class SessionsSource:
             ref = ctx.repos.by_full_name(session["repo"])
             if ref is not None and ref.full_name in shown:
                 sessions.append(session)
-        # A non-empty dict per shown repo: a miss gives unknown facts, no fetch.
+        # A non-empty dict per shown repo: a miss gives unknown facts.
         cached: dict[str, dict[int, IssueData]] = {name: {} for name in shown}
         for (repo, number), issue in ctx.snapshot.issues.items():
             if repo in cached:
@@ -94,7 +94,6 @@ class SessionsSource:
             assessments = build_assessments(
                 sessions,
                 cached,
-                fetch_missing=False,
                 decision_log_level=logging.DEBUG,
             )
         tbd = load_to_be_deleted(workspace_base)

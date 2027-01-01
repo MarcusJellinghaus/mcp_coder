@@ -168,9 +168,7 @@ def _launch_op(  # pylint: disable=too-many-arguments,too-many-positional-argume
     if has_session(store, op.key):
         return "skipped"
     with DETECTION_LOCK:
-        fresh = build_assessments(
-            store, cache, fetch_missing=False, decision_log_level=logging.DEBUG
-        )
+        fresh = build_assessments(store, cache, decision_log_level=logging.DEBUG)
     batch.occupied = max(batch.occupied, occupied_count(fresh))
     occupied = batch.occupied
     max_sessions = config["max_sessions"]
