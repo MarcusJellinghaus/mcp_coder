@@ -39,9 +39,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 3: [Labels on `DispatchRecord`, hub cleanup](./steps/step_3.md)
 
-- [ ] Implementation (tests + production code)
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (tests + production code)
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ### Step 4: [Drop `dispatch_workflow`'s unused `workflow_name`](./steps/step_4.md)
 

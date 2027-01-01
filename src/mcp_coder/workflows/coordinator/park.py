@@ -71,8 +71,8 @@ def park_issues(
     issue_manager: IssueManager,
     candidates: list[ParkCandidate],
     labels: LabelCatalogue,
-) -> list[int]:
-    """Move each candidate to its blocked target label; return the parked issue numbers.
+) -> list[ParkCandidate]:
+    """Move each candidate to its blocked target label; return the parked candidates.
 
     The repository's labels are checked once up front: when a target label is
     missing nothing is written, so no issue loses its label half-way. A failed
@@ -87,7 +87,7 @@ def park_issues(
         labels: Label catalogue
 
     Returns:
-        Parked issue numbers in candidate order; empty when nothing was parked.
+        Parked candidates in input order; empty when nothing was parked.
 
     Raises:
         GitHubRateLimitError: If a GitHub rate limit is hit.
@@ -114,7 +114,7 @@ def park_issues(
         )
         return []
 
-    parked: list[int] = []
+    parked: list[ParkCandidate] = []
     for candidate in candidates:
         number = candidate.issue["number"]
         if not update_workflow_label(
@@ -156,5 +156,5 @@ def park_issues(
                 number,
                 cache_error,
             )
-        parked.append(number)
+        parked.append(candidate)
     return parked

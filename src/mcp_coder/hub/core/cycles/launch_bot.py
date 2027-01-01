@@ -21,8 +21,9 @@ dispatches nothing for longer than expected: the dispatch lock held for
 ``WAITING_WARN_AFTER`` while the executors are idle and the last run started
 nothing. A new warning kind logs one WARNING, its end one INFO line.
 
-Every collected ``DispatchRecord`` becomes one log line and, when its label
-swap resolves, a replacement issue mirroring the coordinator's cache patch.
+Every collected ``DispatchRecord`` becomes one log line and, when the record's
+old label is on the snapshot issue, a replacement issue mirroring the
+coordinator's cache patch.
 """
 
 from __future__ import annotations
@@ -466,10 +467,7 @@ class LaunchBotCycle:
                     raise
             finally:
                 # The coordinator has patched its cache for every collected record.
-                try:
-                    issues = _apply_records(records, ctx)
-                except ValueError as exc:  # a broken labels file
-                    summary = BotSummary("failed", detail=str(exc))
+                issues = _apply_records(records, ctx)
         summary = replace(summary, skipped=skipped)
         self._log_outcome(summary)
         return _result(summary, rate_limit, issues)

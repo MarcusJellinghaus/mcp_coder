@@ -29,6 +29,7 @@ from tests.github_factories import make_issue_data
 _CYCLE = "mcp_coder.workflows.coordinator.cycle"
 
 PLAN_READY = "status-05:plan-ready"
+IMPLEMENTING = "status-06:implementing"
 JOB_A = "Jobs/A"
 URL_A = "https://jenkins.example.com/job/Jobs/job/A/"
 REPO_A = "user/repo_a"
@@ -121,6 +122,10 @@ def _pending_repo() -> _Repo:
     )
 
 
+def _record(issue: int, result: DispatchResult) -> DispatchRecord:
+    return DispatchRecord("dispatch", REPO_A, issue, result, PLAN_READY, IMPLEMENTING)
+
+
 class TestRecords:
     """One DispatchRecord per dispatch_workflow return, in dispatch order."""
 
@@ -136,8 +141,8 @@ class TestRecords:
 
         assert result.failed is False
         assert records == [
-            DispatchRecord("dispatch", REPO_A, 1, DispatchResult.STARTED),
-            DispatchRecord("dispatch", REPO_A, 2, DispatchResult.NOT_STARTED),
+            _record(1, DispatchResult.STARTED),
+            _record(2, DispatchResult.NOT_STARTED),
         ]
         assert [r.kind for r in records] == ["dispatch", "dispatch"]
         assert [r.repo for r in records] == [REPO_A, REPO_A]
@@ -169,9 +174,7 @@ class TestRecords:
         with pytest.raises(GitHubRateLimitError):
             env.run(records=records)
 
-        assert records == [
-            DispatchRecord("dispatch", REPO_A, 1, DispatchResult.STARTED)
-        ]
+        assert records == [_record(1, DispatchResult.STARTED)]
 
     def test_records_kept_when_dispatch_raises_jenkins_error(self, env: _Env) -> None:
         env.set_issues(1, 2)
@@ -181,9 +184,7 @@ class TestRecords:
         result = env.run(records=records)
 
         assert result.failed is True
-        assert records == [
-            DispatchRecord("dispatch", REPO_A, 1, DispatchResult.STARTED)
-        ]
+        assert records == [_record(1, DispatchResult.STARTED)]
 
     def test_label_rate_limited_dispatch_is_recorded(self, env: _Env) -> None:
         env.dispatch.return_value = DispatchResult.STARTED_LABEL_NOT_UPDATED
@@ -192,11 +193,7 @@ class TestRecords:
         result = env.run(records=records)
 
         assert result.failed is True
-        assert records == [
-            DispatchRecord(
-                "dispatch", REPO_A, 1, DispatchResult.STARTED_LABEL_NOT_UPDATED
-            )
-        ]
+        assert records == [_record(1, DispatchResult.STARTED_LABEL_NOT_UPDATED)]
 
     @pytest.mark.parametrize("reason", ["untrusted", "no_workflow_label"])
     def test_skipped_issue_gets_no_record(
@@ -403,9 +400,7 @@ class TestRunningBuildGuard:
 
         assert result.failed is False
         assert [c.kwargs["issue"]["number"] for c in env.dispatch.call_args_list] == [2]
-        assert records == [
-            DispatchRecord("dispatch", REPO_A, 2, DispatchResult.STARTED)
-        ]
+        assert records == [_record(2, DispatchResult.STARTED)]
 
     def test_only_running_issue_dispatches_nothing(
         self, env: _Env, _no_dispatch_sleep: MagicMock

@@ -196,6 +196,8 @@ class DispatchRecord(NamedTuple):
     repo: str  # repository full name, owner/repo
     issue: int  # issue number
     result: DispatchResult | None  # None for kind "park"
+    old_label: str  # intended swap; ``result`` says whether it was written
+    new_label: str
 
 
 def _collect_work(
@@ -347,13 +349,19 @@ def _collect_work(
             repo_name, eligible_issues, running[job_url]
         )
 
-        for number in park_issues(
-            repo_name, repo_identifier, issue_manager, to_park, labels
-        ):
-            if records is not None:
-                records.append(
-                    DispatchRecord("park", repo_identifier.full_name, number, None)
+        parked = park_issues(repo_name, repo_identifier, issue_manager, to_park, labels)
+        if records is not None:
+            records.extend(
+                DispatchRecord(
+                    "park",
+                    repo_identifier.full_name,
+                    candidate.issue["number"],
+                    None,
+                    old_label=candidate.from_label,
+                    new_label=candidate.to_label,
                 )
+                for candidate in parked
+            )
 
         logger.info(f"Found {len(eligible_issues)} eligible issues")
 
@@ -560,7 +568,12 @@ def _dispatch_one(
         if records is not None:
             records.append(
                 DispatchRecord(
-                    "dispatch", repo.repo_identifier.full_name, issue["number"], result
+                    "dispatch",
+                    repo.repo_identifier.full_name,
+                    issue["number"],
+                    result,
+                    old_label=current_label,
+                    new_label=workflow_config["next_label"],
                 )
             )
         if result is DispatchResult.STARTED_LABEL_NOT_UPDATED:
