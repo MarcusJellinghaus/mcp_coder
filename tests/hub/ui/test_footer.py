@@ -297,6 +297,27 @@ def test_label_drops_its_action_when_the_item_loses_it(qtbot: Any) -> None:
     assert label.cursor().shape() == Qt.CursorShape.ArrowCursor
 
 
+def test_entering_a_label_shows_its_tooltip_at_once(
+    qtbot: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from PySide6.QtCore import QPointF
+    from PySide6.QtGui import QEnterEvent
+    from PySide6.QtWidgets import QApplication, QToolTip
+
+    shown: list[str] = []
+    monkeypatch.setattr(
+        QToolTip, "showText", lambda _pos, text, *_args: shown.append(text)
+    )
+    footer = _footer(qtbot)
+    footer.update_items((*ITEMS, FooterItem("bare", id="bare", zone="left")))
+    point = QPointF(1, 1)
+
+    for item_id in ("cpu", "bare"):
+        QApplication.sendEvent(footer.labels[item_id], QEnterEvent(point, point, point))
+
+    assert shown == ["tip cpu"]
+
+
 def test_window_footer_is_one_permanent_status_bar_widget(hub_window: Any) -> None:
     from mcp_coder.hub.ui.footer import FooterBar
 

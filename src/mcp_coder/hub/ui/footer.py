@@ -13,8 +13,8 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 from PySide6.QtCore import Qt, QTimer, Signal
-from PySide6.QtGui import QMouseEvent
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QWidget
+from PySide6.QtGui import QEnterEvent, QMouseEvent
+from PySide6.QtWidgets import QHBoxLayout, QLabel, QToolTip, QWidget
 
 from ..core.model import Attention, FooterItem, FooterZone
 from .theme import background, is_dark
@@ -67,6 +67,14 @@ class _FooterLabel(QLabel):
         if self.action and event.button() == Qt.MouseButton.LeftButton:
             self.clicked.emit(self.action)
         super().mousePressEvent(event)
+
+    def enterEvent(  # pylint: disable=invalid-name  # Qt override
+        self, event: QEnterEvent
+    ) -> None:
+        """Show the tooltip at once, without Qt's hover delay."""
+        if self.toolTip():
+            QToolTip.showText(event.globalPosition().toPoint(), self.toolTip(), self)
+        super().enterEvent(event)
 
 
 class FooterBar(QWidget):
