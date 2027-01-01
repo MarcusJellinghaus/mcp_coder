@@ -261,19 +261,24 @@ delayed build sits in the queue, invisible to the gate.
 ### Dispatch lock
 
 Each coordinator cycle holds `~/.mcp_coder/coordinator_dispatch.lock` for the whole cycle, including
-the [delay](#delay-between-starts) after the last started build. The hub's cycles hold the same
-lock. A cycle that cannot get it prints one line and exits 0, without any Jenkins or GitHub call:
+the [delay](#delay-between-starts) after the last started build. In the hub, only the Launch bot
+cycle and "Hand to bot" hold the same lock. A `coordinator` cycle that cannot get it prints one line
+and exits 0, without any Jenkins or GitHub call:
 
 ```
 dispatch lock held by <owner> (pid N, since T), cycle skipped (lock file: <path>)
 ```
 
-A cycle that gets the lock logs its path at INFO (`Dispatch lock acquired: <path>`).
+A `coordinator` cycle that gets the lock logs its path at INFO (`Dispatch lock acquired: <path>`).
 
 The lock is shared only when the hub and the Jenkins agent running `coordinator --all` use the same
 `~/.mcp_coder`, i.e. run as the same Windows user. Compare the lock path in the scheduled job's log
 with the one of a local run. If they differ, the two never see each other's lock and running both
 is unsafe — run only one of the hub or the scheduled job.
+
+The scheduled job is a supported way to run bot work, with or without the hub. The hub's per-repo
+Launch bot toggles don't limit it. A coordinator in a container has its own `~/.mcp_coder`, so it
+doesn't share the lock with a hub: run only one of the two drivers there.
 
 ### Skipped runs on a low GitHub budget
 

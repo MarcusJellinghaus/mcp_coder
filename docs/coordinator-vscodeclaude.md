@@ -160,9 +160,9 @@ This covers *authors* of PRs and notes. For *issue body editors* only the token 
 
 ### Dispatch lock
 
-Every `mcp-coder coordinator` cycle, and every hub cycle, holds `~/.mcp_coder/coordinator_dispatch.lock`, so two cycles never dispatch at the same time. A cycle that gets the lock logs its path at INFO.
+Every `mcp-coder coordinator` cycle, and in the hub only the Launch bot cycle and "Hand to bot", holds `~/.mcp_coder/coordinator_dispatch.lock`, so two cycles never dispatch at the same time. A `coordinator` cycle that gets the lock logs its path at INFO.
 
-A cycle started while the lock is held prints only one line and exits 0:
+A `coordinator` cycle started while the lock is held prints only one line and exits 0:
 
 ```
 dispatch lock held by <owner> (pid N, since T), cycle skipped (lock file: <path>)
