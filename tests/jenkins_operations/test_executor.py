@@ -152,6 +152,19 @@ def test_no_warning_for_build_unnamed_under_60_minutes(
     assert not _records(caplog, logging.ERROR)
 
 
+def test_running_receives_all_fetched_builds() -> None:
+    named = _build(43, "mcp_coder - #7 - implement - #43", 1)
+    unnamed = _build(42, "#42", 2)
+    client = _client([named, unnamed])
+    running: list[BuildInfo] = []
+
+    assert find_waiting_build(client, JOB_PATH, running) == unnamed
+    assert running == [named, unnamed]
+    client.get_recent_builds.assert_called_once_with(
+        path=JOB_PATH, statuses=["running"]
+    )
+
+
 def test_jenkins_error_propagates() -> None:
     client = MagicMock()
     error = JenkinsError("boom")

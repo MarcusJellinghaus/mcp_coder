@@ -1,16 +1,24 @@
 from collections.abc import Callable
+from datetime import UTC, datetime
 from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
 
 from mcp_coder.config.label_config import LabelCatalogue, catalogue_from_config
+from mcp_coder.jenkins_operations.models import BuildInfo
+from mcp_coder.utils.log_utils import OUTPUT
 from mcp_coder.workflows.coordinator import PRIORITY_ORDER, get_eligible_issues
-from mcp_coder.workflows.coordinator.core import _filter_eligible_issues, stage_index
+from mcp_coder.workflows.coordinator.core import (
+    _drop_running_issues,
+    _filter_eligible_issues,
+    stage_index,
+)
 from mcp_coder.workflows.coordinator.park import ParkCandidate
 from tests.github_factories import BLOCKER_CASES, make_issue_data
 from tests.label_data import minimal_labels_config
 
+_CORE_LOGGER = "mcp_coder.workflows.coordinator.core"
 _CATALOGUE_TARGET = "mcp_coder.workflows.coordinator.core.load_label_catalogue"
 
 
@@ -153,6 +161,56 @@ class TestFilterEligibleIssues:
         )
 
         assert not _filter_eligible_issues([issue])
+
+
+def _running_build(display_name: str) -> BuildInfo:
+    return BuildInfo(
+        job_path="Jobs/A",
+        folder="Jobs",
+        job_name="A",
+        number=7,
+        status="running",
+        timestamp=datetime(2026, 1, 1, tzinfo=UTC),
+        duration_ms=None,
+        url="https://jenkins.example.com/job/Jobs/job/A/7/",
+        display_name=display_name,
+    )
+
+
+class TestDropRunningIssues:
+    """_drop_running_issues drops issues whose step already has a running build."""
+
+    @pytest.mark.parametrize(
+        ("display_name", "dropped"),
+        [
+            pytest.param("repo_a - #1 - implement - #7", True, id="same"),
+            pytest.param("repo_b - #1 - implement - #7", False, id="other-repo"),
+            pytest.param("repo_a - #2 - implement - #7", False, id="other-issue"),
+            pytest.param("repo_a - #1 - create-plan - #7", False, id="other-step"),
+            pytest.param("#7", False, id="unnamed"),
+        ],
+    )
+    def test_one_running_build(
+        self, display_name: str, dropped: bool, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        issue = make_issue_data(number=1, labels=["status-05:plan-ready"])
+        build = _running_build(display_name)
+
+        with caplog.at_level(OUTPUT, logger=_CORE_LOGGER):
+            result = _drop_running_issues("repo_a", [issue], [build])
+
+        assert result == ([] if dropped else [issue])
+        expected_line = (
+            "Skipping issue #1 in repo_a: implement build already running "
+            f"({build.url})"
+        )
+        assert (expected_line in caplog.messages) is dropped
+
+    def test_issue_without_workflow_label_is_kept(self) -> None:
+        issue = make_issue_data(number=1, labels=["bug"])
+        build = _running_build("repo_a - #1 - implement - #7")
+
+        assert _drop_running_issues("repo_a", [issue], [build]) == [issue]
 
 
 class TestGetEligibleIssues:

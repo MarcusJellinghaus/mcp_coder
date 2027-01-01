@@ -14,7 +14,12 @@ from mcp_coder.config.workflow_mapping import WORKFLOW_MAPPING
 from ...config.label_config import LabelCatalogue, load_label_catalogue
 from ...jenkins_operations.client import JenkinsClient
 from ...jenkins_operations.diagnostics import job_url_path
-from ...jenkins_operations.executor import build_jenkins_label
+from ...jenkins_operations.executor import (
+    BuildName,
+    build_jenkins_label,
+    parse_build,
+)
+from ...jenkins_operations.models import BuildInfo
 from ...mcp_workspace_github import (
     GitHubRateLimitError,
     IssueBranchManager,
@@ -107,6 +112,52 @@ def get_eligible_issues(
     return eligible_issues
 
 
+def _workflow_label(issue: IssueData) -> str | None:
+    """Return the issue's first label that is a key of WORKFLOW_MAPPING, or None."""
+    for label in issue["labels"]:
+        if label in WORKFLOW_MAPPING:
+            return label
+    return None
+
+
+def _drop_running_issues(
+    repo_name: str, issues: list[IssueData], builds: list[BuildInfo]
+) -> list[IssueData]:
+    """Drop the issues whose current step already has a running build.
+
+    A second job for the same step would work on the same branch in parallel.
+    Builds without a parsable name (unnamed ones included) match no issue, and
+    an issue without a workflow label is kept for the dispatch loop to report.
+
+    Args:
+        repo_name: Config name of the repository, as in the build's LABEL.
+        issues: Eligible issues of the repository.
+        builds: Running builds of the repository's executor job.
+
+    Returns:
+        A new list of the other issues in input order.
+    """
+    running = {parse_build(build): build.url for build in builds}
+    result: list[IssueData] = []
+    for issue in issues:
+        label = _workflow_label(issue)
+        if label is not None:
+            step = WORKFLOW_MAPPING[label]["workflow"]
+            url = running.get(BuildName(repo_name, issue["number"], step))
+            if url is not None:
+                logger.log(
+                    OUTPUT,
+                    "Skipping issue #%d in %s: %s build already running (%s)",
+                    issue["number"],
+                    repo_name,
+                    step,
+                    url,
+                )
+                continue
+        result.append(issue)
+    return result
+
+
 class DispatchResult(Enum):
     """Outcome of dispatch_workflow."""
 
@@ -147,13 +198,8 @@ def dispatch_workflow(
         ValueError: If linked branch missing for implement/create-pr
     """
     # Step 1: Find current workflow label from issue
-    current_label = None
-    for label in issue["labels"]:
-        if label in WORKFLOW_MAPPING:
-            current_label = label
-            break
-
-    if not current_label:
+    current_label = _workflow_label(issue)
+    if current_label is None:
         raise ValueError(f"No workflow label found on issue #{issue['number']}")
 
     workflow_config = WORKFLOW_MAPPING[current_label]

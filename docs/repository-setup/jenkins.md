@@ -198,6 +198,11 @@ and its issues are skipped; issues of other executor jobs continue in dispatch o
 whose executor job is busy at run start are not fetched from GitHub at all, also with
 `--force-refresh`.
 
+The coordinator also skips an issue whose executor job already has a running build for the same
+repository, issue and step, so it never starts that step twice. It checks this against the
+running builds read when the repository is collected, so a build started later in the run is
+seen only by the next run.
+
 ### PR-health inside the gate
 
 [PR-health](../coordinator-vscodeclaude.md#pr-health-checks-for-status-10pr-created) (`status-10` →

@@ -102,7 +102,9 @@ def parse_build(build: BuildInfo) -> BuildName | None:
 
 
 def find_waiting_build(
-    jenkins_client: JenkinsClient, job_path: str
+    jenkins_client: JenkinsClient,
+    job_path: str,
+    running: list[BuildInfo] | None = None,
 ) -> BuildInfo | None:
     """Return a running build of the executor job that is still waiting for an agent.
 
@@ -115,6 +117,8 @@ def find_waiting_build(
     Args:
         jenkins_client: Jenkins client used to list the job's running builds.
         job_path: Full path of the executor job, e.g. "Windows-Agents/Executor".
+        running: Optional sink; all fetched running builds are appended to it,
+            so a caller can inspect them without a second request.
 
     Returns:
         The oldest waiting build, or None when the job has capacity.
@@ -125,6 +129,8 @@ def find_waiting_build(
     # Default limit (100) on purpose: the limit applies before the status
     # filter, so a small one could miss a long-running unnamed build.
     builds = jenkins_client.get_recent_builds(path=job_path, statuses=["running"])
+    if running is not None:
+        running.extend(builds)
     waiting = [b for b in builds if is_unnamed(b.display_name, b.number)]
 
     now = datetime.now(UTC)
