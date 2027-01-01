@@ -75,8 +75,10 @@ class OfflineNode:
 
     Attributes:
         name: Jenkins displayName of the node
-        temporarily: Marked offline by a user (``temporarilyOffline``)
-        reason: Jenkins ``offlineCauseReason``, "" without one
+        temporarily: Marked offline in Jenkins (``temporarilyOffline``), by a
+            person or a node monitor
+        reason: Jenkins ``offlineCauseReason``, else
+            ``offlineCause.description``, "" without either
     """
 
     name: str

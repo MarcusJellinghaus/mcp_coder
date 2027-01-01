@@ -541,6 +541,31 @@ class TestParseOfflineNodes:
     def test_empty(self) -> None:
         assert parse_offline_nodes({}) == ()
 
+    @pytest.mark.parametrize(
+        ("fields", "reason"),
+        [
+            (
+                {
+                    "offlineCauseReason": "",
+                    "offlineCause": {"description": "Disconnected by admin"},
+                },
+                "Disconnected by admin",
+            ),
+            (
+                {
+                    "offlineCauseReason": "maintenance",
+                    "offlineCause": {"description": "Disconnected by admin"},
+                },
+                "maintenance",
+            ),
+            ({"offlineCauseReason": "", "offlineCause": None}, ""),
+            ({"offlineCause": {"description": None}}, ""),
+        ],
+    )
+    def test_reason_sources(self, fields: dict[str, object], reason: str) -> None:
+        computer = {"computer": [{"offline": True, **fields}]}
+        assert parse_offline_nodes(computer)[0].reason == reason
+
 
 class TestParseQueue:
     """Tests for parse_queue."""

@@ -5,6 +5,8 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 from typing import Any
 
+import pytest
+
 from mcp_coder.hub.core.footer.jenkins import (
     AGENTS_OFFLINE_SEGMENT,
     CPU_SEGMENT,
@@ -14,7 +16,14 @@ from mcp_coder.hub.core.footer.jenkins import (
     render_cpu,
     render_executors,
 )
-from mcp_coder.hub.core.model import Attention, Fact, FooterItem, PartKey, SourceState
+from mcp_coder.hub.core.model import (
+    Attention,
+    Fact,
+    FooterItem,
+    PartKey,
+    RepoName,
+    SourceState,
+)
 from mcp_coder.hub.core.sources.cpu import CPU
 from mcp_coder.hub.core.sources.jenkins import (
     EXECUTORS,
@@ -266,15 +275,161 @@ def test_cpu_without_fact_is_hidden() -> None:
     assert render_cpu(make_snapshot()) is None
 
 
-def _offline(*nodes: OfflineNode) -> Fact[JenkinsExecutors]:
+RepoNodes = tuple[tuple[RepoName, frozenset[str] | None], ...]
+
+
+def _offline(*nodes: OfflineNode, repo_nodes: RepoNodes = ()) -> Fact[JenkinsExecutors]:
     return Fact(
-        JenkinsExecutors(ExecutorSummary(1, 4, 0, offline_nodes=nodes), None, None),
+        JenkinsExecutors(
+            ExecutorSummary(1, 4, 0, offline_nodes=nodes),
+            None,
+            None,
+            repo_nodes=repo_nodes,
+        ),
         NOW,
     )
 
 
-AGENT_DOWN = OfflineNode("agent-1", temporarily=False, reason="Connection lost")
-AGENT_PAUSED = OfflineNode("agent-2", temporarily=True, reason="")
+def _repos(**repos: set[str] | None) -> RepoNodes:
+    return tuple(
+        (RepoName(name), None if nodes is None else frozenset(nodes))
+        for name, nodes in repos.items()
+    )
+
+
+def _render(*nodes: OfflineNode, repo_nodes: RepoNodes = ()) -> FooterItem | None:
+    fact = _offline(*nodes, repo_nodes=repo_nodes)
+    return render_agents_offline(make_snapshot(global_facts=_facts(executors=fact)))
+
+
+NEEDED = _repos(a={"agent"})
+UNKNOWN = _repos(a=None, b={"other"}, c=None)
+UNUSED = _repos(a={"other"}, b=set())
+
+NOT_CONNECTED = "agent is not connected to Jenkins."
+TAKEN_OFFLINE = "agent was taken offline in Jenkins."
+START_ADVICE = "Start the agent program on that machine."
+ONLINE_ADVICE = "Bring it back online in Jenkins: Manage Jenkins → Nodes."
+UNKNOWN_LINE = "Not known which node these repos use: a, c."
+UNUSED_LINES = (
+    "No repo in config.toml uses it.\n"
+    "Not needed? Delete it in Jenkins: Manage Jenkins → Nodes."
+)
+
+
+@pytest.mark.parametrize(
+    ("repo_nodes", "temporarily", "attention", "tooltip"),
+    [
+        pytest.param(
+            NEEDED,
+            False,
+            Attention.RED,
+            f"{NOT_CONNECTED}\n1 repo needs it: a\n{START_ADVICE}",
+            id="needed",
+        ),
+        pytest.param(
+            NEEDED,
+            True,
+            Attention.RED,
+            f"{TAKEN_OFFLINE}\n1 repo needs it: a\n{ONLINE_ADVICE}",
+            id="needed-marked-offline",
+        ),
+        pytest.param(
+            UNKNOWN,
+            False,
+            Attention.RED,
+            f"{NOT_CONNECTED}\n{UNKNOWN_LINE}",
+            id="unknown",
+        ),
+        pytest.param(
+            UNKNOWN,
+            True,
+            Attention.NONE,
+            f"{TAKEN_OFFLINE}\n{UNKNOWN_LINE}",
+            id="unknown-marked-offline",
+        ),
+        pytest.param(
+            UNUSED,
+            False,
+            Attention.NONE,
+            f"{NOT_CONNECTED}\n{UNUSED_LINES}",
+            id="unused",
+        ),
+        pytest.param(
+            (),
+            False,
+            Attention.NONE,
+            f"{NOT_CONNECTED}\n{UNUSED_LINES}",
+            id="no-repos",
+        ),
+    ],
+)
+def test_agents_offline_colour_and_tooltip(
+    repo_nodes: RepoNodes, temporarily: bool, attention: Attention, tooltip: str
+) -> None:
+    node = OfflineNode("agent", temporarily=temporarily, reason="")
+    assert _render(node, repo_nodes=repo_nodes) == FooterItem(
+        "Jenkins node agent offline", tooltip, attention
+    )
+
+
+@pytest.mark.parametrize("repo_nodes", [UNUSED, ()])
+def test_agents_offline_unused_and_marked_offline_is_hidden(
+    repo_nodes: RepoNodes,
+) -> None:
+    node = OfflineNode("agent", temporarily=True, reason="maintenance")
+    assert _render(node, repo_nodes=repo_nodes) is None
+
+
+def test_agents_offline_reason_is_the_second_line() -> None:
+    node = OfflineNode("agent", temporarily=True, reason="Disconnected by admin")
+    item = _render(node, repo_nodes=NEEDED)
+    assert item is not None
+    assert item.tooltip == (
+        f"{TAKEN_OFFLINE}\nJenkins says: Disconnected by admin\n"
+        f"1 repo needs it: a\n{ONLINE_ADVICE}"
+    )
+
+
+def test_agents_offline_lists_every_repo_that_needs_the_node() -> None:
+    names = [f"repo-{i}" for i in range(20)]
+    repo_nodes = _repos(unread=None, **{name: {"agent", "other"} for name in names})
+    node = OfflineNode("agent", temporarily=False, reason="")
+    item = _render(node, repo_nodes=repo_nodes)
+    assert item is not None
+    assert item.tooltip == (
+        f"{NOT_CONNECTED}\n20 repos need it: {', '.join(names)}\n{START_ADVICE}"
+    )
+
+
+def test_agents_offline_needed_blocks_come_first() -> None:
+    unused = OfflineNode("spare", temporarily=False, reason="")
+    first = OfflineNode("linux", temporarily=True, reason="")
+    second = OfflineNode("windows", temporarily=False, reason="")
+    item = _render(unused, first, second, repo_nodes=_repos(a={"linux", "windows"}))
+    assert item == FooterItem(
+        "3 Jenkins nodes offline",
+        "\n\n".join(
+            [
+                f"linux was taken offline in Jenkins.\n1 repo needs it: a\n"
+                f"{ONLINE_ADVICE}",
+                f"windows is not connected to Jenkins.\n1 repo needs it: a\n"
+                f"{START_ADVICE}",
+                f"spare is not connected to Jenkins.\n{UNUSED_LINES}",
+            ]
+        ),
+        Attention.RED,
+    )
+
+
+def test_agents_offline_hidden_nodes_are_not_counted() -> None:
+    hidden = OfflineNode("spare", temporarily=True, reason="")
+    shown = OfflineNode("agent", temporarily=False, reason="")
+    assert _render(hidden, shown, repo_nodes=UNUSED) == FooterItem(
+        "Jenkins node agent offline",
+        f"{NOT_CONNECTED}\n{UNUSED_LINES}",
+        Attention.NONE,
+    )
 
 
 def test_agents_offline_without_fact_is_hidden() -> None:
@@ -296,33 +451,6 @@ def test_agents_offline_errored_fact_is_hidden() -> None:
 def test_agents_offline_none_offline_is_hidden() -> None:
     snapshot = make_snapshot(global_facts=_facts(executors=_executors()))
     assert render_agents_offline(snapshot) is None
-
-
-def test_agents_offline_one_down_is_red() -> None:
-    snapshot = make_snapshot(global_facts=_facts(executors=_offline(AGENT_DOWN)))
-    assert render_agents_offline(snapshot) == FooterItem(
-        "1 agent offline", "agent-1: Connection lost", Attention.RED
-    )
-
-
-def test_agents_offline_only_temporarily_offline_is_not_red() -> None:
-    snapshot = make_snapshot(global_facts=_facts(executors=_offline(AGENT_PAUSED)))
-    assert render_agents_offline(snapshot) == FooterItem(
-        "1 agent offline",
-        "agent-2: no reason given (temporarily offline)",
-        Attention.NONE,
-    )
-
-
-def test_agents_offline_plural() -> None:
-    snapshot = make_snapshot(
-        global_facts=_facts(executors=_offline(AGENT_PAUSED, AGENT_DOWN))
-    )
-    assert render_agents_offline(snapshot) == FooterItem(
-        "2 agents offline",
-        "agent-2: no reason given (temporarily offline)\nagent-1: Connection lost",
-        Attention.RED,
-    )
 
 
 def test_segment_ids_and_order() -> None:

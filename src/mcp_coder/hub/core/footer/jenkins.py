@@ -1,4 +1,4 @@
-"""Footer segments: Jenkins executors / queue, offline agents, the CPU load.
+"""Footer segments: Jenkins executors / queue, offline nodes, the CPU load.
 
 Times are shown in local time. The CPU load is the hub machine's, not Jenkins'.
 """
@@ -9,7 +9,8 @@ from collections.abc import Sequence
 from datetime import datetime
 from statistics import median
 
-from ..model import Attention, FooterItem, HubSnapshot
+from ....jenkins_operations.models import OfflineNode
+from ..model import Attention, FooterItem, HubSnapshot, RepoName
 from ..sources.cpu import CPU
 from ..sources.jenkins import EXECUTORS
 from ..sources.jenkins import SOURCE_NAME as JENKINS_SOURCE
@@ -118,33 +119,83 @@ def render_cpu(snapshot: HubSnapshot) -> FooterItem | None:
     return FooterItem(text, CPU_TOOLTIP) if text is not None else None
 
 
-def render_agents_offline(snapshot: HubSnapshot) -> FooterItem | None:
-    """Render the offline Jenkins agents (the built-in node is not counted).
+def _offline_node(
+    node: OfflineNode,
+    repo_nodes: Sequence[tuple[RepoName, frozenset[str] | None]],
+) -> tuple[bool, bool, str] | None:
+    """Judge one offline node by the repos whose job ran on it.
+
+    A node a repo needs is red, even when marked offline on purpose. While the
+    node of some repo is not known, the node cannot be called unused, so only
+    its being marked offline takes the colour away.
+
+    Args:
+        node: The offline node
+        repo_nodes: Per repo the nodes its job ran on, ``None`` = not known
 
     Returns:
-        ``1 agent offline`` / ``<n> agents offline``, one tooltip line per
-        agent with its reason; red when at least one agent is not marked
-        temporarily offline by a user. ``None`` without an ``EXECUTORS``
-        fact, while it carries an error, when Jenkins is not configured or
-        no agent is offline.
+        ``(needed, red, tooltip block)``; ``None`` to hide the node: marked
+        offline in Jenkins and known to be needed by no repo
+    """
+    needed = [repo for repo, nodes in repo_nodes if nodes and node.name in nodes]
+    unknown = [repo for repo, nodes in repo_nodes if nodes is None]
+    if not needed and not unknown and node.temporarily:
+        return None
+    red = bool(needed) or (bool(unknown) and not node.temporarily)
+    lines = [
+        f"{node.name} was taken offline in Jenkins."
+        if node.temporarily
+        else f"{node.name} is not connected to Jenkins."
+    ]
+    if node.reason:
+        lines.append(f"Jenkins says: {node.reason}")
+    if needed:
+        count = "1 repo needs" if len(needed) == 1 else f"{len(needed)} repos need"
+        lines.append(f"{count} it: {', '.join(needed)}")
+        lines.append(
+            "Bring it back online in Jenkins: Manage Jenkins → Nodes."
+            if node.temporarily
+            else "Start the agent program on that machine."
+        )
+    elif unknown:
+        lines.append(f"Not known which node these repos use: {', '.join(unknown)}.")
+    else:
+        # Other Jenkins jobs may run on it, so deleting stays a question.
+        lines.append("No repo in config.toml uses it.")
+        lines.append("Not needed? Delete it in Jenkins: Manage Jenkins → Nodes.")
+    return bool(needed), red, "\n".join(lines)
+
+
+def render_agents_offline(snapshot: HubSnapshot) -> FooterItem | None:
+    """Render the offline Jenkins nodes (the built-in node is not counted).
+
+    Returns:
+        ``Jenkins node <name> offline`` / ``<n> Jenkins nodes offline``,
+        counting the visible nodes only (see ``_offline_node``), one tooltip
+        block per node with the needed ones first; red when any of them is
+        red. ``None`` without an ``EXECUTORS`` fact, while it carries an
+        error, when Jenkins is not configured or no node is visible.
     """
     fact = snapshot.global_facts.get(EXECUTORS)
     if fact is None or fact.error is not None or fact.value is None:
         return None
-    nodes = fact.value.summary.offline_nodes
-    if not nodes:
+    visible = [
+        (node.name, judged)
+        for node in fact.value.summary.offline_nodes
+        if (judged := _offline_node(node, fact.value.repo_nodes)) is not None
+    ]
+    if not visible:
         return None
-    text = "1 agent offline" if len(nodes) == 1 else f"{len(nodes)} agents offline"
-    lines = []
-    for node in nodes:
-        line = f"{node.name}: {node.reason or 'no reason given'}"
-        if node.temporarily:
-            line += " (temporarily offline)"
-        lines.append(line)
-    attention = (
-        Attention.RED if any(not n.temporarily for n in nodes) else Attention.NONE
+    text = (
+        f"Jenkins node {visible[0][0]} offline"
+        if len(visible) == 1
+        else f"{len(visible)} Jenkins nodes offline"
     )
-    return FooterItem(text, "\n".join(lines), attention)
+    # Stable sort: needed nodes first, Jenkins order within each group.
+    judged_nodes = sorted((j for _, j in visible), key=lambda j: not j[0])
+    tooltip = "\n\n".join(block for _, _, block in judged_nodes)
+    red = any(is_red for _, is_red, _ in judged_nodes)
+    return FooterItem(text, tooltip, Attention.RED if red else Attention.NONE)
 
 
 EXECUTORS_SEGMENT = FooterSegment("executors", 45, render_executors, "centre")

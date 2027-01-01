@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import dataclasses
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from datetime import datetime, timedelta
+from pathlib import Path
 from typing import Any, cast
 
 import pytest
@@ -28,8 +29,10 @@ from mcp_coder.hub.core.sources.jenkins import (
 )
 from mcp_coder.jenkins_operations.client import JenkinsClient
 from mcp_coder.jenkins_operations.client_base import JenkinsError
+from mcp_coder.jenkins_operations.log_cache import LogCache
 from mcp_coder.jenkins_operations.models import BuildInfo, ExecutorSummary
 from tests.hub.builders import NOW, make_repo_ref, make_snapshot
+from tests.hub.core.sources.jenkins_fakes import CacheFactory
 from tests.hub.fakes import FakeClock
 
 JOB = "Windows-Agents/Executor"
@@ -78,6 +81,15 @@ class FakeClient:
         self.error = error
         self.overview_error: Exception | None = None
         self.calls: list[tuple[Any, ...]] = []
+        self.log: str | Exception = "Running on agent-1 in /ws\n"
+        self.downloads: list[tuple[str, int]] = []
+
+    def get_console_output(self, job_path: str, build_number: int) -> str:
+        """Record the download; raise or return ``log``. Not in ``calls``."""
+        self.downloads.append((job_path, build_number))
+        if isinstance(self.log, Exception):
+            raise self.log
+        return self.log
 
     def get_executor_summary(self) -> ExecutorSummary:
         """Record the call; raise ``error`` when set."""
@@ -140,8 +152,14 @@ def _ctx(
     )
 
 
+def _no_log_cache() -> LogCache:
+    raise AssertionError("pass a log cache under tmp_path")
+
+
 def _source(
-    client: FakeClient | None, mtime: Mtime | None = None
+    client: FakeClient | None,
+    mtime: Mtime | None = None,
+    log_cache_factory: Callable[[], LogCache] = _no_log_cache,
 ) -> tuple[JenkinsSource, Factory]:
     factory = Factory(client)
     source = JenkinsSource(
@@ -149,6 +167,7 @@ def _source(
         config_mtime=mtime or Mtime(),
         clock=FakeClock(),
         capacity_reader=lambda: None,
+        log_cache_factory=log_cache_factory,
     )
     return source, factory
 
@@ -260,14 +279,16 @@ def test_part_newest_finished_by_step_and_queued() -> None:
     )
 
 
-def test_builds_of_unknown_repos_and_test_builds_give_no_facts() -> None:
+def test_builds_of_unknown_repos_and_test_builds_give_no_facts(
+    tmp_path: Path,
+) -> None:
     client = FakeClient(
         [
             _build(1, display_name="repo - main - test"),
             _build(2, label="other - #5 - implement"),
         ]
     )
-    source, _ = _source(client)
+    source, _ = _source(client, log_cache_factory=CacheFactory(tmp_path))
 
     result = source.poll(_ctx())
 
@@ -314,12 +335,14 @@ def test_unnamed_running_build_with_label_maps_and_oldest_waits() -> None:
     assert executors.waiting == older
 
 
-def test_build_list_holds_paths_and_every_build_of_the_overview() -> None:
+def test_build_list_holds_paths_and_every_build_of_the_overview(
+    tmp_path: Path,
+) -> None:
     mapped = _build(12, status="running", label="repo - #5 - implement")
     unnamed = _build(13, status="running", minutes_ago=1)
     test_build = _build(14, display_name="repo - main - test", job_path="J/Two")
     client = FakeClient([mapped, unnamed, test_build])
-    source, _ = _source(client)
+    source, _ = _source(client, log_cache_factory=CacheFactory(tmp_path))
 
     result = source.poll(_ctx([_ref("repo", JOB, 0), _ref("b", "J/Two", 1)]))
 
@@ -603,3 +626,54 @@ def test_capacity_not_configured_still_executors_none() -> None:
     result = source.poll(_ctx())
 
     assert result.global_facts == {EXECUTORS: Fact(None, NOW)}
+
+
+def _named_build(job_path: str = JOB) -> BuildInfo:
+    """Return a finished build that got an agent, so its log is read for nodes."""
+    return _build(7, display_name="repo - main - test", job_path=job_path)
+
+
+def test_repo_nodes_of_shown_and_hidden_repos(tmp_path: Path) -> None:
+    client = FakeClient([_named_build()])
+    source, _ = _source(client, log_cache_factory=CacheFactory(tmp_path))
+    refs = [
+        _ref("shown", JOB, 0),
+        _ref("hidden_shared", JOB, 1),
+        _ref("hidden_own", "J/Own", 2),
+        _ref("nojob", None, 3),
+    ]
+    hidden = {"show": False}
+
+    result = source.poll(
+        _ctx(refs, {"repos": {"hidden_shared": hidden, "hidden_own": hidden}})
+    )
+
+    agents = frozenset({"agent-1"})
+    assert _executors(result).repo_nodes == (
+        (RepoName("shown"), agents),
+        (RepoName("hidden_shared"), agents),
+        (RepoName("hidden_own"), None),
+    )
+
+
+def test_second_poll_downloads_nothing(tmp_path: Path) -> None:
+    client = FakeClient([_named_build()])
+    source, _ = _source(client, log_cache_factory=CacheFactory(tmp_path))
+
+    source.poll(_ctx())
+    result = source.poll(_ctx())
+
+    assert client.downloads == [(JOB, 7)]
+    assert _executors(result).repo_nodes == (
+        (RepoName("repo"), frozenset({"agent-1"})),
+    )
+
+
+def test_failed_log_download_does_not_fail_the_poll(tmp_path: Path) -> None:
+    client = FakeClient([_named_build()])
+    client.log = JenkinsError("Failed to read the log: 404")
+    source, _ = _source(client, log_cache_factory=CacheFactory(tmp_path))
+
+    result = source.poll(_ctx())
+
+    assert _executors(result).repo_nodes == ((RepoName("repo"), None),)

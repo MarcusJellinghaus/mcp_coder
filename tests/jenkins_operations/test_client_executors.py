@@ -108,7 +108,8 @@ class TestGetExecutorSummary:
             call(item="queue", query=QUEUE_QUERY),
         ]
         assert EXECUTORS_QUERY.endswith(
-            ",computer[displayName,offline,temporarilyOffline,offlineCauseReason]"
+            ",computer[displayName,offline,temporarilyOffline,offlineCauseReason,"
+            "offlineCause[description]]"
         )
         assert summary == ExecutorSummary(
             busy=1,
