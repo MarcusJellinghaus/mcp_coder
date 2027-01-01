@@ -16,6 +16,7 @@ from ...utils.folder_deletion import (
     safe_delete_folder,
 )
 from .assessment_layers import guard_reason
+from .detection import queued_folder_deletable
 from .helpers import (
     add_to_be_deleted,
     load_to_be_deleted,
@@ -100,23 +101,27 @@ def _remove_workspace_file(workspace_base: str, folder_name: str) -> None:
 def delete_session_folder(
     session: VSCodeClaudeSession,
     workspace_base: str,
+    *,
+    queue_on_failure: bool = True,
 ) -> bool:
     """Delete session folder, then workspace file, then session record.
 
     Ordering fix + lock veto: the folder is deleted FIRST, and the
     ``.code-workspace`` launcher only once the folder is gone — whether this call
     deleted it or it was already gone. On a failed delete (locked folder) the
-    entry is queued in ``.to_be_deleted`` for retry and the session is left
-    tracked — ``remove_session`` is never called on a failed delete and the
-    workspace file is never unlinked (lock-failure veto).
+    session is left tracked — ``remove_session`` is never called on a failed
+    delete and the workspace file is never unlinked (lock-failure veto) — and
+    the entry is queued in ``.to_be_deleted`` for retry.
 
     Args:
         session: Session to delete.
         workspace_base: Path to workspace directory.
+        queue_on_failure: Queue a failed delete for retry. ``False`` where the
+            retry could not run because windows can't be checked.
 
     Returns:
         True if the folder was removed (or already gone) and the session record
-        removed; False on a failed delete (entry queued for retry).
+        removed; False on a failed delete.
     """
     folder_path = Path(session["folder"])
     folder_name = folder_path.name
@@ -138,9 +143,10 @@ def delete_session_folder(
                     reason_label,
                     deletion.detail or folder_path,
                 )
-            # Lock veto: queue for retry, keep the session tracked, do NOT unlink
-            # the workspace file.
-            add_to_be_deleted(workspace_base, folder_name)
+            # Lock veto: keep the session tracked, do NOT unlink the workspace
+            # file.
+            if queue_on_failure:
+                add_to_be_deleted(workspace_base, folder_name)
             return False
         logger.info("Deleted folder: %s", folder_path)
 
@@ -165,9 +171,10 @@ def _retry_to_be_deleted(
     PATH, so each entry is resolved under ``workspace_base`` to look up its
     assessment. A live folder (assessment ``verdict.active``) is spared and left in
     the queue — the assessment, not a cmdline-only check, decides liveness.
-    Entries are also spared while their verdict is ``NO_WINDOW`` or not yet
-    confirmed inactive (:func:`guard_reason`). Entries without an assessment
-    are retried as before.
+    Every entry whose folder exists, with or without an assessment, stays queued
+    unless :func:`queued_folder_deletable` allows the delete. Assessed entries
+    are also spared while their verdict is ``NO_WINDOW`` or not yet confirmed
+    inactive (:func:`guard_reason`).
 
     An entry whose session belongs to a repo in ``exclude_repos`` stays queued.
     The sessions store is read only when ``exclude_repos`` is non-empty or
@@ -213,6 +220,16 @@ def _retry_to_be_deleted(
         if not folder_path.exists():
             remove_from_to_be_deleted(workspace_base, folder_name)
             logger.info("Removed stale .to_be_deleted entry: %s", folder_name)
+            continue
+
+        if not queued_folder_deletable(
+            get_workspace_file_path(workspace_base, folder_name)
+        ):
+            logger.info(
+                "Sparing .to_be_deleted entry %s (can't check for an open window); "
+                "leaving it queued.",
+                folder_name,
+            )
             continue
 
         # Inactive but NO_WINDOW or not yet confirmed -> spare; leave it queued.

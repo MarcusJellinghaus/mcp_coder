@@ -84,6 +84,15 @@ def _no_user_extra_mcp_config(monkeypatch: pytest.MonkeyPatch) -> None:
     )
 
 
+@pytest.fixture
+def queued_deletable(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Let the ``.to_be_deleted`` retry delete, whatever the platform can check."""
+    monkeypatch.setattr(
+        "mcp_coder.workflows.vscodeclaude.cleanup.queued_folder_deletable",
+        lambda workspace_file: True,
+    )
+
+
 def patch_branch_cache(
     monkeypatch: pytest.MonkeyPatch,
     module: str,

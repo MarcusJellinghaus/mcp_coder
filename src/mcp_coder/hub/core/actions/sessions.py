@@ -116,8 +116,9 @@ def _delete_run(ctx: ActionContext, row: RowView | None) -> ActionResult:
 
     Returns:
         ``ok=True`` once the folder and session record are gone; ``ok=False``
-        when there is no session, it is active again, or the folder is locked
-        and queued in ``.to_be_deleted``.
+        when there is no session, it is active again, or the folder could not
+        be deleted. A failed delete is queued in ``.to_be_deleted`` only where
+        windows can be checked.
     """
     cell = _cell(row)
     if cell is None or cell.folder is None:
@@ -139,20 +140,27 @@ def _delete_run(ctx: ActionContext, row: RowView | None) -> ActionResult:
             snapshot_cache(ctx.snapshot, ctx.registry, [session]),
             decision_log_level=logging.DEBUG,
         )
-        if assessments[session["folder"]].verdict.active:
+        assessment = assessments[session["folder"]]
+        if assessment.verdict.active:
             return ActionResult(
                 ok=False,
                 message="session is active again — not deleted",
                 refresh=_REFRESH_SESSIONS,
             )
+        queue_on_failure = not assessment.signals.windows_uncheckable
         deleted = delete_session_folder(
-            session, load_vscodeclaude_config()["workspace_base"]
+            session,
+            load_vscodeclaude_config()["workspace_base"],
+            queue_on_failure=queue_on_failure,
         )
-    message = (
-        f"deleted {folder}"
-        if deleted
-        else f"{folder} is locked — queued in .to_be_deleted for retry"
-    )
+    if deleted:
+        message = f"deleted {folder}"
+    elif queue_on_failure:
+        message = f"{folder} is locked — queued in .to_be_deleted for retry"
+    else:
+        message = (
+            f"could not delete {folder} — close what holds it, then Force-delete again"
+        )
     return ActionResult(ok=deleted, message=message, refresh=_REFRESH_SESSIONS)
 
 

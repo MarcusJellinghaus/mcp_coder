@@ -577,6 +577,21 @@ def windows_uncheckable() -> bool:
     return not HAS_WIN32GUI
 
 
+def queued_folder_deletable(workspace_file: Path) -> bool:
+    """Whether a folder queued in ``.to_be_deleted`` may be deleted now.
+
+    A queued folder may be open again, so the retry needs a window check.
+
+    Args:
+        workspace_file: The session's ``.code-workspace`` file.
+
+    Returns:
+        ``True`` with win32gui; ``False`` where windows can't be checked.
+    """
+    del workspace_file  # window titles are matched per session, not per file
+    return HAS_WIN32GUI
+
+
 def gather_signals(
     session: VSCodeClaudeSession, snapshot: DetectionSnapshot
 ) -> DetectionSignals:

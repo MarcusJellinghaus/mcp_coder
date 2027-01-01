@@ -43,6 +43,8 @@ from mcp_coder.workflows.vscodeclaude.types import (
     VSCodeClaudeSession,
 )
 
+pytestmark = pytest.mark.usefixtures("queued_deletable")
+
 
 def _session(folder: Path | str, *, issue_number: int = 123) -> VSCodeClaudeSession:
     """Build a minimal session dict pointing at ``folder``."""
