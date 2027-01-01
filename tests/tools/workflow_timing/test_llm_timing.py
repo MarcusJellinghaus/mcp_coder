@@ -16,6 +16,7 @@ _extract = importlib.import_module("extract_llm_timing")
 _common = importlib.import_module("_llm_timing_common")
 _join = importlib.import_module("_jenkins_join")
 _sources = importlib.import_module("_sources")
+_log_input = importlib.import_module("_log_input")
 
 classify_prompt = _common.classify_prompt
 tool_bucket = _common.tool_bucket
@@ -26,6 +27,8 @@ exclusive_seconds = _extract.exclusive_seconds
 split_turns = _extract.split_turns
 _resolve_review_kind = _extract._resolve_review_kind
 _pytest_columns = _extract._pytest_columns
+load_entries = _extract.load_entries
+Skipped = _log_input.Skipped
 
 T0 = datetime(2026, 12, 1, 10, 0, 0, tzinfo=UTC)
 
@@ -334,6 +337,72 @@ def test_join_builds_matches_issue_and_time_window() -> None:
     first = next(r for r in rows if r["build"] == 7)
     assert first["llm_wall_s"] == pytest.approx(60.0)
     assert first["outside_llm_s"] == pytest.approx(30 * 60 - 60)
+
+
+def test_load_entries_counts_broken_and_non_object_lines(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = tmp_path / "s1.jsonl"
+    path.write_text(
+        '{"type": "user"}\n\n{broken\n[1]\n{"isSidechain": true}\n   \n',
+        encoding="utf-8",
+    )
+    with Skipped() as skipped:
+        entries = load_entries(path, skipped)
+
+    assert entries == [{"type": "user"}]
+    assert capsys.readouterr().err == (
+        "Warning: 2 line(s) left out (invalid JSON: 1, not a JSON object: 1)"
+        " in s1.jsonl\n"
+    )
+
+
+def test_load_entries_keeps_u2028_and_invalid_utf8(tmp_path: Path) -> None:
+    path = tmp_path / "s1.jsonl"
+    path.write_bytes('{"a": "x\u2028y"}\n{"b": "'.encode() + b'\xff"}\n')
+    skipped = Skipped()
+
+    assert load_entries(path, skipped) == [{"a": "x\u2028y"}, {"b": "\ufffd"}]
+    assert skipped.count(expected=False) == 0
+
+
+def test_load_entries_names_unreadable_transcript(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = tmp_path / "gone.jsonl"
+    with Skipped() as skipped:
+        assert load_entries(path, skipped) == []
+
+    assert capsys.readouterr().err == (
+        "Warning: 1 file(s) left out (FileNotFoundError: 1) in gone.jsonl\n"
+    )
+
+
+def test_main_reports_dropped_turns_once(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    project = tmp_path / "projects" / "repo"
+    project.mkdir(parents=True)
+    prompt = {"type": "user", "message": {"content": "Do it."}}
+    for name in ("s1.jsonl", "s2.jsonl"):
+        (project / name).write_text(json.dumps(prompt) + "\n", encoding="utf-8")
+
+    code = _extract.main(
+        [
+            "--projects-root",
+            str(tmp_path / "projects"),
+            "--project-glob",
+            "*",
+            "--output",
+            str(tmp_path / "out"),
+        ]
+    )
+
+    assert code == 0
+    assert capsys.readouterr().err == (
+        "Warning: 2 turn(s) left out (no readable prompt timestamp: 2)"
+        " in s1.jsonl, s2.jsonl\n"
+    )
 
 
 def test_server_check_spans_pairs_start_and_completion() -> None:

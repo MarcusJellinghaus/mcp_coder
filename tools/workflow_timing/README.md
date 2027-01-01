@@ -47,6 +47,11 @@ python tools/workflow_timing/analyze_llm_timing.py --repo mcp_coder --outcomes p
 
 Outputs go to `.ml_flow_analysis/` (git-ignored).
 
+`extract_llm_timing.py` (also through `llm_time_report.py`) warns once per run on
+stderr about what the outputs lack: unreadable transcripts, broken or non-object
+lines, and turns whose prompt has no readable timestamp. The warning names the
+files, never their content; the exit code stays the same.
+
 ### Tools CSV columns
 
 `llm_timing_tools.csv`, one row per tool call:
