@@ -18,6 +18,7 @@ from mcp_coder.config.workflow_mapping import (
 
 from ...jenkins_operations.client import JenkinsClient
 from ...jenkins_operations.executor import find_waiting_build
+from ...jenkins_operations.models import BuildInfo
 from ...mcp_workspace_github import (
     BodyTrust,
     BodyTrustResult,
@@ -36,7 +37,9 @@ from ...workflow_utils.rate_limit import raise_if_rate_limited
 from ..pr_health import PR_CREATED_LABEL, check_pr_health
 from .core import (
     DispatchResult,
+    _drop_running_issues,
     _filter_eligible_issues,
+    _workflow_label,
     dispatch_workflow,
     get_eligible_issues,
     stage_index,
@@ -252,6 +255,9 @@ def _collect_work(
     candidates; the label check, PR-health and the alerts check are skipped
     there. A repo without ``issue_conversation`` gets its analyse-issue issues
     dropped from every source (see ``_drop_issue_conversation``).
+    An issue whose current step has a running build in the repo's executor job is
+    dropped too, using the builds fetched by the capacity check (see
+    ``_drop_running_issues``).
 
     Park candidates (blocked issues at a promotion target) are moved to their
     blocked target label before the repo's work is added; one ``"park"`` record
@@ -279,7 +285,7 @@ def _collect_work(
     work: list[tuple[IssueData, _Repo]] = []
     job_urls: dict[str, str] = {}  # configured path -> job URL
     job_paths: dict[str, str] = {}  # job URL -> first configured path
-    checked: set[str] = set()
+    running: dict[str, list[BuildInfo]] = {}  # job URL -> running builds
     labels = load_label_catalogue()
     for index, repo_name in enumerate(repo_names):
         # Load and validate repo config
@@ -311,9 +317,9 @@ def _collect_work(
             job_urls[job_path] = jenkins_client.get_job_url(job_path)
         job_url = job_urls[job_path]
         job_paths.setdefault(job_url, job_path)
-        if job_url not in checked:
-            checked.add(job_url)
-            if find_waiting_build(jenkins_client, job_paths[job_url]):
+        if job_url not in running:
+            running[job_url] = []
+            if find_waiting_build(jenkins_client, job_paths[job_url], running[job_url]):
                 blocked.add(job_url)
         if job_url in blocked:
             logger.debug("Skipping repository %s: executor job busy", repo_name)
@@ -360,6 +366,9 @@ def _collect_work(
         # After every source of eligible issues (cache, PR-health, direct fetch).
         eligible_issues = _drop_issue_conversation(
             repo_name, eligible_issues, repo_config.get("issue_conversation") is True
+        )
+        eligible_issues = _drop_running_issues(
+            repo_name, eligible_issues, running[job_url]
         )
 
         for number in park_issues(
@@ -443,7 +452,7 @@ class DispatchCycleResult(NamedTuple):
     """Outcome of one dispatch cycle."""
 
     started: int  # workflows started
-    failed: bool  # fail-fast stop: label swap rate-limited, or a dispatch raised
+    failed: bool  # fail-fast stop: label not updated, or a dispatch raised
     stopped: bool = False  # cycle ended early by the stop event
     lock_skipped: bool = False  # another driver held the dispatch lock
     holder: LockHolder | None = None  # that holder; None = unknown or not skipped
@@ -545,14 +554,6 @@ def run_dispatch_cycle(
         )
 
 
-def _workflow_label(issue: IssueData) -> str | None:
-    """Return the issue's first label that is a key of WORKFLOW_MAPPING, or None."""
-    for label in issue["labels"]:
-        if label in WORKFLOW_MAPPING:
-            return label
-    return None
-
-
 def _dispatch_one(
     issue: IssueData,
     repo: _Repo,
@@ -586,8 +587,8 @@ def _dispatch_one(
                     "dispatch", repo.repo_identifier.full_name, issue["number"], result
                 )
             )
-        if result is DispatchResult.STARTED_LABEL_RATE_LIMITED:
-            # Job started, label swap hit a rate limit: no cache update
+        if result is DispatchResult.STARTED_LABEL_NOT_UPDATED:
+            # Job started, label update failed: no cache update
             return result
 
         # Update cache with new labels immediately after the dispatch
@@ -693,8 +694,8 @@ def _run_cycle(
             result = _dispatch_one(
                 issue, repo, current_label, jenkins_client, log_level, records
             )
-            if result is None or result is DispatchResult.STARTED_LABEL_RATE_LIMITED:
-                # Fail-fast: a raised dispatch or a rate-limited label swap.
+            if result is None or result is DispatchResult.STARTED_LABEL_NOT_UPDATED:
+                # Fail-fast: a raised dispatch or a failed label update.
                 # A job may have started, so the delay is held below.
                 failed = True
                 pending = repo

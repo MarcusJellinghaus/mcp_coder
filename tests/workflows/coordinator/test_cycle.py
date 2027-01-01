@@ -3,12 +3,14 @@
 import logging
 import threading
 from collections.abc import Iterator
+from datetime import UTC, datetime
 from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
 
 from mcp_coder.jenkins_operations.client_base import JenkinsError
+from mcp_coder.jenkins_operations.models import BuildInfo
 from mcp_coder.mcp_workspace_github import (
     BodyTrust,
     BodyTrustResult,
@@ -184,7 +186,7 @@ class TestRecords:
         ]
 
     def test_label_rate_limited_dispatch_is_recorded(self, env: _Env) -> None:
-        env.dispatch.return_value = DispatchResult.STARTED_LABEL_RATE_LIMITED
+        env.dispatch.return_value = DispatchResult.STARTED_LABEL_NOT_UPDATED
         records: list[DispatchRecord] = []
 
         result = env.run(records=records)
@@ -192,7 +194,7 @@ class TestRecords:
         assert result.failed is True
         assert records == [
             DispatchRecord(
-                "dispatch", REPO_A, 1, DispatchResult.STARTED_LABEL_RATE_LIMITED
+                "dispatch", REPO_A, 1, DispatchResult.STARTED_LABEL_NOT_UPDATED
             )
         ]
 
@@ -288,7 +290,7 @@ class TestHold:
         self, env: _Env, _no_dispatch_sleep: MagicMock
     ) -> None:
         env.set_issues(1, 2)
-        env.dispatch.return_value = DispatchResult.STARTED_LABEL_RATE_LIMITED
+        env.dispatch.return_value = DispatchResult.STARTED_LABEL_NOT_UPDATED
 
         result = env.run(delay=15)
 
@@ -372,6 +374,48 @@ class TestHold:
             env.run(delay=15)
 
         assert _no_dispatch_sleep.call_args_list == [((15,),)]
+
+
+class TestRunningBuildGuard:
+    """An issue whose step already runs in Jenkins is not dispatched again."""
+
+    @pytest.fixture(autouse=True)
+    def _running_build(self, env: _Env) -> None:
+        env.client.get_recent_builds.return_value = [
+            BuildInfo(
+                job_path=JOB_A,
+                folder="Jobs",
+                job_name="A",
+                number=7,
+                status="running",
+                timestamp=datetime.now(UTC),
+                duration_ms=None,
+                url=f"{URL_A}7/",
+                display_name="repo_a - #1 - implement - #7",
+            )
+        ]
+
+    def test_only_the_other_issue_is_dispatched(self, env: _Env) -> None:
+        env.set_issues(1, 2)
+        records: list[DispatchRecord] = []
+
+        result = env.run(records=records)
+
+        assert result.failed is False
+        assert [c.kwargs["issue"]["number"] for c in env.dispatch.call_args_list] == [2]
+        assert records == [
+            DispatchRecord("dispatch", REPO_A, 2, DispatchResult.STARTED)
+        ]
+
+    def test_only_running_issue_dispatches_nothing(
+        self, env: _Env, _no_dispatch_sleep: MagicMock
+    ) -> None:
+        result = env.run(delay=15)
+
+        assert result.failed is False
+        assert result.started == 0
+        env.dispatch.assert_not_called()
+        _no_dispatch_sleep.assert_not_called()
 
 
 class TestWait:

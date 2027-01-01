@@ -55,7 +55,7 @@ from mcp_coder.workflows.pr_health.checks import PR_CREATED_LABEL
 from ..model import Cost, Fact, HubSnapshot, IssueKey, PartKey, RepoName
 from ..repos import RepoRegistry
 from ..results import CycleResult
-from ..sources.jenkins import EXECUTORS
+from ..sources.jenkins import BUILD_LIST, EXECUTORS, build_issue
 from .base import CycleContext, Toggle, repo_full_names
 from .bot_config import bot_config_problem
 from .bot_summary import BOT_SUMMARY, LOGGER_NAME, BotSummary, outcome_line
@@ -154,6 +154,23 @@ def _summary(outcome: DispatchCycleResult) -> BotSummary:
         failed=outcome.failed,
         stopped=outcome.stopped,
     )
+
+
+def _running_steps(ctx: CycleContext) -> set[tuple[IssueKey, str]]:
+    """Return ``(issue key, step)`` of the snapshot's running builds.
+
+    Returns:
+        Empty while ``BUILD_LIST`` is missing or failed.
+    """
+    fact = ctx.snapshot.global_facts.get(BUILD_LIST)
+    if fact is None or fact.error is not None or fact.value is None:
+        return set()
+    return {
+        mapped
+        for build in fact.value.builds
+        if build.status == "running"
+        and (mapped := build_issue(build, ctx.registry)) is not None
+    }
 
 
 class LaunchBotCycle:
@@ -277,9 +294,10 @@ class LaunchBotCycle:
 
         Waiting: an open issue of ``ctx.repos`` with a ``WORKFLOW_MAPPING``
         label, read after the run's label swaps, that the coordinator does not
-        skip on purpose (ignore label, open native blocker, or an
+        skip on purpose (ignore label, open native blocker, an
         analyse-issue label (``status-11`` / ``status-11a``) in a repo with
-        ``issue_conversation`` off). A run
+        ``issue_conversation`` off, or a running build of the label's step).
+        A run
         that started builds clears every time. The labels config is loaded only
         when such an issue exists; an unreadable one leaves the times as they
         are, so the run's result is never lost to it.
@@ -305,11 +323,17 @@ class LaunchBotCycle:
             if (ref := ctx.registry.by_name(name)) is not None
             and not ref.issue_conversation
         }
+        running = _running_steps(ctx)
         pickup = [
             (key, issue)
             for key, issue in _covered(issues, covered)
             if issue["state"] == "open"
             and any(label in WORKFLOW_MAPPING for label in issue["labels"])
+            and not any(
+                (key, WORKFLOW_MAPPING[label]["workflow"]) in running
+                for label in issue["labels"]
+                if label in WORKFLOW_MAPPING
+            )
             and not (
                 key[0].casefold() in conversation_off
                 and any(

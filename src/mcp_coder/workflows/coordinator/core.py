@@ -14,8 +14,14 @@ from mcp_coder.config.workflow_mapping import WORKFLOW_MAPPING
 from ...config.label_config import LabelCatalogue, load_label_catalogue
 from ...jenkins_operations.client import JenkinsClient
 from ...jenkins_operations.diagnostics import job_url_path
-from ...jenkins_operations.executor import build_jenkins_label
+from ...jenkins_operations.executor import (
+    BuildName,
+    build_jenkins_label,
+    parse_build,
+)
+from ...jenkins_operations.models import BuildInfo
 from ...mcp_workspace_github import (
+    GitHubRateLimitError,
     IssueBranchManager,
     IssueData,
     IssueManager,
@@ -23,7 +29,7 @@ from ...mcp_workspace_github import (
 )
 from ...utils.log_utils import OUTPUT
 from ...workflow_utils.issue_helpers import ignore_reason
-from ...workflow_utils.rate_limit import as_rate_limit
+from ...workflow_utils.label_transitions import update_workflow_label
 from .command_templates import PRIORITY_ORDER, WORKFLOW_TEMPLATES
 from .park import ParkCandidate, issues_to_park
 
@@ -106,12 +112,58 @@ def get_eligible_issues(
     return eligible_issues
 
 
+def _workflow_label(issue: IssueData) -> str | None:
+    """Return the issue's first label that is a key of WORKFLOW_MAPPING, or None."""
+    for label in issue["labels"]:
+        if label in WORKFLOW_MAPPING:
+            return label
+    return None
+
+
+def _drop_running_issues(
+    repo_name: str, issues: list[IssueData], builds: list[BuildInfo]
+) -> list[IssueData]:
+    """Drop the issues whose current step already has a running build.
+
+    A second job for the same step would work on the same branch in parallel.
+    Builds without a parsable name (unnamed ones included) match no issue, and
+    an issue without a workflow label is kept for the dispatch loop to report.
+
+    Args:
+        repo_name: Config name of the repository, as in the build's LABEL.
+        issues: Eligible issues of the repository.
+        builds: Running builds of the repository's executor job.
+
+    Returns:
+        A new list of the other issues in input order.
+    """
+    running = {parse_build(build): build.url for build in builds}
+    result: list[IssueData] = []
+    for issue in issues:
+        label = _workflow_label(issue)
+        if label is not None:
+            step = WORKFLOW_MAPPING[label]["workflow"]
+            url = running.get(BuildName(repo_name, issue["number"], step))
+            if url is not None:
+                logger.log(
+                    OUTPUT,
+                    "Skipping issue #%d in %s: %s build already running (%s)",
+                    issue["number"],
+                    repo_name,
+                    step,
+                    url,
+                )
+                continue
+        result.append(issue)
+    return result
+
+
 class DispatchResult(Enum):
     """Outcome of dispatch_workflow."""
 
     STARTED = "started"
     NOT_STARTED = "not_started"  # no linked branch, or invalid repo URL
-    STARTED_LABEL_RATE_LIMITED = "started_label_rate_limited"
+    STARTED_LABEL_NOT_UPDATED = "started_label_not_updated"
 
 
 def dispatch_workflow(
@@ -139,20 +191,15 @@ def dispatch_workflow(
     Returns:
         STARTED when the Jenkins job started and the label was swapped;
         NOT_STARTED when no job was started (no linked branch, or invalid
-        repo URL); STARTED_LABEL_RATE_LIMITED when the job started but the
-        label swap hit a GitHub rate limit.
+        repo URL); STARTED_LABEL_NOT_UPDATED when the job started but the
+        label update failed, a GitHub rate limit included.
 
     Raises:
         ValueError: If linked branch missing for implement/create-pr
     """
     # Step 1: Find current workflow label from issue
-    current_label = None
-    for label in issue["labels"]:
-        if label in WORKFLOW_MAPPING:
-            current_label = label
-            break
-
-    if not current_label:
+    current_label = _workflow_label(issue)
+    if current_label is None:
         raise ValueError(f"No workflow label found on issue #{issue['number']}")
 
     workflow_config = WORKFLOW_MAPPING[current_label]
@@ -212,6 +259,12 @@ def dispatch_workflow(
         ),
     }
 
+    # Resolve the label IDs first: a lookup error must not leave a started job
+    next_label = workflow_config["next_label"]
+    statuses = load_label_catalogue().statuses
+    from_label_id = statuses[current_label].internal_id
+    to_label_id = statuses[next_label].internal_id
+
     # Step 5: Trigger Jenkins job
     queue_id = jenkins_client.start_job(repo_config["executor_job_path"], params)
 
@@ -229,22 +282,28 @@ def dispatch_workflow(
         # Build still queued - show pipeline URL only
         jenkins_link = f"Pipeline: {pipeline_url}"
 
-    # Step 7: Update issue labels (remove old, add new)
+    # Step 7: Replace the status label in one write, so the issue never has none
+    cause, updated = "GitHub update failed", False
     try:
-        issue_manager.remove_labels(issue["number"], current_label)
-        issue_manager.add_labels(issue["number"], workflow_config["next_label"])
-    except Exception as exc:  # pylint: disable=broad-exception-caught
-        if as_rate_limit(exc) is None:
-            raise
+        updated = update_workflow_label(
+            issue_manager,
+            from_label_id,
+            to_label_id,
+            validated_issue_number=issue["number"],
+            log_level=logging.DEBUG,
+        )
+    except GitHubRateLimitError as exc:
+        cause = str(exc)
+    if not updated:
         logger.error(
-            "Issue #%d: Jenkins job started, label not updated "
+            "Issue #%d: Jenkins job started, label update failed "
             "(old label '%s', intended label '%s'): %s",
             issue["number"],
             current_label,
-            workflow_config["next_label"],
-            exc,
+            next_label,
+            cause,
         )
-        return DispatchResult.STARTED_LABEL_RATE_LIMITED
+        return DispatchResult.STARTED_LABEL_NOT_UPDATED
 
     # Step 8: Log success with issue and Jenkins links
     issue_url = issue["url"]

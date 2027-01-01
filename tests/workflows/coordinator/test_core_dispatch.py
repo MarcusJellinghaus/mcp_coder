@@ -3,8 +3,10 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from mcp_coder.config.label_config import load_label_catalogue
 from mcp_coder.config.workflow_mapping import WORKFLOW_MAPPING
 from mcp_coder.mcp_workspace_github import GithubException, IssueData
+from mcp_coder.utils.log_utils import OUTPUT
 from mcp_coder.workflows.coordinator import (
     DispatchResult,
     dispatch_workflow,
@@ -201,8 +203,7 @@ class TestDispatchWorkflow:
         mock_jenkins.start_job.assert_not_called()
 
         # Verify no label updates occurred (should return early)
-        mock_issue_mgr.remove_labels.assert_not_called()
-        mock_issue_mgr.add_labels.assert_not_called()
+        mock_issue_mgr.transition_issue_label.assert_not_called()
 
     def test_dispatch_workflow_invalid_repo_url_not_started(
         self, caplog: pytest.LogCaptureFixture
@@ -241,8 +242,7 @@ class TestDispatchWorkflow:
         assert "Invalid GitHub URL in repo config: not-a-github-url" in caplog.text
         mock_branch_mgr.get_branch_with_pr_fallback.assert_not_called()
         mock_jenkins.start_job.assert_not_called()
-        mock_issue_mgr.remove_labels.assert_not_called()
-        mock_issue_mgr.add_labels.assert_not_called()
+        mock_issue_mgr.transition_issue_label.assert_not_called()
 
     @patch("mcp_coder.workflows.coordinator.core.RepoIdentifier")
     def test_dispatch_workflow_preserves_existing_behavior_with_valid_branch(
@@ -315,11 +315,13 @@ class TestDispatchWorkflow:
         params = call_args[0][1]
         assert params["BRANCH_NAME"] == "feature/issue-123"
 
-        # Verify label updates occurred
-        mock_issue_mgr.remove_labels.assert_called_once_with(
-            123, "status-05:plan-ready"
+        # Verify the labels were replaced in one call
+        statuses = set(load_label_catalogue().statuses)
+        mock_issue_mgr.transition_issue_label.assert_called_once_with(
+            123, "status-06:implementing", statuses - {"status-06:implementing"}
         )
-        mock_issue_mgr.add_labels.assert_called_once_with(123, "status-06:implementing")
+        mock_issue_mgr.remove_labels.assert_not_called()
+        mock_issue_mgr.add_labels.assert_not_called()
 
 
 def _rest_rate_limit() -> GithubException:
@@ -369,60 +371,58 @@ class TestDispatchWorkflowRateLimit:
 
         mock_jenkins.start_job.assert_not_called()
 
-    def test_label_swap_rate_limit_returns_started_label_rate_limited(
-        self, caplog: pytest.LogCaptureFixture
-    ) -> None:
+    def _dispatch(self, mock_issue_mgr: MagicMock) -> DispatchResult:
         mock_jenkins = MagicMock()
         mock_jenkins.base_url = "https://jenkins.test.com"
         mock_jenkins.get_job_status.return_value = MagicMock(url=None)
-        mock_issue_mgr = MagicMock()
-        mock_issue_mgr.add_labels.side_effect = _rest_rate_limit()
         mock_branch_mgr = MagicMock()
         mock_branch_mgr.get_branch_with_pr_fallback.return_value = "feature/issue-123"
 
-        with caplog.at_level(logging.ERROR):
-            result = dispatch_workflow(
-                issue=self._issue(),
-                workflow_name="implement",
-                repo_config=self.REPO_CONFIG,
-                repo_name="mcp_coder",
-                jenkins_client=mock_jenkins,
-                issue_manager=mock_issue_mgr,
-                branch_manager=mock_branch_mgr,
-                log_level="INFO",
-            )
-
-        assert result is DispatchResult.STARTED_LABEL_RATE_LIMITED
+        result = dispatch_workflow(
+            issue=self._issue(),
+            workflow_name="implement",
+            repo_config=self.REPO_CONFIG,
+            repo_name="mcp_coder",
+            jenkins_client=mock_jenkins,
+            issue_manager=mock_issue_mgr,
+            branch_manager=mock_branch_mgr,
+            log_level="INFO",
+        )
         mock_jenkins.start_job.assert_called_once()
+        return result
+
+    @pytest.mark.parametrize(
+        "transition",
+        [{"return_value": False}, {"side_effect": _rest_rate_limit()}],
+        ids=["update-fails", "rate-limit"],
+    )
+    def test_label_not_updated_is_reported(
+        self, transition: dict[str, object], caplog: pytest.LogCaptureFixture
+    ) -> None:
+        mock_issue_mgr = MagicMock()
+        mock_issue_mgr.transition_issue_label.configure_mock(**transition)
+
+        with caplog.at_level(logging.DEBUG):
+            result = self._dispatch(mock_issue_mgr)
+
+        assert result is DispatchResult.STARTED_LABEL_NOT_UPDATED
         errors = [r for r in caplog.records if r.levelno == logging.ERROR]
         assert len(errors) == 1
         message = errors[0].getMessage()
         assert "#123" in message
         assert "status-05:plan-ready" in message
         assert "status-06:implementing" in message
+        assert not [r for r in caplog.records if r.levelno == OUTPUT]
 
-    def test_label_swap_other_error_propagates(self) -> None:
-        mock_jenkins = MagicMock()
-        mock_jenkins.base_url = "https://jenkins.test.com"
-        mock_jenkins.get_job_status.return_value = MagicMock(url=None)
+    def test_label_update_other_error_is_reported(self) -> None:
         mock_issue_mgr = MagicMock()
-        mock_issue_mgr.add_labels.side_effect = GithubException(
+        mock_issue_mgr.transition_issue_label.side_effect = GithubException(
             404, {"message": "Not Found"}
         )
-        mock_branch_mgr = MagicMock()
-        mock_branch_mgr.get_branch_with_pr_fallback.return_value = "feature/issue-123"
 
-        with pytest.raises(GithubException):
-            dispatch_workflow(
-                issue=self._issue(),
-                workflow_name="implement",
-                repo_config=self.REPO_CONFIG,
-                repo_name="mcp_coder",
-                jenkins_client=mock_jenkins,
-                issue_manager=mock_issue_mgr,
-                branch_manager=mock_branch_mgr,
-                log_level="INFO",
-            )
+        result = self._dispatch(mock_issue_mgr)
+
+        assert result is DispatchResult.STARTED_LABEL_NOT_UPDATED
 
 
 class TestDispatchWorkflowSilentFallthroughGuard:
