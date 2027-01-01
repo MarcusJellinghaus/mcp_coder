@@ -649,6 +649,10 @@ _._trusted_body
 # [vscodeclaude] extra_mcp_config out of tests; injected by pytest.
 _._no_user_extra_mcp_config
 
+# tests/workflows/vscodeclaude/conftest.py - autouse fixture clearing the
+# remembered macOS window answers before each test; injected by pytest.
+_._no_window_memory
+
 # tests/workflows/vscodeclaude/test_repo_session.py - fixture registered via
 # @pytest.fixture(name="repo_folder") and injected by pytest.
 _.fixture_repo_folder

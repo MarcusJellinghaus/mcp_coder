@@ -13,8 +13,16 @@ import pytest
 from mcp_coder.hub.core.actions import sessions
 from mcp_coder.hub.core.actions.base import ActionContext
 from mcp_coder.hub.core.assess.interactive_session import SESSION_CELL, SessionCell
-from mcp_coder.hub.core.model import CellMap
+from mcp_coder.hub.core.model import (
+    Attention,
+    CellMap,
+    RepoName,
+    RowView,
+    ViewMode,
+    empty_snapshot,
+)
 from mcp_coder.hub.core.options import HubOptions
+from mcp_coder.hub.core.repos import RepoRegistry
 from mcp_coder.hub.core.results import ActionResult
 from mcp_coder.hub.core.settings import Settings
 from mcp_coder.workflows.vscodeclaude import (
@@ -40,7 +48,6 @@ from mcp_coder.workflows.vscodeclaude.types import (
     SessionAssessment,
     VSCodeClaudeSession,
 )
-from tests.hub.builders import make_registry, make_row, make_snapshot
 
 from .conftest import make_assessment, make_issue_facts, make_session_at
 
@@ -432,12 +439,37 @@ def _force_delete(session: VSCodeClaudeSession) -> ActionResult:
         open_mode=None,
         can_delete=True,
     )
-    row = make_row(cells=CellMap({SESSION_CELL.name: cell}))
+    # The action reads only the row's session cell; `deletes` replaces
+    # `snapshot_cache`, so the registry and snapshot can stay empty.
+    row = RowView(
+        key=("owner/repo", 1),
+        repo_name=RepoName("repo"),
+        title="Issue 1",
+        url="https://github.com/owner/repo/issues/1",
+        selected_by=("active",),
+        context=False,
+        status=None,
+        category=None,
+        assignment="none",
+        attention=Attention.NONE,
+        attention_reasons=(),
+        held=False,
+        hold_reasons=(),
+        next_action="",
+        why=(),
+        cells=CellMap({SESSION_CELL.name: cell}),
+        priority=(),
+        stale=frozenset(),
+        next_to_pick=False,
+        dimmed=False,
+        busy=None,
+    )
+    view_mode = ViewMode("active", "Active", 10, "active", "colours")
     ctx = ActionContext(
         options=HubOptions(),
         settings=Settings({}),
-        registry=make_registry("repo"),
-        snapshot=make_snapshot(),
+        registry=RepoRegistry(),
+        snapshot=empty_snapshot(view_mode, datetime.now(UTC)),
         repo=None,
     )
     return sessions.DELETE_SESSION_FOLDER.run(ctx, row)
