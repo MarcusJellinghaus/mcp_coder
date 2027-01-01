@@ -13,7 +13,7 @@ from mcp_coder.workflows.pr_health.checks import check_pr_health
 from tests.workflows.pr_health._review_comments_helpers import _comment
 from tests.workflows.pr_health.test_checks import (
     CHECKS,
-    REPO_CONFIG,
+    REPO_URL,
     _empty_feedback,
     _make_pr,
     _make_pr_issue,
@@ -35,7 +35,7 @@ class TestPullRequestCacheRouting:
         monkeypatch.setattr(f"{CHECKS}.PullRequestCache", cache_cls)
 
         check_pr_health(
-            "test-repo", REPO_CONFIG, [_make_pr_issue(1), _make_pr_issue(2)]
+            "test-repo", [_make_pr_issue(1), _make_pr_issue(2)], repo_url=REPO_URL
         )
 
         pr_manager_cls.assert_called_once_with(repo_url="https://github.com/owner/repo")
@@ -51,7 +51,7 @@ class TestPullRequestCacheRouting:
         }
         issue = _make_pr_issue(1)
 
-        check_pr_health("test-repo", REPO_CONFIG, [issue])
+        check_pr_health("test-repo", [issue], repo_url=REPO_URL)
 
         pr_cache.find_pr.assert_called_once_with("999-fix")
         pr_cache.mergeable_state.assert_called_once_with(pr, issue)
@@ -66,7 +66,7 @@ class TestPullRequestCacheRouting:
     ) -> None:
         _, _, pr_cache = _setup(monkeypatch)
 
-        check_pr_health("test-repo", REPO_CONFIG, [_make_pr_issue(1)])
+        check_pr_health("test-repo", [_make_pr_issue(1)], repo_url=REPO_URL)
 
         pr_cache.feedback.assert_called_once()
         pr_cache.label_events.assert_not_called()
@@ -79,7 +79,7 @@ class TestPullRequestCacheRouting:
         pr_cache.find_pr.side_effect = [RuntimeError("boom"), pr]
         second = _make_pr_issue(2)
 
-        check_pr_health("test-repo", REPO_CONFIG, [_make_pr_issue(1), second])
+        check_pr_health("test-repo", [_make_pr_issue(1), second], repo_url=REPO_URL)
 
         pr_cache.branch_ci_status.assert_called_once_with("999-fix")
         pr_cache.mergeable_state.assert_called_once_with(pr, second)
@@ -94,7 +94,7 @@ class TestPullRequestCacheSave:
         _, _, pr_cache = _setup(monkeypatch)
 
         check_pr_health(
-            "test-repo", REPO_CONFIG, [_make_pr_issue(1), _make_pr_issue(2)]
+            "test-repo", [_make_pr_issue(1), _make_pr_issue(2)], repo_url=REPO_URL
         )
 
         pr_cache.save.assert_called_once_with()
@@ -112,7 +112,7 @@ class TestPullRequestCacheSave:
 
         with pytest.raises(GitHubRateLimitError):
             check_pr_health(
-                "test-repo", REPO_CONFIG, [_make_pr_issue(1), _make_pr_issue(2)]
+                "test-repo", [_make_pr_issue(1), _make_pr_issue(2)], repo_url=REPO_URL
             )
 
         assert branch_cache.lookup.call_count == 1
@@ -127,7 +127,7 @@ class TestPullRequestCacheSave:
 
         with pytest.raises(GitHubRateLimitError):
             check_pr_health(
-                "test-repo", REPO_CONFIG, [_make_pr_issue(1), _make_pr_issue(2)]
+                "test-repo", [_make_pr_issue(1), _make_pr_issue(2)], repo_url=REPO_URL
             )
 
         assert branch_cache.lookup.call_count == 1
@@ -138,7 +138,7 @@ class TestPullRequestCacheSave:
     def test_setup_failure_does_not_save(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _, branch_cache, pr_cache = _setup(monkeypatch)
 
-        check_pr_health("test-repo", {"repo_url": "not-a-url"}, [_make_pr_issue(1)])
+        check_pr_health("test-repo", [_make_pr_issue(1)], repo_url="not-a-url")
 
         pr_cache.save.assert_not_called()
         branch_cache.save.assert_not_called()
@@ -153,7 +153,7 @@ class TestIssueCacheWriteBack:
         issue_manager, _, pr_cache = _setup(monkeypatch)
         pr_cache.mergeable_state.return_value = "dirty"
 
-        check_pr_health("test-repo", REPO_CONFIG, [_make_pr_issue(999)])
+        check_pr_health("test-repo", [_make_pr_issue(999)], repo_url=REPO_URL)
 
         _no_cache_write.assert_called_once_with(
             issue_manager.repo_identifier,
@@ -169,7 +169,7 @@ class TestIssueCacheWriteBack:
         issue_manager.transition_issue_label.return_value = False
         pr_cache.mergeable_state.return_value = "dirty"
 
-        check_pr_health("test-repo", REPO_CONFIG, [_make_pr_issue(999)])
+        check_pr_health("test-repo", [_make_pr_issue(999)], repo_url=REPO_URL)
 
         _no_cache_write.assert_not_called()
 
@@ -189,7 +189,7 @@ class TestBranchLookupCacheInCheckPrHealth:
         monkeypatch.setattr(f"{CHECKS}.BranchLookupCache", cache_cls)
 
         check_pr_health(
-            "test-repo", REPO_CONFIG, [_make_pr_issue(1), _make_pr_issue(2)]
+            "test-repo", [_make_pr_issue(1), _make_pr_issue(2)], repo_url=REPO_URL
         )
 
         branch_manager_cls.assert_called_once_with(
@@ -209,7 +209,7 @@ class TestBranchLookupCacheInCheckPrHealth:
         ]
 
         check_pr_health(
-            "test-repo", REPO_CONFIG, [_make_pr_issue(1), _make_pr_issue(2)]
+            "test-repo", [_make_pr_issue(1), _make_pr_issue(2)], repo_url=REPO_URL
         )
 
         pr_cache.find_pr.assert_called_once_with("2-fix")
@@ -222,7 +222,7 @@ class TestBranchLookupCacheInCheckPrHealth:
 
         with pytest.raises(GitHubRateLimitError):
             check_pr_health(
-                "test-repo", REPO_CONFIG, [_make_pr_issue(1), _make_pr_issue(2)]
+                "test-repo", [_make_pr_issue(1), _make_pr_issue(2)], repo_url=REPO_URL
             )
 
         assert branch_cache.lookup.call_count == 1
@@ -237,6 +237,6 @@ class TestBranchLookupCacheInCheckPrHealth:
         pr_cache.save.side_effect = OSError("disk full")
 
         with pytest.raises(OSError):
-            check_pr_health("test-repo", REPO_CONFIG, [_make_pr_issue(1)])
+            check_pr_health("test-repo", [_make_pr_issue(1)], repo_url=REPO_URL)
 
         branch_cache.save.assert_called_once_with()

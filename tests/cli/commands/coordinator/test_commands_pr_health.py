@@ -147,8 +147,16 @@ class TestPrHealthInCollectWork:
 
         assert result == 0
         assert env["pr_health"].call_args_list == [
-            call("repo_a", _repo_config("repo_a"), env.issues["repo_a"]),
-            call("repo_b", _repo_config("repo_b"), env.issues["repo_b"]),
+            call(
+                "repo_a",
+                env.issues["repo_a"],
+                repo_url=_repo_config("repo_a")["repo_url"],
+            ),
+            call(
+                "repo_b",
+                env.issues["repo_b"],
+                repo_url=_repo_config("repo_b")["repo_url"],
+            ),
         ]
         dispatched = [
             c.kwargs["issue"]["number"] for c in env["dispatch"].call_args_list
@@ -216,7 +224,9 @@ class TestPrHealthInCollectWork:
 
 
 def _set_escalations(env: _Env, escalations: dict[str, dict[int, str]]) -> None:
-    env["pr_health"].side_effect = lambda repo_name, *_: escalations.get(repo_name, {})
+    env["pr_health"].side_effect = lambda repo_name, *_, **__: escalations.get(
+        repo_name, {}
+    )
 
 
 class TestSameRunDispatch:

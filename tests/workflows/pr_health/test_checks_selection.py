@@ -12,12 +12,12 @@ import pytest
 from mcp_coder.mcp_workspace_github import IssueData
 from mcp_coder.workflows.pr_health.checks import check_pr_health
 from tests.github_factories import BLOCKER_CASES, make_issue_data
-from tests.workflows.pr_health.test_checks import REPO_CONFIG, _make_pr_issue, _setup
+from tests.workflows.pr_health.test_checks import REPO_URL, _make_pr_issue, _setup
 
 
 def _checked(monkeypatch: pytest.MonkeyPatch, issue: IssueData) -> bool:
     _, branch_cache, _ = _setup(monkeypatch)
-    check_pr_health("test-repo", REPO_CONFIG, [issue])
+    check_pr_health("test-repo", [issue], repo_url=REPO_URL)
     return any(call.args == (issue,) for call in branch_cache.lookup.call_args_list)
 
 

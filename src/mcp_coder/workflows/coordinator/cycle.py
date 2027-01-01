@@ -323,7 +323,9 @@ def _collect_work(
             # Label check first, so a rate limit in PR-health cannot swallow it.
             _log_multiple_status_labels(repo_name, all_issues)
             to_park = issues_to_park(all_issues, labels)
-            if escalated := check_pr_health(repo_name, validated_config, all_issues):
+            if escalated := check_pr_health(
+                repo_name, all_issues, repo_url=validated_config["repo_url"]
+            ):
                 swapped = [
                     (
                         swap_label(i, PR_CREATED_LABEL, escalated[i["number"]])
