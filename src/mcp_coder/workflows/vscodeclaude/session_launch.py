@@ -275,7 +275,6 @@ def prepare_and_launch_session(
     branch_name: str | None,
     issue_manager: IssueManager,
     is_intervention: bool = False,
-    skip_github_install: bool = False,
 ) -> VSCodeClaudeSession:
     """Full session preparation and launch.
 
@@ -287,7 +286,6 @@ def prepare_and_launch_session(
         branch_name: Branch to checkout (None = main)
         issue_manager: Manager for the issue's repo, used for the body-trust lookup
         is_intervention: If True, intervention mode
-        skip_github_install: If True, skip installing packages from GitHub
 
     Returns:
         Created session data
@@ -352,7 +350,6 @@ def prepare_and_launch_session(
             is_intervention=is_intervention,
             timeout=DEFAULT_PROMPT_TIMEOUT,
             session_folder_path=folder_path,
-            skip_github_install=skip_github_install,
             untrusted_body=untrusted,
         )
 

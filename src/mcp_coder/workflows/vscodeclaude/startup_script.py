@@ -77,7 +77,6 @@ def create_startup_script(
     timeout: int = DEFAULT_PROMPT_TIMEOUT,
     mcp_coder_install_path: Path | None = None,
     session_folder_path: Path | None = None,  # pylint: disable=unused-argument
-    skip_github_install: bool = False,
     untrusted_body: bool = False,
 ) -> Path:
     """Serialize a session spec and write the thin launcher.
@@ -104,9 +103,6 @@ def create_startup_script(
             (holds the coordinator venv with the ``mcp-coder`` executable)
         session_folder_path: Unused. Retained for signature stability; the
             CWD is the runtime source of truth for the session directory.
-        skip_github_install: If True, thread ``--skip-overrides`` into the
-            ``mcp-coder install`` argv at run time. Default False
-            (auto-detect).
         untrusted_body: If True, mark the spec for a review-only session on
             an untrusted issue body. Default False.
 
@@ -155,7 +151,6 @@ def create_startup_script(
         timeout=timeout,
         mcp_config=mcp_config_filename,
         mcp_coder_install_path=str(mcp_coder_install_path),
-        skip_github_install=skip_github_install,
         is_intervention=is_intervention,
         untrusted_body=untrusted_body,
     )

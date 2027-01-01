@@ -30,7 +30,6 @@ def _make_spec(
     *,
     commands: list[str] | None = None,
     is_intervention: bool = False,
-    skip_github_install: bool = False,
 ) -> SessionSpec:
     return SessionSpec(
         issue_number=123,
@@ -43,7 +42,6 @@ def _make_spec(
         timeout=300,
         mcp_config=".mcp.json",
         mcp_coder_install_path="/coord",
-        skip_github_install=skip_github_install,
         is_intervention=is_intervention,
     )
 
@@ -136,7 +134,6 @@ def _make_repo_spec() -> SessionSpec:
         timeout=300,
         mcp_config=".mcp.json",
         mcp_coder_install_path="/coord",
-        skip_github_install=False,
         is_intervention=False,
     )
 

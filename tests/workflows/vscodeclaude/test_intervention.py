@@ -1,7 +1,7 @@
 """Tests for vscodeclaude intervention mode."""
 
 import logging
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -59,70 +59,13 @@ def prepare_mock(
     return prepare
 
 
-class TestSkipGithubInstallWiring:
-    """run_intervention passes skip_github_install through."""
-
-    @patch(f"{_MOD}.prepare_and_launch_session")
-    @patch(f"{_MOD}.load_repo_vscodeclaude_config")
-    @patch(f"{_MOD}.IssueBranchManager")
-    @patch(f"{_MOD}.IssueManager")
-    @patch(f"{_MOD}.load_repo_config")
-    def test_handle_intervention_mode_passes_skip_github_install(
-        self,
-        mock_load_repo: MagicMock,
-        mock_issue_mgr_cls: MagicMock,
-        mock_branch_mgr_cls: MagicMock,
-        mock_load_repo_vsc: MagicMock,
-        mock_prepare: MagicMock,
-    ) -> None:
-        """run_intervention passes skip_github_install to prepare_and_launch_session."""
-        mock_load_repo.return_value = {
-            "repo_url": "https://github.com/owner/repo.git",
-        }
-        mock_issue_mgr = MagicMock()
-        mock_issue_mgr.find_issue.return_value = {
-            "number": 42,
-            "title": "Test",
-            "labels": [],
-            "state": "open",
-            "url": "",
-        }
-        mock_issue_mgr_cls.return_value = mock_issue_mgr
-
-        mock_branch_mgr = MagicMock()
-        mock_branch_mgr.get_branch_with_pr_fallback.return_value = "feature-branch"
-        mock_branch_mgr_cls.return_value = mock_branch_mgr
-
-        mock_load_repo_vsc.return_value = {}
-        mock_prepare.return_value = {
-            "issue_number": 42,
-            "repo": "owner/repo",
-            "folder": "/tmp/test",
-            "status": "open",
-            "vscode_pid": 1234,
-            "is_intervention": True,
-            "started_at": "2024-01-01",
-        }
-
-        vscodeclaude_config: VSCodeClaudeConfig = {
-            "workspace_base": "/tmp",
-            "max_sessions": 3,
-        }
-
-        run_intervention("mcp_coder", 42, vscodeclaude_config, skip_github_install=True)
-
-        mock_prepare.assert_called_once()
-        call_kwargs = mock_prepare.call_args[1]
-        assert call_kwargs["skip_github_install"] is True
-
-
 class TestInterventionLaunch:
     """run_intervention launches an intervention session."""
 
     def test_passes_issue_manager_and_intervention_flag(
         self, issue_manager: MagicMock, prepare_mock: MagicMock
     ) -> None:
-        result = run_intervention("repo", 42, _CONFIG, skip_github_install=False)
+        result = run_intervention("repo", 42, _CONFIG)
 
         assert result == 0
         kwargs = prepare_mock.call_args.kwargs
@@ -139,7 +82,7 @@ class TestInterventionRateLimit:
         prepare_mock.side_effect = _rest_rate_limit()
 
         with caplog.at_level(logging.DEBUG), pytest.raises(GitHubRateLimitError):
-            run_intervention("repo", 42, _CONFIG, skip_github_install=False)
+            run_intervention("repo", 42, _CONFIG)
 
         assert not [r for r in caplog.records if _STOP_LINE in r.getMessage()]
 
@@ -148,7 +91,7 @@ class TestInterventionRateLimit:
         prepare_mock.side_effect = error
 
         with pytest.raises(RuntimeError) as exc_info:
-            run_intervention("repo", 42, _CONFIG, skip_github_install=False)
+            run_intervention("repo", 42, _CONFIG)
 
         assert exc_info.value is error
 
@@ -164,7 +107,7 @@ class TestInterventionIssueRead:
     ) -> None:
         issue_manager.find_issue.return_value = None
 
-        result = run_intervention("repo", 42, _CONFIG, skip_github_install=False)
+        result = run_intervention("repo", 42, _CONFIG)
 
         assert result == 1
         assert "Issue #42 not found" in caplog.messages
@@ -186,7 +129,7 @@ class TestInterventionIssueRead:
     ) -> None:
         issue_manager.find_issue.side_effect = error
 
-        result = run_intervention("repo", 42, _CONFIG, skip_github_install=False)
+        result = run_intervention("repo", 42, _CONFIG)
 
         assert result == 1
         errors = [r for r in caplog.records if r.levelno == logging.ERROR]
@@ -204,7 +147,7 @@ class TestInterventionIssueRead:
         issue_manager.find_issue.side_effect = error
 
         with pytest.raises(GitHubRateLimitError) as exc_info:
-            run_intervention("repo", 42, _CONFIG, skip_github_install=False)
+            run_intervention("repo", 42, _CONFIG)
 
         assert exc_info.value.__cause__ is error
         prepare_mock.assert_not_called()

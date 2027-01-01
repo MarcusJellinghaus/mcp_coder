@@ -82,7 +82,6 @@ def run_launch_cycle(
     max_sessions: int,
     cleanup: bool,
     repo_filter: str | None,
-    skip_github_install: bool,
     cached_issues_by_repo: dict[str, dict[int, IssueData]] | None = None,
     enabled_repos: list[str] | None = None,
     log_level: int | None = None,
@@ -102,7 +101,6 @@ def run_launch_cycle(
         cleanup: Delete stale folders (otherwise a dry run lists them).
             The records of missing folders are removed either way.
         repo_filter: Only launch for this repository name, if given.
-        skip_github_install: Skip the GitHub install in launched sessions.
         cached_issues_by_repo: Issue cache owned by the caller. When given,
             no cache is built, issues missing from it are not fetched (their
             facts are unknown), a repo missing from it is skipped at DEBUG,
@@ -295,7 +293,6 @@ def run_launch_cycle(
     try:
         _launch_for_repos(
             repo_filter,
-            skip_github_install,
             launch_names,
             vscodeclaude_config,
             max_sessions,
@@ -444,7 +441,6 @@ def _log_started_sessions(
 
 def _launch_for_repos(
     repo_filter: str | None,
-    skip_github_install: bool,
     repo_names: list[str],
     vscodeclaude_config: VSCodeClaudeConfig,
     max_sessions: int,
@@ -462,7 +458,6 @@ def _launch_for_repos(
 
     Args:
         repo_filter: Only launch for this repository name, if given.
-        skip_github_install: Skip the GitHub install in launched sessions.
         repo_names: Configured repository names.
         vscodeclaude_config: VSCodeClaude config.
         max_sessions: Session capacity.
@@ -520,7 +515,6 @@ def _launch_for_repos(
             max_sessions=max_sessions,
             current_count=current_count,
             all_cached_issues=all_cached_issues,
-            skip_github_install=skip_github_install,
             **level_kwargs,
         )
         total_started.extend(started)

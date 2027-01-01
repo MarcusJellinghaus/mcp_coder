@@ -113,7 +113,6 @@ def _run(
         max_sessions=max_sessions,
         cleanup=cleanup,
         repo_filter=None,
-        skip_github_install=False,
         cached_issues_by_repo={_REPO: {9: MagicMock()}},
         outcomes=outcomes,
     )

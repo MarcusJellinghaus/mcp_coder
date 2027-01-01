@@ -117,7 +117,6 @@ class TestBuildOnceInvariant:
             max_sessions=5,
             cleanup=False,
             repo_filter=None,
-            skip_github_install=True,
             cached_issues_by_repo={},
         )
 

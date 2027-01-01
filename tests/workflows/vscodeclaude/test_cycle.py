@@ -93,7 +93,6 @@ def _run(
         max_sessions=max_sessions,
         cleanup=False,
         repo_filter=None,
-        skip_github_install=False,
         cached_issues_by_repo=cached_issues_by_repo,
     )
 

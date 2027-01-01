@@ -98,7 +98,6 @@ def _start(
             max_sessions=config["max_sessions"],
             current_count=occupied,
             all_cached_issues=[issue],
-            skip_github_install=False,
             log_level=logging.DEBUG,
             outcomes=started,
         )

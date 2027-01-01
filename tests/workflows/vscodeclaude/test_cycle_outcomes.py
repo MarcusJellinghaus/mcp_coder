@@ -122,7 +122,6 @@ def _run(
         max_sessions=5,
         cleanup=True,
         repo_filter=None,
-        skip_github_install=False,
         **kwargs,
     )
 
@@ -321,7 +320,6 @@ class TestRateLimit:
                 max_sessions=5,
                 cleanup=cleanup,
                 repo_filter=None,
-                skip_github_install=False,
                 outcomes=outcomes,
             )
 

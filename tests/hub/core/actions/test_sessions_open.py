@@ -372,7 +372,6 @@ def test_open_launch_runs_cycle_path_for_one_issue(
     assert kwargs["max_sessions"] == 1
     assert kwargs["current_count"] == 0
     assert kwargs["all_cached_issues"] == [make_issue(1)]
-    assert kwargs["skip_github_install"] is False
     assert _launch_lines(caplog) == [f"owner/repo#1 started: {STATUS}"]
 
 
@@ -398,9 +397,7 @@ def test_open_intervention_calls_run_intervention_and_logs_start(
     result = OPEN_SESSION.run(_open_ctx(), _open_row("intervention"))
 
     assert result.ok is True
-    assert fake.intervention_calls == [
-        (("repo", 1, fake.config), {"skip_github_install": False})
-    ]
+    assert fake.intervention_calls == [(("repo", 1, fake.config), {})]
     assert _launch_lines(caplog) == ["owner/repo#1 started: intervention"]
 
 

@@ -48,7 +48,6 @@ def _make_spec(
         timeout=300,
         mcp_config=".mcp.json",
         mcp_coder_install_path="/coord",
-        skip_github_install=False,
         is_intervention=is_intervention,
         untrusted_body=untrusted_body,
     )

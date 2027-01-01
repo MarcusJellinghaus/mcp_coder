@@ -249,7 +249,6 @@ def test_launch_parameters_with_every_enabled_repo_delivered() -> None:
     assert kwargs["enabled_repos"] == ["a", "b"]
     assert kwargs["cleanup"] is True
     assert kwargs["repo_filter"] is None
-    assert kwargs["skip_github_install"] is False
     assert kwargs["log_level"] == logging.DEBUG
     assert kwargs["max_sessions"] == 4
 

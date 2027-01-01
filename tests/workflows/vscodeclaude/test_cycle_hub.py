@@ -97,7 +97,6 @@ def _run(
             max_sessions=5,
             cleanup=False,
             repo_filter=None,
-            skip_github_install=False,
         )
     return run_launch_cycle(
         ["repo1", "repo2"],
@@ -105,7 +104,6 @@ def _run(
         max_sessions=5,
         cleanup=False,
         repo_filter=None,
-        skip_github_install=False,
         cached_issues_by_repo=cached_issues_by_repo,
     )
 
@@ -243,7 +241,6 @@ def _run_enabled(
         max_sessions=max_sessions,
         cleanup=True,
         repo_filter=None,
-        skip_github_install=False,
         enabled_repos=enabled_repos,
     )
 
@@ -361,7 +358,6 @@ class TestSkipIssues:
             max_sessions=5,
             cleanup=True,
             repo_filter=None,
-            skip_github_install=False,
             cached_issues_by_repo=supplied,
             skip_issues=frozenset({("owner/repo1", 1), ("owner/repo1", 3)}),
         )
@@ -399,7 +395,6 @@ class TestSkipIssues:
             max_sessions=5,
             cleanup=True,
             repo_filter=None,
-            skip_github_install=False,
             cached_issues_by_repo={"owner/repo1": {}},
             outcomes=outcomes,
             restart_skip_reasons=sink,
@@ -427,7 +422,6 @@ def _run_level(log_level: int | None, max_sessions: int = 5) -> LaunchCycleResul
             max_sessions=max_sessions,
             cleanup=False,
             repo_filter=None,
-            skip_github_install=False,
         )
     return run_launch_cycle(
         ["repo1"],
@@ -435,7 +429,6 @@ def _run_level(log_level: int | None, max_sessions: int = 5) -> LaunchCycleResul
         max_sessions=max_sessions,
         cleanup=False,
         repo_filter=None,
-        skip_github_install=False,
         log_level=log_level,
     )
 
@@ -513,7 +506,6 @@ class TestLogLevel:
                 max_sessions=5,
                 cleanup=False,
                 repo_filter=None,
-                skip_github_install=False,
                 log_level=logging.DEBUG,
             )
 

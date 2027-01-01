@@ -348,7 +348,6 @@ class SessionSpec:
     timeout: int
     mcp_config: str  # e.g. ".mcp.json" / ".mcp.linux.json"
     mcp_coder_install_path: str  # coordinator install dir (holds .venv)
-    skip_github_install: bool
     is_intervention: bool
     # Default keeps spec files written before this field loadable.
     untrusted_body: bool = False

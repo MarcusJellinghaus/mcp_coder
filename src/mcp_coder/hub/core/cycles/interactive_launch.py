@@ -306,7 +306,6 @@ class InteractiveLaunchCycle:
                     max_sessions=config["max_sessions"],
                     cleanup=True,
                     repo_filter=None,
-                    skip_github_install=False,
                     cached_issues_by_repo=cache,
                     enabled_repos=delivered,
                     log_level=logging.DEBUG,

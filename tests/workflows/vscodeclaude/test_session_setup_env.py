@@ -20,7 +20,6 @@ from mcp_coder.workflows.vscodeclaude.types import SessionSpec
 def _make_spec(
     *,
     commands: list[str] | None = None,
-    skip_github_install: bool = False,
     is_intervention: bool = False,
     mcp_config: str = ".mcp.json",
     timeout: int = 300,
@@ -37,7 +36,6 @@ def _make_spec(
         timeout=timeout,
         mcp_config=mcp_config,
         mcp_coder_install_path="/coord",
-        skip_github_install=skip_github_install,
         is_intervention=is_intervention,
         untrusted_body=untrusted_body,
     )
@@ -162,17 +160,6 @@ class TestBuildInstallArgv:
         argv = build_install_argv(_make_spec(), tmp_path)
         assert Path(argv[0]).stem == "mcp-coder"
         assert argv[1:] == ["setup", "--project-dir", str(tmp_path), "--refresh"]
-
-    def test_skip_overrides_present_when_skip_github_install(
-        self, tmp_path: Path
-    ) -> None:
-        """``--skip-overrides`` appears iff ``skip_github_install`` is set."""
-        with_skip = build_install_argv(_make_spec(skip_github_install=True), tmp_path)
-        without_skip = build_install_argv(
-            _make_spec(skip_github_install=False), tmp_path
-        )
-        assert with_skip[-1] == "--skip-overrides"
-        assert "--skip-overrides" not in without_skip
 
 
 class TestBuildStepArgv:
