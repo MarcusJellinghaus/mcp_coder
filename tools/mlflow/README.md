@@ -64,6 +64,15 @@ The summary also shows a per-tool result-size table (calls, total, median, p90,
 max; top 15 by total) and a count per `result_format`, to see which tools fill
 the context.
 
+Transcripts, transcript lines and `.claude/settings*.json` files that can't be
+used (unreadable, invalid JSON, not a JSON object, `permissions` or `allow` of
+the wrong type) are left out and reported in one warning per run on stderr, with
+counts, reasons and file names; the exit code does not change:
+
+```
+Warning: 2 line(s) left out (invalid JSON: 2) in a.jsonl, b.jsonl
+```
+
 Caveats: **approvals are implicit** (an executed call was permitted, but the
 transcript doesn't say whether it was auto-allowed or manually clicked); Bash
 matching is approximate (it doesn't split `&&`/`|` the way Claude Code does).

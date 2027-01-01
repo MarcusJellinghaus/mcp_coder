@@ -10,11 +10,18 @@ so this reader emits one event per tool-use call with an ``outcome`` and a
 import argparse
 import json
 import re
+import sys
 from collections import Counter
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+sys.path.append(str(Path(__file__).resolve().parents[1]))
+from _log_input import (  # type: ignore[import-not-found]  # noqa: E402
+    Skipped,
+    json_objects,
+    read_text,
+)
 from _permission_common import (  # type: ignore[import-not-found]
     analyze_followup,
     bash_verb,
@@ -40,7 +47,7 @@ def default_transcript_dir(project_dir: Path) -> Path:
     return Path.home() / ".claude" / "projects" / sanitize_project_dir(project_dir)
 
 
-def load_allowlist(project_dir: Path) -> dict[str, Any]:
+def load_allowlist(project_dir: Path, skipped: Skipped) -> dict[str, Any]:
     """Parse .claude/settings*.json permissions.allow into mcp + bash rules.
 
     Returns ``{"mcp": set[str], "bash_prefixes": list[str], "bash_exact": set[str]}``.
@@ -53,11 +60,27 @@ def load_allowlist(project_dir: Path) -> dict[str, Any]:
         path = project_dir / ".claude" / name
         if not path.exists():
             continue
-        try:
-            data = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
+        text = read_text(path, skipped)
+        if text is None:
             continue
-        for entry in data.get("permissions", {}).get("allow", []):
+        try:
+            data = json.loads(text)
+        except ValueError as exc:
+            # The type only: the message can quote the file's content.
+            skipped.add(type(exc).__name__, path, kind="file")
+            continue
+        if not isinstance(data, dict):
+            skipped.add("not a JSON object", path, kind="file")
+            continue
+        permissions = data.get("permissions") or {}
+        if not isinstance(permissions, dict):
+            skipped.add("unexpected shape", path, kind="file")
+            continue
+        entries = permissions.get("allow") or []
+        if not isinstance(entries, list):
+            skipped.add("unexpected shape", path, kind="file")
+            continue
+        for entry in entries:
             if not isinstance(entry, str):
                 continue
             if entry.startswith("mcp__"):
@@ -137,22 +160,15 @@ def result_size(content: Any) -> tuple[int, str]:
     return 0, "other"
 
 
-def load_jsonl(path: Path) -> list[dict[str, Any]]:
-    """Read a transcript file into a list of JSON objects (skips bad lines)."""
-    out: list[dict[str, Any]] = []
-    try:
-        text = path.read_text(encoding="utf-8")
-    except OSError:
-        return out
-    for raw_line in text.splitlines():
-        line = raw_line.strip()
-        if not line:
-            continue
-        try:
-            out.append(json.loads(line))
-        except json.JSONDecodeError:
-            continue
-    return out
+def load_jsonl(path: Path, skipped: Skipped) -> list[dict[str, Any]]:
+    """Read a transcript file into a list of JSON objects.
+
+    An unreadable file and unusable lines are recorded in ``skipped``.
+    """
+    text = read_text(path, skipped)
+    if text is None:
+        return []
+    return list(json_objects(text, path, skipped))
 
 
 def index_transcript(
@@ -196,9 +212,11 @@ def index_transcript(
     return calls, results
 
 
-def extract_session_events(path: Path, allow: dict[str, Any]) -> list[dict[str, Any]]:
+def extract_session_events(
+    path: Path, allow: dict[str, Any], skipped: Skipped
+) -> list[dict[str, Any]]:
     """Build one event per tool-use call in an interactive transcript file."""
-    calls, results = index_transcript(load_jsonl(path))
+    calls, results = index_transcript(load_jsonl(path, skipped))
     calls3 = [(c[0], c[1], c[2]) for c in calls]
     events: list[dict[str, Any]] = []
     for call_id, name, inp, env in calls:
@@ -256,17 +274,18 @@ def collect_interactive(args: argparse.Namespace) -> list[dict[str, Any]]:
     if not tdir.exists():
         print(f"Error: transcript folder not found at {tdir}")
         return []
-    allow = load_allowlist(project_dir)
-    print(f"Transcripts: {tdir}")
-    print(
-        f"Allow rules: {len(allow['mcp'])} mcp tools, "
-        f"{len(allow['bash_prefixes']) + len(allow['bash_exact'])} bash patterns"
-    )
-    files = sorted(tdir.glob("*.jsonl"))
-    print(f"Scanning {len(files)} sessions...")
     events: list[dict[str, Any]] = []
-    for path in files:
-        events.extend(extract_session_events(path, allow))
+    with Skipped() as skipped:
+        allow = load_allowlist(project_dir, skipped)
+        print(f"Transcripts: {tdir}")
+        print(
+            f"Allow rules: {len(allow['mcp'])} mcp tools, "
+            f"{len(allow['bash_prefixes']) + len(allow['bash_exact'])} bash patterns"
+        )
+        files = sorted(tdir.glob("*.jsonl"))
+        print(f"Scanning {len(files)} sessions...")
+        for path in files:
+            events.extend(extract_session_events(path, allow, skipped))
     return events
 
 

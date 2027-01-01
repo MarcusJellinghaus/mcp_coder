@@ -14,6 +14,7 @@ The script lives outside pythonpath = ["src"], so it's loaded by file path
 
 from __future__ import annotations
 
+import argparse
 import csv
 import importlib
 import json
@@ -269,7 +270,7 @@ def test_load_allowlist_and_matching(tmp_path: Path) -> None:
         ),
         encoding="utf-8",
     )
-    allow = extract.load_allowlist(tmp_path)
+    allow = extract.load_allowlist(tmp_path, extract.Skipped())
     assert allow["mcp"] == {"mcp__mcp-tools-py__run_pytest_check"}
     assert allow["bash_prefixes"] == ["git rebase"]
     assert allow["bash_exact"] == {"tach check"}
@@ -407,7 +408,7 @@ def test_extract_session_events_end_to_end(tmp_path: Path) -> None:
         "\n".join(json.dumps(line) for line in _transcript()), encoding="utf-8"
     )
     allow = {"mcp": set(), "bash_prefixes": ["git rebase"], "bash_exact": set()}
-    events = extract.extract_session_events(transcript, allow)
+    events = extract.extract_session_events(transcript, allow, extract.Skipped())
     assert len(events) == 1
     e = events[0]
     assert e["source"] == "interactive"
@@ -425,7 +426,7 @@ def test_extract_session_events_no_result(tmp_path: Path) -> None:
     transcript = tmp_path / "sess-1.jsonl"
     transcript.write_text(json.dumps(_transcript()[1]), encoding="utf-8")
     allow: dict[str, Any] = {"mcp": set(), "bash_prefixes": [], "bash_exact": set()}
-    events = extract.extract_session_events(transcript, allow)
+    events = extract.extract_session_events(transcript, allow, extract.Skipped())
     assert len(events) == 1
     assert events[0]["outcome"] == "no_result"
     assert events[0]["result_chars"] is None
@@ -519,3 +520,123 @@ def test_write_outputs_result_columns(tmp_path: Path) -> None:
         rows = list(csv.DictReader(f))
     assert (rows[0]["result_chars"], rows[0]["result_format"]) == ("5", "string")
     assert (rows[1]["result_chars"], rows[1]["result_format"]) == ("", "")
+
+
+# ---------------------------------------------------------------------------
+# Unreadable input is reported, never dropped silently
+# ---------------------------------------------------------------------------
+
+
+def _report(skipped: Any, capsys: pytest.CaptureFixture[str]) -> str:
+    skipped.report()
+    return capsys.readouterr().err
+
+
+def test_load_jsonl_reports_bad_lines_and_uses_good_ones(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    transcript = tmp_path / "sess-1.jsonl"
+    transcript.write_bytes(
+        b'{"n": 1}\n{"secret": broken\n[1, 2]\n\xff\xfe\n{"n": "a\xffb"}\n\n{"n": 2}\n'
+    )
+    skipped = extract.Skipped()
+    lines = extract.load_jsonl(transcript, skipped)
+    # The line with a bad byte inside a string is valid after replacement.
+    assert [line["n"] for line in lines] == [1, "a\ufffdb", 2]
+    assert _report(skipped, capsys) == (
+        "Warning: 3 line(s) left out (invalid JSON: 2, not a JSON object: 1) "
+        "in sess-1.jsonl\n"
+    )
+
+
+def test_load_jsonl_keeps_u2028_inside_a_string(tmp_path: Path) -> None:
+    transcript = tmp_path / "sess-1.jsonl"
+    transcript.write_text(
+        json.dumps({"text": "a\u2028b"}, ensure_ascii=False), encoding="utf-8"
+    )
+    skipped = extract.Skipped()
+    assert extract.load_jsonl(transcript, skipped) == [{"text": "a\u2028b"}]
+    assert skipped.count(expected=False) == 0
+
+
+def test_load_jsonl_names_unreadable_transcript(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    transcript = tmp_path / "sess-1.jsonl"
+    transcript.mkdir()  # reading a directory raises an OSError
+    skipped = extract.Skipped()
+    assert extract.load_jsonl(transcript, skipped) == []
+    err = _report(skipped, capsys)
+    assert err.startswith("Warning: 1 file(s) left out (")
+    assert err.endswith("in sess-1.jsonl\n")
+
+
+def _write_settings(project_dir: Path, content: bytes) -> None:
+    claude = project_dir / ".claude"
+    claude.mkdir()
+    (claude / "settings.json").write_bytes(content)
+
+
+@pytest.mark.parametrize(
+    "content, reason",
+    [
+        (b'{"secret": broken', "JSONDecodeError"),
+        (b'["mcp__a__b"]', "not a JSON object"),
+        (b'{"permissions": ["mcp__a__b"]}', "unexpected shape"),
+        (b'{"permissions": {"allow": "mcp__a__b"}}', "unexpected shape"),
+    ],
+)
+def test_load_allowlist_reports_unusable_settings(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    content: bytes,
+    reason: str,
+) -> None:
+    _write_settings(tmp_path, content)
+    (tmp_path / ".claude" / "settings.local.json").write_text(
+        json.dumps({"permissions": {"allow": ["mcp__good__tool"]}}), encoding="utf-8"
+    )
+    skipped = extract.Skipped()
+    allow = extract.load_allowlist(tmp_path, skipped)
+    assert allow["mcp"] == {"mcp__good__tool"}
+    assert _report(skipped, capsys) == (
+        f"Warning: 1 file(s) left out ({reason}: 1) in settings.json\n"
+    )
+
+
+def test_load_allowlist_uses_settings_with_invalid_utf8(tmp_path: Path) -> None:
+    _write_settings(
+        tmp_path, b'{"note": "\xff", "permissions": {"allow": ["mcp__a__b"]}}'
+    )
+    skipped = extract.Skipped()
+    assert extract.load_allowlist(tmp_path, skipped)["mcp"] == {"mcp__a__b"}
+    assert skipped.count(expected=False) == 0
+
+
+@pytest.mark.parametrize(
+    "content", [b'{"permissions": null}', b'{"permissions": {"allow": null}}']
+)
+def test_load_allowlist_null_is_silently_empty(tmp_path: Path, content: bytes) -> None:
+    _write_settings(tmp_path, content)
+    skipped = extract.Skipped()
+    assert extract.load_allowlist(tmp_path, skipped)["mcp"] == set()
+    assert skipped.count(expected=False) == 0
+
+
+def test_collect_interactive_prints_one_summary(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    transcripts = tmp_path / "transcripts"
+    transcripts.mkdir()
+    for name in ("a.jsonl", "b.jsonl"):
+        (transcripts / name).write_text(
+            json.dumps(_transcript()[1]) + "\nbroken\n", encoding="utf-8"
+        )
+    args = argparse.Namespace(
+        project_dir=str(tmp_path), transcripts_dir=str(transcripts)
+    )
+    events = extract.collect_interactive(args)
+    assert len(events) == 2
+    assert capsys.readouterr().err == (
+        "Warning: 2 line(s) left out (invalid JSON: 2) in a.jsonl, b.jsonl\n"
+    )
