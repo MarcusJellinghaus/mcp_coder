@@ -21,3 +21,19 @@ tasks
 
 applied
 applied
+
+## Round 2 — 2027-01-01
+
+**Findings**:
+
+Done checking the plan against the code; writing the findings now.
+
+`pr_info/steps/step_5.md:69` — medium — Needs a human (still open from round 1): the issue asks for recorded `code --status` fixtures, but the plan falls back to hand-written ones with an unverified process-list header. If the header is wrong, closed windows read as "can't tell" and are never cleaned up while all tests pass, so the owner should supply real Mac output before implementation.
+
+**Decisions**:
+
+dismiss
+
+**Changes**:
+
+dismiss
