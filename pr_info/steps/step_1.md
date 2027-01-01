@@ -65,8 +65,8 @@ Replace the dense `/epic_run` paragraph with a short `## Hub and /epic_run` sect
   `--issues <N,N,...>`, order, native blockers, merging (`gh-tool merge-pr`, `[epic_run] merge`,
   asks by default) and its other stops (merges, refused merges, failures). Link to the cheat sheet.
 
-Move the section below the whole review explanation and above the "Full state machine" line, so it
-doesn't split existing text. Leave the diagram, the process table and the heading anchors as they
+Put the section below the "Full state machine" line and directly above `## Processes`: that line
+belongs to the diagram and review explanation, and no existing text is split. Leave the diagram, the process table and the heading anchors as they
 are. Keep the existing "Interactive LLM sessions" paragraph.
 
 ### 3. `claude_cheat_sheet.md`
