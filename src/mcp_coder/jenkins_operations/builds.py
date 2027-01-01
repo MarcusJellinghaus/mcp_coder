@@ -33,7 +33,8 @@ BUILDS_CAP = 100  # Jenkins returns at most the newest 100 builds per job via `b
 
 EXECUTORS_QUERY = (
     "?tree=busyExecutors,totalExecutors,"
-    "computer[displayName,offline,temporarilyOffline,offlineCauseReason]"
+    "computer[displayName,offline,temporarilyOffline,offlineCauseReason,"
+    "offlineCause[description]]"
 )
 # Jenkins adds ``_class`` to every object; the built-in node's ends with this.
 _BUILT_IN_NODE_CLASS_SUFFIX = "$MasterComputer"
@@ -137,7 +138,9 @@ def parse_offline_nodes(computer: dict[str, Any]) -> tuple[OfflineNode, ...]:
 
     Returns:
         Offline nodes in Jenkins order; the built-in node is skipped even
-        when offline, missing fields default to "" / False
+        when offline, missing fields default to "" / False. The reason is
+        ``offlineCauseReason``, else ``offlineCause.description``: Jenkins
+        can leave the first empty while the second says why
     """
     nodes: list[OfflineNode] = []
     for node in computer.get("computer") or []:
@@ -145,11 +148,13 @@ def parse_offline_nodes(computer: dict[str, Any]) -> tuple[OfflineNode, ...]:
             continue
         if str(node.get("_class", "")).endswith(_BUILT_IN_NODE_CLASS_SUFFIX):
             continue
+        cause = node.get("offlineCause") or {}
+        reason = node.get("offlineCauseReason") or cause.get("description")
         nodes.append(
             OfflineNode(
                 name=str(node.get("displayName") or ""),
                 temporarily=bool(node.get("temporarilyOffline")),
-                reason=str(node.get("offlineCauseReason") or ""),
+                reason=str(reason or ""),
             )
         )
     return tuple(nodes)
