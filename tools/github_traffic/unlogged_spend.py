@@ -25,6 +25,12 @@ from datetime import datetime, timedelta
 from itertools import pairwise
 from pathlib import Path
 
+sys.path.append(str(Path(__file__).resolve().parents[1]))
+from _log_input import (  # type: ignore[import-not-found]  # noqa: E402
+    Skipped,
+    read_text,
+)
+
 DEFAULT_DIR = Path.home() / ".mcp_coder" / "logs" / "github_traffic"
 # GitHub's reset value drifts by a second or so between responses of one window.
 RESET_TOLERANCE_S = 5
@@ -58,22 +64,42 @@ class Window:
     tokens: Counter[str] = field(default_factory=Counter)
 
 
-def parse_line(raw: str) -> Request | None:
+def parse_line(raw: str, path: Path, skipped: Skipped) -> Request | None:
     """Parse one traffic-log line.
+
+    Only the first 12 fields are read: the log format grows by appending fields.
 
     Args:
         raw: Line of a ``github_requests_<date>.log`` file.
+        path: That file.
+        skipped: Records why a line that is not blank gives no request.
 
     Returns:
-        The request, or ``None`` for lines without rate-limit headers and for
-        the old 8-field format, which has no ``used`` counter.
+        The request, or ``None`` for a blank or left-out line.
     """
-    parts = raw.rstrip("\n").split(" | ")
-    if len(parts) != 12 or not (parts[8].isdigit() and parts[9].isdigit()):
+    if not raw.strip():
         return None
+    parts = raw.rstrip("\r\n").split(" | ")
     try:
         ts = datetime.fromisoformat(parts[0])
     except ValueError:
+        ts = None
+    if ts is None or ts.tzinfo is None:
+        skipped.add("unreadable timestamp", path)
+        return None
+    if len(parts) == 8:
+        # The old format has no ``used`` counter.
+        skipped.add("old 8-field format", path, expected=True)
+        return None
+    if len(parts) < 12:
+        skipped.add("wrong number of fields", path)
+        return None
+    # isdecimal, not isdigit: int() rejects digits such as superscripts.
+    if not all(value == "-" or value.isdecimal() for value in parts[8:10]):
+        skipped.add("unreadable used or reset", path)
+        return None
+    if "-" in parts[8:10]:
+        skipped.add("no rate-limit headers", path, expected=True)
         return None
     return Request(
         ts=ts,
@@ -195,12 +221,12 @@ def print_rhythm(requests: list[Request]) -> None:
         )
 
 
-def read_requests(folder: Path, days: int) -> list[Request]:
+def read_requests(folder: Path, days: int, skipped: Skipped) -> list[Request]:
     """Read the last ``days`` daily files; empty when there are none."""
     requests = []
     for path in sorted(folder.glob("github_requests_*.log"))[-days:]:
-        with path.open(encoding="utf-8", errors="replace") as fh:
-            requests += [r for raw in fh if (r := parse_line(raw)) is not None]
+        lines = (read_text(path, skipped) or "").split("\n")
+        requests += [r for raw in lines if (r := parse_line(raw, path, skipped))]
     return requests
 
 
@@ -223,10 +249,27 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--hours", type=float, help="only the last N hours")
     args = parser.parse_args(argv)
 
-    requests = read_requests(args.dir, args.days)
+    skipped = Skipped()
+    requests = read_requests(args.dir, args.days, skipped)
     if not requests:
-        print(f"No traffic-log lines in {args.dir}", file=sys.stderr)
+        known = skipped.count(expected=True)
+        if skipped.count(expected=False, kind="line"):
+            print(f"Lines found but not readable in {args.dir}", file=sys.stderr)
+            skipped.report()
+        elif known:
+            print(
+                f"{known} lines found, none usable "
+                f"({skipped.reasons(expected=True)}) in {args.dir}",
+                file=sys.stderr,
+            )
+            # An unreadable file is not part of the message above.
+            if skipped.count(expected=False):
+                skipped.report()
+        else:
+            print(f"No traffic-log lines in {args.dir}", file=sys.stderr)
+            skipped.report()
         return 1
+    skipped.report()
     requests = [r for r in requests if r.resource == args.resource]
     if args.hours is not None:
         cutoff = datetime.now().astimezone() - timedelta(hours=args.hours)

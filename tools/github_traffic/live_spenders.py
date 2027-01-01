@@ -11,7 +11,8 @@ that started them.
 
 Also lists running mcp-coder and MCP server processes with their start time: a
 process reads ``traffic_log`` from ``config.toml`` once, so one started before
-the log was switched on never appears in the traffic log.
+the log was switched on never appears in the traffic log. Only after a config
+that could not be read does it try again (mcp-workspace#542).
 
 Needs an authenticated ``gh``. Each budget read costs one request.
 
@@ -35,6 +36,7 @@ from unlogged_spend import (  # type: ignore[import-not-found]
     DEFAULT_DIR,
     RESET_TOLERANCE_S,
     Request,
+    Skipped,
     read_requests,
 )
 
@@ -192,6 +194,8 @@ def watch(
     total_logged = 0
     last_io: dict[int, int | None] = {}
     budget = read_budget()
+    # Every step reads the whole log again, so only the last read is reported.
+    last: Skipped | None = None
     start = time.monotonic()
     while time.monotonic() - start < seconds:
         step_end = time.monotonic() + every
@@ -206,7 +210,9 @@ def watch(
         spent = spent_between(budget, now) if budget and now else None
         logged = 0
         if budget and now and spent is not None:
-            logged = logged_between(read_requests(DEFAULT_DIR, 1), budget, now)
+            last = Skipped()
+            requests = read_requests(DEFAULT_DIR, 1, last)
+            logged = logged_between(requests, budget, now)
         total += spent or 0
         total_logged += logged
         moved = []
@@ -226,6 +232,13 @@ def watch(
         f"  total {total} in {elapsed:.0f} s = {total / elapsed * 60:.0f}/min, "
         f"logged {total_logged}, unlogged {total - total_logged}"
     )
+    if last is None:
+        print(
+            "Traffic log not read: no two budget reads of one window",
+            file=sys.stderr,
+        )
+    else:
+        last.report()
     return seen, samples
 
 

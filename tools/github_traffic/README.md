@@ -36,11 +36,24 @@ Unlogged spend, from the last section of `unlogged_spend.py` and the output of
 | Traffic log | `~/.mcp_coder/logs/github_traffic/` | one line per request, with the account-wide `used` counter |
 | Hub log | `~/.mcp_coder/logs/hub.log` | hub starts, exhausted budgets, failed calls |
 
+## Line rules
+
+`unlogged_spend.py` and `live_spenders.py` read the first 12 fields of a traffic
+log line. Later format additions are appended at the end of the line and are
+ignored. Lines they leave out are counted on stderr, once per run:
+
+- `Warning:` → unknown format: wrong number of fields, unreadable timestamp, or
+  a `used` or `reset` that is neither a number nor `-`
+- `Note:` → expected: old 8-field format, or no rate-limit headers (`-`)
+
+`live_spenders.py` reports what its last read of the log left out.
+
 ## Limits
 
 - The traffic log needs `[github] traffic_log = true` in the `config.toml` of
   **each account and machine**, Jenkins agents included. A process reads the
-  setting once: restart the hub and MCP servers after switching it on.
+  setting once, but after a config that could not be read it tries again
+  (mcp-workspace#542): restart the hub and MCP servers after switching it on.
 - `gh`, IDE extensions and GitHub Desktop never write to the traffic log.
 - `live_spenders.py` samples connections twice a second and can miss shorter
   ones.

@@ -174,7 +174,7 @@ GitHub authentication, comment-trust and traffic-log settings.
 
 `trusted_commenters`, `traffic_log` and `traffic_log_dir` have no environment-variable override; they are read from the config file only.
 
-The traffic-log keys are read by mcp-workspace, not by mcp-coder, once per process. For the line format see [mcp-workspace GitHub traffic log](https://github.com/MarcusJellinghaus/mcp-workspace#github-traffic-log).
+The traffic-log keys are read by mcp-workspace, not by mcp-coder. A process reads them once, but after a config that could not be read it tries again ([mcp-workspace#542](https://github.com/MarcusJellinghaus/mcp-workspace/issues/542)). For the line format see [mcp-workspace GitHub traffic log](https://github.com/MarcusJellinghaus/mcp-workspace#github-traffic-log).
 
 **Example:**
 

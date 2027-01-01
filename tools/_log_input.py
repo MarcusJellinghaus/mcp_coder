@@ -44,9 +44,13 @@ class Skipped:
         self._counts[(expected, kind, reason)] += 1
         self._paths.setdefault((expected, kind), {})[path] = None
 
-    def count(self, *, expected: bool) -> int:
-        """Return the number of items left out."""
-        return sum(n for key, n in self._counts.items() if key[0] == expected)
+    def count(self, *, expected: bool, kind: str | None = None) -> int:
+        """Return the number of items left out, of one kind or of all."""
+        return sum(
+            n
+            for key, n in self._counts.items()
+            if key[0] == expected and kind in (None, key[1])
+        )
 
     def reasons(self, *, expected: bool) -> str:
         """Return the reasons with their counts, e.g. ``"invalid JSON: 2"``."""
