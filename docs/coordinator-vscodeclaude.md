@@ -1,18 +1,22 @@
 # VSCodeClaude
 
-The `vscodeclaude launch` command automates multi-issue workspace management by launching VS Code sessions for GitHub issues that need human review.
+VSCodeClaude opens one VS Code session per GitHub issue that needs human review. The [hub](#the-hub) runs these sessions.
 
-## Quick Start
+## The hub
 
 ```bash
-mcp-coder vscodeclaude launch
+mcp-coder hub
 ```
 
-This will:
+**Launch interactive is off by default and has to be switched on**, with the toolbar switch. Each repo also has its own **Launch interactive** toggle in Settings → Repos… (on by default).
 
-1. Scan configured repositories for issues requiring human action that are assigned to you (see [Issue Selection](#issue-selection))
-2. Clone/update repositories into workspace folders
-3. Launch VS Code with automated Claude Code sessions
+While it is on, for the enabled repos the hub:
+
+1. Finds issues requiring human action that are assigned to you (see [Issue Selection](#issue-selection))
+2. Clones/updates the repositories into workspace folders
+3. Launches VS Code with automated Claude Code sessions
+
+See [Interactive sessions](#interactive-sessions) for what it does with existing sessions.
 
 ## Prerequisites
 
@@ -53,67 +57,32 @@ Sessions run Claude with `--strict-mcp-config`, so user-scope MCP servers (e.g. 
 
 Each repository needs a `.mcp.json` (Windows) or the platform MCP file (`.mcp.macos.json`, `.mcp.linux.json`) for Claude Code integration ([which file](repository-setup/claude-code.md#platform-specific-configuration)). See [repository-setup/README.md](repository-setup/README.md) for details.
 
-## Usage
+## Interactive sessions
 
-### Basic Usage
+- **When it acts**: cleanup → restart → launch, whenever sessions or launchable issues change, plus a periodic full pass.
+- **Selection**: see [Issue Selection](#issue-selection). At most `max_sessions` sessions (`[vscodeclaude]`, default 3) are launched.
+- **Folders**: one per issue under `workspace_base` (see [Session Lifecycle](#session-lifecycle)).
+- **Cleanup**: automatic. A session that is no longer needed is deleted with its folder once it has been closed for 5 minutes; a folder with local work is kept (see [Session States](#session-states)).
+- **Rate limits**: GitHub work pauses until the limit resets (see [GitHub rate limits and caches](#github-rate-limits-and-caches)).
+- Sessions of repos no longer in `config.toml` are not handled: delete the folder by hand.
 
-```bash
-# Process all configured repositories
-mcp-coder vscodeclaude launch
+Row actions (right-click):
 
-# Process a specific repository only
-mcp-coder vscodeclaude launch --repo mcp_coder
+- **Open session**: starts the issue's session (asks first when all slots are taken), or reopens a closed one after a confirmation. On an open issue that gets no session automatically it starts an intervention session (automation disabled), after a confirmation. It is not offered on a `bot_busy` row without a session: change the status label first.
+- **Show session**: brings the open window to front. Double-clicking the **Session** column shows or reopens.
+- **Force-delete session folder**: deletes a closed session's folder, also one with local work (the confirmation names what is lost).
 
-# Check session status
-mcp-coder vscodeclaude status
+Why a session is treated as it is: hover **Next Action** for the detection signals and decision per session. The history is in `~/.mcp_coder/coordinator_cache/vscodeclaude_audit.json`.
 
-# Explain each session's detection signals and decision (read-only)
-mcp-coder vscodeclaude status --explain
+`mcp-coder hub --no-launch` makes the hub view-only for that run: no launch, no cleanup, no Open session / Force-delete actions. The saved settings are unchanged.
 
-# Clean up stale sessions
-mcp-coder vscodeclaude launch --cleanup
-
-# Enable debug logging
-mcp-coder --log-level debug vscodeclaude launch
-```
-
-### Options
-
-| Option | Description |
-|--------|-------------|
-| `--repo NAME` | Filter to specific repository only |
-| `--max-sessions N` | Override max concurrent sessions (default: from config or 3) |
-| `--cleanup` | Delete stale clean folders (without this, only lists them) |
-| `--intervene` | Force open a bot_busy issue for debugging |
-| `--issue NUMBER` | Issue number for intervention mode (requires `--intervene`) |
-
-### Subcommands
-
-| Subcommand | Description |
-|------------|-------------|
-| `status` | Show current session status table |
-
-#### `status` Options
-
-| Option | Description |
-|--------|-------------|
-| `--repo NAME` | Filter to specific repository only |
-| `--explain` | Dump the full detection signals and decision per session (read-only; no writes) |
-
-### Running from the hub
-
-`mcp-coder hub` with **Launch interactive** on (toolbar, and per repo in Settings → Repos…) runs the same cleanup → restart → launch rules as `mcp-coder vscodeclaude launch --cleanup` whenever sessions or launchable issues change, plus a periodic full pass, for the enabled repos only. It replaces the `.bat` loop.
-
-- Run only one of the two. The sessions file has no lock across processes; the hub shows a duplicate session for one issue in dark red.
-- `mcp-coder hub --no-launch` makes the hub view-only for that run: no launch, no cleanup, no Open session / Force-delete actions. `hub.json` is unchanged.
-- Sessions of repos no longer in `config.toml` only get REMOVE_MISSING (folder gone); their other sessions stay.
-- Each action writes one `mcp_coder.hub.launch` line to `hub.log` (`<repo>[#<n>] <kind>[: reason]`). Repeated skips are logged only when they change.
+Each launch, restart or cleanup action writes one `mcp_coder.hub.launch` line to `hub.log` and `hub-launch.log` (`<repo>[#<n>] <kind>[: reason]`). Repeated skips are logged only when they change. For debug logging: `mcp-coder --log-level debug hub`.
 
 ## How It Works
 
 ### Issue Selection
 
-The coordinator looks for issues with these status labels (in priority order):
+The hub looks for issues with these status labels (in priority order):
 
 1. `status-07:code-review` - Code review needed
 2. `status-04:plan-review` - Plan review needed  
@@ -128,7 +97,7 @@ An issue whose body is untrusted opens a review-only session: a fixed prompt, an
 
 ### PR-health checks for `status-10:pr-created`
 
-`status-10:pr-created` issues never get a session. `mcp-coder coordinator` on Jenkins checks each one's PR (live GitHub data, no local checkout needed), per repo, only while that repo's executor job has [capacity](repository-setup/jenkins.md#executor-capacity-gate). A busy job → no GitHub call for that repo; detection resumes on the next run with capacity. `vscodeclaude launch` does not run these checks.
+`status-10:pr-created` issues never get a session. `mcp-coder coordinator` on Jenkins checks each one's PR (live GitHub data, no local checkout needed), per repo, only while that repo's executor job has [capacity](repository-setup/jenkins.md#executor-capacity-gate). A busy job → no GitHub call for that repo; detection resumes on the next run with capacity. Launch interactive does not run these checks.
 
 Selected: open issues with `status-10:pr-created`, any assignee, no `ignore_labels` label and no open native blocker. The checks run in a fixed order and at most one acts per run — the rest are re-checked next run:
 
@@ -174,32 +143,32 @@ dispatch lock held by <owner> (pid N, since T), cycle skipped (lock file: <path>
 
 1. **Workspace Setup**: Creates folder like `mcp-coder_123` in workspace base
 2. **Git Clone/Pull**: Clones repository or pulls latest changes
-3. **Project Setup**: At launch the session runs `mcp-coder setup --project-dir <folder> --refresh` with the coordinator's `mcp-coder`, i.e. the steps in the repo's `[tool.mcp-coder.setup]` (Python repos without the table: `uv sync` with the project's extras). The session env is built afterwards: `MCP_CODER_VENV_DIR` names the coordinator's tool env; `VIRTUAL_ENV` is set only when `<folder>/.venv` has an interpreter
+3. **Project Setup**: At launch the session runs `mcp-coder setup --project-dir <folder> --refresh` with the hub's `mcp-coder`, i.e. the steps in the repo's `[tool.mcp-coder.setup]` (Python repos without the table: `uv sync` with the project's extras). The session env is built afterwards: `MCP_CODER_VENV_DIR` names the hub's tool env; `VIRTUAL_ENV` is set only when `<folder>/.venv` has an interpreter
 4. **VS Code Launch**: Opens workspace with auto-run task
 5. **Claude Session**: Starts appropriate Claude Code command based on issue status
 
 ### Session States
 
-Sessions can be in different states, shown in the `status` command:
+The hub's **Session** column shows `▶ open`, `closed`, `dirty`, `folder gone`, `N sessions`, `deleting` or `?`; its tooltip has the folder, Git and VS Code state and a `Decision:` line. **Next Action** says what to do or what happens next. The tables below name each decision with a short indicator:
 
-| State | VSCode | Folder | Description | Next Action |
-|-------|--------|--------|-------------|-------------|
+| State | VSCode | Folder | Description | Indicator |
+|-------|--------|--------|-------------|-----------|
 | Active | Running | Exists | Working normally | `(active)` |
 | Closed | Closed | Exists, Clean | VSCode closed, can restart | `-> Restart` |
-| Stale | Closed | Exists, Clean | Issue status changed | `-> Delete (with --cleanup)` |
+| Stale | Closed | Exists, Clean | Issue status changed | `-> Delete` |
 | Blocked (dependency) | Closed | Exists | Open native "blocked by" issue; restarts once the blocker closes | Blocked (dependency) |
 | Dirty | Closed | Has local work | Uncommitted changes, unpushed commits or a stash | `!! dirty` - commit/push or discard |
 | Orphaned | Closed | Missing | Folder deleted externally | `-> Remove` |
 
-**Automatic behavior:**
-- **Closed sessions** are automatically restarted when you run the main command
-- **Orphaned sessions** are automatically removed when you run the main command, with or without `--cleanup`, including the leftover `.code-workspace` file
-- **Stale sessions** require `--cleanup` flag to delete
-- **Natively blocked sessions** (open "blocked by" issue) are neither restarted nor deleted by `--cleanup`; a label-blocked, stale, closed or unassigned session is still deleted
-- **Dirty sessions** require manual intervention. A folder is Dirty when it has uncommitted changes, unpushed commits (ahead of upstream, or a never-pushed branch with commits on no remote branch) or a stash; a gone upstream (e.g. the branch was deleted after a squash-merge) counts as pushed, and ignored files are not checked. A dirty folder is never deleted automatically (also not by `--cleanup`) and never restarted automatically. Only the checked-out branch is checked
-- **Restart and delete wait 5 minutes**: a closed or stale session is restarted or deleted once it has been inactive for 5 minutes (`inactive_since`), however often `launch` runs; until then it shows `!! inactive less than 5 min, waiting before acting` and cleanup prints a `Skipping` line. The hub and the CLI apply the same rule. Reopening a closed session from the hub does not wait
+**Automatic behavior** (while Launch interactive is on for the repo):
+- **Closed sessions** are automatically restarted
+- **Orphaned sessions** are automatically removed, including the leftover `.code-workspace` file
+- **Stale sessions** with a clean folder are automatically deleted
+- **Natively blocked sessions** (open "blocked by" issue) are neither restarted nor deleted; a label-blocked, stale, closed or unassigned session is still deleted
+- **Dirty sessions** require manual intervention. A folder is Dirty when it has uncommitted changes, unpushed commits (ahead of upstream, or a never-pushed branch with commits on no remote branch) or a stash; a gone upstream (e.g. the branch was deleted after a squash-merge) counts as pushed, and ignored files are not checked. A dirty folder is never deleted or restarted automatically. Only the checked-out branch is checked
+- **Restart and delete wait 5 minutes**: a closed or stale session is restarted or deleted once it has been inactive for 5 minutes (`inactive_since`), however often the cycle runs. Reopening a closed session with Open session does not wait
 - **Window closed, folder still referenced (Windows)**: VSCode's shared main process keeps the command line it was started with, so a session whose window is closed can still be referenced by it. Such a session shows `Closed (no_window)`. It is never deleted, only restarted if eligible. To clear it, close all VSCode windows
-- **Zombie sessions**: a live session whose folder is missing shows `Running (zombie: <rule>)`. With `title` it means the window is still open; close it
+- **Zombie sessions**: a live session whose folder is missing shows `Running (zombie: <rule>)` on the VS Code line, and Next Action asks you to close the stray window. With `title` it means the window is still open
 
 ### Session decision rules
 
@@ -216,7 +185,7 @@ Restart behavior:
 - Every restart runs 'git fetch origin' to sync with remote
 - status-01 restarts: Stay on current branch, fetch only
 - status-04/07 restarts: Verify linked branch, checkout if different, pull
-- Status changes (01→04): in the normal cycle a changed status makes the session stale. A clean folder is deleted (only listed without `--cleanup`), a dirty one is kept. "Open session" in the hub does switch to the linked branch
+- Status changes (01→04): in the normal cycle a changed status makes the session stale. A clean folder is deleted, a dirty one is kept. "Open session" does switch to the linked branch
 
 Intervention sessions:
 - Follow same branch rules as normal sessions
@@ -240,7 +209,7 @@ Restart runs only for sessions the assessment decided to restart. Unknown issue 
 
 ##### Restart skip reasons
 
-A skipped restart names one reason. It appears in the log, in the hub (after a requested run) and in the "Open session" message, not in the status table. The branch reasons carry the `branch check:` prefix there, e.g. `branch check: No branch`.
+A skipped restart names one reason. It appears in the log, in the Next Action tooltip (`skipped: <reason>`) and in the "Open session" message. The branch reasons carry the `branch check:` prefix there, e.g. `branch check: No branch`.
 
 - `No branch`: the status needs a linked branch (`requires_branch` in `labels.json`), and no linked branch was found or the lookup failed
 - `Multi-branch`: the lookup is ambiguous. Three causes: several linked branches, several open PRs, or several branch names matching the issue number. Removing a link helps only for the first
@@ -257,13 +226,15 @@ Log levels: `repo … not in config` is INFO; launch errors and `window opened, 
 
 #### Status indicators
 
+The names the tables below use for each decision:
+
 - (active): VSCode is running
 - !! dirty: Folder has local work (see [Session States](#session-states)); never restarted or deleted automatically
 - !! issue facts unknown: The issue state could not be read; the session is neither restarted nor deleted
 - !! no status label: The issue has no `status-*` label
 - -> Needs branch: Eligible issue at status-04/07 needs linked branch
 - Blocked (dependency): Open native blocker; kept, not restarted
-- -> Delete (with --cleanup): Session is stale or label-blocked (ignore label)
+- -> Delete: Session is stale or label-blocked (ignore label)
 - -> Restart: Normal restart needed
 - -> Create and start: New session can be created
 
@@ -290,7 +261,7 @@ Log levels: `repo … not in config` is INFO; launch errors and `window opened, 
 | 01 | Any | Running | Any | No | - | No action | (active) |
 | 01 | Any | Closed | Clean | No | Success | Restart, stay on branch | -> Restart |
 | 01 | Any | Closed | Dirty | No | - | Skip (assessment) | !! dirty |
-| 01 | Any | Closed | Clean | Yes | - | Delete (with --cleanup) | -> Delete (with --cleanup) |
+| 01 | Any | Closed | Clean | Yes | - | Delete | -> Delete |
 | 01 | Any | Closed | Clean | No | Failed | Skip | Skip: Git error |
 | 04 | No linked | Closed | Clean | No | Success | Skip | Skip: No branch |
 | 04 | Multiple | Closed | Clean | No | Success | Skip | Skip: Multi-branch |
@@ -298,19 +269,19 @@ Log levels: `repo … not in config` is INFO; launch errors and `window opened, 
 | 04 | Has linked | Closed | Dirty | No | - | Skip (assessment) | !! dirty |
 | 04 | Has linked | Closed | Clean | No | Failed | Skip | Skip: Git error |
 | 04 | Has linked | Closed | Clean | No | Success | Checkout + pull + restart | -> Restart |
-| 04 | Has linked | Closed | Clean | Yes | - | Delete (with --cleanup) | -> Delete (with --cleanup) |
+| 04 | Has linked | Closed | Clean | Yes | - | Delete | -> Delete |
 | 07 | No linked | Closed | Clean | No | Success | Skip | Skip: No branch |
 | 07 | Multiple | Closed | Clean | No | Success | Skip | Skip: Multi-branch |
 | 07 | Has linked | Running | Any | No | - | No action | (active) |
 | 07 | Has linked | Closed | Dirty | No | - | Skip (assessment) | !! dirty |
 | 07 | Has linked | Closed | Clean | No | Failed | Skip | Skip: Git error |
 | 07 | Has linked | Closed | Clean | No | Success | Checkout + pull + restart | -> Restart |
-| 07 | Has linked | Closed | Clean | Yes | - | Delete (with --cleanup) | -> Delete (with --cleanup) |
+| 07 | Has linked | Closed | Clean | Yes | - | Delete | -> Delete |
 | Any | Any | Closed | Clean | Native | - | Hold | Blocked (dependency) |
 
 Blocked = Yes means an ignore label; Native means an open native "blocked by"
 issue and no other reason to delete the session. `Skip: <reason>` is a
-[restart skip reason](#restart-skip-reasons), not a status table indicator.
+[restart skip reason](#restart-skip-reasons), not a status indicator.
 
 ##### Status display (no existing session)
 
@@ -339,8 +310,8 @@ Restart -> restart skip reasons
 ```
 
 1. VSCode running → (active)
-2. Ignore label or stale (status changed to ineligible) → -> Delete (with
-   --cleanup) for a clean folder; a dirty folder is skipped (`!! dirty`)
+2. Ignore label or stale (status changed to ineligible) → -> Delete for a
+   clean folder; a dirty folder is skipped (`!! dirty`)
 3. Open native blocker → Blocked (dependency); replaces only a Restart that
    already passed the guard. A stale, closed or unassigned session is still
    deleted, and the time guard's skip ("inactive less than 5 min, waiting
@@ -369,7 +340,7 @@ User approves plan, status changes to 05:bot-pickup
 VSCode: Running
 Action: No restart (bot status ineligible), marked stale for cleanup
 Display: "(active)" while VSCode runs; once the window is closed and the
-         5-minute wait is over: "-> Delete (with --cleanup)"
+         5-minute wait is over: "-> Delete"
 ```
 
 ##### Scenario 3: Restart After VSCode Closed
@@ -408,7 +379,7 @@ Status: 07:code-review
 Branch: None linked (forgot to link in GitHub)
 VSCode: Closed
 Action: Skip restart
-Reason: No branch (in the log, hub, Open session message); status-07 requires a linked branch
+Reason: No branch (in the log, tooltip, Open session message); status-07 requires a linked branch
 ```
 
 ##### Scenario 6: Ambiguous Branch
@@ -419,7 +390,7 @@ Branch: Ambiguous lookup: several linked branches, several open PRs, or
         several branch names matching the issue number
 VSCode: Closed
 Action: Skip restart
-Reason: Multi-branch (in the log, hub, Open session message)
+Reason: Multi-branch (in the log, tooltip, Open session message)
 Fix: Unlinking all but one branch in GitHub helps only when several
      branches are linked
 ```
@@ -445,7 +416,7 @@ VSCode: Closed
 Folder: Clean
 git fetch origin: FAILS (network down)
 Action: Skip restart
-Reason: Git error (in the log, hub, Open session message); can't proceed without fetch
+Reason: Git error (in the log, tooltip, Open session message); can't proceed without fetch
 ```
 
 #### State transitions
@@ -493,12 +464,11 @@ Sessions are tracked in:
 
 ### GitHub rate limits and caches
 
-`coordinator`, `vscodeclaude launch` and `vscodeclaude status` share one GitHub API budget when they use the same token; the Jenkins coordinator may use a different one (e.g. a machine user). On the first rate-limit error they stop all remaining GitHub work, log one line with the reset time (`reset time unknown` for GraphQL and retry errors) and exit 0.
+`coordinator` and the hub share one GitHub API budget when they use the same token; the Jenkins coordinator may use a different one (e.g. a machine user). On the first rate-limit error they stop all remaining GitHub work and log one line with the reset time (`reset time unknown` for GraphQL and retry errors). `coordinator` then exits 0; the hub pauses until the reset (5 min when unknown).
 
 - **Coordinator partial dispatch** is the exception: if the Jenkins job was started but the label update failed for any reason (rate limit included), an ERROR names the issue and the command exits non-zero. Later runs skip the issue while that build runs.
-- **`vscodeclaude launch`**: cleanup and session bookkeeping still run, so orphaned sessions are still removed; restart and new launches are skipped until the next run.
-- **`vscodeclaude status`** (also with `--explain`) prints only the rate-limit line, no table.
-- A session whose issue state cannot be fetched is skipped (neither restarted nor deleted); one whose folder is gone is still removed.
+- **Hub full pass**: when it hits the limit, cleanup and session bookkeeping still run, so orphaned sessions are still removed; restart and new launches wait.
+- A session whose issue state is unknown is skipped (neither restarted nor deleted); one whose folder is gone is still removed.
 - [Issue body trust](repository-setup/github.md#issue-body-trust) lookups are never cached: one lookup per gated issue per run.
 
 #### `coordinator --all` slowdown
@@ -522,7 +492,7 @@ Cache files live next to `.issues.json` (same directory, same repo prefix), per 
 | File | Contents | Used by |
 |------|----------|---------|
 | `<repo>.prs.json` | Open PRs and PR-health results | coordinator only (on its host) |
-| `<repo>.branches.json` | Issue → branch lookups | coordinator and vscodeclaude |
+| `<repo>.branches.json` | Issue → branch lookups | coordinator and hub sessions |
 
 Workflows that update the final label (`--update-labels`, and always for `fix-conflict`) retry a failed update once after ~30 s, then exit non-zero.
 
@@ -530,28 +500,24 @@ To log every GitHub request, enable `traffic_log` in the [`[github]` config sect
 
 ## Troubleshooting
 
-### Sessions showing "-> Remove"
+### Sessions showing "folder gone"
 
-This means the session folder was deleted but the session is still tracked. Run the main command to clean up:
+The session folder was deleted but the session is still tracked. Switch **Launch interactive** on (toolbar and the repo): the hub removes the session.
 
-```bash
-mcp-coder vscodeclaude launch
-```
-
-### Sessions showing "!! dirty"
+### Sessions showing "dirty"
 
 The folder is Dirty: uncommitted changes, unpushed commits or a stash (see [Session States](#session-states)). Either:
 1. Open the folder, commit and push your changes
 2. Or discard them: `git checkout .` for uncommitted changes, `git stash drop` for a stash, `git reset --hard @{u}` for unpushed commits on a branch with an upstream
 
-Then run `mcp-coder vscodeclaude launch --cleanup` to remove the session.
+With Launch interactive on, the hub then restarts the session or, if it is no longer needed, removes it. To drop the local work instead, right-click → **Force-delete session folder**.
 
 ### "Access is denied" errors on Windows
 
-Git pack files may be read-only. The coordinator automatically handles this, but if issues persist:
+Git pack files may be read-only. This is handled automatically; a folder that cannot be deleted is queued in `.to_be_deleted` and retried. If issues persist:
 
 - Close any applications that may have the repository open
-- Delete the problematic folder manually and retry
+- Delete the problematic folder manually
 
 ### VS Code not launching
 
