@@ -14,6 +14,7 @@ from mcp_coder.config.label_config import load_label_catalogue, status_labels
 from mcp_coder.config.workflow_mapping import (
     ISSUE_ANALYSIS_DISPATCH_LABELS,
     WORKFLOW_MAPPING,
+    first_workflow_label,
 )
 
 from ...jenkins_operations.client import JenkinsClient
@@ -39,7 +40,6 @@ from .core import (
     DispatchResult,
     _drop_running_issues,
     _filter_eligible_issues,
-    _workflow_label,
     dispatch_workflow,
     get_eligible_issues,
     stage_index,
@@ -658,7 +658,7 @@ def _run_cycle(
             if repo.job_url in blocked:
                 continue
 
-            current_label = _workflow_label(issue)
+            current_label = first_workflow_label(issue["labels"])
             if current_label is None:
                 logger.error(
                     f"Issue #{issue['number']} has no workflow label, skipping"

@@ -7,6 +7,7 @@ This module defines the workflow state machine configuration:
   labels and workflow steps, derived from WORKFLOW_MAPPING
 - ISSUE_ANALYSIS_STEPS, ISSUE_ANALYSIS_DISPATCH_LABELS: the issue-analysis
   steps and their dispatch labels
+- first_workflow_label: the first label of a list that has a workflow
 
 The workflow mapping connects GitHub issue status labels to:
 - The workflow type to execute (create-plan, implement, create-pr,
@@ -20,6 +21,7 @@ Label names must match those defined in config/labels.json.
 Uses GitHub API label names directly (not internal_ids) for simpler code.
 """
 
+from collections.abc import Iterable
 from typing import TypedDict
 
 
@@ -45,6 +47,7 @@ __all__ = [
     "BUSY_OF_STEP",
     "ISSUE_ANALYSIS_STEPS",
     "ISSUE_ANALYSIS_DISPATCH_LABELS",
+    "first_workflow_label",
 ]
 
 # Workflow configuration mapping
@@ -123,3 +126,8 @@ ISSUE_ANALYSIS_DISPATCH_LABELS: frozenset[str] = frozenset(
     DISPATCH_OF_STEP[step] for step in ISSUE_ANALYSIS_STEPS
 )
 """Dispatch labels of the issue-analysis steps."""
+
+
+def first_workflow_label(labels: Iterable[str]) -> str | None:
+    """Return the first label that is a key of WORKFLOW_MAPPING, or None."""
+    return next((label for label in labels if label in WORKFLOW_MAPPING), None)

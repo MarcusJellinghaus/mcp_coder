@@ -9,7 +9,7 @@ This module contains:
 import logging
 from enum import Enum
 
-from mcp_coder.config.workflow_mapping import WORKFLOW_MAPPING
+from mcp_coder.config.workflow_mapping import WORKFLOW_MAPPING, first_workflow_label
 
 from ...config.label_config import LabelCatalogue, load_label_catalogue
 from ...jenkins_operations.client import JenkinsClient
@@ -112,14 +112,6 @@ def get_eligible_issues(
     return eligible_issues
 
 
-def _workflow_label(issue: IssueData) -> str | None:
-    """Return the issue's first label that is a key of WORKFLOW_MAPPING, or None."""
-    for label in issue["labels"]:
-        if label in WORKFLOW_MAPPING:
-            return label
-    return None
-
-
 def _drop_running_issues(
     repo_name: str, issues: list[IssueData], builds: list[BuildInfo]
 ) -> list[IssueData]:
@@ -140,7 +132,7 @@ def _drop_running_issues(
     running = {parse_build(build): build.url for build in builds}
     result: list[IssueData] = []
     for issue in issues:
-        label = _workflow_label(issue)
+        label = first_workflow_label(issue["labels"])
         if label is not None:
             step = WORKFLOW_MAPPING[label]["workflow"]
             url = running.get(BuildName(repo_name, issue["number"], step))
@@ -198,7 +190,7 @@ def dispatch_workflow(
         ValueError: If linked branch missing for implement/create-pr
     """
     # Step 1: Find current workflow label from issue
-    current_label = _workflow_label(issue)
+    current_label = first_workflow_label(issue["labels"])
     if current_label is None:
         raise ValueError(f"No workflow label found on issue #{issue['number']}")
 
