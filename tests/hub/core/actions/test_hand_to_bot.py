@@ -122,9 +122,7 @@ class FakeHandOver:
     escalated: dict[int, str] | Exception = field(default_factory=lambda: {1: CONFLICT})
     lock_calls: list[tuple[Path, str]] = field(default_factory=list)
     refresh_calls: list[tuple[Any, Any, int]] = field(default_factory=list)
-    check_calls: list[tuple[str, dict[str, str], list[IssueData]]] = field(
-        default_factory=list
-    )
+    check_calls: list[tuple[str, str, list[IssueData]]] = field(default_factory=list)
     held_during: list[bool] = field(default_factory=list)
     _held: bool = False
 
@@ -149,10 +147,10 @@ class FakeHandOver:
         return self.fresh
 
     def check(
-        self, repo_name: str, repo_config: dict[str, str], issues: list[IssueData]
+        self, repo_name: str, issues: list[IssueData], *, repo_url: str
     ) -> dict[int, str]:
         """Record the call; return or raise the scripted escalation."""
-        self.check_calls.append((repo_name, repo_config, issues))
+        self.check_calls.append((repo_name, repo_url, issues))
         self.held_during.append(self._held)
         if isinstance(self.escalated, Exception):
             raise self.escalated
@@ -383,9 +381,9 @@ def test_run_success_replaces_label_inside_the_lock(fake: FakeHandOver) -> None:
     assert repo_identifier.full_name == "owner/repo"
     assert manager.kwargs == {"repo_url": "https://github.com/owner/repo"}
     assert number == 1
-    name, config, issues = fake.check_calls[0]
+    name, repo_url, issues = fake.check_calls[0]
     assert name == "repo"
-    assert config == {"repo_url": "https://github.com/owner/repo"}
+    assert repo_url == "https://github.com/owner/repo"
     assert [issue["number"] for issue in issues] == [1]
     assert fake.held_during == [True, True]
     fact = result.issues[KEY]

@@ -9,7 +9,6 @@ import pytest
 
 from mcp_coder.workflows.coordinator import DispatchRecord, DispatchResult
 from mcp_coder.workflows.coordinator.cycle import run_dispatch_cycle
-from mcp_coder.workflows.coordinator.park import ParkCandidate
 from tests.github_factories import make_issue_data
 
 _CYCLE = "mcp_coder.workflows.coordinator.cycle"
@@ -18,6 +17,7 @@ _PARK = "mcp_coder.workflows.coordinator.park"
 AWAITING_PLANNING = "status-02:awaiting-planning"
 AWAITING_BLOCKER = "status-01b:analysed-awaiting-blocker"
 PLAN_READY = "status-05:plan-ready"
+IMPLEMENTING = "status-06:implementing"
 JOB_A = "Jobs/A"
 URL_A = "https://jenkins.example.com/job/Jobs/job/A/"
 REPO_A = "user/repo_a"
@@ -25,6 +25,10 @@ AVAILABLE_LABELS = [
     {"name": AWAITING_PLANNING, "color": "000000", "description": ""},
     {"name": AWAITING_BLOCKER, "color": "000000", "description": ""},
 ]
+PARKED_7 = DispatchRecord("park", REPO_A, 7, None, AWAITING_PLANNING, AWAITING_BLOCKER)
+STARTED_1 = DispatchRecord(
+    "dispatch", REPO_A, 1, DispatchResult.STARTED, PLAN_READY, IMPLEMENTING
+)
 
 
 class _Env:
@@ -66,7 +70,6 @@ def env() -> Iterator[_Env]:
                 "executor_os": "linux",
             },
         ),
-        patch(f"{_CYCLE}.validate_repo_config"),
         patch(f"{_CYCLE}.get_cache_refresh_minutes", return_value=1440),
         patch(f"{_CYCLE}.IssueManager") as issue_manager_cls,
         patch(f"{_CYCLE}.IssueBranchManager"),
@@ -115,10 +118,7 @@ class TestParkGate:
         assert env.update_label.call_args.kwargs["validated_issue_number"] == 7
         env.park_cache.assert_called_once()
         assert _dispatched(env) == [1]
-        assert records == [
-            DispatchRecord("park", REPO_A, 7, None),
-            DispatchRecord("dispatch", REPO_A, 1, DispatchResult.STARTED),
-        ]
+        assert records == [PARKED_7, STARTED_1]
         assert [r.kind for r in records] == ["park", "dispatch"]
 
     def test_ignore_label_wins(self, env: _Env) -> None:
@@ -137,28 +137,16 @@ class TestParkGate:
         env.dispatch.assert_not_called()
         assert not records
 
-    def test_fallback_path_parks_from_sink(self, env: _Env) -> None:
+    def test_failing_read_parks_nothing(self, env: _Env) -> None:
         env.get_cached.side_effect = RuntimeError("cache broken")
-        issue = make_issue_data(number=7, labels=[AWAITING_PLANNING], blocked_by_open=2)
-
-        def fill_sink(
-            _manager: Any, parked: list[ParkCandidate] | None = None
-        ) -> list[Any]:
-            assert parked is not None
-            parked.append(ParkCandidate(issue, AWAITING_PLANNING, AWAITING_BLOCKER))
-            return []
-
         records: list[DispatchRecord] = []
-        with patch(
-            f"{_CYCLE}.get_eligible_issues", side_effect=fill_sink
-        ) as get_eligible:
-            result = env.run(records)
+
+        result = env.run(records)
 
         assert result.failed is False
-        get_eligible.assert_called_once()
-        env.update_label.assert_called_once()
-        assert env.update_label.call_args.kwargs["validated_issue_number"] == 7
-        assert records == [DispatchRecord("park", REPO_A, 7, None)]
+        env.update_label.assert_not_called()
+        env.dispatch.assert_not_called()
+        assert not records
 
     def test_busy_job_does_not_park(self, env: _Env) -> None:
         records: list[DispatchRecord] = []
@@ -190,9 +178,7 @@ class TestParkGate:
         assert AWAITING_BLOCKER in warnings[0]
         env.update_label.assert_not_called()
         assert _dispatched(env) == [1]
-        assert records == [
-            DispatchRecord("dispatch", REPO_A, 1, DispatchResult.STARTED)
-        ]
+        assert records == [STARTED_1]
 
     def test_failed_park_write_gets_no_record(self, env: _Env) -> None:
         env.update_label.return_value = False
@@ -202,9 +188,7 @@ class TestParkGate:
 
         assert result.failed is False
         env.update_label.assert_called_once()
-        assert records == [
-            DispatchRecord("dispatch", REPO_A, 1, DispatchResult.STARTED)
-        ]
+        assert records == [STARTED_1]
 
     def test_parks_without_records_sink(self, env: _Env) -> None:
         result = env.run(None)

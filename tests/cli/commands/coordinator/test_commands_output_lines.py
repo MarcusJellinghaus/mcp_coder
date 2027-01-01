@@ -85,7 +85,6 @@ def run() -> Iterator[_Run]:
                 "executor_os": "linux",
             },
         ),
-        patch(f"{_CYCLE}.validate_repo_config"),
         patch(f"{_CYCLE}.get_cache_refresh_minutes", return_value=1440),
         patch(f"{_CYCLE}.IssueManager"),
         patch(f"{_CYCLE}.IssueBranchManager"),
@@ -137,7 +136,6 @@ class TestResolvedLogLevel:
 
         dispatch_workflow(
             issue=issue,
-            workflow_name="create-plan",
             repo_config={
                 "repo_url": "https://github.com/user/repo.git",
                 "executor_job_path": JOB,
@@ -170,7 +168,6 @@ class TestDispatchLines:
 
         result = dispatch_workflow(
             issue=issue,
-            workflow_name="create-plan",
             repo_config={
                 "repo_url": "https://github.com/user/repo.git",
                 "executor_job_path": JOB,

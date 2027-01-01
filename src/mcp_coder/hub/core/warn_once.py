@@ -10,14 +10,14 @@ each module logger of these paths by name. The vscodeclaude ``issue_cache`` and
 (e.g. a repo's cache build failing) must show again each time they recur.
 
 Trade-off: the filter sits on the whole ``mcp_coder.workflows.coordinator.cycle``
-logger, so recurring ERRORs there (e.g. "Failed processing issue #N: ...",
-"Cache failed for ... using direct fetch") show only once per hub run (same
-logger and rendered message). A logger-level filter can't tell those apart from
-the every-minute untrusted-body and multiple-status-label messages. Nothing goes
-unreported: a dispatch failure still produces the hub's own cycle-level
-``failed=True`` line on ``mcp_coder.hub.bot`` and the footer summary on every
-cycle; a cache failure falls back to a direct fetch, so the cycle still
-dispatches. Only the coordinator's own detail text is shown once.
+logger, so recurring ERRORs there (e.g. "Failed processing issue #N: ...") show
+only once per hub run (same logger and rendered message). A logger-level filter
+can't tell those apart from the every-minute untrusted-body and
+multiple-status-label messages. A dispatch failure is still reported on every
+cycle, by the hub's own cycle-level ``failed=True`` line on
+``mcp_coder.hub.bot`` and the footer summary; only the coordinator's own detail
+text is shown once. A repo whose issues can't be read is skipped, and its
+WARNING shows once per hub run.
 """
 
 from __future__ import annotations

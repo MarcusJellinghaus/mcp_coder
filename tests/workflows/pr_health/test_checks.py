@@ -12,7 +12,7 @@ from mcp_coder.workflows.pr_health.checks import check_pr_health
 from tests.github_factories import make_issue_data
 
 CHECKS = "mcp_coder.workflows.pr_health.checks"
-REPO_CONFIG = {"repo_url": "https://github.com/owner/repo"}
+REPO_URL = "https://github.com/owner/repo"
 
 
 def _make_pr_issue(number: int, labels: list[str] | None = None) -> IssueData:
@@ -114,7 +114,7 @@ def _setup(
 
 
 def _run(issue: IssueData) -> None:
-    check_pr_health("test-repo", REPO_CONFIG, [issue])
+    check_pr_health("test-repo", [issue], repo_url=REPO_URL)
 
 
 class TestCheckPrHealth:
@@ -131,7 +131,7 @@ class TestCheckPrHealth:
 
         monkeypatch.setattr(f"{CHECKS}.load_label_catalogue", _broken)
 
-        result = check_pr_health("test-repo", REPO_CONFIG, [_make_pr_issue(999)])
+        result = check_pr_health("test-repo", [_make_pr_issue(999)], repo_url=REPO_URL)
 
         assert result == {}
         issue_manager.transition_issue_label.assert_not_called()
@@ -298,9 +298,7 @@ class TestCheckPrHealth:
         _setup(monkeypatch)
 
         with caplog.at_level(logging.WARNING, logger=CHECKS):
-            check_pr_health(
-                "test-repo", {"repo_url": "not-a-url"}, [_make_pr_issue(987)]
-            )
+            check_pr_health("test-repo", [_make_pr_issue(987)], repo_url="not-a-url")
 
         assert any(
             record.levelno == logging.WARNING and "test-repo" in record.getMessage()
@@ -329,7 +327,7 @@ class TestCheckPrHealth:
         )
 
         check_pr_health(
-            "test-repo", REPO_CONFIG, [_make_pr_issue(984), _make_pr_issue(985)]
+            "test-repo", [_make_pr_issue(984), _make_pr_issue(985)], repo_url=REPO_URL
         )
 
         get_trusted.assert_called_once_with()

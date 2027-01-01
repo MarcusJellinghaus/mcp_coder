@@ -7,6 +7,7 @@ from mcp_coder.config.workflow_mapping import (
     ISSUE_ANALYSIS_STEPS,
     STEP_OF_LABEL,
     WORKFLOW_MAPPING,
+    first_workflow_label,
 )
 
 PLAN_READY = "status-05:plan-ready"
@@ -72,3 +73,19 @@ def test_lookups_cover_exactly_the_mapping() -> None:
     assert set(STEP_OF_LABEL) == labels
     assert set(DISPATCH_OF_STEP) == steps
     assert set(BUSY_OF_STEP) == steps
+
+
+def test_first_workflow_label_follows_input_order() -> None:
+    assert first_workflow_label(["status-08:ready-pr", PLAN_READY]) == (
+        "status-08:ready-pr"
+    )
+    assert first_workflow_label([PLAN_READY, "status-08:ready-pr"]) == PLAN_READY
+
+
+def test_first_workflow_label_skips_other_labels() -> None:
+    assert first_workflow_label(["bug", IMPLEMENTING, PLAN_READY]) == PLAN_READY
+
+
+def test_first_workflow_label_without_match() -> None:
+    assert first_workflow_label(["bug", CODE_REVIEW]) is None
+    assert first_workflow_label([]) is None

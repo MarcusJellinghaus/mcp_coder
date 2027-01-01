@@ -25,12 +25,11 @@ import logging
 from collections.abc import Mapping
 from datetime import UTC, datetime
 from types import MappingProxyType
-from typing import NamedTuple, cast
+from typing import NamedTuple
 
 from mcp_coder.config.label_config import load_label_catalogue
 from mcp_coder.mcp_workspace_github import (
     GithubException,
-    IssueData,
     RepoIdentifier,
     update_issue_labels_in_cache,
 )
@@ -48,6 +47,7 @@ from mcp_coder.workflow_steps.merge_check import (
 from mcp_coder.workflow_steps.merge_finish import finish_merge_outcome
 from mcp_coder.workflow_steps.rebase import poll_mergeable_state
 from mcp_coder.workflow_utils.failure_handling import CommentField, exception_summary
+from mcp_coder.workflow_utils.issue_helpers import swap_label
 from mcp_coder.workflow_utils.rate_limit import as_rate_limit, log_rate_limit_stop
 
 from ..assess.interactive_session import SESSION_CELL
@@ -356,10 +356,7 @@ def _run(  # pylint: disable=too-many-locals
         RepoIdentifier.from_full_name(ref.full_name), key[1], cache_old, new
     )
     read_at = utc_now()
-    issue_labels = [new if label == old else label for label in issue["labels"]]
-    if new not in issue_labels:
-        issue_labels.append(new)
-    replacement = cast(IssueData, {**issue, "labels": issue_labels})
+    replacement = swap_label(issue, cache_old, new)
     return ActionResult(
         ok=merged,
         message=message,

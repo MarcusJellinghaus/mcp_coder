@@ -7,7 +7,7 @@ import pytest
 from mcp_coder.mcp_workspace_github import GithubException, GitHubRateLimitError
 from mcp_coder.workflows.pr_health.checks import check_pr_health
 from tests.workflows.pr_health.test_checks import (
-    REPO_CONFIG,
+    REPO_URL,
     _make_pr_issue,
     _setup,
 )
@@ -50,7 +50,7 @@ class TestCheckPrHealthRateLimit:
 
         with pytest.raises(GitHubRateLimitError):
             check_pr_health(
-                "test-repo", REPO_CONFIG, [_make_pr_issue(1), _make_pr_issue(2)]
+                "test-repo", [_make_pr_issue(1), _make_pr_issue(2)], repo_url=REPO_URL
             )
 
         assert branch_cache.lookup.call_count == 1
@@ -67,7 +67,7 @@ class TestCheckPrHealthRateLimit:
 
         with pytest.raises(GitHubRateLimitError):
             check_pr_health(
-                "test-repo", REPO_CONFIG, [_make_pr_issue(1), _make_pr_issue(2)]
+                "test-repo", [_make_pr_issue(1), _make_pr_issue(2)], repo_url=REPO_URL
             )
 
         assert branch_cache.lookup.call_count == 1

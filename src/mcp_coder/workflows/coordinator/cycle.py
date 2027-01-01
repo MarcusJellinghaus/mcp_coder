@@ -4,16 +4,20 @@ Collects the eligible issues of the configured repositories, sorts them by
 stage and config order, and dispatches them through the Jenkins executor jobs.
 """
 
-import copy
 import logging
 import threading
 from time import sleep  # module-level name so tests patch cycle.sleep only
 from typing import Literal, NamedTuple
 
-from mcp_coder.config.label_config import load_label_catalogue, status_labels
+from mcp_coder.config.label_config import (
+    LabelCatalogue,
+    load_label_catalogue,
+    status_labels,
+)
 from mcp_coder.config.workflow_mapping import (
     ISSUE_ANALYSIS_DISPATCH_LABELS,
     WORKFLOW_MAPPING,
+    first_workflow_label,
 )
 
 from ...jenkins_operations.client import JenkinsClient
@@ -32,6 +36,7 @@ from ...mcp_workspace_github import (
 from ...utils.log_utils import OUTPUT
 from ...utils.repo_config import load_repo_config, validate_repo_config
 from ...utils.user_config import get_cache_refresh_minutes
+from ...workflow_utils.issue_helpers import swap_label
 from ...workflow_utils.issue_trust import evaluate_body_trust
 from ...workflow_utils.rate_limit import raise_if_rate_limited
 from ..pr_health import PR_CREATED_LABEL, check_pr_health
@@ -39,13 +44,11 @@ from .core import (
     DispatchResult,
     _drop_running_issues,
     _filter_eligible_issues,
-    _workflow_label,
     dispatch_workflow,
-    get_eligible_issues,
     stage_index,
 )
 from .dispatch_lock import LockHolder, dispatch_lock, dispatch_lock_path
-from .park import ParkCandidate, issues_to_park, park_issues
+from .park import issues_to_park, park_issues
 from .repo_alerts import log_repo_alerts
 
 logger = logging.getLogger(__name__)
@@ -189,36 +192,6 @@ def _drop_issue_conversation(
     ]
 
 
-def _apply_escalations(
-    issues: list[IssueData], escalated: dict[int, str]
-) -> list[IssueData]:
-    """Return the issues with each PR-health escalation applied as a label swap.
-
-    Mirrors update_issue_labels_in_cache(old=status-10, new=target): escalated
-    issues are shallow copies with a new labels list; other labels are kept.
-    The input dicts and their labels lists are never mutated: they are shared
-    with the issue cache.
-
-    Args:
-        issues: Cached issues of the repository.
-        escalated: Issue number -> target label, as returned by check_pr_health.
-
-    Returns:
-        The issues in the same order; only escalated entries are new dicts.
-    """
-    result: list[IssueData] = []
-    for issue in issues:
-        target = escalated.get(issue["number"])
-        if target is None:
-            result.append(issue)
-            continue
-        swapped = copy.copy(issue)
-        labels = [label for label in issue["labels"] if label != PR_CREATED_LABEL]
-        swapped["labels"] = labels if target in labels else [*labels, target]
-        result.append(swapped)
-    return result
-
-
 class DispatchRecord(NamedTuple):
     """One dispatch_workflow return or one parked issue, for the hub's log line."""
 
@@ -226,6 +199,180 @@ class DispatchRecord(NamedTuple):
     repo: str  # repository full name, owner/repo
     issue: int  # issue number
     result: DispatchResult | None  # None for kind "park"
+    old_label: str  # intended swap; ``result`` says whether it was written
+    new_label: str
+
+
+class _CapacityGate(NamedTuple):
+    """Capacity state shared across repos."""
+
+    jenkins_client: JenkinsClient
+    blocked: set[str]  # the caller's set
+    job_urls: dict[str, str]  # configured path -> job URL
+    job_paths: dict[str, str]  # job URL -> first configured path
+    running: dict[str, list[BuildInfo]]  # job URL -> running builds
+
+
+def _check_capacity(gate: _CapacityGate, job_path: str) -> str:
+    """Return the job URL; checks each job once and adds busy ones to blocked.
+
+    Returns:
+        The job URL of ``job_path``.
+    """
+    if job_path not in gate.job_urls:
+        gate.job_urls[job_path] = gate.jenkins_client.get_job_url(job_path)
+    job_url = gate.job_urls[job_path]
+    gate.job_paths.setdefault(job_url, job_path)
+    if job_url not in gate.running:
+        gate.running[job_url] = []
+        if find_waiting_build(
+            gate.jenkins_client, gate.job_paths[job_url], gate.running[job_url]
+        ):
+            gate.blocked.add(job_url)
+    return job_url
+
+
+def _read_issues(
+    repo_name: str,
+    repo_identifier: RepoIdentifier,
+    issue_manager: IssueManager,
+    force_refresh: bool,
+    cache_refresh_minutes: int,
+) -> tuple[list[IssueData], list[IssueData]] | None:
+    """Read a repo's issues through the cache and filter the eligible ones.
+
+    A rate limit propagates; any other failure is logged as a WARNING.
+
+    Returns:
+        (all, eligible) issues, or None to skip the repo.
+    """
+    try:
+        all_issues = get_all_cached_issues(
+            repo_identifier,
+            issue_manager=issue_manager,
+            force_refresh=force_refresh,
+            cache_refresh_minutes=cache_refresh_minutes,
+        )
+        return all_issues, _filter_eligible_issues(all_issues)
+    except Exception as e:  # pylint: disable=broad-exception-caught  # TODO: narrow per sub-workflow error types
+        raise_if_rate_limited(e)
+        logger.warning(
+            "Skipping repository %s: reading its issues failed: %s. If this"
+            " repeats, delete the repo's *.issues.json cache file in"
+            " ~/.mcp_coder/coordinator_cache",
+            repo_name,
+            e,
+        )
+        return None
+
+
+def _collect_repo(
+    config_index: int,
+    repo_name: str,
+    gate: _CapacityGate,
+    labels: LabelCatalogue,
+    *,
+    force_refresh: bool,
+    cache_refresh_minutes: int,
+    records: list[DispatchRecord] | None,
+    check_repo_alerts: bool,
+) -> list[tuple[IssueData, _Repo]]:
+    """Collect one repo's work items; skipped without GitHub calls if its job is busy.
+
+    The multi-status-label check, park selection and PR-health see all cached
+    issues. PR-health escalations are re-filtered with their new label, so
+    ``status-71`` / ``status-81`` are dispatched in the same run. Each parked
+    issue gets a ``"park"`` record in ``records``.
+
+    Returns:
+        One (issue, repo) item per eligible issue, in fetch order.
+    """
+    # Load and validate repo config
+    repo_config = load_repo_config(repo_name)
+    validated_config = validate_repo_config(repo_name, repo_config)
+    logger.info(f"Processing repository: {validated_config['repo_url']}")
+
+    # Capacity gate, before any GitHub call
+    job_url = _check_capacity(gate, validated_config["executor_job_path"])
+    if job_url in gate.blocked:
+        logger.debug("Skipping repository %s: executor job busy", repo_name)
+        return []
+
+    # Create managers
+    issue_manager = IssueManager(repo_url=validated_config["repo_url"])
+    branch_manager = IssueBranchManager(repo_url=validated_config["repo_url"])
+
+    # Get all issues using cache, eligible issues filtered from that list
+    repo_identifier = RepoIdentifier.from_repo_url(validated_config["repo_url"])
+    issues = _read_issues(
+        repo_name, repo_identifier, issue_manager, force_refresh, cache_refresh_minutes
+    )
+    if issues is None:
+        return []
+    all_issues, eligible_issues = issues
+
+    # Label check first, so a rate limit in PR-health cannot swallow it.
+    _log_multiple_status_labels(repo_name, all_issues)
+    to_park = issues_to_park(all_issues, labels)
+    if escalated := check_pr_health(
+        repo_name, all_issues, repo_url=validated_config["repo_url"]
+    ):
+        swapped = [
+            (
+                swap_label(i, PR_CREATED_LABEL, escalated[i["number"]])
+                if i["number"] in escalated
+                else i
+            )
+            for i in all_issues
+        ]
+        eligible_issues = _filter_eligible_issues(swapped)
+    # After PR-health, so an alerts rate limit never loses an escalation.
+    log_repo_alerts(
+        repo_identifier,
+        issue_manager,
+        force=force_refresh,
+        enabled=check_repo_alerts,
+    )
+
+    # After PR-health, which can replace the eligible issues.
+    eligible_issues = _drop_issue_conversation(
+        repo_name, eligible_issues, repo_config.get("issue_conversation") is True
+    )
+    eligible_issues = _drop_running_issues(
+        repo_name, eligible_issues, gate.running[job_url]
+    )
+
+    parked = park_issues(repo_name, repo_identifier, issue_manager, to_park, labels)
+    if records is not None:
+        records.extend(
+            DispatchRecord(
+                "park",
+                repo_identifier.full_name,
+                candidate.issue["number"],
+                None,
+                old_label=candidate.from_label,
+                new_label=candidate.to_label,
+            )
+            for candidate in parked
+        )
+
+    logger.info(f"Found {len(eligible_issues)} eligible issues")
+
+    if not eligible_issues:
+        logger.info(f"No eligible issues for {repo_name}")
+        return []
+
+    repo = _Repo(
+        config_index=config_index,
+        name=repo_name,
+        repo_identifier=repo_identifier,
+        config=validated_config,
+        issue_manager=issue_manager,
+        branch_manager=branch_manager,
+        job_url=job_url,
+        job_path=gate.job_paths[job_url],
+    )
+    return [(issue, repo) for issue in eligible_issues]
 
 
 def _collect_work(
@@ -239,32 +386,11 @@ def _collect_work(
 ) -> list[tuple[IssueData, _Repo]]:
     """Load each repo's config and fetch its eligible issues, in config order.
 
-    Resolves each repo's executor job and checks its capacity once per job URL,
-    before any GitHub call. A busy job's URL is added to ``blocked`` and its
-    repos are skipped: no managers, no fetch, no parking (``force_refresh``
-    does not override).
+    See ``_collect_repo`` for the work done per repo.
 
-    For each repo with capacity and a working issue cache, the multi-status-label
-    check, the park selection and PR-health run on the full cached issue list
-    (not only the eligible issues). Issues escalated by PR-health are re-filtered
-    with their new label (status-10 swapped for the target, as in the issue
-    cache), so ``status-71`` / ``status-81`` escalations are dispatched in the
-    same run. After PR-health, the repo's security alerts are logged when they
-    changed (only with ``check_repo_alerts``). A cache failure falls back to a
-    direct fetch of the eligible issues, which also collects the park
-    candidates; the label check, PR-health and the alerts check are skipped
-    there. A repo without ``issue_conversation`` gets its analyse-issue issues
-    dropped from every source (see ``_drop_issue_conversation``).
-    An issue whose current step has a running build in the repo's executor job is
-    dropped too, using the builds fetched by the capacity check (see
-    ``_drop_running_issues``).
-
-    Park candidates (blocked issues at a promotion target) are moved to their
-    blocked target label before the repo's work is added; one ``"park"`` record
-    per parked issue is appended to ``records``.
-
-    An invalid repo config (ValueError) and a rate limit during a fetch, the
-    park write or PR-health propagate to the caller's handlers.
+    An invalid repo config or ``cache_refresh_minutes`` (ValueError) and a rate
+    limit during the issue read, the park write or PR-health propagate to the
+    caller's handlers.
 
     Args:
         repo_names: Repository names from the config, in config order.
@@ -283,119 +409,22 @@ def _collect_work(
         JenkinsError: If a job lookup or capacity check fails.
     """  # noqa: DOC502 - raised by get_job_url / find_waiting_build
     work: list[tuple[IssueData, _Repo]] = []
-    job_urls: dict[str, str] = {}  # configured path -> job URL
-    job_paths: dict[str, str] = {}  # job URL -> first configured path
-    running: dict[str, list[BuildInfo]] = {}  # job URL -> running builds
     labels = load_label_catalogue()
+    cache_refresh_minutes = get_cache_refresh_minutes()
+    gate = _CapacityGate(jenkins_client, blocked, job_urls={}, job_paths={}, running={})
     for index, repo_name in enumerate(repo_names):
-        # Load and validate repo config
-        repo_config = load_repo_config(repo_name)
-        validate_repo_config(repo_name, repo_config)
-
-        # Log repository header with URL
-        repo_url = repo_config["repo_url"]
-        logger.info(f"Processing repository: {repo_url}")
-
-        # Type narrowing: validate_repo_config raises if any fields are None
-        # Assert to help mypy understand the values are str after validation
-        assert isinstance(repo_config["repo_url"], str)  # noqa: S101
-        assert isinstance(repo_config["executor_job_path"], str)  # noqa: S101
-        assert isinstance(repo_config["github_credentials_id"], str)  # noqa: S101
-        executor_os_val = repo_config.get("executor_os")
-        validated_config: dict[str, str] = {
-            "repo_url": repo_config["repo_url"],
-            "executor_job_path": repo_config["executor_job_path"],
-            "github_credentials_id": repo_config["github_credentials_id"],
-            "executor_os": (
-                executor_os_val if isinstance(executor_os_val, str) else "linux"
-            ),
-        }
-
-        # Capacity gate, before any GitHub call
-        job_path = validated_config["executor_job_path"]
-        if job_path not in job_urls:
-            job_urls[job_path] = jenkins_client.get_job_url(job_path)
-        job_url = job_urls[job_path]
-        job_paths.setdefault(job_url, job_path)
-        if job_url not in running:
-            running[job_url] = []
-            if find_waiting_build(jenkins_client, job_paths[job_url], running[job_url]):
-                blocked.add(job_url)
-        if job_url in blocked:
-            logger.debug("Skipping repository %s: executor job busy", repo_name)
-            continue
-
-        # Create managers
-        issue_manager = IssueManager(repo_url=validated_config["repo_url"])
-        branch_manager = IssueBranchManager(repo_url=validated_config["repo_url"])
-
-        # Get all issues using cache, eligible issues filtered from that list
-        repo_identifier = RepoIdentifier.from_repo_url(validated_config["repo_url"])
-        to_park: list[ParkCandidate] = []
-        try:
-            all_issues = get_all_cached_issues(
-                repo_identifier,
-                issue_manager=issue_manager,
+        work.extend(
+            _collect_repo(
+                index,
+                repo_name,
+                gate,
+                labels,
                 force_refresh=force_refresh,
-                cache_refresh_minutes=get_cache_refresh_minutes(),
+                cache_refresh_minutes=cache_refresh_minutes,
+                records=records,
+                check_repo_alerts=check_repo_alerts,
             )
-            eligible_issues = _filter_eligible_issues(all_issues)
-        except Exception as e:  # pylint: disable=broad-exception-caught  # TODO: narrow per sub-workflow error types
-            raise_if_rate_limited(e)
-            logger.warning(
-                f"Cache failed for {repo_identifier.full_name}: {e}, using direct fetch"
-            )
-            eligible_issues = get_eligible_issues(issue_manager, parked=to_park)
-        else:
-            # Only with a working cache; errors here must not trigger the fallback.
-            # Label check first, so a rate limit in PR-health cannot swallow it.
-            _log_multiple_status_labels(repo_name, all_issues)
-            to_park = issues_to_park(all_issues, labels)
-            if escalated := check_pr_health(repo_name, validated_config, all_issues):
-                eligible_issues = _filter_eligible_issues(
-                    _apply_escalations(all_issues, escalated)
-                )
-            # After PR-health, so an alerts rate limit never loses an escalation.
-            log_repo_alerts(
-                repo_identifier,
-                issue_manager,
-                force=force_refresh,
-                enabled=check_repo_alerts,
-            )
-
-        # After every source of eligible issues (cache, PR-health, direct fetch).
-        eligible_issues = _drop_issue_conversation(
-            repo_name, eligible_issues, repo_config.get("issue_conversation") is True
         )
-        eligible_issues = _drop_running_issues(
-            repo_name, eligible_issues, running[job_url]
-        )
-
-        for number in park_issues(
-            repo_name, repo_identifier, issue_manager, to_park, labels
-        ):
-            if records is not None:
-                records.append(
-                    DispatchRecord("park", repo_identifier.full_name, number, None)
-                )
-
-        logger.info(f"Found {len(eligible_issues)} eligible issues")
-
-        if not eligible_issues:
-            logger.info(f"No eligible issues for {repo_name}")
-            continue
-
-        repo = _Repo(
-            config_index=index,
-            name=repo_name,
-            repo_identifier=repo_identifier,
-            config=validated_config,
-            issue_manager=issue_manager,
-            branch_manager=branch_manager,
-            job_url=job_url,
-            job_path=job_paths[job_url],
-        )
-        work.extend((issue, repo) for issue in eligible_issues)
     return work
 
 
@@ -573,7 +602,6 @@ def _dispatch_one(
     try:
         result = dispatch_workflow(
             issue=issue,
-            workflow_name=workflow_config["workflow"],
             repo_config=repo.config,
             repo_name=repo.name,
             jenkins_client=jenkins_client,
@@ -584,7 +612,12 @@ def _dispatch_one(
         if records is not None:
             records.append(
                 DispatchRecord(
-                    "dispatch", repo.repo_identifier.full_name, issue["number"], result
+                    "dispatch",
+                    repo.repo_identifier.full_name,
+                    issue["number"],
+                    result,
+                    old_label=current_label,
+                    new_label=workflow_config["next_label"],
                 )
             )
         if result is DispatchResult.STARTED_LABEL_NOT_UPDATED:
@@ -629,7 +662,7 @@ def _run_cycle(
     Returns:
         The cycle outcome; ``lock_skipped`` is always False.
     """
-    # Step 4: Collect the eligible issues of all repos, then sort globally
+    # Collect the eligible issues of all repos, then sort globally
     # (stable: keeps fetch order on ties)
     # Busy executor jobs end up in ``blocked`` (job URLs); ``pending`` is the
     # repo whose job got the last build and still needs its re-check.
@@ -644,7 +677,7 @@ def _run_cycle(
     )
     work.sort(key=_dispatch_sort_key)
 
-    # Step 5: Dispatch workflows for each eligible issue (fail-fast)
+    # Dispatch workflows for each eligible issue (fail-fast)
     skipped: dict[str, list[tuple[int, BodyTrustResult]]] = {}
     pending: _Repo | None = None
     started = 0
@@ -658,7 +691,7 @@ def _run_cycle(
             if repo.job_url in blocked:
                 continue
 
-            current_label = _workflow_label(issue)
+            current_label = first_workflow_label(issue["labels"])
             if current_label is None:
                 logger.error(
                     f"Issue #{issue['number']} has no workflow label, skipping"

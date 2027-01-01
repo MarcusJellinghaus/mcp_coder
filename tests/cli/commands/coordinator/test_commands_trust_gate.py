@@ -88,7 +88,6 @@ def mocks(_trusted_issue_bodies: MagicMock) -> Iterator[dict[str, MagicMock]]:
         patch(f"{_CYCLE}.IssueManager") as issue_mgr_cls,
         patch(f"{_CYCLE}.IssueBranchManager"),
         patch(f"{_CYCLE}.get_all_cached_issues") as get_cached,
-        patch(f"{_CYCLE}.get_eligible_issues") as get_eligible,
         patch(
             f"{_CYCLE}.dispatch_workflow", return_value=DispatchResult.STARTED
         ) as dispatch,
@@ -101,7 +100,6 @@ def mocks(_trusted_issue_bodies: MagicMock) -> Iterator[dict[str, MagicMock]]:
             "trust": _trusted_issue_bodies,
             "issue_mgr": issue_mgr_cls.return_value,
             "get_cached": get_cached,
-            "get_eligible": get_eligible,
             "dispatch": dispatch,
             "update_cache": update_cache,
         }
@@ -254,18 +252,6 @@ class TestCoordinatorTrustGate:
             f"Skipped 1 issue(s) in mcp_coder {_UNTRUSTED_HINT}: "
             "#1 (author not trusted)"
         ]
-
-    def test_fallback_fetch_is_gated(self, mocks: dict[str, MagicMock]) -> None:
-        fallback_issue = _issue(9)
-        mocks["get_cached"].side_effect = RuntimeError("cache broken")
-        mocks["get_eligible"].return_value = [fallback_issue]
-        mocks["trust"].return_value = UNTRUSTED
-
-        result = execute_coordinator_run(_args())
-
-        assert result == 0
-        mocks["trust"].assert_called_once_with(mocks["issue_mgr"], fallback_issue)
-        mocks["dispatch"].assert_not_called()
 
 
 class TestCoordinatorDispatchResult:

@@ -198,10 +198,10 @@ class TestPrHealthWarmCacheCallCount:
             )
             for n in (1, 2, 3, 4)
         ]
-        repo_config = {"repo_url": "https://github.com/owner/repo"}
+        repo_url = "https://github.com/owner/repo"
 
         # Warm run, then age the PR snapshot past the duplicate-protection window.
-        check_pr_health("repo", repo_config, issues)
+        check_pr_health("repo", issues, repo_url=repo_url)
         assert branch_manager.resolve_branch_for_issue.call_count == 4
         assert get_issue_events.call_count == 3
         assert (
@@ -232,7 +232,7 @@ class TestPrHealthWarmCacheCallCount:
         ):
             mock.reset_mock()
 
-        check_pr_health("repo", repo_config, issues)
+        check_pr_health("repo", issues, repo_url=repo_url)
 
         repo.get_pulls.assert_called_once_with(state="open")
         assert sorted(c.args[0] for c in repo.get_branch.call_args_list) == [

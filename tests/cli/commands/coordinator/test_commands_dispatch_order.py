@@ -15,6 +15,7 @@ from mcp_coder.mcp_workspace_github import (
     IssueData,
     RepoIdentifier,
 )
+from mcp_coder.utils.repo_config import validate_repo_config
 from mcp_coder.workflows.coordinator import DispatchResult
 from mcp_coder.workflows.coordinator.cycle import _collect_work
 from tests.github_factories import make_issue_data
@@ -98,12 +99,11 @@ def mocks(_trusted_issue_bodies: MagicMock) -> Iterator[_Mocks]:
         ),
         patch(f"{_COMMANDS}.JenkinsClient") as jenkins_cls,
         patch(f"{_CYCLE}.load_repo_config", side_effect=_repo_config),
-        patch(f"{_CYCLE}.validate_repo_config") as validate,
+        patch(f"{_CYCLE}.validate_repo_config", wraps=validate_repo_config) as validate,
         patch(f"{_CYCLE}.get_cache_refresh_minutes", return_value=1440),
         patch(f"{_CYCLE}.IssueManager") as issue_mgr_cls,
         patch(f"{_CYCLE}.IssueBranchManager"),
         patch(f"{_CYCLE}.get_all_cached_issues") as get_cached,
-        patch(f"{_CYCLE}.get_eligible_issues") as get_eligible,
         patch(f"{_CYCLE}.dispatch_workflow") as dispatch,
         patch(f"{_CYCLE}.update_issue_labels_in_cache") as update_cache,
     ):
@@ -117,7 +117,6 @@ def mocks(_trusted_issue_bodies: MagicMock) -> Iterator[_Mocks]:
                 "validate": validate,
                 "issue_mgr_cls": issue_mgr_cls,
                 "get_cached": get_cached,
-                "get_eligible": get_eligible,
                 "dispatch": dispatch,
                 "update_cache": update_cache,
             }
@@ -288,19 +287,17 @@ class TestCollectWork:
 
         assert [(issue["number"], repo.name) for issue, repo in work] == [(3, "repo_b")]
 
-    def test_cache_failure_falls_back_to_direct_fetch(self, mocks: _Mocks) -> None:
-        fallback_issue = _issue(8, PLAN_READY)
-        mocks["get_cached"].side_effect = RuntimeError("cache broken")
-        mocks["get_eligible"].return_value = [fallback_issue]
-
-        work = _collect_work(["repo_a"], True, mocks["jenkins"], blocked=set())
-
-        assert [(issue, repo.name) for issue, repo in work] == [
-            (fallback_issue, "repo_a")
+    def test_failing_read_skips_the_repo(self, mocks: _Mocks) -> None:
+        mocks["get_cached"].side_effect = [
+            RuntimeError("cache broken"),
+            [_issue(8, PLAN_READY)],
         ]
-        mocks["get_eligible"].assert_called_once_with(
-            mocks["issue_mgr_cls"].return_value, parked=[]
+
+        work = _collect_work(
+            ["repo_a", "repo_b"], True, mocks["jenkins"], blocked=set()
         )
+
+        assert [(issue["number"], repo.name) for issue, repo in work] == [(8, "repo_b")]
 
     @pytest.mark.parametrize(
         ("extra", "expected"),

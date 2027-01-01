@@ -98,12 +98,10 @@ def env(_no_pr_health: MagicMock) -> Iterator[_Env]:
         ),
         patch(f"{_COMMANDS}.JenkinsClient") as jenkins_cls,
         patch(f"{_CYCLE}.load_repo_config", side_effect=_repo_config),
-        patch(f"{_CYCLE}.validate_repo_config"),
         patch(f"{_CYCLE}.get_cache_refresh_minutes", return_value=1440),
         patch(f"{_CYCLE}.IssueManager"),
         patch(f"{_CYCLE}.IssueBranchManager"),
         patch(f"{_CYCLE}.get_all_cached_issues") as get_cached,
-        patch(f"{_CYCLE}.get_eligible_issues", return_value=[]) as get_eligible,
         patch(
             f"{_CYCLE}.dispatch_workflow", return_value=DispatchResult.STARTED
         ) as dispatch,
@@ -114,7 +112,6 @@ def env(_no_pr_health: MagicMock) -> Iterator[_Env]:
             {
                 "pr_health": _no_pr_health,
                 "get_cached": get_cached,
-                "get_eligible": get_eligible,
                 "dispatch": dispatch,
                 "cache_update": cache_update,
             }
@@ -147,8 +144,16 @@ class TestPrHealthInCollectWork:
 
         assert result == 0
         assert env["pr_health"].call_args_list == [
-            call("repo_a", _repo_config("repo_a"), env.issues["repo_a"]),
-            call("repo_b", _repo_config("repo_b"), env.issues["repo_b"]),
+            call(
+                "repo_a",
+                env.issues["repo_a"],
+                repo_url=_repo_config("repo_a")["repo_url"],
+            ),
+            call(
+                "repo_b",
+                env.issues["repo_b"],
+                repo_url=_repo_config("repo_b")["repo_url"],
+            ),
         ]
         dispatched = [
             c.kwargs["issue"]["number"] for c in env["dispatch"].call_args_list
@@ -167,16 +172,31 @@ class TestPrHealthInCollectWork:
         fetched = [c.args[0].full_name for c in env["get_cached"].call_args_list]
         assert fetched == ["user/repo_b"]
 
-    def test_cache_failure_uses_direct_fetch_and_skips_pr_health(
-        self, env: _Env
+    def test_failing_read_skips_only_that_repo(
+        self, env: _Env, caplog: pytest.LogCaptureFixture
     ) -> None:
-        env["get_cached"].side_effect = RuntimeError("cache broken")
+        issues_b = [make_issue_data(number=2, labels=[PLAN_READY])]
 
-        result = execute_coordinator_run(_args())
+        def fetch(identifier: RepoIdentifier, **_kwargs: Any) -> list[IssueData]:
+            if identifier.repo_name == "repo_a":
+                raise RuntimeError("cache broken")
+            return issues_b
+
+        env["get_cached"].side_effect = fetch
+
+        with caplog.at_level(logging.WARNING, logger=_CYCLE):
+            result = execute_coordinator_run(_args())
 
         assert result == 0
-        assert env["get_eligible"].call_count == 2
-        env["pr_health"].assert_not_called()
+        assert [c.kwargs["repo_name"] for c in env["dispatch"].call_args_list] == [
+            "repo_b"
+        ]
+        assert [c.args[0] for c in env["pr_health"].call_args_list] == ["repo_b"]
+        assert _warning_messages(caplog) == [
+            "Skipping repository repo_a: reading its issues failed: cache broken."
+            " If this repeats, delete the repo's *.issues.json cache file in"
+            " ~/.mcp_coder/coordinator_cache"
+        ]
 
     def test_rate_limit_from_pr_health_exits_0_without_dispatch(
         self, env: _Env
@@ -189,19 +209,16 @@ class TestPrHealthInCollectWork:
         assert result == 0
         env["dispatch"].assert_not_called()
 
-    def test_other_pr_health_error_propagates_without_fallback(self, env: _Env) -> None:
+    def test_other_pr_health_error_propagates(self, env: _Env) -> None:
         env.issues["repo_a"] = [make_issue_data(number=1, labels=[PLAN_READY])]
         env["pr_health"].side_effect = RuntimeError("boom")
 
         with pytest.raises(RuntimeError, match="boom"):
             execute_coordinator_run(_args())
 
-        env["get_eligible"].assert_not_called()
         env["dispatch"].assert_not_called()
 
-    def test_filter_error_uses_direct_fetch_and_skips_pr_health(
-        self, env: _Env
-    ) -> None:
+    def test_filter_error_skips_the_repos(self, env: _Env) -> None:
         env.issues["repo_a"] = [make_issue_data(number=1, labels=[PLAN_READY])]
 
         with patch(
@@ -211,12 +228,37 @@ class TestPrHealthInCollectWork:
             result = execute_coordinator_run(_args())
 
         assert result == 0
-        assert env["get_eligible"].call_count == 2
+        env["dispatch"].assert_not_called()
         env["pr_health"].assert_not_called()
+
+    def test_refilter_error_after_escalation_propagates(self, env: _Env) -> None:
+        env.issues["repo_a"] = [make_issue_data(number=1, labels=[PR_CREATED])]
+        _set_escalations(env, {"repo_a": {1: MERGE_CONFLICT}})
+
+        with patch(
+            f"{_CYCLE}._filter_eligible_issues",
+            side_effect=[[], KeyError("workflow_labels")],
+        ):
+            with pytest.raises(KeyError, match="workflow_labels"):
+                execute_coordinator_run(_args())
+
+    def test_non_integer_cache_refresh_minutes_exits_1_without_read(
+        self, env: _Env
+    ) -> None:
+        with patch(
+            f"{_CYCLE}.get_cache_refresh_minutes",
+            side_effect=ValueError("not an integer"),
+        ):
+            result = execute_coordinator_run(_args())
+
+        assert result == 1
+        env["get_cached"].assert_not_called()
 
 
 def _set_escalations(env: _Env, escalations: dict[str, dict[int, str]]) -> None:
-    env["pr_health"].side_effect = lambda repo_name, *_: escalations.get(repo_name, {})
+    env["pr_health"].side_effect = lambda repo_name, *_, **__: escalations.get(
+        repo_name, {}
+    )
 
 
 class TestSameRunDispatch:
@@ -277,7 +319,15 @@ class TestSameRunDispatch:
         env["dispatch"].assert_called_once()
         kwargs = env["dispatch"].call_args.kwargs
         assert kwargs["issue"]["number"] == 7
-        assert kwargs["workflow_name"] == "create-pr"
+        assert READY_PR in kwargs["issue"]["labels"]
+
+
+def _warning_messages(caplog: pytest.LogCaptureFixture) -> list[str]:
+    return [
+        r.getMessage()
+        for r in caplog.records
+        if r.name == _CYCLE and r.levelno == logging.WARNING
+    ]
 
 
 def _error_messages(caplog: pytest.LogCaptureFixture) -> list[str]:
@@ -343,20 +393,6 @@ class TestMultipleStatusLabels:
             make_issue_data(number=7, labels=[PLAN_READY, PR_CREATED]),
         ]
         env.busy.add("Jobs/repo_a")
-
-        with caplog.at_level(logging.ERROR, logger=_CYCLE):
-            result = execute_coordinator_run(_args())
-
-        assert result == 0
-        assert not _error_messages(caplog)
-
-    def test_no_error_on_cache_fallback(
-        self, env: _Env, caplog: pytest.LogCaptureFixture
-    ) -> None:
-        env["get_eligible"].return_value = [
-            make_issue_data(number=7, labels=[READY_PR, PR_CREATED]),
-        ]
-        env["get_cached"].side_effect = RuntimeError("cache broken")
 
         with caplog.at_level(logging.ERROR, logger=_CYCLE):
             result = execute_coordinator_run(_args())

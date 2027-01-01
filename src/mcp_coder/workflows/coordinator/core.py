@@ -2,14 +2,14 @@
 
 This module contains:
 - Stage ordering of issues
-- Issue filtering functions (direct fetch, and a filter for cached issue lists)
+- Filters for cached issue lists (eligibility, running builds)
 - Workflow dispatch function
 """
 
 import logging
 from enum import Enum
 
-from mcp_coder.config.workflow_mapping import WORKFLOW_MAPPING
+from mcp_coder.config.workflow_mapping import WORKFLOW_MAPPING, first_workflow_label
 
 from ...config.label_config import LabelCatalogue, load_label_catalogue
 from ...jenkins_operations.client import JenkinsClient
@@ -31,7 +31,6 @@ from ...utils.log_utils import OUTPUT
 from ...workflow_utils.issue_helpers import ignore_reason
 from ...workflow_utils.label_transitions import update_workflow_label
 from .command_templates import PRIORITY_ORDER, WORKFLOW_TEMPLATES
-from .park import ParkCandidate, issues_to_park
 
 logger = logging.getLogger(__name__)
 
@@ -62,7 +61,7 @@ def _is_eligible(issue: IssueData, labels: LabelCatalogue) -> bool:
 
 
 def _filter_eligible_issues(issues: list[IssueData]) -> list[IssueData]:
-    """Filter issues for eligibility (same logic as get_eligible_issues).
+    """Filter the issues down to the open ones the coordinator may dispatch.
 
     Args:
         issues: List of issues to filter
@@ -76,48 +75,6 @@ def _filter_eligible_issues(issues: list[IssueData]) -> list[IssueData]:
         for issue in issues
         if issue.get("state") == "open" and _is_eligible(issue, labels)
     ]
-
-
-def get_eligible_issues(
-    issue_manager: IssueManager,
-    log_level: str = "INFO",  # pylint: disable=unused-argument
-    parked: list[ParkCandidate] | None = None,
-) -> list[IssueData]:
-    """Get issues ready for automation.
-
-    Args:
-        issue_manager: IssueManager instance for GitHub API calls
-        log_level: Logging level for debug output
-        parked: Optional sink; when given, the park candidates among all
-            fetched open issues are appended to it. The return value does
-            not depend on it.
-
-    Returns:
-        Eligible issues in the order list_issues returned them; the
-        coordinator sorts globally.
-
-    """
-    labels = load_label_catalogue()
-
-    # Query all open issues (exclude pull requests)
-    all_issues = issue_manager.list_issues(state="open", include_pull_requests=False)
-    logger.debug(f"Found {len(all_issues)} open issues")
-    if parked is not None:
-        parked.extend(issues_to_park(all_issues, labels))
-
-    eligible_issues = [issue for issue in all_issues if _is_eligible(issue, labels)]
-
-    logger.debug(f"Filtered to {len(eligible_issues)} eligible issues")
-
-    return eligible_issues
-
-
-def _workflow_label(issue: IssueData) -> str | None:
-    """Return the issue's first label that is a key of WORKFLOW_MAPPING, or None."""
-    for label in issue["labels"]:
-        if label in WORKFLOW_MAPPING:
-            return label
-    return None
 
 
 def _drop_running_issues(
@@ -140,7 +97,7 @@ def _drop_running_issues(
     running = {parse_build(build): build.url for build in builds}
     result: list[IssueData] = []
     for issue in issues:
-        label = _workflow_label(issue)
+        label = first_workflow_label(issue["labels"])
         if label is not None:
             step = WORKFLOW_MAPPING[label]["workflow"]
             url = running.get(BuildName(repo_name, issue["number"], step))
@@ -168,7 +125,6 @@ class DispatchResult(Enum):
 
 def dispatch_workflow(
     issue: IssueData,
-    workflow_name: str,  # pylint: disable=unused-argument
     repo_config: dict[str, str],
     repo_name: str,
     jenkins_client: JenkinsClient,
@@ -180,7 +136,6 @@ def dispatch_workflow(
 
     Args:
         issue: GitHub issue data
-        workflow_name: Workflow to execute ("create-plan", "implement", "create-pr")
         repo_config: Repository configuration with repo_url, executor_job_path, credentials
         repo_name: Repository name, used to build the Jenkins job's LABEL
         jenkins_client: Jenkins client for job triggering
@@ -195,10 +150,10 @@ def dispatch_workflow(
         label update failed, a GitHub rate limit included.
 
     Raises:
-        ValueError: If linked branch missing for implement/create-pr
+        ValueError: If the issue has no workflow label
     """
     # Step 1: Find current workflow label from issue
-    current_label = _workflow_label(issue)
+    current_label = first_workflow_label(issue["labels"])
     if current_label is None:
         raise ValueError(f"No workflow label found on issue #{issue['number']}")
 
@@ -237,7 +192,7 @@ def dispatch_workflow(
 
         branch_name = resolved_branch
 
-    # Step 3: Select appropriate command template based on executor_os and build command
+    # Step 3: Select the command template based on executor_os and format it
     # Data-driven lookup: an unknown workflow raises KeyError here instead of
     # silently misrouting. str.format() ignores extra kwargs, so all three
     # placeholders are passed uniformly (branch_name is always bound above).

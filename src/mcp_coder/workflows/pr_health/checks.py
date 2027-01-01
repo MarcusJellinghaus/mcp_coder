@@ -87,8 +87,9 @@ def _log_untrusted(repo_name: str, health: PrHealth) -> None:
 
 def check_pr_health(
     repo_name: str,
-    repo_config: dict[str, str],
     all_cached_issues: list[IssueData],
+    *,
+    repo_url: str,
 ) -> dict[int, str]:
     """Run PR-health checks on the repo's status-10 issues.
 
@@ -111,8 +112,8 @@ def check_pr_health(
 
     Args:
         repo_name: Repository config name, used only in the log lines.
-        repo_config: Repository config dict containing at minimum ``repo_url``.
         all_cached_issues: All cached issues for the repo.
+        repo_url: The repo's GitHub URL.
 
     Returns:
         Issue number → target label name (e.g. ``{518:
@@ -131,7 +132,7 @@ def check_pr_health(
         ]
         if not pr_issues:
             return {}
-        repo_url = RepoIdentifier.from_repo_url(repo_config["repo_url"]).https_url
+        repo_url = RepoIdentifier.from_repo_url(repo_url).https_url
         issue_manager = IssueManager(repo_url=repo_url)
         branch_cache = BranchLookupCache.load(IssueBranchManager(repo_url=repo_url))
         pr_cache = PullRequestCache.load(PullRequestManager(repo_url=repo_url))

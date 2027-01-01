@@ -108,12 +108,15 @@ def load_repo_config(repo_name: str) -> dict[str, str | bool | int | list[str] |
 
 def validate_repo_config(
     repo_name: str, config: dict[str, str | bool | int | list[str] | None]
-) -> None:
+) -> dict[str, str]:
     """Validate repository configuration has all required fields.
 
     Args:
         repo_name: Name of repository being validated
         config: Repository configuration dict with possibly None values
+
+    Returns:
+        repo_url, executor_job_path, github_credentials_id and executor_os.
 
     Raises:
         ValueError: If any required fields are missing or invalid with detailed error message
@@ -160,6 +163,11 @@ def validate_repo_config(
             f"Must be 'windows' or 'linux' (case-insensitive)"
         )
         raise ValueError(error_msg)
+
+    # The config reader rejects non-string values, so str() only narrows the type
+    return {field: str(config[field]) for field in required_fields} | {
+        "executor_os": str(executor_os)
+    }
 
 
 def configured_executor_jobs() -> list[str]:

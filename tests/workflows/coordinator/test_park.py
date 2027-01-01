@@ -183,7 +183,7 @@ class TestCustomConfig:
                 self._CATALOGUE,
             )
 
-        assert result == [7]
+        assert [c.issue["number"] for c in result] == [7]
         assert update_label.call_args.args[1:] == ("ready_id", "on-hold_id")
 
 
@@ -256,7 +256,7 @@ class TestParkIssues:
             "mcp_coder", REPO_ID, issue_manager, [_candidate(518)], catalogue
         )
 
-        assert result == [518]
+        assert [c.issue["number"] for c in result] == [518]
         mocks.update_label.assert_called_once_with(
             issue_manager,
             "awaiting_planning",
@@ -384,7 +384,7 @@ class TestParkIssues:
             catalogue,
         )
 
-        assert result == [519]
+        assert [c.issue["number"] for c in result] == [519]
         assert _park_records(caplog, logging.WARNING) == [
             f"coordinator: mcp_coder #518 not parked at {AWAITING_BLOCKER}"
         ]
@@ -409,7 +409,7 @@ class TestParkIssues:
             "mcp_coder", REPO_ID, issue_manager, [_candidate(518)], catalogue
         )
 
-        assert result == [518]
+        assert [c.issue["number"] for c in result] == [518]
         warnings = _park_records(caplog, logging.WARNING)
         assert len(warnings) == 1
         assert "cache broken" in warnings[0]

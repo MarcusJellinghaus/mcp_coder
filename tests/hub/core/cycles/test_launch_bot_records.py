@@ -6,12 +6,11 @@ import logging
 import threading
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime, timedelta
-from typing import Any
 
 import pytest
 
-from mcp_coder.config.label_config import LabelCatalogue, catalogue_from_config
-from mcp_coder.hub.core.cycles import launch_bot, launch_bot_records
+from mcp_coder.config.label_config import LabelCatalogue
+from mcp_coder.hub.core.cycles import launch_bot
 from mcp_coder.hub.core.cycles.base import CycleContext
 from mcp_coder.hub.core.cycles.bot_summary import BotSummary
 from mcp_coder.hub.core.cycles.launch_bot import (
@@ -45,7 +44,6 @@ from tests.hub.core.cycles.conftest import (
 from tests.hub.core.cycles.conftest import (
     bot_messages as _messages,
 )
-from tests.label_data import minimal_labels_config
 
 EARLIER = datetime(2026, 1, 1, 11, 0, tzinfo=UTC)
 LATER = EARLIER + timedelta(minutes=5)
@@ -53,41 +51,6 @@ S01B = "status-01b:analysed-awaiting-blocker"
 S02 = "status-02:awaiting-planning"
 S03 = "status-03:planning"
 S04 = "status-04:plan-review"
-S05 = "status-05:plan-ready"
-
-
-def _labels_data() -> dict[str, Any]:
-    """Return a valid config with promotions 01 -> 02 (blocked 01b) and 04 -> 05."""
-    data = minimal_labels_config()
-    data["workflow_labels"][0]["promotes_to"] = S02
-    data["workflow_labels"][0]["promotes_to_when_blocked"] = S01B
-    data["workflow_labels"].extend(
-        {
-            "internal_id": internal_id,
-            "name": name,
-            "color": "ffffff",
-            "description": internal_id,
-            "category": "human_action",
-            **extra,
-        }
-        for internal_id, name, extra in (
-            ("awaiting_blocker", S01B, {}),
-            ("plan_review", S04, {"promotes_to": S05}),
-            ("plan_ready", S05, {}),
-        )
-    )
-    return data
-
-
-@pytest.fixture(name="labels_config")
-def fixture_labels_config(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Labels: ``status-01`` promotes to ``status-02``, blocked ``status-01b``."""
-    data = _labels_data()
-    monkeypatch.setattr(
-        launch_bot_records,
-        "load_label_catalogue",
-        lambda: catalogue_from_config(data),
-    )
 
 
 def _key(n: int) -> IssueKey:
@@ -101,11 +64,11 @@ def _issue(n: int, *labels: str) -> IssueData:
 def _dispatched(
     n: int, result: DispatchResult = DispatchResult.STARTED
 ) -> DispatchRecord:
-    return DispatchRecord("dispatch", "owner/a", n, result)
+    return DispatchRecord("dispatch", "owner/a", n, result, S02, S03)
 
 
 def _parked(n: int) -> DispatchRecord:
-    return DispatchRecord("park", "owner/a", n, None)
+    return DispatchRecord("park", "owner/a", n, None, S02, S01B)
 
 
 def _issue_ctx(
@@ -174,7 +137,7 @@ def test_other_dispatch_results(
         assert _labels(result, 1) == labels
 
 
-@pytest.mark.usefixtures("config_errors", "labels_config")
+@pytest.mark.usefixtures("config_errors")
 def test_park_record_swaps_the_promotion_target_for_its_blocked_label() -> None:
     result = _run([_parked(4)], {_key(4): _issue(4, "bug", S02)})
     assert _labels(result, 4) == ["bug", S01B]
@@ -182,35 +145,6 @@ def test_park_record_swaps_the_promotion_target_for_its_blocked_label() -> None:
 
 
 @pytest.mark.usefixtures("config_errors")
-def test_broken_labels_file_with_a_park_record_ends_in_a_failed_summary(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    def broken() -> LabelCatalogue:
-        raise ValueError("'workflow_labels' must be a list")
-
-    monkeypatch.setattr(launch_bot_records, "load_label_catalogue", broken)
-    result = _run([_parked(4)], {_key(4): _issue(4, S02)})
-    assert _summary(result) == _failed("'workflow_labels' must be a list")
-    assert result.issues == {}
-
-
-@pytest.mark.usefixtures("config_errors")
-def test_no_park_record_never_loads_the_labels(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    loads: list[None] = []
-
-    def broken() -> LabelCatalogue:
-        loads.append(None)
-        raise ValueError("'workflow_labels' must be a list")
-
-    monkeypatch.setattr(launch_bot_records, "load_label_catalogue", broken)
-    result = _run([_dispatched(1)], {_key(1): _issue(1, "bug", S02)})
-    assert not loads
-    assert _labels(result, 1) == ["bug", S03]
-
-
-@pytest.mark.usefixtures("config_errors", "labels_config")
 def test_park_then_dispatch_of_one_issue_apply_in_sequence(
     bot_log: pytest.LogCaptureFixture,
 ) -> None:
@@ -218,12 +152,12 @@ def test_park_then_dispatch_of_one_issue_apply_in_sequence(
     assert _labels(result, 1) == [S01B]
     assert _messages(bot_log) == [
         (logging.INFO, f"owner/a#1 parked: {S01B}"),
-        (logging.INFO, "owner/a#1 started"),
+        (logging.INFO, "owner/a#1 started: create-plan"),
         (logging.INFO, "0 started"),
     ]
 
 
-@pytest.mark.usefixtures("config_errors", "labels_config")
+@pytest.mark.usefixtures("config_errors")
 def test_unknown_issue_or_label_gets_no_replacement_but_a_line(
     bot_log: pytest.LogCaptureFixture,
 ) -> None:
@@ -231,15 +165,15 @@ def test_unknown_issue_or_label_gets_no_replacement_but_a_line(
     result = _run(records, {_key(2): _issue(2, S04)})
     assert result.issues == {}
     assert _messages(bot_log) == [
-        (logging.INFO, "owner/a#9 started"),
-        (logging.INFO, "owner/a#9 parked"),
-        (logging.INFO, "owner/a#2 started"),
-        (logging.INFO, "owner/a#2 parked"),
+        (logging.INFO, "owner/a#9 started: create-plan"),
+        (logging.INFO, f"owner/a#9 parked: {S01B}"),
+        (logging.INFO, "owner/a#2 started: create-plan"),
+        (logging.INFO, f"owner/a#2 parked: {S01B}"),
         (logging.INFO, "0 started"),
     ]
 
 
-@pytest.mark.usefixtures("config_errors", "labels_config")
+@pytest.mark.usefixtures("config_errors")
 def test_record_lines_text_and_level(bot_log: pytest.LogCaptureFixture) -> None:
     records = [
         _dispatched(1),
@@ -276,7 +210,7 @@ def test_rate_limit_after_a_record_keeps_the_replacement() -> None:
     assert _labels(result, 1) == [S03]
 
 
-@pytest.mark.usefixtures("config_errors", "labels_config")
+@pytest.mark.usefixtures("config_errors")
 @pytest.mark.parametrize(
     ("records", "repos", "expected"),
     [

@@ -20,7 +20,6 @@ import logging
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
-from typing import cast
 
 from mcp_coder.config.label_config import load_label_catalogue
 from mcp_coder.mcp_workspace_github import (
@@ -30,6 +29,7 @@ from mcp_coder.mcp_workspace_github import (
     RepoIdentifier,
     refresh_issue_in_cache,
 )
+from mcp_coder.workflow_utils.issue_helpers import swap_label
 from mcp_coder.workflows.coordinator.dispatch_lock import (
     DispatchLockError,
     dispatch_lock,
@@ -205,9 +205,7 @@ def _run(target: _Target) -> Callable[[ActionContext, RowView | None], ActionRes
                         fresh,
                         read_at,
                     )
-                escalated = check_pr_health(
-                    ref.name, {"repo_url": ref.repo_url}, [fresh]
-                )
+                escalated = check_pr_health(ref.name, [fresh], repo_url=ref.repo_url)
         except _HAND_OVER_ERRORS as exc:
             logger.warning("Hub hand to bot: %s #%d failed: %s", ref.name, number, exc)
             message = (
@@ -223,10 +221,7 @@ def _run(target: _Target) -> Callable[[ActionContext, RowView | None], ActionRes
             return _result(
                 False, "nothing escalated — see hub.log", key, fresh, read_at
             )
-        labels = [
-            label if name == PR_CREATED_LABEL else name for name in fresh["labels"]
-        ]
-        replacement = cast(IssueData, {**fresh, "labels": labels})
+        replacement = swap_label(fresh, PR_CREATED_LABEL, label)
         return _result(True, f"#{number} → {label}", key, replacement, read_at)
 
     return run

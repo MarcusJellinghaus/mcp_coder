@@ -143,7 +143,6 @@ class TestLockAcquired:
 
         with (
             patch(f"{_CYCLE}.load_repo_config", return_value=dict(_REPO_CONFIG)),
-            patch(f"{_CYCLE}.validate_repo_config"),
             caplog.at_level(logging.DEBUG),
             pytest.raises(requests.ConnectionError),
         ):

@@ -110,12 +110,12 @@ class TestCoordinatorRunCacheIntegration:
     @patch("mcp_coder.cli.commands.coordinator.commands.get_jenkins_credentials")
     @patch("mcp_coder.workflows.coordinator.cycle.load_repo_config")
     @patch("mcp_coder.workflows.coordinator.cycle.get_all_cached_issues")
-    @patch("mcp_coder.workflows.coordinator.cycle.get_eligible_issues")
+    @patch("mcp_coder.workflows.coordinator.cycle.dispatch_workflow")
     @patch("mcp_coder.cli.commands.coordinator.commands.create_default_config")
-    def test_execute_coordinator_run_cache_fallback(
+    def test_execute_coordinator_run_cache_failure_skips_repo(
         self,
         mock_create_config: MagicMock,
-        mock_get_eligible_issues: MagicMock,
+        mock_dispatch_workflow: MagicMock,
         mock_get_cached_issues: MagicMock,
         mock_load_repo: MagicMock,
         mock_get_creds: MagicMock,
@@ -124,7 +124,7 @@ class TestCoordinatorRunCacheIntegration:
         mock_issue_mgr_class: MagicMock,
         caplog: pytest.LogCaptureFixture,
     ) -> None:
-        """Test execute_coordinator_run falls back when cache fails."""
+        """Test execute_coordinator_run skips a repo whose issues can't be read."""
         # Setup - Mock args
         args = argparse.Namespace(
             command="coordinator",
@@ -158,9 +158,8 @@ class TestCoordinatorRunCacheIntegration:
         mock_issue_mgr_class.return_value = mock_issue_mgr
         mock_branch_mgr_class.return_value = mock_branch_mgr
 
-        # Setup - Cache fails, fallback succeeds
+        # Setup - Cache fails
         mock_get_cached_issues.side_effect = Exception("Cache error")
-        mock_get_eligible_issues.return_value = []
 
         # Execute
         result = execute_coordinator_run(args)
@@ -171,11 +170,12 @@ class TestCoordinatorRunCacheIntegration:
         # Verify - Cache was attempted
         mock_get_cached_issues.assert_called_once()
 
-        # Verify - Fallback was called
-        mock_get_eligible_issues.assert_called_once_with(mock_issue_mgr, parked=[])
+        # Verify - The repo was skipped: no direct fetch, no dispatch
+        mock_issue_mgr.list_issues.assert_not_called()
+        mock_dispatch_workflow.assert_not_called()
 
         # Verify - Warning was logged
-        assert "Cache failed" in caplog.text or "using direct fetch" in caplog.text
+        assert "Skipping repository test_repo" in caplog.text
 
     @patch("mcp_coder.workflows.coordinator.cycle.IssueManager")
     @patch("mcp_coder.workflows.coordinator.cycle.IssueBranchManager")

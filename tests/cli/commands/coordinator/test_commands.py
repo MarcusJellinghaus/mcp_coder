@@ -534,7 +534,6 @@ class TestExecuteCoordinatorRunRateLimit:
             patch(f"{_CYCLE}.IssueManager") as issue_mgr_cls,
             patch(f"{_CYCLE}.IssueBranchManager") as branch_mgr_cls,
             patch(f"{_CYCLE}.get_all_cached_issues") as get_cached,
-            patch(f"{_CYCLE}.get_eligible_issues") as get_eligible,
             patch(f"{_CYCLE}.update_issue_labels_in_cache") as update_cache,
         ):
             jenkins = jenkins_cls.return_value
@@ -559,7 +558,6 @@ class TestExecuteCoordinatorRunRateLimit:
                 "issue_mgr_cls": issue_mgr_cls,
                 "branch_mgr": branch_mgr_cls.return_value,
                 "get_cached": get_cached,
-                "get_eligible": get_eligible,
                 "update_cache": update_cache,
             }
 
@@ -582,7 +580,6 @@ class TestExecuteCoordinatorRunRateLimit:
             result = execute_coordinator_run(self._args())
 
         assert result == 0
-        mocks["get_eligible"].assert_not_called()
         assert mocks["load_repo"].call_count == 1  # second repo not processed
         assert len(_reset_lines(caplog)) == 1
 
@@ -623,18 +620,6 @@ class TestExecuteCoordinatorRunRateLimit:
         assert "#123" in errors[0]
         assert "status-05:plan-ready" in errors[0]
         assert "status-06:implementing" in errors[0]
-
-    def test_fallback_fetch_raw_rate_limit_exits_0(
-        self, mocks: dict[str, MagicMock], caplog: pytest.LogCaptureFixture
-    ) -> None:
-        mocks["get_cached"].side_effect = RuntimeError("cache broken")
-        mocks["get_eligible"].side_effect = _rest_rate_limit()
-
-        with caplog.at_level(logging.DEBUG):
-            result = execute_coordinator_run(self._args())
-
-        assert result == 0
-        assert len(_reset_lines(caplog)) == 1
 
     def test_repo_setup_raw_rate_limit_exits_0(
         self, mocks: dict[str, MagicMock], caplog: pytest.LogCaptureFixture
