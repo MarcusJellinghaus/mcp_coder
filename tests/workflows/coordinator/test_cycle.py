@@ -479,7 +479,6 @@ class TestRepoAlertsFlag:
     ) -> None:
         env.get_cached.side_effect = RuntimeError("cache broken")
 
-        with patch(f"{_CYCLE}.get_eligible_issues", return_value=[]):
-            env.run()
+        env.run()
 
         _no_repo_alerts.assert_not_called()

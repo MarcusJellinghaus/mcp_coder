@@ -9,7 +9,6 @@ import pytest
 
 from mcp_coder.workflows.coordinator import DispatchRecord, DispatchResult
 from mcp_coder.workflows.coordinator.cycle import run_dispatch_cycle
-from mcp_coder.workflows.coordinator.park import ParkCandidate
 from tests.github_factories import make_issue_data
 
 _CYCLE = "mcp_coder.workflows.coordinator.cycle"
@@ -138,28 +137,16 @@ class TestParkGate:
         env.dispatch.assert_not_called()
         assert not records
 
-    def test_fallback_path_parks_from_sink(self, env: _Env) -> None:
+    def test_failing_read_parks_nothing(self, env: _Env) -> None:
         env.get_cached.side_effect = RuntimeError("cache broken")
-        issue = make_issue_data(number=7, labels=[AWAITING_PLANNING], blocked_by_open=2)
-
-        def fill_sink(
-            _manager: Any, parked: list[ParkCandidate] | None = None
-        ) -> list[Any]:
-            assert parked is not None
-            parked.append(ParkCandidate(issue, AWAITING_PLANNING, AWAITING_BLOCKER))
-            return []
-
         records: list[DispatchRecord] = []
-        with patch(
-            f"{_CYCLE}.get_eligible_issues", side_effect=fill_sink
-        ) as get_eligible:
-            result = env.run(records)
+
+        result = env.run(records)
 
         assert result.failed is False
-        get_eligible.assert_called_once()
-        env.update_label.assert_called_once()
-        assert env.update_label.call_args.kwargs["validated_issue_number"] == 7
-        assert records == [PARKED_7]
+        env.update_label.assert_not_called()
+        env.dispatch.assert_not_called()
+        assert not records
 
     def test_busy_job_does_not_park(self, env: _Env) -> None:
         records: list[DispatchRecord] = []

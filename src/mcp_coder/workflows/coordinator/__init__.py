@@ -25,7 +25,7 @@ from .command_templates import (
     TEST_COMMAND_TEMPLATES,
     WORKFLOW_TEMPLATES,
 )
-from .core import DispatchResult, dispatch_workflow, get_eligible_issues, stage_index
+from .core import DispatchResult, dispatch_workflow, stage_index
 from .cycle import DispatchCycleResult, DispatchRecord, run_dispatch_cycle
 from .dispatch_lock import LockHolder
 
@@ -37,7 +37,6 @@ __all__ = [
     "run_dispatch_cycle",
     "DispatchResult",
     "dispatch_workflow",
-    "get_eligible_issues",
     "stage_index",
     # Constants and templates
     "DEFAULT_TEST_COMMAND",

@@ -2,7 +2,7 @@
 
 This module contains:
 - Stage ordering of issues
-- Issue filtering functions (direct fetch, and a filter for cached issue lists)
+- Filters for cached issue lists (eligibility, running builds)
 - Workflow dispatch function
 """
 
@@ -31,7 +31,6 @@ from ...utils.log_utils import OUTPUT
 from ...workflow_utils.issue_helpers import ignore_reason
 from ...workflow_utils.label_transitions import update_workflow_label
 from .command_templates import PRIORITY_ORDER, WORKFLOW_TEMPLATES
-from .park import ParkCandidate, issues_to_park
 
 logger = logging.getLogger(__name__)
 
@@ -62,7 +61,7 @@ def _is_eligible(issue: IssueData, labels: LabelCatalogue) -> bool:
 
 
 def _filter_eligible_issues(issues: list[IssueData]) -> list[IssueData]:
-    """Filter issues for eligibility (same logic as get_eligible_issues).
+    """Filter the issues down to the open ones the coordinator may dispatch.
 
     Args:
         issues: List of issues to filter
@@ -76,40 +75,6 @@ def _filter_eligible_issues(issues: list[IssueData]) -> list[IssueData]:
         for issue in issues
         if issue.get("state") == "open" and _is_eligible(issue, labels)
     ]
-
-
-def get_eligible_issues(
-    issue_manager: IssueManager,
-    log_level: str = "INFO",  # pylint: disable=unused-argument
-    parked: list[ParkCandidate] | None = None,
-) -> list[IssueData]:
-    """Get issues ready for automation.
-
-    Args:
-        issue_manager: IssueManager instance for GitHub API calls
-        log_level: Logging level for debug output
-        parked: Optional sink; when given, the park candidates among all
-            fetched open issues are appended to it. The return value does
-            not depend on it.
-
-    Returns:
-        Eligible issues in the order list_issues returned them; the
-        coordinator sorts globally.
-
-    """
-    labels = load_label_catalogue()
-
-    # Query all open issues (exclude pull requests)
-    all_issues = issue_manager.list_issues(state="open", include_pull_requests=False)
-    logger.debug(f"Found {len(all_issues)} open issues")
-    if parked is not None:
-        parked.extend(issues_to_park(all_issues, labels))
-
-    eligible_issues = [issue for issue in all_issues if _is_eligible(issue, labels)]
-
-    logger.debug(f"Filtered to {len(eligible_issues)} eligible issues")
-
-    return eligible_issues
 
 
 def _drop_running_issues(

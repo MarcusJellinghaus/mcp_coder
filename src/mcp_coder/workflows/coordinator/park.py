@@ -5,7 +5,7 @@ that has an open native blocker and no ignore label belongs at that label's
 ``promotes_to_when_blocked`` (for example ``status-01b:analysed-awaiting-blocker``)
 instead of being skipped on every cycle.
 
-This module must not import ``core`` or ``cycle``: ``core`` imports it.
+This module must not import ``cycle``: ``cycle`` imports it.
 """
 
 import logging

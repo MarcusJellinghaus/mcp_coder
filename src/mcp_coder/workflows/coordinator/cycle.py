@@ -41,11 +41,10 @@ from .core import (
     _drop_running_issues,
     _filter_eligible_issues,
     dispatch_workflow,
-    get_eligible_issues,
     stage_index,
 )
 from .dispatch_lock import LockHolder, dispatch_lock, dispatch_lock_path
-from .park import ParkCandidate, issues_to_park, park_issues
+from .park import issues_to_park, park_issues
 from .repo_alerts import log_repo_alerts
 
 logger = logging.getLogger(__name__)
@@ -216,17 +215,16 @@ def _collect_work(
     repos are skipped: no managers, no fetch, no parking (``force_refresh``
     does not override).
 
-    For each repo with capacity and a working issue cache, the multi-status-label
-    check, the park selection and PR-health run on the full cached issue list
-    (not only the eligible issues). Issues escalated by PR-health are re-filtered
-    with their new label (status-10 swapped for the target, as in the issue
-    cache), so ``status-71`` / ``status-81`` escalations are dispatched in the
-    same run. After PR-health, the repo's security alerts are logged when they
-    changed (only with ``check_repo_alerts``). A cache failure falls back to a
-    direct fetch of the eligible issues, which also collects the park
-    candidates; the label check, PR-health and the alerts check are skipped
-    there. A repo without ``issue_conversation`` gets its analyse-issue issues
-    dropped from every source (see ``_drop_issue_conversation``).
+    For each repo with capacity, the multi-status-label check, the park
+    selection and PR-health run on the full cached issue list (not only the
+    eligible issues). Issues escalated by PR-health are re-filtered with their
+    new label (status-10 swapped for the target, as in the issue cache), so
+    ``status-71`` / ``status-81`` escalations are dispatched in the same run.
+    After PR-health, the repo's security alerts are logged when they changed
+    (only with ``check_repo_alerts``). A repo whose issues cannot be read or
+    filtered is skipped with a WARNING: no dispatch, parking, PR-health or
+    alerts. A repo without ``issue_conversation`` gets its analyse-issue issues
+    dropped (see ``_drop_issue_conversation``).
     An issue whose current step has a running build in the repo's executor job is
     dropped too, using the builds fetched by the capacity check (see
     ``_drop_running_issues``).
@@ -235,8 +233,9 @@ def _collect_work(
     blocked target label before the repo's work is added; one ``"park"`` record
     per parked issue is appended to ``records``.
 
-    An invalid repo config (ValueError) and a rate limit during a fetch, the
-    park write or PR-health propagate to the caller's handlers.
+    An invalid repo config or ``cache_refresh_minutes`` (ValueError) and a rate
+    limit during the issue read, the park write or PR-health propagate to the
+    caller's handlers.
 
     Args:
         repo_names: Repository names from the config, in config order.
@@ -259,6 +258,7 @@ def _collect_work(
     job_paths: dict[str, str] = {}  # job URL -> first configured path
     running: dict[str, list[BuildInfo]] = {}  # job URL -> running builds
     labels = load_label_catalogue()
+    cache_refresh_minutes = get_cache_refresh_minutes()
     for index, repo_name in enumerate(repo_names):
         # Load and validate repo config
         repo_config = load_repo_config(repo_name)
@@ -285,47 +285,49 @@ def _collect_work(
 
         # Get all issues using cache, eligible issues filtered from that list
         repo_identifier = RepoIdentifier.from_repo_url(validated_config["repo_url"])
-        to_park: list[ParkCandidate] = []
         try:
             all_issues = get_all_cached_issues(
                 repo_identifier,
                 issue_manager=issue_manager,
                 force_refresh=force_refresh,
-                cache_refresh_minutes=get_cache_refresh_minutes(),
+                cache_refresh_minutes=cache_refresh_minutes,
             )
             eligible_issues = _filter_eligible_issues(all_issues)
         except Exception as e:  # pylint: disable=broad-exception-caught  # TODO: narrow per sub-workflow error types
             raise_if_rate_limited(e)
             logger.warning(
-                f"Cache failed for {repo_identifier.full_name}: {e}, using direct fetch"
+                "Skipping repository %s: reading its issues failed: %s. If this"
+                " repeats, delete the repo's *.issues.json cache file in"
+                " ~/.mcp_coder/coordinator_cache",
+                repo_name,
+                e,
             )
-            eligible_issues = get_eligible_issues(issue_manager, parked=to_park)
-        else:
-            # Only with a working cache; errors here must not trigger the fallback.
-            # Label check first, so a rate limit in PR-health cannot swallow it.
-            _log_multiple_status_labels(repo_name, all_issues)
-            to_park = issues_to_park(all_issues, labels)
-            if escalated := check_pr_health(
-                repo_name, all_issues, repo_url=validated_config["repo_url"]
-            ):
-                swapped = [
-                    (
-                        swap_label(i, PR_CREATED_LABEL, escalated[i["number"]])
-                        if i["number"] in escalated
-                        else i
-                    )
-                    for i in all_issues
-                ]
-                eligible_issues = _filter_eligible_issues(swapped)
-            # After PR-health, so an alerts rate limit never loses an escalation.
-            log_repo_alerts(
-                repo_identifier,
-                issue_manager,
-                force=force_refresh,
-                enabled=check_repo_alerts,
-            )
+            continue
 
-        # After every source of eligible issues (cache, PR-health, direct fetch).
+        # Label check first, so a rate limit in PR-health cannot swallow it.
+        _log_multiple_status_labels(repo_name, all_issues)
+        to_park = issues_to_park(all_issues, labels)
+        if escalated := check_pr_health(
+            repo_name, all_issues, repo_url=validated_config["repo_url"]
+        ):
+            swapped = [
+                (
+                    swap_label(i, PR_CREATED_LABEL, escalated[i["number"]])
+                    if i["number"] in escalated
+                    else i
+                )
+                for i in all_issues
+            ]
+            eligible_issues = _filter_eligible_issues(swapped)
+        # After PR-health, so an alerts rate limit never loses an escalation.
+        log_repo_alerts(
+            repo_identifier,
+            issue_manager,
+            force=force_refresh,
+            enabled=check_repo_alerts,
+        )
+
+        # After PR-health, which can replace the eligible issues.
         eligible_issues = _drop_issue_conversation(
             repo_name, eligible_issues, repo_config.get("issue_conversation") is True
         )

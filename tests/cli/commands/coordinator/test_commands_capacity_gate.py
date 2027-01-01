@@ -130,7 +130,6 @@ def env(
         patch(f"{_CYCLE}.IssueManager") as issue_mgr_cls,
         patch(f"{_CYCLE}.IssueBranchManager"),
         patch(f"{_CYCLE}.get_all_cached_issues") as get_cached,
-        patch(f"{_CYCLE}.get_eligible_issues"),
         patch(f"{_CYCLE}.dispatch_workflow") as dispatch,
         patch(f"{_CYCLE}.update_issue_labels_in_cache") as update_cache,
     ):
