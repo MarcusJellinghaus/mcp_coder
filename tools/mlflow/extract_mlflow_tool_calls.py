@@ -41,6 +41,7 @@ from pathlib import Path
 from typing import Any
 
 from _mlflow_reader import (  # type: ignore[import-not-found]
+    Skipped,
     find_run,
     format_sources,
     get_mlflow_db_path,
@@ -163,7 +164,9 @@ def _step_pairs(record: dict[str, Any]) -> list[dict[str, Any]]:
     return pairs
 
 
-def extract_unique(conn: sqlite3.Connection, limit: int, output_dir: Path) -> None:
+def extract_unique(
+    conn: sqlite3.Connection, limit: int, output_dir: Path, skipped: Skipped
+) -> None:
     """Extract one example per unique tool name from all steps of recent runs.
 
     Runs are scanned newest first; a pair with a result replaces a kept pair
@@ -173,6 +176,7 @@ def extract_unique(conn: sqlite3.Connection, limit: int, output_dir: Path) -> No
         conn: An open MLflow DB connection.
         limit: Maximum number of runs to scan.
         output_dir: Where to write one file per tool name.
+        skipped: Records conversation input that cannot be used.
     """
     runs = get_recent_runs(conn, limit)
     print(f"Scanning {len(runs)} runs for unique tool types...\n")
@@ -183,7 +187,7 @@ def extract_unique(conn: sqlite3.Connection, limit: int, output_dir: Path) -> No
     for run in runs:
         records: list[dict[str, Any]]
         problem: str | None
-        records, problem = read_run_steps(run["artifact_uri"])
+        records, problem = read_run_steps(run["artifact_uri"], skipped)
         if problem:
             run_problems.append(problem)
             continue
@@ -211,13 +215,16 @@ def extract_unique(conn: sqlite3.Connection, limit: int, output_dir: Path) -> No
     print(f"\nDone. {len(seen)} files written to {output_dir}")
 
 
-def extract_run(conn: sqlite3.Connection, run_id_prefix: str, output_dir: Path) -> None:
+def extract_run(
+    conn: sqlite3.Connection, run_id_prefix: str, output_dir: Path, skipped: Skipped
+) -> None:
     """Extract all tool calls from every step of a specific run.
 
     Args:
         conn: An open MLflow DB connection.
         run_id_prefix: A run id or a unique prefix of one.
         output_dir: Where to write one numbered file per call.
+        skipped: Records conversation input that cannot be used.
     """
     run: dict[str, Any] | None
     error: str | None
@@ -229,7 +236,7 @@ def extract_run(conn: sqlite3.Connection, run_id_prefix: str, output_dir: Path) 
     print(f"Run: {run['run_id']}")
     records: list[dict[str, Any]]
     problem: str | None
-    records, problem = read_run_steps(run["artifact_uri"])
+    records, problem = read_run_steps(run["artifact_uri"], skipped)
     if problem:
         print(f"Conversation: {problem}")
         return
@@ -306,10 +313,11 @@ def main() -> None:
     conn = sqlite3.connect(db_path)
 
     try:
-        if args.unique:
-            extract_unique(conn, args.limit, output_dir)
-        elif args.run:
-            extract_run(conn, args.run, output_dir)
+        with Skipped() as skipped:
+            if args.unique:
+                extract_unique(conn, args.limit, output_dir, skipped)
+            elif args.run:
+                extract_run(conn, args.run, output_dir, skipped)
     finally:
         conn.close()
 

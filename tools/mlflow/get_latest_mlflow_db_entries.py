@@ -26,6 +26,7 @@ from pathlib import Path
 from typing import Any
 
 from _mlflow_reader import (  # type: ignore[import-not-found]
+    Skipped,
     format_sources,
     get_mlflow_db_path,
     read_run_steps,
@@ -175,9 +176,9 @@ def step_activity(record: dict[str, Any]) -> str:
     return str(error) if error else "no source found"
 
 
-def _print_conversation(artifact_uri: str) -> None:
+def _print_conversation(artifact_uri: str, skipped: Skipped) -> None:
     """Print the conversation block of one run from its step records."""
-    records, problem = read_run_steps(artifact_uri)
+    records, problem = read_run_steps(artifact_uri, skipped)
     if problem:
         print(f"\n    Conversation: {problem}")
         return
@@ -223,11 +224,14 @@ def safe_print(text: str) -> None:
         print(text.encode("ascii", "replace").decode("ascii"))
 
 
-def print_runs(runs: list[dict[str, Any]], show_conversation: bool = True) -> None:
+def print_runs(
+    runs: list[dict[str, Any]], skipped: Skipped, show_conversation: bool = True
+) -> None:
     """Print runs in a formatted table.
 
     Args:
         runs: List of run data dictionaries
+        skipped: Records conversation input that cannot be used
         show_conversation: Whether to show conversation details
     """
     print("\n" + "=" * 80)
@@ -245,7 +249,7 @@ def print_runs(runs: list[dict[str, Any]], show_conversation: bool = True) -> No
 
         # Show conversation details
         if show_conversation:
-            _print_conversation(run["artifact_uri"])
+            _print_conversation(run["artifact_uri"], skipped)
 
         if run["params"]:
             print(f"\n    Parameters ({len(run['params'])}):")
@@ -309,7 +313,8 @@ def main() -> None:
         if not args.experiments_only:
             # Get latest runs
             runs = get_latest_runs(conn, args.limit, args.experiment)
-            print_runs(runs, show_conversation=not args.no_conversation)
+            with Skipped() as skipped:
+                print_runs(runs, skipped, show_conversation=not args.no_conversation)
 
     finally:
         conn.close()

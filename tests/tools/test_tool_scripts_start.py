@@ -21,6 +21,11 @@ _REPO = Path(__file__).resolve().parents[2]
         ("tools/github_traffic/unlogged_spend.py", ["-S"]),
         ("tools/github_traffic/hub_log_report.py", ["-S"]),
         ("tools/github_traffic/live_spenders.py", []),
+        ("tools/mlflow/get_latest_mlflow_db_entries.py", []),
+        ("tools/mlflow/search_mlflow_artifacts.py", []),
+        ("tools/mlflow/inspect_mlflow_run.py", []),
+        ("tools/mlflow/extract_mlflow_tool_calls.py", []),
+        ("tools/mlflow/extract_permission_events.py", []),
     ],
 )
 def test_script_starts(script: str, flags: list[str]) -> None:

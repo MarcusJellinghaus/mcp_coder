@@ -97,8 +97,17 @@ Each step's messages come from the first of these sources that holds them:
 
 Every source checked gets one status, so an empty result says why it is empty:
 `found`, `also present` (exists, but an earlier source was used), `missing`,
-`empty` or `unsupported shape (<kind>)`. Single-run commands print the statuses
-per step; multi-run scans print one summary of counts.
+`unreadable` (the stream file exists but can't be read), `empty` or
+`unsupported shape (<kind>)`. Single-run commands print the statuses per step;
+multi-run scans print one summary of counts.
+
+Files and stream lines that exist but can't be used (unreadable, invalid JSON,
+not a JSON object) are left out and reported in one warning per run on stderr,
+with counts, reasons and file names; the exit code does not change:
+
+```
+Warning: 2 file(s) left out (invalid JSON: 2) in step_1_all_params.json, step_2_conversation.json
+```
 
 - `stream_file` exists only on the machine that ran the session. A relative
   path is not resolved; it is reported as `missing`.
