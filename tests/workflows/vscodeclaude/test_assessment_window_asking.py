@@ -10,6 +10,13 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from mcp_coder.hub.core.actions import sessions
+from mcp_coder.hub.core.actions.base import ActionContext
+from mcp_coder.hub.core.assess.interactive_session import SESSION_CELL, SessionCell
+from mcp_coder.hub.core.model import CellMap
+from mcp_coder.hub.core.options import HubOptions
+from mcp_coder.hub.core.results import ActionResult
+from mcp_coder.hub.core.settings import Settings
 from mcp_coder.workflows.vscodeclaude import (
     assessment,
     cleanup,
@@ -33,6 +40,7 @@ from mcp_coder.workflows.vscodeclaude.types import (
     SessionAssessment,
     VSCodeClaudeSession,
 )
+from tests.hub.builders import make_registry, make_row, make_snapshot
 
 from .conftest import make_assessment, make_issue_facts, make_session_at
 
@@ -53,6 +61,7 @@ class _Mac:
     clock: float = 1000.0
     sessions: list[VSCodeClaudeSession] = field(default_factory=list)
     open_files: set[str] = field(default_factory=set)
+    setup_folders: set[str] = field(default_factory=set)
     status: CodeStatus | None = _NOT_LISTED
     facts: IssueFacts = field(default_factory=lambda: make_issue_facts(is_stale=True))
     git: str = "Clean"
@@ -89,6 +98,7 @@ class _Mac:
             window_enum_ok=False,
             captured_at=datetime.now(UTC),
             open_workspaces=OpenWorkspaces(frozenset(self.open_files), True, None),
+            setup_folders=frozenset(self.setup_folders),
         )
 
     def run(
@@ -379,3 +389,117 @@ class TestFailedAction:
         fail(monkeypatch, session, replace(result))  # type: ignore[operator]
 
         assert recall(session["folder"]) is None
+
+
+@dataclass
+class _Deletes:
+    """The scripted outcome of ``delete_session_folder`` and its calls."""
+
+    succeeds: bool = True
+    queue_on_failure: list[bool] = field(default_factory=list)
+
+
+@pytest.fixture
+def deletes(mac: _Mac, monkeypatch: pytest.MonkeyPatch) -> _Deletes:
+    """Wire the Force-delete action to the scripted Mac."""
+    script = _Deletes()
+
+    def delete(*_args: object, queue_on_failure: bool = True) -> bool:
+        script.queue_on_failure.append(queue_on_failure)
+        return script.succeeds
+
+    monkeypatch.setattr(sessions, "delete_session_folder", delete)
+    monkeypatch.setattr(
+        sessions, "load_sessions_strict", lambda: {"sessions": mac.sessions}
+    )
+    monkeypatch.setattr(
+        sessions, "load_vscodeclaude_config", lambda: {"workspace_base": str(mac.root)}
+    )
+    monkeypatch.setattr(sessions, "snapshot_cache", lambda *_a: {})
+    return script
+
+
+def _force_delete(session: VSCodeClaudeSession) -> ActionResult:
+    cell = SessionCell(
+        folder=session["folder"],
+        git="Clean",
+        active=False,
+        to_be_deleted=False,
+        session_count=1,
+        kind=None,
+        no_launch=False,
+        capacity=None,
+        open_mode=None,
+        can_delete=True,
+    )
+    row = make_row(cells=CellMap({SESSION_CELL.name: cell}))
+    ctx = ActionContext(
+        options=HubOptions(),
+        settings=Settings({}),
+        registry=make_registry("repo"),
+        snapshot=make_snapshot(),
+        repo=None,
+    )
+    return sessions.DELETE_SESSION_FOLDER.run(ctx, row)
+
+
+class TestForceDelete:
+    """Force-delete asks anew and goes ahead unless the window is listed."""
+
+    def test_not_listed_deletes_right_after_the_window_closed(
+        self, mac: _Mac, deletes: _Deletes
+    ) -> None:
+        session = mac.add(inactive_minutes=None)
+        remember(session["folder"], Answer.LISTED)
+
+        result = _force_delete(session)
+
+        assert result.ok
+        assert mac.asked.call_count == 1
+        assert deletes.queue_on_failure == [True]
+
+    def test_listed_is_refused(self, mac: _Mac, deletes: _Deletes) -> None:
+        session = mac.add()
+        mac.status = CodeStatus((_title(1),), True)
+
+        result = _force_delete(session)
+
+        assert not result.ok
+        assert result.message == "window is open — not deleted"
+        assert not deletes.queue_on_failure
+
+    def test_cant_tell_deletes_and_a_failure_is_not_queued(
+        self, mac: _Mac, deletes: _Deletes
+    ) -> None:
+        session = mac.add()
+        mac.status = None
+        deletes.succeeds = False
+
+        result = _force_delete(session)
+
+        assert not result.ok
+        assert "Force-delete again" in result.message
+        assert deletes.queue_on_failure == [False]
+
+    @pytest.mark.parametrize("answer", list(Answer))
+    def test_asks_despite_a_fresh_answer_or_wait(
+        self, mac: _Mac, deletes: _Deletes, answer: Answer
+    ) -> None:
+        session = mac.add()
+        remember(session["folder"], answer)
+
+        assert _force_delete(session).ok
+        assert mac.asked.call_count == 1
+        assert recall(session["folder"]) is None
+
+    def test_running_setup_process_refuses_without_asking(
+        self, mac: _Mac, deletes: _Deletes
+    ) -> None:
+        session = mac.add()
+        mac.setup_folders.add(os.path.realpath(session["folder"]))
+
+        result = _force_delete(session)
+
+        assert result.message == "session is active again — not deleted"
+        mac.asked.assert_not_called()
+        assert not deletes.queue_on_failure

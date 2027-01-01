@@ -18,7 +18,10 @@ from pathlib import Path
 from types import MappingProxyType
 
 from mcp_coder.workflow_utils.issue_helpers import get_issue_status
-from mcp_coder.workflows.vscodeclaude.assessment import build_assessments
+from mcp_coder.workflows.vscodeclaude.assessment import (
+    WindowAsker,
+    build_assessments,
+)
 from mcp_coder.workflows.vscodeclaude.cleanup import delete_session_folder
 from mcp_coder.workflows.vscodeclaude.config import load_vscodeclaude_config
 from mcp_coder.workflows.vscodeclaude.detection import (
@@ -27,7 +30,7 @@ from mcp_coder.workflows.vscodeclaude.detection import (
 )
 from mcp_coder.workflows.vscodeclaude.eligible_launch import process_eligible_issues
 from mcp_coder.workflows.vscodeclaude.intervention import run_intervention
-from mcp_coder.workflows.vscodeclaude.macos_windows import Answer, remember
+from mcp_coder.workflows.vscodeclaude.macos_windows import Answer, forget, remember
 from mcp_coder.workflows.vscodeclaude.session_launch import launch_vscode
 from mcp_coder.workflows.vscodeclaude.session_reopen import (
     dirty_reopen_message,
@@ -111,15 +114,20 @@ def _delete_confirm(row: RowView | None) -> str | None:
 def _delete_run(ctx: ActionContext, row: RowView | None) -> ActionResult:
     """Re-assess the row's session and delete its folder when it is still inactive.
 
+    On macOS what is remembered about the window is dropped first and VS Code
+    is asked anew, so a window closed just now doesn't block the delete. A
+    window VS Code can't tell about doesn't block it either: the user confirmed
+    the delete.
+
     Holds ``session_change_locks()`` for the whole run, so it waits for a
     running launch cycle. A rate limit of the re-assessment propagates to the
     engine.
 
     Returns:
         ``ok=True`` once the folder and session record are gone; ``ok=False``
-        when there is no session, it is active again, or the folder could not
-        be deleted. A failed delete is queued in ``.to_be_deleted`` only where
-        windows can be checked.
+        when there is no session, its window is open, it is active again, or
+        the folder could not be deleted. A failed delete is queued in
+        ``.to_be_deleted`` only where windows can be checked.
     """
     cell = _cell(row)
     if cell is None or cell.folder is None:
@@ -136,16 +144,23 @@ def _delete_run(ctx: ActionContext, row: RowView | None) -> ActionResult:
                 message="session no longer exists",
                 refresh=_REFRESH_SESSIONS,
             )
+        forget(folder)
         assessments = build_assessments(
             [session],
             snapshot_cache(ctx.snapshot, ctx.registry, [session]),
             decision_log_level=logging.DEBUG,
+            window_asker=WindowAsker(force=True),
         )
         assessment = assessments[session["folder"]]
         if assessment.verdict.active:
+            reason = (
+                "window is open"
+                if assessment.signals.window_remembered
+                else "session is active again"
+            )
             return ActionResult(
                 ok=False,
-                message="session is active again — not deleted",
+                message=f"{reason} — not deleted",
                 refresh=_REFRESH_SESSIONS,
             )
         queue_on_failure = not assessment.signals.windows_uncheckable

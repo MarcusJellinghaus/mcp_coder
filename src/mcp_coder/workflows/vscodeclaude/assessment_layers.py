@@ -89,6 +89,21 @@ def assess_liveness(signals: DetectionSignals) -> LivenessVerdict:
     return LivenessVerdict(active=False, rule=LivenessRule.NO_MATCH)
 
 
+def only_remembered_window(signals: DetectionSignals) -> bool:
+    """Whether a remembered "listed" answer is all that makes the session active.
+
+    Such a session may be force-deleted: the answer can be outdated, so the
+    delete asks VS Code anew.
+
+    Returns:
+        True for a remembered window without a setup process, stored PID or
+        command-line match.
+    """
+    return signals.window_remembered and not (
+        signals.setup_match or signals.pid_alive or signals.cmdline_match
+    )
+
+
 def assess_issue_state(issue_facts: IssueFacts) -> IssueState:
     """Pure: classify the issue (open/stale/blocked/unassigned/eligible).
 

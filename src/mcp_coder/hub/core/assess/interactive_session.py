@@ -16,7 +16,10 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Literal
 
-from mcp_coder.workflows.vscodeclaude.assessment_layers import decision_after_wait
+from mcp_coder.workflows.vscodeclaude.assessment_layers import (
+    decision_after_wait,
+    only_remembered_window,
+)
 from mcp_coder.workflows.vscodeclaude.session_reopen import reopen_refusal
 from mcp_coder.workflows.vscodeclaude.status import DIRTY_REASON_TEXT
 from mcp_coder.workflows.vscodeclaude.types import (
@@ -345,7 +348,10 @@ class InteractiveSessionContributor:
             not no_launch
             and known
             and single is not None
-            and not single.assessment.verdict.active
+            and (
+                not single.assessment.verdict.active
+                or only_remembered_window(single.assessment.signals)
+            )
         )
         enabled = cycle_repos("interactive", ctx.repos, ctx.settings, ctx.options)
         launch_interactive = facts.repo.name in enabled

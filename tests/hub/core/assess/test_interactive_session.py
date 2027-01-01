@@ -204,6 +204,27 @@ def test_one_inactive_session() -> None:
 
 
 @pytest.mark.parametrize(
+    ("signals", "offered"),
+    [
+        ({}, True),
+        ({"setup_match": True}, False),
+        ({"pid_alive": True}, False),
+        ({"cmdline_match": True}, False),
+    ],
+    ids=["window only", "setup process", "pid", "cmdline"],
+)
+def test_force_delete_of_a_remembered_window(
+    signals: dict[str, Any], offered: bool
+) -> None:
+    part = _part()
+    remembered = replace(part.assessment.signals, window_remembered=True, **signals)
+    part = replace(part, assessment=replace(part.assessment, signals=remembered))
+    cell, _ = _run(_facts(part), _ctx(SessionAction.KEEP_ACTIVE))
+    assert cell.can_delete is offered
+    assert cell.open_mode == "show"
+
+
+@pytest.mark.parametrize(
     "parts",
     [
         (_part(), _part("C:/w/repo_1b")),

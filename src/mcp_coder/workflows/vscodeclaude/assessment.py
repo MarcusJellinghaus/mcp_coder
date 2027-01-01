@@ -102,14 +102,20 @@ class WindowAsker:
     def __init__(
         self,
         may_act: (Callable[[VSCodeClaudeSession, SessionAction], bool] | None) = None,
+        *,
+        force: bool = False,
     ) -> None:
         """Create the asker of one run.
 
         Args:
             may_act: Whether the run may do this action to the session; None
                 allows every action.
+            force: Ask for every "possibly open" session that isn't active,
+                whatever its decision says and whatever is remembered: the user
+                asked for the delete. ``may_act`` is not consulted.
         """
         self._may_act = may_act
+        self._force = force
         self._cached: tuple[CodeStatus | None, float] | None = None
 
     def wants(
@@ -120,12 +126,16 @@ class WindowAsker:
         True for a "possibly open" window about to be deleted or restarted: one
         with nothing remembered whose decision says so, or one last listed
         :data:`ASK_AGAIN_SECONDS` ago that would be acted on if it were gone.
+        A forcing asker wants every "possibly open" window of an inactive
+        session.
 
         Returns:
             Whether :meth:`ask` is needed for this session.
         """
         if assessment.signals.window_check != "possibly_open":
             return False
+        if self._force:
+            return not assessment.verdict.active
         remembered = recall(assessment.folder)
         if remembered is None:
             action = assessment.decision.action
