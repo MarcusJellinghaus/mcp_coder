@@ -69,9 +69,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 8: [Split `_collect_work`](./steps/step_8.md)
 
-- [ ] Implementation (production code; existing tests pass unchanged)
-- [ ] Quality checks — fix all issues, incl. the issue's limits: C901 ≤ 8 for `_collect_work`, `_collect_repo`, `_check_capacity`, `_read_issues`; `cycle.py` under 750 lines
-- [ ] Commit message prepared
+- [x] Implementation (production code; existing tests pass unchanged)
+- [x] Quality checks — fix all issues, incl. the issue's limits: C901 ≤ 8 for `_collect_work`, `_collect_repo`, `_check_capacity`, `_read_issues`; `cycle.py` under 750 lines
+- [x] Commit message prepared
 
 ### Step 9: [Stale docs and "Step N" comments](./steps/step_9.md)
 
