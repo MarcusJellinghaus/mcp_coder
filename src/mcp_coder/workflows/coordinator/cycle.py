@@ -662,7 +662,7 @@ def _run_cycle(
     Returns:
         The cycle outcome; ``lock_skipped`` is always False.
     """
-    # Step 4: Collect the eligible issues of all repos, then sort globally
+    # Collect the eligible issues of all repos, then sort globally
     # (stable: keeps fetch order on ties)
     # Busy executor jobs end up in ``blocked`` (job URLs); ``pending`` is the
     # repo whose job got the last build and still needs its re-check.
@@ -677,7 +677,7 @@ def _run_cycle(
     )
     work.sort(key=_dispatch_sort_key)
 
-    # Step 5: Dispatch workflows for each eligible issue (fail-fast)
+    # Dispatch workflows for each eligible issue (fail-fast)
     skipped: dict[str, list[tuple[int, BodyTrustResult]]] = {}
     pending: _Repo | None = None
     started = 0

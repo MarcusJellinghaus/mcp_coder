@@ -232,7 +232,7 @@ def execute_coordinator_run(args: argparse.Namespace) -> int:
         started_at = datetime.now(UTC)
         log_command_startup("coordinator run")
 
-        # Step 1: Auto-create config on first run
+        # Auto-create config on first run
         created = create_default_config()
         if created:
             config_path = get_config_file_path()
@@ -248,7 +248,7 @@ def execute_coordinator_run(args: argparse.Namespace) -> int:
         # Wrong TOML type -> ValueError -> ERROR line, exit 1
         delay = get_dispatch_delay_seconds()
 
-        # Step 2: Determine repository list
+        # Determine repository list
         if args.repo:
             # Single repository mode
             repo_names = [args.repo]
@@ -270,7 +270,7 @@ def execute_coordinator_run(args: argparse.Namespace) -> int:
         if args.all and not args.force_refresh and _skipped_by_budget(started_at):
             return 0
 
-        # Step 3: Get Jenkins credentials (shared across all repos)
+        # Get Jenkins credentials (shared across all repos)
         server_url, username, api_token = get_jenkins_credentials()
         jenkins_client = JenkinsClient(server_url, username, api_token)
 
@@ -289,7 +289,7 @@ def execute_coordinator_run(args: argparse.Namespace) -> int:
             result.started,
         )
 
-        # Step 6: Success - all repos processed
+        # Success - all repos processed
         return 0
 
     except GitHubRateLimitError as e:

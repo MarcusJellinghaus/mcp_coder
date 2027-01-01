@@ -491,8 +491,8 @@ Cache files live next to `.issues.json` (same directory, same repo prefix), per 
 
 | File | Contents | Used by |
 |------|----------|---------|
-| `<repo>.prs.json` | Open PRs and PR-health results | coordinator only (on its host) |
-| `<repo>.branches.json` | Issue → branch lookups | coordinator and hub sessions |
+| `<repo>.prs.json` | Open PRs and PR-health results | coordinator and hub |
+| `<repo>.branches.json` | Issue → branch lookups | coordinator and hub |
 
 Workflows that update the final label (`--update-labels`, and always for `fix-conflict`) retry a failed update once after ~30 s, then exit non-zero.
 

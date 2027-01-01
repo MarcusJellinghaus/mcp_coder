@@ -75,9 +75,9 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 ### Step 9: [Stale docs and "Step N" comments](./steps/step_9.md)
 
-- [ ] Implementation (docs and comments only)
-- [ ] Quality checks — fix all issues
-- [ ] Commit message prepared
+- [x] Implementation (docs and comments only)
+- [x] Quality checks — fix all issues
+- [x] Commit message prepared
 
 ## Pull Request
 
