@@ -4,7 +4,8 @@ Reads the traffic log (``~/.mcp_coder/logs/github_traffic``, switched on with
 ``[github] traffic_log = true``). Every line carries the ``used`` counter
 GitHub returned, which counts the requests of all processes and machines of the
 account. A jump of ``used`` by more than one between two lines is spend that no
-logging process made.
+logging process made. A 304 answer costs nothing: it is shown apart from the
+logged requests.
 
 The last section books spend by second of the minute. An unlogged peak that the
 logged column does not share points to a scheduled job elsewhere. Where both
@@ -49,6 +50,7 @@ class Request:
     resource: str
     used: int
     reset: int
+    cost: int  # budget the request took: 0 for a 304 answer, else 1
 
 
 @dataclass
@@ -62,6 +64,7 @@ class Window:
     unlogged: Counter[datetime] = field(default_factory=Counter)
     processes: Counter[str] = field(default_factory=Counter)
     tokens: Counter[str] = field(default_factory=Counter)
+    not_modified: Counter[datetime] = field(default_factory=Counter)
 
 
 def parse_line(raw: str, path: Path, skipped: Skipped) -> Request | None:
@@ -108,6 +111,7 @@ def parse_line(raw: str, path: Path, skipped: Skipped) -> Request | None:
         resource=parts[7].split(" ")[0],
         used=int(parts[8]),
         reset=int(parts[9]),
+        cost=0 if parts[6] == "304" else 1,
     )
 
 
@@ -124,7 +128,9 @@ def group_by_reset(requests: list[Request]) -> list[list[Request]]:
 
     Returns:
         Groups ordered by reset time, each ordered by the ``used`` counter:
-        lines of parallel requests can land in the log out of order.
+        lines of parallel requests can land in the log out of order. Of lines
+        with the same counter the paying one comes first, so a 304 answer is
+        not taken for the request that raised it.
     """
     groups: list[list[Request]] = []
     for req in sorted(requests, key=lambda r: r.reset):
@@ -132,7 +138,7 @@ def group_by_reset(requests: list[Request]) -> list[list[Request]]:
             groups[-1].append(req)
         else:
             groups.append([req])
-    return [sorted(group, key=lambda r: (r.used, r.ts)) for group in groups]
+    return [sorted(group, key=lambda r: (r.used, -r.cost, r.ts)) for group in groups]
 
 
 def unlogged_rhythm(requests: list[Request]) -> Counter[int]:
@@ -148,7 +154,7 @@ def unlogged_rhythm(requests: list[Request]) -> Counter[int]:
     slots: Counter[int] = Counter()
     for group in group_by_reset(requests):
         for before, after in pairwise(group):
-            missing = after.used - before.used - 1
+            missing = after.used - before.used - after.cost
             apart = abs((after.ts - before.ts).total_seconds())
             if missing > 0 and apart <= RHYTHM_MAX_GAP_S:
                 slots[after.ts.second - after.ts.second % RHYTHM_SLOT_S] += missing
@@ -172,13 +178,16 @@ def build_windows(requests: list[Request], minutes: int) -> list[Window]:
         highest: int | None = None
         for req in group:
             slot = slot_of(req.ts, minutes)
-            window.logged[slot] += 1
-            window.processes[req.process] += 1
-            window.tokens[req.token] += 1
+            if req.cost:
+                window.logged[slot] += req.cost
+                window.processes[req.process] += 1
+                window.tokens[req.token] += 1
+            else:
+                window.not_modified[slot] += 1
             if highest is None:
-                window.before_first = max(req.used - 1, 0)
-            elif req.used > highest + 1:
-                window.unlogged[slot] += req.used - highest - 1
+                window.before_first = max(req.used - req.cost, 0)
+            elif (missing := req.used - highest - req.cost) > 0:
+                window.unlogged[slot] += missing
             highest = req.used
         window.spent = highest or 0
         windows.append(window)
@@ -192,23 +201,28 @@ def print_window(window: Window) -> None:
     share = f"{logged / window.spent:.0%}" if window.spent else "-"
     print(
         f"\n## Window ending {end:%m-%d %H:%M:%S}: spent {window.spent}, "
-        f"logged {logged} ({share})"
+        f"logged {logged} ({share}), "
+        f"304 answers {sum(window.not_modified.values())}"
     )
     print(f"  tokens: {', '.join(f'{t} {n}' for t, n in window.tokens.most_common())}")
     for process, count in window.processes.most_common(5):
         print(f"  {count:5d}  {process}")
-    print(f"  {'slot':11s} {'logged':>7s} {'unlogged':>9s}")
+    print(f"  {'slot':11s} {'logged':>7s} {'unlogged':>9s} {'304':>5s}")
     print(f"  {'before':11s} {'':>7s} {window.before_first:9d}")
-    for slot in sorted(window.logged):
+    # Keys of the three counters: a slot may hold only one kind.
+    for slot in sorted({*window.logged, *window.unlogged, *window.not_modified}):
         print(
             f"  {slot:%m-%d %H:%M} {window.logged[slot]:7d} {window.unlogged[slot]:9d}"
+            f" {window.not_modified[slot]:5d}"
         )
 
 
 def print_rhythm(requests: list[Request]) -> None:
     """Print logged and unlogged spend by second of the minute."""
     slots = unlogged_rhythm(requests)
-    logged = Counter(r.ts.second - r.ts.second % RHYTHM_SLOT_S for r in requests)
+    logged = Counter(
+        r.ts.second - r.ts.second % RHYTHM_SLOT_S for r in requests if r.cost
+    )
     total = sum(slots.values())
     print(f"\n## Spend by second of the minute ({total} unlogged requests timed)")
     print("  unlogged spend is only seen next to logged lines: compare the columns")
@@ -274,7 +288,11 @@ def main(argv: list[str] | None = None) -> int:
     if args.hours is not None:
         cutoff = datetime.now().astimezone() - timedelta(hours=args.hours)
         requests = [r for r in requests if r.ts >= cutoff]
-    print(f"# {args.resource}: {len(requests)} logged requests")
+    logged = sum(r.cost for r in requests)
+    print(
+        f"# {args.resource}: {logged} logged requests, "
+        f"{len(requests) - logged} answered with 304"
+    )
     for window in build_windows(requests, args.bucket):
         print_window(window)
     print_rhythm(requests)

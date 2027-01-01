@@ -140,7 +140,7 @@ def spent_between(before: tuple[int, int], after: tuple[int, int]) -> int | None
 
 def logged_between(
     requests: list[Request], before: tuple[int, int], after: tuple[int, int]
-) -> int:
+) -> tuple[int, int]:
     """Count the logged ``core`` requests between two budget reads.
 
     Args:
@@ -149,14 +149,18 @@ def logged_between(
         after: Later ``(used, reset)`` of the same window.
 
     Returns:
-        Lines whose counter lies between the two reads.
+        Paying requests and 304 answers whose counter lies between the two
+        reads. A 304 answer does not raise the counter, so it may equal the
+        earlier read's.
     """
-    return sum(
-        req.resource == "core"
-        and abs(req.reset - after[1]) <= RESET_TOLERANCE_S
-        and before[0] < req.used < after[0]
+    costs = [
+        req.cost
         for req in requests
-    )
+        if req.resource == "core"
+        and abs(req.reset - after[1]) <= RESET_TOLERANCE_S
+        and before[0] + req.cost <= req.used < after[0]
+    ]
+    return sum(costs), len(costs) - sum(costs)
 
 
 def note_gh_runs(runs: dict[int, str]) -> None:
@@ -192,6 +196,7 @@ def watch(
     samples = 0
     total = 0
     total_logged = 0
+    total_not_modified = 0
     last_io: dict[int, int | None] = {}
     budget = read_budget()
     # Every step reads the whole log again, so only the last read is reported.
@@ -212,7 +217,8 @@ def watch(
         if budget and now and spent is not None:
             last = Skipped()
             requests = read_requests(DEFAULT_DIR, 1, last)
-            logged = logged_between(requests, budget, now)
+            logged, not_modified = logged_between(requests, budget, now)
+            total_not_modified += not_modified
         total += spent or 0
         total_logged += logged
         moved = []
@@ -230,7 +236,8 @@ def watch(
     elapsed = time.monotonic() - start
     print(
         f"  total {total} in {elapsed:.0f} s = {total / elapsed * 60:.0f}/min, "
-        f"logged {total_logged}, unlogged {total - total_logged}"
+        f"logged {total_logged}, unlogged {total - total_logged}, "
+        f"304 answers {total_not_modified}"
     )
     if last is None:
         print(

@@ -17,11 +17,17 @@ _LOG = Path("github_requests_2026-12-25.log")
 _OLD_FORMAT = " | ".join(["2026-12-25T08:01:00.000+01:00", *["x"] * 7]) + "\n"
 
 
-def _line(minute: int, used: str, reset: str = "1798184111") -> str:
+def _line(
+    minute: int, used: str, reset: str = "1798184111", status: str = "200"
+) -> str:
     return (
         f"2026-12-25T08:{minute:02d}:00.000+01:00 | host | 42 | abcd1234 | watch | "
-        f"GET /user | 200 | core 1 | {used} | {reset} | 5ms | a.b > c.d\n"
+        f"GET /user | {status} | core 1 | {used} | {reset} | 5ms | a.b > c.d\n"
     )
+
+
+def _not_modified(minute: int, used: str) -> str:
+    return _line(minute, used, status="304")
 
 
 def _requests(*lines: str) -> list[Any]:
@@ -207,6 +213,90 @@ class TestUnloggedSpend:
         assert unlogged_spend.unlogged_rhythm(requests) == {0: 8}
 
 
+class TestNotModified:
+    """304 answers are free: shown apart from the logged spend."""
+
+    def test_not_in_logged_processes_or_tokens(self) -> None:
+        """Only the paying line counts as logged."""
+        requests = _requests(_line(1, "11"), _not_modified(2, "11"))
+
+        (window,) = unlogged_spend.build_windows(requests, 10)
+
+        assert sum(window.logged.values()) == 1
+        assert sum(window.not_modified.values()) == 1
+        assert sum(window.processes.values()) == 1
+        assert sum(window.tokens.values()) == 1
+        assert sum(window.unlogged.values()) == 0
+
+    @pytest.mark.parametrize("minute", [1, 3])
+    def test_unlogged_with_304_before_and_after_its_paying_line(
+        self, minute: int
+    ) -> None:
+        """The log order of a 304 line and its paying line changes nothing."""
+        requests = _requests(
+            _line(1, "11"), _not_modified(minute, "15"), _line(2, "15")
+        )
+
+        (window,) = unlogged_spend.build_windows(requests, 10)
+
+        assert sum(window.unlogged.values()) == 3
+        assert window.spent == 15
+
+    def test_unmatched_value_counts_as_unlogged(self) -> None:
+        """A counter only a 304 line shows was paid by requests not logged."""
+        requests = _requests(_line(1, "11"), _not_modified(2, "14"))
+
+        (window,) = unlogged_spend.build_windows(requests, 10)
+
+        assert sum(window.unlogged.values()) == 3
+
+    def test_first_in_window_paid_nothing_itself(self) -> None:
+        """All of its counter was spent before it."""
+        requests = _requests(_not_modified(1, "11"), _line(2, "12"))
+
+        (window,) = unlogged_spend.build_windows(requests, 10)
+
+        assert window.before_first == 11
+        assert sum(window.unlogged.values()) == 0
+
+    def test_rhythm_with_a_304_as_the_later_line(self) -> None:
+        """The later line's own cost is not subtracted when it is free."""
+        later = _not_modified(1, "20").replace(":00.000", ":03.000")
+        requests = _requests(_line(1, "11"), later)
+
+        assert unlogged_spend.unlogged_rhythm(requests) == {0: 9}
+
+    def test_slot_with_only_304_lines_is_printed(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """Its row shows no logged request and the number of 304 answers."""
+        requests = _requests(_line(1, "11"), _not_modified(13, "11"))
+        (window,) = unlogged_spend.build_windows(requests, 10)
+
+        unlogged_spend.print_window(window)
+
+        out = capsys.readouterr().out
+        assert "spent 11, logged 1 (9%), 304 answers 1\n" in out
+        rows = [line.split() for line in out.splitlines()]
+        assert ["slot", "logged", "unlogged", "304"] in rows
+        slot = unlogged_spend.slot_of(requests[1].ts, 10)
+        assert [f"{slot:%m-%d}", f"{slot:%H:%M}", "0", "0", "1"] in rows
+
+    def test_main_shows_304_apart(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """Header and rhythm section leave the 304 line out of the logged number."""
+        _write_log(tmp_path, 25, _line(1, "11"), _not_modified(2, "11"))
+
+        assert unlogged_spend.main(["--dir", str(tmp_path)]) == 0
+
+        out = capsys.readouterr().out
+        assert "# core: 1 logged requests, 1 answered with 304\n" in out
+        rhythm = out.split("## Spend by second of the minute")[1]
+        rows = [line.split() for line in rhythm.splitlines()]
+        assert [":00", "1", "0", "0%"] in rows
+
+
 class TestHubLogReport:
     """hub.log parsing."""
 
@@ -245,7 +335,19 @@ class TestLiveSpenders:
             _line(1, "15"),
         )
         before, after = (10, 1798184111), (15, 1798184112)
-        assert live_spenders.logged_between(requests, before, after) == 1
+        assert live_spenders.logged_between(requests, before, after) == (1, 0)
+
+    def test_logged_between_counts_304_answers_apart(self) -> None:
+        """A 304 answer may show the counter of the earlier read."""
+        requests = _requests(
+            _not_modified(1, "9"),
+            _not_modified(1, "10"),
+            _line(1, "11"),
+            _not_modified(1, "11"),
+            _not_modified(1, "15"),
+        )
+        before, after = (10, 1798184111), (15, 1798184111)
+        assert live_spenders.logged_between(requests, before, after) == (1, 2)
 
     def test_parse_budget(self) -> None:
         """Header names match in any case; a missing one gives None."""
@@ -294,6 +396,26 @@ class TestWatchReport:
             "Warning: 1 line(s) left out (unreadable timestamp: 1) in "
             "github_requests_2026-12-25.log\n"
         )
+
+    def test_total_shows_logged_and_304_answers(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        tmp_path: Path,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        """The step lines and the total count 304 answers apart."""
+        _write_log(tmp_path, 25, _line(1, "11"), _not_modified(1, "11"))
+        self._fake(monkeypatch, tmp_path, (10, 1798184111))
+        reads = iter([(10, 1798184111), (13, 1798184111)])
+        monkeypatch.setattr(
+            live_spenders, "read_budget", lambda quiet=False: next(reads)
+        )
+
+        live_spenders.watch(1, 1, {})
+
+        out = capsys.readouterr().out
+        assert "logged    1 " in out
+        assert "logged 1, unlogged 1, 304 answers 1\n" in out
 
     def test_says_when_the_log_was_never_read(
         self,

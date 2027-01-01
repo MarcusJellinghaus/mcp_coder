@@ -48,6 +48,11 @@ ignored. Lines they leave out are counted on stderr, once per run:
 
 `live_spenders.py` reports what its last read of the log left out.
 
+304 answers are not counted as logged requests; both scripts show them
+separately. Treating them as free rests on GitHub's documentation until
+MarcusJellinghaus/mcp-workspace#543 measures it. A redirect ending in 304 counts
+as free.
+
 ## Limits
 
 - The traffic log needs `[github] traffic_log = true` in the `config.toml` of
