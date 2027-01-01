@@ -251,7 +251,6 @@ def cleanup_session(
     assessment: SessionAssessment,
     workspace_base: str,
     *,
-    dry_run: bool = False,
     log_level: int | None = None,
     outcomes: list[LaunchOutcome] | None = None,
     retried: Collection[str] = frozenset(),
@@ -267,8 +266,6 @@ def cleanup_session(
         session: Session record to act on.
         assessment: The session's assessment; ``decision.action`` drives the act.
         workspace_base: Path to workspace directory.
-        dry_run: If True, a DELETE is only reported. It affects only DELETE:
-            REMOVE_MISSING acts in a dry run too.
         log_level: Level of the "Skipping (...)" log line; ``None`` logs it
             at WARNING. The printed line is unaffected.
         outcomes: Optional caller-owned sink; see :func:`cleanup_stale_sessions`.
@@ -276,9 +273,9 @@ def cleanup_session(
             recorded; a delete or skip of these records no second outcome.
 
     Returns:
-        ``"deleted"`` for a delete or a REMOVE_MISSING removal (dry run
-        included), ``"skipped"`` for SKIP or a failed delete (queued for retry),
-        ``None`` for a dry-run DELETE and for any other action.
+        ``"deleted"`` for a delete or a REMOVE_MISSING removal, ``"skipped"``
+        for SKIP or a failed delete (queued for retry), ``None`` for any other
+        action.
     """
     folder = session["folder"]
     action = assessment.decision.action
@@ -287,10 +284,6 @@ def cleanup_session(
     issue = session["issue_number"]
 
     if action == SessionAction.DELETE:
-        if dry_run:
-            print(f"Add --cleanup to delete ({reason}): {folder}")
-            record_outcome(outcomes, repo, issue, "would_delete", reason)
-            return None
         if delete_session_folder(session, workspace_base=workspace_base):
             print(f"Deleted: {folder}")
             if folder not in retried:
@@ -302,8 +295,7 @@ def cleanup_session(
 
     if action == SessionAction.REMOVE_MISSING:
         # Folder gone - also clean up orphan workspace file to break the
-        # orphan-workspace -> false-active -> cleanup-skipped loop. Nothing
-        # of the user's is lost, so a dry run removes it too.
+        # orphan-workspace -> false-active -> cleanup-skipped loop.
         _remove_workspace_file(workspace_base, Path(folder).name)
         remove_session(folder)
         print(f"Removed session (folder missing): {folder}")
@@ -328,7 +320,6 @@ def cleanup_session(
 def cleanup_stale_sessions(
     workspace_base: str,
     assessments: dict[str, SessionAssessment],
-    dry_run: bool = True,
     *,
     exclude_repos: frozenset[str] = frozenset(),
     log_level: int | None = None,
@@ -341,17 +332,13 @@ def cleanup_stale_sessions(
         workspace_base: Path to workspace directory.
         assessments: Folder-path -> :class:`SessionAssessment` map built once per
             run by ``build_assessments``.
-        dry_run: If True, a DELETE is only reported. It affects only DELETE:
-            REMOVE_MISSING acts in a dry run too. The ``.to_be_deleted`` retry
-            and the orphan-folder scan run only without a dry run.
         exclude_repos: Full repo names (``owner/repo``) whose sessions are
             neither cleaned nor reported, and whose queued folders stay queued.
         log_level: Level of the "Skipping (...)" log line; ``None`` logs it
             at WARNING. The printed line is unaffected.
         outcomes: Optional caller-owned sink; gets one outcome per action:
-            ``deleted``, ``would_delete`` (dry run), ``removed_missing`` and
-            ``skipped`` (SKIP decision or failed delete). ``removed_missing``
-            is recorded with and without a dry run.
+            ``deleted``, ``removed_missing`` and ``skipped`` (SKIP decision or
+            failed delete).
         deleted_by_retry: Optional caller-owned set; gets the folder paths
             the ``.to_be_deleted`` retry deleted, so the caller records no
             second outcome (HOLD, restart) for them.
@@ -369,41 +356,36 @@ def cleanup_stale_sessions(
     - ``HOLD``: never reaches cleanup (filtered in ``get_stale_sessions``); the
       session is kept silently until its native blocker closes.
 
-    Retry logic: on non-dry-run, retries ``.to_be_deleted`` entries first,
-    consuming the assessment map (live folders are spared, never deleted).
+    Retry logic: retries ``.to_be_deleted`` entries first, consuming the
+    assessment map (live folders are spared, never deleted).
     """
     result: dict[str, list[str]] = {"deleted": [], "skipped": []}
 
     # Retry .to_be_deleted entries before processing stale sessions. A retried
     # folder's session may still reach the DELETE branch below; its outcome is
     # already recorded by the retry.
-    retried: set[str] = set()
-    if not dry_run:
-        retried = _retry_to_be_deleted(
-            workspace_base, assessments, exclude_repos, outcomes
-        )
+    retried = _retry_to_be_deleted(workspace_base, assessments, exclude_repos, outcomes)
     if deleted_by_retry is not None:
         deleted_by_retry.update(retried)
 
     # Run orphan detection for all repos with active sessions.
-    if not dry_run:
-        store = load_sessions()
-        session_folders = {Path(s["folder"]).name for s in store["sessions"]}
-        to_be_deleted_set = load_to_be_deleted(workspace_base)
-        sessions_by_repo: dict[str, set[int]] = {}
-        for session in store["sessions"]:
-            repo = session["repo"]
-            sessions_by_repo.setdefault(repo, set()).add(session["issue_number"])
+    store = load_sessions()
+    session_folders = {Path(s["folder"]).name for s in store["sessions"]}
+    to_be_deleted_set = load_to_be_deleted(workspace_base)
+    sessions_by_repo: dict[str, set[int]] = {}
+    for session in store["sessions"]:
+        repo = session["repo"]
+        sessions_by_repo.setdefault(repo, set()).add(session["issue_number"])
 
-        for repo_full_name, issues in sessions_by_repo.items():
-            for issue_number in issues:
-                warn_orphan_folders(
-                    workspace_base,
-                    repo_full_name,
-                    issue_number,
-                    session_folders=session_folders,
-                    to_be_deleted=to_be_deleted_set,
-                )
+    for repo_full_name, issues in sessions_by_repo.items():
+        for issue_number in issues:
+            warn_orphan_folders(
+                workspace_base,
+                repo_full_name,
+                issue_number,
+                session_folders=session_folders,
+                to_be_deleted=to_be_deleted_set,
+            )
 
     stale_sessions = [
         (session, assessment)
@@ -416,7 +398,6 @@ def cleanup_stale_sessions(
             session,
             assessment,
             workspace_base,
-            dry_run=dry_run,
             log_level=log_level,
             outcomes=outcomes,
             retried=retried,

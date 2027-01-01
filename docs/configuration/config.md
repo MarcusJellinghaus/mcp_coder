@@ -315,7 +315,7 @@ Exit 2 is also argparse's usage error, and what an older `mcp-coder` without the
 
 ### [vscodeclaude]
 
-Settings for vscodeclaude sessions started by the hub or `mcp-coder vscodeclaude`. Details: [Coordinator VSCodeClaude](../coordinator-vscodeclaude.md).
+Settings for vscodeclaude sessions started by the hub. Details: [Coordinator VSCodeClaude](../coordinator-vscodeclaude.md).
 
 | Field | Type | Description |
 |-------|------|-------------|
@@ -708,11 +708,11 @@ api_token = "11a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5"
 
 ### [coordinator.repos.*]
 
-Per-repository settings for the coordinator and `vscodeclaude`: which repositories they process, which Jenkins executor job runs the workflows, and which workflow behaviours are enabled.
+Per-repository settings for the coordinator and interactive sessions: which repositories they process, which Jenkins executor job runs the workflows, and which workflow behaviours are enabled.
 
 Each repository needs its own nested section: `[coordinator.repos.repo_name]`
 
-The sections are the list of repos mcp-coder manages. The hub, `watch`, `/epic_run` and `merge-pr` use them too. `coordinator --all` dispatches for every repo with a section, and `vscodeclaude launch` picks up every such repo. A section needs `repo_url`, `executor_job_path` and `github_credentials_id`; one incomplete section stops `coordinator --all` for every repo. `mcp-coder verify` warns in COORDINATOR about the checkout and the reference projects without a section (see [verify](../cli-details.md#verify)).
+The sections are the list of repos mcp-coder manages. The hub, `watch`, `/epic_run` and `merge-pr` use them too. `coordinator --all` dispatches for every repo with a section, and the hub's Launch interactive covers every such repo whose toggles are on. A section needs `repo_url`, `executor_job_path` and `github_credentials_id`; one incomplete section stops `coordinator --all` for every repo. `mcp-coder verify` warns in COORDINATOR about the checkout and the reference projects without a section (see [verify](../cli-details.md#verify)).
 
 `update_issue_labels` and `post_issue_comments` are **on by default** for every repository that has a section. The status label advances after each workflow, and failures are reported as a comment on the issue. Set one to `false` to opt out of label updates or failure comments for that repository.
 
@@ -744,7 +744,7 @@ executor_os = "windows"
 | `auto_review_implementation` | boolean | Gate automated implementation review (routes implement success to `status-17:code-review-bot` for coordinator pickup). | No | `false` |
 | `auto_merge` | boolean | Squash-merge the PR after CI passes on its HEAD (`create-pr`, `fix-ci`, `fix-conflict`). See [Auto-merge](#auto-merge). | No | `false` |
 | `issue_conversation` | boolean | Turn on the [`/analyse` and `/analyse_auto` GitHub commands](../processes-prompts/processes/11-automated-issue-analysis.md) and coordinator pickup of `status-11:issue-analysis-bot` (`analyse-issue`) and `status-11a:issue-analysis-auto-bot` (`analyse-issue-auto`). Read where the coordinator/hub and `define-labels` run, not on the executor: if those are different machines, set it in both `config.toml` files. The executor still needs this repo section with `update_issue_labels` and `post_issue_comments` on. | No | `false` |
-| `setup_commands_windows` | list | `vscodeclaude` only: shell commands run in the session's working folder after clone, before VSCode launches (Windows). Each must be on PATH; a failure aborts the launch. Not used by Jenkins executors. | No | — |
+| `setup_commands_windows` | list | Interactive sessions only: shell commands run in the session's working folder after clone, before VSCode launches (Windows). Each must be on PATH; a failure aborts the launch. Not used by Jenkins executors. | No | — |
 | `setup_commands_linux` | list | Same as above, on Linux. Also the macOS fallback. | No | — |
 | `setup_commands_macos` | list | Same as above, on macOS. Falls back to `setup_commands_linux` if unset or empty. | No | — |
 | `local_path` | string | hub only: your own clone of the repo. "Open session" in the hub's repo dialog only opens VS Code on it (nothing written, no git command); Verify is disabled for it. | No | — |
@@ -1151,7 +1151,7 @@ When using mcp-coder in automated Jenkins workflows, there are two separate envi
 
 ### Why Type Stubs Are the Target Repo's Responsibility
 
-The MCP tools-py server runs mypy against **project code** using the **project's virtual environment**. For mypy to resolve types correctly, type stub packages (e.g., `types-requests`, `types-tabulate`) must be installed in the project's `.venv`, not the execution environment.
+The MCP tools-py server runs mypy against **project code** using the **project's virtual environment**. For mypy to resolve types correctly, type stub packages (e.g., `types-requests`, `types-PyYAML`) must be installed in the project's `.venv`, not the execution environment.
 
 There is no separate per-run sync step for this. The `python` setup built-in (`mcp-coder install --source local --local-path <repo> --use-sync`, run by `mcp-coder setup`) installs the target repo and its dependencies in one pass, honoring both `[tool.mcp-coder.install-from-github]` overrides and the target repo's own `[tool.mcp-coder.install] extras`. Whatever extras that setting names — including `types`, if the target repo defines one — are installed then; nothing afterwards re-syncs or reverts that result.
 

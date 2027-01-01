@@ -28,7 +28,7 @@ Spec-driven development, applied to GitHub issues:
 - The LLM does the creative work; MCP Coder owns the process around it and verifies the result itself instead of trusting it.
 - The LLM reaches files, git and GitHub only through the [MCP](https://modelcontextprotocol.io) server [`mcp-workspace`](https://github.com/MarcusJellinghaus/mcp-workspace), configured per repository in `.mcp.json` plus `.mcp.macos.json` / `.mcp.linux.json` ([which file](docs/repository-setup/claude-code.md#platform-specific-configuration)). Quality checks go through the configured toolkit ([toolkits](docs/configuration/toolkits.md)): [`mcp-tools-py`](https://github.com/MarcusJellinghaus/mcp-tools-py) is the Python toolkit's MCP server; the `command` toolkit grants exact `Bash(...)` commands.
 - Unattended runs are driven by `mcp-coder coordinator`, which polls issues and dispatches workflows, typically as Jenkins jobs.
-- Interactive stages are driven by `mcp-coder vscodeclaude`, which opens a VS Code Claude session for each issue that needs you.
+- Interactive stages are driven by the hub (`mcp-coder hub`), which opens a VS Code Claude session for each issue that needs you.
 
 ```mermaid
 flowchart LR
@@ -46,7 +46,7 @@ flowchart LR
     class P,M,PUB auto
 ```
 
-Yellow: you, in an interactive Claude session opened by `vscodeclaude` (or approving on GitHub). Green: automated by the coordinator. Full state machine, labels and failure handling: [Development Process](docs/processes-prompts/development-process.md).
+Yellow: you, in an interactive Claude session opened by the hub (or approving on GitHub). Green: automated by the coordinator. Full state machine, labels and failure handling: [Development Process](docs/processes-prompts/development-process.md).
 
 ## Status and scope
 
@@ -85,9 +85,9 @@ The checklist is in [Repository Setup](docs/repository-setup/README.md); every p
 ### Work with it
 
 1. **Write an issue.** It gets `status-01:created` automatically.
-2. **Assign it to yourself and refine it.** `mcp-coder vscodeclaude launch` opens a VS Code Claude session for every issue that is assigned to you (the GitHub user of your token) and has a status that needs a human. It starts the right slash command: `/issue_analyse` then `/discuss` for a new issue. Approve in the session (`/issue_approve`) or comment `/approve` on GitHub. When switched on for the repository ([`issue_conversation`](docs/configuration/config.md)), comment `/analyse` to let the bot analyse the issue first, or `/analyse_auto` to have it also approve the issue when no questions remain.
+2. **Assign it to yourself and refine it.** Start `mcp-coder hub` and switch on **Launch interactive** (off by default). The hub then opens VS Code Claude sessions, up to `max_sessions` at a time, for issues that are assigned to you (the GitHub user of your token) and have a status that needs a human. It starts the right slash command: `/issue_analyse` then `/discuss` for a new issue. Approve in the session (`/issue_approve`) or comment `/approve` on GitHub. When switched on for the repository ([`issue_conversation`](docs/configuration/config.md)), comment `/analyse` to let the bot analyse the issue first, or `/analyse_auto` to have it also approve the issue when no questions remain.
 3. **Let the coordinator run the next stage.** `mcp-coder coordinator --all` dispatches planning, implementation and PR creation as the label advances.
-4. **Review the plan and the code.** `vscodeclaude` opens sessions again for `status-04:plan-review` and `status-07:code-review`, again only for issues assigned to you. Use `/plan_review` and `/implementation_review`, or the `_supervisor` variants that run the review through subagents, then approve.
+4. **Review the plan and the code.** The hub opens sessions again for `status-04:plan-review` and `status-07:code-review`, again only for issues assigned to you. Use `/plan_review` and `/implementation_review`, or the `_supervisor` variants that run the review through subagents, then approve.
 5. **Merge.** Conflicts, failing CI, code-scanning alerts and review comments come back as labelled issues.
 
 Slash commands per stage: [Development Process](docs/processes-prompts/development-process.md) and the [cheat sheet](docs/processes-prompts/claude_cheat_sheet.md). Running a single stage by hand (`create-plan`, `implement`, `create-pr`): [CLI Reference](docs/cli-reference.md). Details on sessions and the coordinator: [Coordinator and VSCodeClaude](docs/coordinator-vscodeclaude.md).

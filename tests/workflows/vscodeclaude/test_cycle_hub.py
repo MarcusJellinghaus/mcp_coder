@@ -1,4 +1,4 @@
-"""Tests for the hub keywords of run_launch_cycle."""
+"""Tests for the cache, enabled repos, skips and log level of run_launch_cycle."""
 
 import logging
 from types import SimpleNamespace
@@ -14,6 +14,7 @@ from mcp_coder.workflows.vscodeclaude.session_restart import RestartResult
 from mcp_coder.workflows.vscodeclaude.types import (
     LaunchCycleResult,
     LaunchOutcome,
+    SessionAction,
     VSCodeClaudeConfig,
     VSCodeClaudeSession,
 )
@@ -27,6 +28,7 @@ def _assessment(active: bool) -> SimpleNamespace:
     return SimpleNamespace(
         verdict=SimpleNamespace(active=active),
         signals=SimpleNamespace(within_grace=False),
+        decision=SimpleNamespace(action=SessionAction.SKIP, reason=""),
     )
 
 
@@ -62,12 +64,6 @@ def launch_mocks(
         load_sessions=MagicMock(
             return_value={"sessions": sessions, "last_updated": ""}
         ),
-        build_cached_issues_by_repo=MagicMock(
-            return_value=(
-                {"owner/repo1": {1: MagicMock()}, "owner/repo2": {2: MagicMock()}},
-                set(),
-            )
-        ),
         build_assessments=MagicMock(return_value={"C:/w/a": _assessment(True)}),
         cleanup_stale_sessions=MagicMock(),
         restart_closed_sessions=MagicMock(return_value=[]),
@@ -83,30 +79,39 @@ def launch_mocks(
 
 
 def _supplied_cache() -> dict[str, dict[int, IssueData]]:
+    """Cache with issues for repo1 only."""
     issue: Any = MagicMock()
     return {"owner/repo1": {1: issue}}
 
 
+def _full_cache() -> dict[str, dict[int, IssueData]]:
+    """Cache with issues for repo1 and repo2."""
+    issue: Any = MagicMock()
+    return {"owner/repo1": {1: issue}, "owner/repo2": {2: issue}}
+
+
 def _run(
-    cached_issues_by_repo: dict[str, dict[int, IssueData]] | None = None,
+    cache: dict[str, dict[int, IssueData]] | None = None,
+    *,
+    repo_names: list[str] | None = None,
+    enabled_repos: list[str] | None = None,
+    max_sessions: int = 5,
+    log_level: int = logging.DEBUG,
+    outcomes: list[LaunchOutcome] | None = None,
+    skip_issues: frozenset[tuple[str, int]] = frozenset(),
+    restart_skip_reasons: dict[str, str] | None = None,
 ) -> LaunchCycleResult:
-    if cached_issues_by_repo is None:
-        return run_launch_cycle(
-            ["repo1", "repo2"],
-            _CONFIG,
-            max_sessions=5,
-            cleanup=False,
-            repo_filter=None,
-            skip_github_install=False,
-        )
+    """Run the cycle; every repo is enabled and fully cached unless stated."""
+    names = ["repo1", "repo2"] if repo_names is None else repo_names
     return run_launch_cycle(
-        ["repo1", "repo2"],
-        _CONFIG,
-        max_sessions=5,
-        cleanup=False,
-        repo_filter=None,
-        skip_github_install=False,
-        cached_issues_by_repo=cached_issues_by_repo,
+        names,
+        {"workspace_base": _CONFIG["workspace_base"], "max_sessions": max_sessions},
+        cached_issues_by_repo=_full_cache() if cache is None else cache,
+        enabled_repos=names if enabled_repos is None else enabled_repos,
+        log_level=log_level,
+        outcomes=[] if outcomes is None else outcomes,
+        skip_issues=skip_issues,
+        restart_skip_reasons=restart_skip_reasons,
     )
 
 
@@ -115,18 +120,17 @@ def _records(caplog: pytest.LogCaptureFixture, text: str) -> list[logging.LogRec
 
 
 class TestSuppliedCache:
-    """A supplied cache replaces the cache build and the missing-issue fetch."""
+    """The cycle works from the caller's cache and never fetches issues."""
 
-    def test_no_cache_build_and_no_fetch(
+    def test_no_fetch(
         self, launch_mocks: SimpleNamespace, sessions: list[VSCodeClaudeSession]
     ) -> None:
         supplied = _supplied_cache()
 
         _run(supplied)
 
-        launch_mocks.build_cached_issues_by_repo.assert_not_called()
         launch_mocks.build_assessments.assert_called_once_with(
-            sessions, supplied, fetch_missing=False
+            sessions, supplied, decision_log_level=logging.DEBUG
         )
         passed = launch_mocks.build_assessments.call_args.args[1]
         assert passed is supplied
@@ -162,7 +166,7 @@ class TestSuppliedCache:
         assert launch_mocks.build_assessments.call_count == 2
         second = launch_mocks.build_assessments.call_args_list[1]
         assert second.args == (sessions, None)
-        assert second.kwargs == {"fetch_missing": False}
+        assert second.kwargs == {"decision_log_level": logging.DEBUG}
         launch_mocks.process_eligible_issues.assert_not_called()
 
     def test_empty_cache_skips_launch(
@@ -176,7 +180,6 @@ class TestSuppliedCache:
         skip = _records(caplog, "No cached issues supplied")
         assert skip and all(r.levelno == logging.DEBUG for r in skip)
         assert result.started == []
-        assert result.no_repos_configured is False
 
     def test_missing_repo_logs_at_debug(
         self, launch_mocks: SimpleNamespace, caplog: pytest.LogCaptureFixture
@@ -187,36 +190,6 @@ class TestSuppliedCache:
         missing = _records(caplog, _MISSING_REPO2)
         assert missing and all(r.levelno == logging.DEBUG for r in missing)
         assert launch_mocks.process_eligible_issues.call_count == 1
-
-
-class TestCliPath:
-    """Without a supplied cache the cycle behaves as on the CLI."""
-
-    def test_build_assessments_called_without_keywords(
-        self, launch_mocks: SimpleNamespace, sessions: list[VSCodeClaudeSession]
-    ) -> None:
-        cache = launch_mocks.build_cached_issues_by_repo.return_value[0]
-
-        _run()
-
-        launch_mocks.build_cached_issues_by_repo.assert_called_once()
-        call = launch_mocks.build_assessments.call_args
-        assert call.args == (sessions, cache)
-        assert call.kwargs == {}
-
-    def test_missing_repo_logs_at_error(
-        self, launch_mocks: SimpleNamespace, caplog: pytest.LogCaptureFixture
-    ) -> None:
-        launch_mocks.build_cached_issues_by_repo.return_value = (
-            _supplied_cache(),
-            set(),
-        )
-
-        with caplog.at_level(logging.DEBUG):
-            _run()
-
-        missing = _records(caplog, _MISSING_REPO2)
-        assert missing and all(r.levelno == logging.ERROR for r in missing)
 
 
 _FOLDERS = {
@@ -230,22 +203,6 @@ def _repo_config(name: str) -> dict[str, str]:
     if name == "bad":
         return {"repo_url": "nonsense"}
     return {"repo_url": f"https://github.com/owner/{name}"}
-
-
-def _run_enabled(
-    enabled_repos: list[str],
-    repo_names: list[str] | None = None,
-    max_sessions: int = 5,
-) -> LaunchCycleResult:
-    return run_launch_cycle(
-        repo_names if repo_names is not None else ["repo1", "repo2"],
-        _CONFIG,
-        max_sessions=max_sessions,
-        cleanup=True,
-        repo_filter=None,
-        skip_github_install=False,
-        enabled_repos=enabled_repos,
-    )
 
 
 class TestEnabledRepos:
@@ -273,7 +230,7 @@ class TestEnabledRepos:
     ) -> None:
         full_map = hub_mocks.build_assessments.return_value
 
-        _run_enabled(["repo1"])
+        _run(enabled_repos=["repo1"])
 
         launched = [
             c.kwargs["repo_name"] for c in hub_mocks.process_eligible_issues.mock_calls
@@ -297,13 +254,13 @@ class TestEnabledRepos:
         hub_mocks.build_assessments.return_value = {"C:/w/r2": _assessment(True)}
 
         with caplog.at_level(logging.DEBUG):
-            result = _run_enabled(["repo1"], max_sessions=1)
+            result = _run(enabled_repos=["repo1"], max_sessions=1)
 
         assert result.current_count == 1
         assert _records(caplog, "at capacity (1/1)")
 
     def test_unconfigured_repo_not_excluded(self, hub_mocks: SimpleNamespace) -> None:
-        _run_enabled(["repo1"])
+        _run(enabled_repos=["repo1"])
 
         exclude = hub_mocks.cleanup_stale_sessions.call_args.kwargs["exclude_repos"]
         assert "owner/gone" not in exclude
@@ -313,19 +270,21 @@ class TestEnabledRepos:
     def test_unparseable_repo_url_not_launched(
         self, hub_mocks: SimpleNamespace
     ) -> None:
-        _run_enabled(["bad"], repo_names=["repo1", "bad"])
+        _run(enabled_repos=["bad"], repo_names=["repo1", "bad"])
 
         hub_mocks.process_eligible_issues.assert_not_called()
         exclude = hub_mocks.cleanup_stale_sessions.call_args.kwargs["exclude_repos"]
         assert exclude == frozenset({"owner/repo1"})
 
-    def test_none_keeps_cli_call_shape(self, hub_mocks: SimpleNamespace) -> None:
+    def test_every_repo_enabled_excludes_nothing(
+        self, hub_mocks: SimpleNamespace
+    ) -> None:
         _run()
 
-        assert "exclude_repos" not in hub_mocks.cleanup_stale_sessions.call_args.kwargs
+        cleanup_kwargs = hub_mocks.cleanup_stale_sessions.call_args.kwargs
+        assert cleanup_kwargs["exclude_repos"] == frozenset()
         restart_map = hub_mocks.restart_closed_sessions.call_args.kwargs["assessments"]
         assert restart_map is hub_mocks.build_assessments.return_value
-        hub_mocks.load_repo_config.assert_any_call("repo2")
         assert hub_mocks.process_eligible_issues.call_count == 2
 
 
@@ -355,14 +314,9 @@ class TestSkipIssues:
         issues: dict[int, Any] = {n: MagicMock(name=f"issue{n}") for n in (1, 2, 3)}
         supplied: dict[str, dict[int, IssueData]] = {"owner/repo1": issues}
 
-        run_launch_cycle(
-            ["repo1"],
-            _CONFIG,
-            max_sessions=5,
-            cleanup=True,
-            repo_filter=None,
-            skip_github_install=False,
-            cached_issues_by_repo=supplied,
+        _run(
+            supplied,
+            repo_names=["repo1"],
             skip_issues=frozenset({("owner/repo1", 1), ("owner/repo1", 3)}),
         )
 
@@ -393,14 +347,9 @@ class TestSkipIssues:
         sink: dict[str, str] = {}
         outcomes: list[LaunchOutcome] = []
 
-        run_launch_cycle(
-            ["repo1"],
-            _CONFIG,
-            max_sessions=5,
-            cleanup=True,
-            repo_filter=None,
-            skip_github_install=False,
-            cached_issues_by_repo={"owner/repo1": {}},
+        _run(
+            {"owner/repo1": {}},
+            repo_names=["repo1"],
             outcomes=outcomes,
             restart_skip_reasons=sink,
         )
@@ -419,36 +368,15 @@ class TestSkipIssues:
         assert launch_kwargs["all_cached_issues"] == [issues[1], issues[2]]
 
 
-def _run_level(log_level: int | None, max_sessions: int = 5) -> LaunchCycleResult:
-    if log_level is None:
-        return run_launch_cycle(
-            ["repo1"],
-            _CONFIG,
-            max_sessions=max_sessions,
-            cleanup=False,
-            repo_filter=None,
-            skip_github_install=False,
-        )
-    return run_launch_cycle(
-        ["repo1"],
-        _CONFIG,
-        max_sessions=max_sessions,
-        cleanup=False,
-        repo_filter=None,
-        skip_github_install=False,
-        log_level=log_level,
-    )
-
-
+@pytest.mark.parametrize("log_level", [logging.DEBUG, OUTPUT])
 class TestLogLevel:
     """log_level sets one level for the decision and summary lines."""
 
-    @pytest.mark.parametrize("log_level", [logging.DEBUG, None])
     def test_restarted_and_started_lines(
         self,
         launch_mocks: SimpleNamespace,
         caplog: pytest.LogCaptureFixture,
-        log_level: int | None,
+        log_level: int,
     ) -> None:
         def restart(**kwargs: Any) -> None:
             kwargs["results"].append(
@@ -459,47 +387,43 @@ class TestLogLevel:
         launch_mocks.process_eligible_issues.return_value = [
             _session("C:/w/c", "owner/repo1", 4)
         ]
-        expected = OUTPUT if log_level is None else log_level
 
         with caplog.at_level(logging.DEBUG):
-            _run_level(log_level)
+            _run(repo_names=["repo1"], log_level=log_level)
 
         for text in ("Restarted:", "Started 1 new session(s):", "repo1 - #4"):
             records = _records(caplog, text)
-            assert records and all(r.levelno == expected for r in records), text
+            assert records and all(r.levelno == log_level for r in records), text
 
-    @pytest.mark.parametrize("log_level", [logging.DEBUG, None])
     def test_at_capacity_line(
         self,
         launch_mocks: SimpleNamespace,
         caplog: pytest.LogCaptureFixture,
-        log_level: int | None,
+        log_level: int,
     ) -> None:
-        expected = OUTPUT if log_level is None else log_level
-
         with caplog.at_level(logging.DEBUG):
-            _run_level(log_level, max_sessions=1)
+            _run(repo_names=["repo1"], max_sessions=1, log_level=log_level)
 
         records = _records(caplog, "at capacity")
-        assert records and all(r.levelno == expected for r in records)
+        assert records and all(r.levelno == log_level for r in records)
 
-    @pytest.mark.parametrize("log_level", [logging.DEBUG, None])
     def test_no_new_sessions_line(
         self,
         launch_mocks: SimpleNamespace,
         caplog: pytest.LogCaptureFixture,
-        log_level: int | None,
+        log_level: int,
     ) -> None:
-        expected = OUTPUT if log_level is None else log_level
-
         with caplog.at_level(logging.DEBUG):
-            _run_level(log_level)
+            _run(repo_names=["repo1"], log_level=log_level)
 
         records = _records(caplog, "No new sessions started (active")
-        assert records and all(r.levelno == expected for r in records)
+        assert records and all(r.levelno == log_level for r in records)
 
     def test_started_line_on_launch_rate_limit(
-        self, launch_mocks: SimpleNamespace, caplog: pytest.LogCaptureFixture
+        self,
+        launch_mocks: SimpleNamespace,
+        caplog: pytest.LogCaptureFixture,
+        log_level: int,
     ) -> None:
         launch_mocks.process_eligible_issues.side_effect = [
             [_session("C:/w/c", "owner/repo1", 4)],
@@ -507,43 +431,25 @@ class TestLogLevel:
         ]
 
         with caplog.at_level(logging.DEBUG), pytest.raises(GitHubRateLimitError):
-            run_launch_cycle(
-                ["repo1", "repo2"],
-                _CONFIG,
-                max_sessions=5,
-                cleanup=False,
-                repo_filter=None,
-                skip_github_install=False,
-                log_level=logging.DEBUG,
-            )
+            _run(log_level=log_level)
 
         records = _records(caplog, "Started 1 new session(s):")
-        assert records and all(r.levelno == logging.DEBUG for r in records)
+        assert records and all(r.levelno == log_level for r in records)
 
-    def test_debug_passed_to_collaborators(
-        self, launch_mocks: SimpleNamespace, sessions: list[VSCodeClaudeSession]
+    def test_level_passed_to_collaborators(
+        self,
+        launch_mocks: SimpleNamespace,
+        sessions: list[VSCodeClaudeSession],
+        log_level: int,
     ) -> None:
-        cache = launch_mocks.build_cached_issues_by_repo.return_value[0]
+        cache = _full_cache()
 
-        _run_level(logging.DEBUG)
+        _run(cache, repo_names=["repo1"], log_level=log_level)
 
         launch_mocks.build_assessments.assert_called_once_with(
-            sessions, cache, decision_log_level=logging.DEBUG
+            sessions, cache, decision_log_level=log_level
         )
         cleanup_kwargs = launch_mocks.cleanup_stale_sessions.call_args.kwargs
-        assert cleanup_kwargs["log_level"] == logging.DEBUG
+        assert cleanup_kwargs["log_level"] == log_level
         launch_kwargs = launch_mocks.process_eligible_issues.call_args.kwargs
-        assert launch_kwargs["log_level"] == logging.DEBUG
-
-    def test_none_keeps_cli_call_shapes(
-        self, launch_mocks: SimpleNamespace, sessions: list[VSCodeClaudeSession]
-    ) -> None:
-        cache = launch_mocks.build_cached_issues_by_repo.return_value[0]
-
-        _run_level(None)
-
-        call = launch_mocks.build_assessments.call_args
-        assert call.args == (sessions, cache)
-        assert call.kwargs == {}
-        assert "log_level" not in launch_mocks.cleanup_stale_sessions.call_args.kwargs
-        assert "log_level" not in launch_mocks.process_eligible_issues.call_args.kwargs
+        assert launch_kwargs["log_level"] == log_level

@@ -1,9 +1,7 @@
-"""Status display and staleness checking for vscodeclaude feature."""
+"""Status rows and staleness checking for vscodeclaude feature."""
 
 import logging
 from pathlib import Path
-
-from tabulate import tabulate
 
 from ...config.label_config import load_label_catalogue
 from ...mcp_workspace_git import (
@@ -15,7 +13,6 @@ from ...mcp_workspace_git import (
 from ...mcp_workspace_github import IssueData, IssueManager
 from ...workflow_utils.issue_helpers import get_issue_status
 from ...workflow_utils.rate_limit import raise_if_rate_limited
-from .helpers import load_to_be_deleted
 from .issues import is_status_eligible_for_session, status_requires_linked_branch
 from .types import (
     ISSUE_YOUR_TURN_ID,
@@ -35,13 +32,13 @@ DIRTY_REASON_TEXT: dict[DirtyReason, str] = {
     "stash": "stashed changes",
 }
 
-# Static mapping from a decided ``SessionAction`` to its status-table label.
+# Static mapping from a decided ``SessionAction`` to its status-row label.
 # ``SKIP`` is excluded: it renders ``!! <reason>`` from ``decision.reason`` so the
 # specific skip cause (dirty / unverified non-empty) is surfaced.
 ACTION_DISPLAY: dict[SessionAction, str] = {
     SessionAction.KEEP_ACTIVE: "(active)",
     SessionAction.RESTART: "-> Restart",
-    SessionAction.DELETE: "-> Delete (with --cleanup)",
+    SessionAction.DELETE: "-> Delete",
     SessionAction.REMOVE_MISSING: "-> Remove",
     SessionAction.INVESTIGATE_ZOMBIE: "-> Investigate zombie",
     SessionAction.HOLD: "Blocked (dependency)",
@@ -275,144 +272,6 @@ def get_folder_git_status(folder_path: Path) -> str:
     return get_folder_git_state(folder_path)[0]
 
 
-def check_folder_dirty(folder_path: Path) -> bool:
-    """Check if folder has uncommitted changes.
-
-    Args:
-        folder_path: Path to git repository
-
-    Returns:
-        True if there are uncommitted changes OR if status cannot be determined
-        (conservative approach for backward compatibility)
-    """
-    status = get_folder_git_status(folder_path)
-    # Only "Clean" means definitely not dirty
-    # All other states (Dirty, Missing, No Git, Error) return True
-    return status != "Clean"
-
-
-def get_next_action(
-    is_stale: bool,
-    is_dirty: bool,
-    is_vscode_running: bool,
-    blocked_label: str | None = None,
-    skip_reason: str | None = None,
-) -> str:
-    """Determine next action for a session.
-
-    Args:
-        is_stale: Whether issue status changed
-        is_dirty: Whether folder has uncommitted changes
-        is_vscode_running: Whether VSCode is still running
-        blocked_label: If set, the ignore label blocking this issue (e.g., "blocked", "wait")
-        skip_reason: If set, reason session cannot restart:
-                     "No branch", "Dirty", "Git error", "Multi-branch"
-
-    Returns:
-        Action string like "(active)", "-> Restart", "!! No branch"
-    """
-    if is_vscode_running:
-        return "(active)"
-
-    # Check for skip reason (takes priority over blocked and stale)
-    if skip_reason:
-        return f"!! {skip_reason}"
-
-    # Check for blocked label (takes priority over stale)
-    if blocked_label is not None:
-        if is_dirty:
-            return "!! Manual"
-        return f"Blocked ({blocked_label})"
-
-    if is_stale:
-        if is_dirty:
-            return "!! Manual cleanup"
-        return "-> Delete (with --cleanup)"
-
-    return "-> Restart"
-
-
-def display_status_table(
-    sessions: list[VSCodeClaudeSession],
-    eligible_issues: list[tuple[str, IssueData]],
-    workspace_base: str,
-    assessments: dict[str, SessionAssessment],
-    repo_filter: str | None = None,
-    cached_issues_by_repo: dict[str, dict[int, IssueData]] | None = None,
-    issues_without_branch: set[tuple[str, int]] | None = None,
-    untrusted_keys: set[tuple[str, int]] | None = None,
-) -> None:
-    """Print status table to stdout.
-
-    Status is the always-on transparency surface and the 5th consumer of the
-    assessment pipeline. Each session row renders its prebuilt
-    :class:`SessionAssessment` (verdict + decision) instead of recomputing
-    liveness / staleness / closed / next-action (R1), so the enriched
-    ``VSCode``/``Next Action`` columns cannot drift from cleanup, restart, audit,
-    or ``--explain``. WRITE-FREE: this path performs no ``sessions.json`` writes
-    (the ``last_active`` advance lives in ``apply_assessments``).
-
-    Args:
-        sessions: Current sessions from JSON
-        eligible_issues: Eligible issues not yet in sessions (repo_name, issue)
-        workspace_base: Path to workspace directory (for soft-delete filtering)
-        assessments: Folder-path -> :class:`SessionAssessment` map built once per
-            run by ``build_assessments``. Session rows read this; the eligible
-            issues below have no assessment and keep using ``get_next_action``.
-        repo_filter: Optional repo name filter
-        cached_issues_by_repo: Dict mapping repo_full_name to issues dict.
-                               If provided, avoids API calls for staleness checks.
-        issues_without_branch: Set of (repo_full_name, issue_number) tuples
-                               for issues that require but lack a linked branch.
-                               Used to show "-> Needs branch" indicator.
-        untrusted_keys: Set of (repo_full_name, issue_number) tuples for
-                        launchable issues whose body is not trusted. Marks
-                        "-> Create and start" rows as review-only. No GitHub
-                        calls are made here.
-
-    Columns:
-    - Repo
-    - Issue
-    - Status
-    - Folder
-    - Git (Clean/Dirty/Missing/No Git/Error)
-    - VSCode (enriched with the winning liveness rule)
-    - Next Action
-    """
-    # Load soft-delete registry to filter out deleted sessions
-    to_be_deleted = load_to_be_deleted(workspace_base)
-
-    rows = status_rows(
-        sessions,
-        assessments,
-        eligible_issues,
-        issues_without_branch or set(),
-        untrusted_keys or set(),
-        to_be_deleted,
-        repo_filter=repo_filter,
-    )
-
-    headers = ["Repo", "Issue", "Status", "Folder", "Git", "VSCode", "Next Action"]
-    table = [
-        [
-            row.repo_full_name.split("/")[-1],
-            f"#{row.number}",
-            row.status,
-            Path(row.folder).name if row.folder else "-",
-            row.git,
-            row.vscode,
-            row.action,
-        ]
-        for row in rows
-    ]
-
-    # Print table
-    if table:
-        print(tabulate(table, headers=headers, tablefmt="simple"))
-    else:
-        print("No sessions or eligible issues found.")
-
-
 def status_rows(  # noqa: C901  # complexity baseline, #1893
     sessions: list[VSCodeClaudeSession],
     assessments: dict[str, SessionAssessment],
@@ -420,8 +279,6 @@ def status_rows(  # noqa: C901  # complexity baseline, #1893
     issues_without_branch: set[tuple[str, int]],
     untrusted_keys: set[tuple[str, int]],
     to_be_deleted: set[str],
-    *,
-    repo_filter: str | None,
 ) -> list[StatusRow]:
     """Decide which status rows are listed and what each row's action is.
 
@@ -439,7 +296,6 @@ def status_rows(  # noqa: C901  # complexity baseline, #1893
             ("-> Create and start" rows are marked review-only)
         to_be_deleted: Folder names in the soft-delete registry; their
             sessions are not listed
-        repo_filter: Optional short repo name filter
 
     Returns:
         Session rows first, then eligible issues without a session.
@@ -459,8 +315,7 @@ def status_rows(  # noqa: C901  # complexity baseline, #1893
         # Read the prebuilt assessment; never recompute liveness/staleness here.
         assessment = assessments.get(session["folder"])
         if assessment is None:
-            # No assessment was built for this session (e.g. status was invoked
-            # without one) - nothing to render.
+            # No assessment was built for this session - nothing to render.
             continue
 
         is_open = assessment.issue_state.is_open
@@ -478,29 +333,23 @@ def status_rows(  # noqa: C901  # complexity baseline, #1893
             continue
 
         repo_full = session["repo"]
-        repo_short = repo_full.split("/")[-1] if "/" in repo_full else repo_full
-
-        # Apply repo filter
-        if repo_filter and repo_short != repo_filter:
-            continue
-
         status = session["status"]
 
-        # Status column: (Closed) prefix for closed issues, else show the current
+        # Status text: (Closed) prefix for closed issues, else show the current
         # GitHub status when the stored status is stale (status changed).
         if not is_open:
             status = f"(Closed) {status}"
         elif assessment.issue_state.is_stale:
             status = f"-> {assessment.issue_state.stale_target or status}"
 
-        # Git column reads the status captured on the assessment at build time
+        # Git text reads the status captured on the assessment at build time
         # (the SAME snapshot that fed ``decide``) instead of re-running git here,
-        # so the table cannot drift from the decision and stays TOCTOU-free.
+        # so the row cannot drift from the decision and stays TOCTOU-free.
         git_status = assessment.git_status
 
         decided_action = assessment.decision.action
 
-        # VSCode column: enrich with the winning liveness rule.
+        # VSCode text: enrich with the winning liveness rule.
         if decided_action == SessionAction.INVESTIGATE_ZOMBIE:
             vscode_status = f"Running (zombie: {assessment.verdict.rule.value})"
         elif is_running:
@@ -508,7 +357,7 @@ def status_rows(  # noqa: C901  # complexity baseline, #1893
         else:
             vscode_status = f"Closed ({assessment.verdict.rule.value})"
 
-        # Next Action column: derived from the decided action; SKIP surfaces its
+        # Next action text: derived from the decided action; SKIP surfaces its
         # reason so the user sees why the session was held back.
         if decided_action == SessionAction.SKIP:
             next_action = f"!! {assessment.decision.reason}"
@@ -530,18 +379,11 @@ def status_rows(  # noqa: C901  # complexity baseline, #1893
 
         session_keys.add((session["repo"], session["issue_number"]))
 
-    # Print eligible issues not in sessions
+    # Eligible issues not in sessions
     for repo_name, issue in eligible_issues:
         # Skip if session exists for this issue
         # Use repo_name from the tuple since IssueData doesn't include repo
         if (repo_name, issue["number"]) in session_keys:
-            continue
-
-        # Extract short repo name for display
-        repo_short = repo_name.split("/")[-1] if "/" in repo_name else repo_name
-
-        # Apply repo filter
-        if repo_filter and repo_short != repo_filter:
             continue
 
         key = (repo_name, issue["number"])

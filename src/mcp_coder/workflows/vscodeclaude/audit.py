@@ -1,14 +1,13 @@
 """Persisted audit trail for vscodeclaude session assessments.
 
-One **global** file (sibling of ``sessions.json``), one **run-block** per command
-invocation (spanning all repos), trimmed to the **last 50 runs** as a ring buffer,
-written **only** by ``apply()`` runs. Reuses the ``sessions.json`` write discipline:
+One **global** file (sibling of ``sessions.json``), one **run-block** per
+``apply_assessments`` call that writes an audit (spanning all assessed repos),
+trimmed to the **last 50 runs** as a ring buffer. Reuses the ``sessions.json`` write discipline:
 ``mkdir(parents=True, exist_ok=True)`` + ``write_text(json.dumps(..., indent=2))``.
 
 The serializer is NOT re-implemented here: :func:`assessment_to_record` delegates to
 the ONE serializer (:meth:`SessionAssessment.to_audit_record`) so the audit trail,
-``--explain``, and the enriched VSCode column all read the same source and cannot
-drift.
+and the Next Action tooltip all read the same source and cannot drift.
 """
 
 import json
@@ -69,7 +68,7 @@ def append_run(
     then rewrite the file in one ``write_text``.
 
     Args:
-        records: One audit record per assessed session for this invocation.
+        records: One audit record per assessed session for this run.
         max_runs: Ring-buffer size; only the newest ``max_runs`` runs are kept.
     """
     data = _load_audit()
@@ -91,9 +90,9 @@ def assessment_to_record(
 ) -> dict[str, Any]:
     """Build one audit record by delegating to the ONE serializer.
 
-    Do NOT re-flatten here: the audit trail, ``--explain``, and the VSCode column
-    must all read the same source (:meth:`SessionAssessment.to_audit_record`) so
-    they cannot drift.
+    Do NOT re-flatten here: the audit trail and the Next Action tooltip must
+    read the same source (:meth:`SessionAssessment.to_audit_record`) so they
+    cannot drift.
 
     Args:
         a: The assessment to serialize.

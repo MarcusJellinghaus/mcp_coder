@@ -1,15 +1,11 @@
 from typing import Any
-from unittest.mock import Mock
 
 import pytest
 
 from mcp_coder.config.label_config import catalogue_from_config, load_label_catalogue
-from mcp_coder.mcp_workspace_github import RepoIdentifier
 from mcp_coder.workflows.vscodeclaude.issues import (
     _filter_eligible_vscodeclaude_issues,
     _is_issue_eligible,
-    get_cached_eligible_vscodeclaude_issues,
-    get_eligible_vscodeclaude_issues,
     is_status_eligible_for_session,
     status_requires_linked_branch,
 )
@@ -167,91 +163,6 @@ def test_analysed_awaiting_blocker_session_command() -> None:
     assert info.commands == ("/issue_analyse_supervisor",)
 
 
-class TestIssueSelection:
-    """Test issue filtering for vscodeclaude."""
-
-    def test_get_eligible_issues_filters_by_assignment(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """Only returns issues assigned to user."""
-        mock_issues = [
-            make_issue_data(
-                labels=["status-07:code-review"],
-                assignees=["testuser"],
-            ),
-            make_issue_data(
-                number=2,
-                labels=["status-07:code-review"],
-                assignees=["otheruser"],
-            ),
-            make_issue_data(
-                number=3,
-                labels=["status-07:code-review"],
-                assignees=[],  # Unassigned
-            ),
-        ]
-
-        mock_issue_manager = Mock()
-        mock_issue_manager.list_issues.return_value = mock_issues
-
-        _patch_ignore_labels(monkeypatch)
-
-        eligible = get_eligible_vscodeclaude_issues(mock_issue_manager, "testuser")
-
-        assert len(eligible) == 1
-        assert eligible[0]["number"] == 1
-
-    def test_get_eligible_issues_priority_order(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """Issues sorted by priority (later stages first)."""
-        mock_issues = [
-            make_issue_data(labels=["status-01:created"], assignees=["user"]),
-            make_issue_data(
-                number=2, labels=["status-07:code-review"], assignees=["user"]
-            ),
-            make_issue_data(
-                number=3, labels=["status-04:plan-review"], assignees=["user"]
-            ),
-        ]
-
-        mock_issue_manager = Mock()
-        mock_issue_manager.list_issues.return_value = mock_issues
-
-        _patch_ignore_labels(monkeypatch)
-
-        eligible = get_eligible_vscodeclaude_issues(mock_issue_manager, "user")
-
-        # Should be: code-review, plan-review, created (index 0, 1, 3 in priority)
-        assert len(eligible) == 3
-        assert eligible[0]["number"] == 2  # code-review
-        assert eligible[1]["number"] == 3  # plan-review
-        assert eligible[2]["number"] == 1  # created
-
-    def test_get_eligible_issues_excludes_ignore_labels(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """Skips issues with ignore_labels."""
-        mock_issues = [
-            make_issue_data(
-                labels=["status-07:code-review", "Overview"], assignees=["user"]
-            ),
-            make_issue_data(
-                number=2, labels=["status-07:code-review"], assignees=["user"]
-            ),
-        ]
-
-        mock_issue_manager = Mock()
-        mock_issue_manager.list_issues.return_value = mock_issues
-
-        _patch_ignore_labels(monkeypatch, "Overview")
-
-        eligible = get_eligible_vscodeclaude_issues(mock_issue_manager, "user")
-
-        assert len(eligible) == 1
-        assert eligible[0]["number"] == 2
-
-
 class TestFilterEligibleVscodeclaudeIssues:
     """Test _filter_eligible_vscodeclaude_issues helper function."""
 
@@ -340,88 +251,3 @@ class TestFilterEligibleVscodeclaudeIssues:
         assert len(eligible) == 2
         assert eligible[0]["number"] == 2  # code-review first
         assert eligible[1]["number"] == 1  # created second
-
-
-class TestGetCachedEligibleVscodeclaudeIssues:
-    """Test get_cached_eligible_vscodeclaude_issues wrapper function."""
-
-    def test_get_cached_eligible_issues_uses_cache(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """Calls get_all_cached_issues and filters results."""
-        cached_issues = [
-            make_issue_data(
-                title="Cached issue",
-                labels=["status-07:code-review"],
-                assignees=["testuser"],
-            ),
-        ]
-
-        # Mock cache function
-        mock_get_all_cached = Mock(return_value=cached_issues)
-        monkeypatch.setattr(
-            "mcp_coder.workflows.vscodeclaude.issues.get_all_cached_issues",
-            mock_get_all_cached,
-        )
-
-        _patch_ignore_labels(monkeypatch)
-
-        mock_issue_manager = Mock()
-
-        # Call function
-        eligible = get_cached_eligible_vscodeclaude_issues(
-            repo_full_name="owner/repo",
-            issue_manager=mock_issue_manager,
-            github_username="testuser",
-            force_refresh=False,
-            cache_refresh_minutes=1440,
-        )
-
-        # Verify cache was called
-        mock_get_all_cached.assert_called_once_with(
-            RepoIdentifier.from_full_name("owner/repo"),
-            issue_manager=mock_issue_manager,
-            force_refresh=False,
-            cache_refresh_minutes=1440,
-        )
-
-        # Verify filtering worked
-        assert len(eligible) == 1
-        assert eligible[0]["number"] == 1
-
-    def test_get_cached_eligible_issues_fallback_on_error(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """Falls back to direct API fetch on cache errors."""
-        # Mock cache to raise error
-        mock_get_all_cached = Mock(side_effect=ValueError("Cache error"))
-        monkeypatch.setattr(
-            "mcp_coder.workflows.vscodeclaude.issues.get_all_cached_issues",
-            mock_get_all_cached,
-        )
-
-        # Mock direct API fetch
-        api_issues = [
-            make_issue_data(
-                number=99,
-                title="API issue",
-                labels=["status-07:code-review"],
-                assignees=["testuser"],
-            ),
-        ]
-        mock_issue_manager = Mock()
-        mock_issue_manager.list_issues.return_value = api_issues
-
-        _patch_ignore_labels(monkeypatch)
-
-        # Call function
-        eligible = get_cached_eligible_vscodeclaude_issues(
-            repo_full_name="owner/repo",
-            issue_manager=mock_issue_manager,
-            github_username="testuser",
-        )
-
-        # Should fall back to API fetch
-        mock_issue_manager.list_issues.assert_called_once()
-        assert len(eligible) == 1
-        assert eligible[0]["number"] == 99

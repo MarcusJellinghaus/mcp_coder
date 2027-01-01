@@ -138,10 +138,10 @@ class TestTargets:
             else:
                 assert entry.subcommands_help is None, entry.name
 
-    def test_only_help_and_vscodeclaude_status_use_default_formatter(self) -> None:
-        """All leaves but help and vscodeclaude status use the wide formatter."""
+    def test_only_help_uses_default_formatter(self) -> None:
+        """All leaves but help use the wide formatter."""
         narrow = [e.name for e in COMMANDS if e.kind == "leaf" and not e.wide_help]
-        assert narrow == ["help", "vscodeclaude status"]
+        assert narrow == ["help"]
 
     def test_only_init_and_watch_validate(self) -> None:
         """The init and watch entries are the only ones with a validate hook."""
@@ -176,12 +176,6 @@ class TestCommandName:
     @pytest.mark.parametrize(
         ("namespace", "expected"),
         [
-            (
-                argparse.Namespace(
-                    command="vscodeclaude", vscodeclaude_subcommand="launch"
-                ),
-                "vscodeclaude launch",
-            ),
             (
                 argparse.Namespace(command="gh-tool", gh_tool_subcommand="set-status"),
                 "gh-tool set-status",

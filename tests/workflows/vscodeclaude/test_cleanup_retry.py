@@ -45,9 +45,7 @@ class TestSoftDeleteAndRetry:
             lambda path: DeletionResult(success=True),
         )
 
-        result = cleanup_stale_sessions(
-            workspace_base=str(tmp_path), assessments={}, dry_run=False
-        )
+        result = cleanup_stale_sessions(workspace_base=str(tmp_path), assessments={})
 
         assert load_to_be_deleted(str(tmp_path)) == set()
         assert result == {"deleted": [], "skipped": []}
@@ -68,35 +66,9 @@ class TestSoftDeleteAndRetry:
             lambda assessments: [],
         )
 
-        cleanup_stale_sessions(
-            workspace_base=str(tmp_path), assessments={}, dry_run=False
-        )
+        cleanup_stale_sessions(workspace_base=str(tmp_path), assessments={})
 
         assert load_to_be_deleted(str(tmp_path)) == set()
-
-    def test_cleanup_retry_skipped_in_dry_run(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """No retry when dry_run=True."""
-        from mcp_coder.workflows.vscodeclaude.helpers import (
-            TO_BE_DELETED_FILENAME,
-            load_to_be_deleted,
-        )
-
-        folder = tmp_path / "pending-session"
-        folder.mkdir()
-        (tmp_path / TO_BE_DELETED_FILENAME).write_text("pending-session\n")
-
-        monkeypatch.setattr(
-            "mcp_coder.workflows.vscodeclaude.cleanup.get_stale_sessions",
-            lambda assessments: [],
-        )
-
-        cleanup_stale_sessions(
-            workspace_base=str(tmp_path), assessments={}, dry_run=True
-        )
-
-        assert load_to_be_deleted(str(tmp_path)) == {"pending-session"}
 
     def test_cleanup_retry_spares_live_folder(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -138,9 +110,7 @@ class TestSoftDeleteAndRetry:
                 folder, active=True, action=SessionAction.KEEP_ACTIVE, reason="active"
             )
         }
-        cleanup_stale_sessions(
-            workspace_base=str(tmp_path), assessments=assessments, dry_run=False
-        )
+        cleanup_stale_sessions(workspace_base=str(tmp_path), assessments=assessments)
 
         # Live folder spared: never deleted, entry stays queued.
         assert safe_delete_calls == []
@@ -186,9 +156,7 @@ class TestSoftDeleteAndRetry:
                 folder, action=SessionAction.DELETE, inactive_seconds=seconds
             )
         }
-        cleanup_stale_sessions(
-            workspace_base=str(tmp_path), assessments=assessments, dry_run=False
-        )
+        cleanup_stale_sessions(workspace_base=str(tmp_path), assessments=assessments)
 
         assert safe_delete_calls == [folder]
         assert load_to_be_deleted(str(tmp_path)) == set()
@@ -244,9 +212,7 @@ class TestSoftDeleteAndRetry:
                 inactive_seconds=seconds,
             )
         }
-        cleanup_stale_sessions(
-            workspace_base=str(tmp_path), assessments=assessments, dry_run=False
-        )
+        cleanup_stale_sessions(workspace_base=str(tmp_path), assessments=assessments)
 
         assert safe_delete_calls == []
         assert folder.exists()
@@ -451,9 +417,7 @@ class TestSoftDeleteAndRetry:
             ],
         )
 
-        cleanup_stale_sessions(
-            workspace_base=str(tmp_path), assessments={}, dry_run=False
-        )
+        cleanup_stale_sessions(workspace_base=str(tmp_path), assessments={})
 
         assert "retry-session" in load_to_be_deleted(str(tmp_path))
 
@@ -465,9 +429,7 @@ class TestSoftDeleteAndRetry:
         folder.mkdir(exist_ok=True)
         (folder / "file.txt").write_text("content")
 
-        cleanup_stale_sessions(
-            workspace_base=str(tmp_path), assessments={}, dry_run=False
-        )
+        cleanup_stale_sessions(workspace_base=str(tmp_path), assessments={})
 
         assert load_to_be_deleted(str(tmp_path)) == set()
         assert not folder.exists()
@@ -512,7 +474,6 @@ class TestExcludeRepos:
         result = cleanup_stale_sessions(
             workspace_base=str(tmp_path),
             assessments=assessments,
-            dry_run=False,
             exclude_repos=self._EXCLUDE,
         )
 
@@ -550,7 +511,6 @@ class TestExcludeRepos:
         cleanup_stale_sessions(
             workspace_base=str(tmp_path),
             assessments=assessments,
-            dry_run=False,
             exclude_repos=self._EXCLUDE,
         )
 
@@ -578,7 +538,6 @@ class TestExcludeRepos:
         cleanup_stale_sessions(
             workspace_base=str(tmp_path),
             assessments={},
-            dry_run=False,
             exclude_repos=self._EXCLUDE,
         )
 

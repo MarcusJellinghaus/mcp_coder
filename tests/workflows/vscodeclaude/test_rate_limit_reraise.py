@@ -12,10 +12,7 @@ from mcp_coder.mcp_workspace_github import (
     GitHubRateLimitError,
     IssueData,
 )
-from mcp_coder.workflows.vscodeclaude.assessment import (
-    _fetch_issue_individually,
-    build_assessments,
-)
+from mcp_coder.workflows.vscodeclaude.assessment import build_assessments
 from mcp_coder.workflows.vscodeclaude.eligible_launch import process_eligible_issues
 from mcp_coder.workflows.vscodeclaude.issues import (
     build_eligible_issues_with_branch_check,
@@ -266,28 +263,6 @@ class TestRestartClosedSessionsRateLimit:
 
 class TestAssessmentRateLimit:
     """assessment.py re-raises rate limits from its GitHub calls."""
-
-    def test_fetch_issue_individually_limit_propagates(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setattr(f"{ASSESSMENT}.IssueManager", lambda **kw: Mock())
-        monkeypatch.setattr(
-            f"{ASSESSMENT}.get_all_cached_issues", Mock(side_effect=_rate_limit())
-        )
-
-        with pytest.raises(GitHubRateLimitError):
-            _fetch_issue_individually("owner/repo", 7)
-
-    def test_fetch_issue_individually_other_error_returns_none(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setattr(f"{ASSESSMENT}.IssueManager", lambda **kw: Mock())
-        monkeypatch.setattr(
-            f"{ASSESSMENT}.get_all_cached_issues",
-            Mock(side_effect=RuntimeError("boom")),
-        )
-
-        assert _fetch_issue_individually("owner/repo", 7) is None
 
     @patch(f"{ASSESSMENT}.capture_detection_snapshot")
     def test_build_assessments_username_limit_propagates(

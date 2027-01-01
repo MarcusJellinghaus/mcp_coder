@@ -142,7 +142,6 @@ def test_park_wait_reanalyse_approve_loop() -> None:
         set(),
         set(),
         set(),
-        repo_filter=None,
     )
     assert [(row.kind, row.action) for row in rows] == [("create", CREATE)]
     assert labels.statuses[S01B].commands[0] == "/issue_analyse_supervisor"

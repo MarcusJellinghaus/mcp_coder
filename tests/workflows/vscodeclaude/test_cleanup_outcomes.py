@@ -55,7 +55,6 @@ class TestCleanupEmitters:
         result = cleanup_stale_sessions(
             str(tmp_path),
             {str(folder): _assessment(folder, reason="issue closed")},
-            dry_run=False,
             outcomes=outcomes,
         )
 
@@ -76,7 +75,6 @@ class TestCleanupEmitters:
         result = cleanup_stale_sessions(
             str(tmp_path),
             {str(folder): _assessment(folder)},
-            dry_run=False,
             outcomes=outcomes,
         )
 
@@ -97,7 +95,6 @@ class TestCleanupEmitters:
         result = cleanup_stale_sessions(
             str(tmp_path),
             {str(folder): _assessment(folder, action=SessionAction.REMOVE_MISSING)},
-            dry_run=False,
             outcomes=outcomes,
         )
 
@@ -106,9 +103,8 @@ class TestCleanupEmitters:
             ("owner/repo", 3, "removed_missing", "folder missing")
         ]
 
-    @pytest.mark.parametrize("dry_run", [True, False])
     def test_skip_records_skipped_with_reason(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, dry_run: bool
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         folder = tmp_path / "dirty"
         folder.mkdir()
@@ -124,54 +120,11 @@ class TestCleanupEmitters:
                     folder, action=SessionAction.SKIP, reason="dirty"
                 )
             },
-            dry_run=dry_run,
             outcomes=outcomes,
         )
 
         assert result == {"deleted": [], "skipped": [str(folder)]}
         assert _kinds(outcomes) == [("owner/repo", 4, "skipped", "dirty")]
-
-    def test_dry_run_delete_records_would_delete(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        folder = tmp_path / "s1"
-        folder.mkdir()
-        _patch_sessions_file(
-            monkeypatch, tmp_path / "sessions.json", [_session(folder, issue_number=1)]
-        )
-        outcomes: list[LaunchOutcome] = []
-
-        result = cleanup_stale_sessions(
-            str(tmp_path),
-            {str(folder): _assessment(folder, reason="issue closed")},
-            dry_run=True,
-            outcomes=outcomes,
-        )
-
-        assert result == {"deleted": [], "skipped": []}
-        assert folder.exists()
-        assert _kinds(outcomes) == [("owner/repo", 1, "would_delete", "issue closed")]
-
-    def test_dry_run_remove_missing_records_removed_missing(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        folder = tmp_path / "gone"
-        _patch_sessions_file(
-            monkeypatch, tmp_path / "sessions.json", [_session(folder, issue_number=3)]
-        )
-        outcomes: list[LaunchOutcome] = []
-
-        result = cleanup_stale_sessions(
-            str(tmp_path),
-            {str(folder): _assessment(folder, action=SessionAction.REMOVE_MISSING)},
-            dry_run=True,
-            outcomes=outcomes,
-        )
-
-        assert result == {"deleted": [str(folder)], "skipped": []}
-        assert _kinds(outcomes) == [
-            ("owner/repo", 3, "removed_missing", "folder missing")
-        ]
 
 
 class TestRetryDedupe:
@@ -194,7 +147,6 @@ class TestRetryDedupe:
         result = cleanup_stale_sessions(
             str(tmp_path),
             {str(folder): _assessment(folder, reason="issue closed")},
-            dry_run=False,
             outcomes=outcomes,
         )
 
@@ -227,7 +179,6 @@ class TestRetryDedupe:
                     folder, action=SessionAction.SKIP, reason="dirty"
                 )
             },
-            dry_run=False,
             outcomes=outcomes,
         )
 
@@ -253,7 +204,6 @@ class TestRetryDedupe:
         cleanup_stale_sessions(
             str(tmp_path),
             {str(folder): _assessment(folder, action=action)},
-            dry_run=False,
             outcomes=outcomes,
             deleted_by_retry=deleted_by_retry,
         )
@@ -276,9 +226,7 @@ class TestRetryDedupe:
         monkeypatch.setattr(_SAFE_DELETE, _rmtree_delete)
         outcomes: list[LaunchOutcome] = []
 
-        result = cleanup_stale_sessions(
-            str(tmp_path), {}, dry_run=False, outcomes=outcomes
-        )
+        result = cleanup_stale_sessions(str(tmp_path), {}, outcomes=outcomes)
 
         assert result == {"deleted": [], "skipped": []}
         assert _kinds(outcomes) == [
@@ -295,9 +243,7 @@ class TestRetryDedupe:
         monkeypatch.setattr(_SAFE_DELETE, _rmtree_delete)
         outcomes: list[LaunchOutcome] = []
 
-        result = cleanup_stale_sessions(
-            str(tmp_path), {}, dry_run=False, outcomes=outcomes
-        )
+        result = cleanup_stale_sessions(str(tmp_path), {}, outcomes=outcomes)
 
         assert not folder.exists()
         assert result == {"deleted": [], "skipped": []}
@@ -307,9 +253,8 @@ class TestRetryDedupe:
 class TestRemoveMissingOnceAcrossCleanupAndRestart:
     """REMOVE_MISSING records one outcome per session across cleanup + restart."""
 
-    @pytest.mark.parametrize("dry_run", [False, True], ids=["cleanup", "no_cleanup"])
     def test_one_removed_missing_outcome(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, dry_run: bool
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.setattr(
             "mcp_coder.workflows.vscodeclaude.session_restart._get_configured_repos",
@@ -327,9 +272,7 @@ class TestRemoveMissingOnceAcrossCleanupAndRestart:
         }
         outcomes: list[LaunchOutcome] = []
 
-        cleanup_stale_sessions(
-            str(tmp_path), assessments, dry_run=dry_run, outcomes=outcomes
-        )
+        cleanup_stale_sessions(str(tmp_path), assessments, outcomes=outcomes)
         restart_closed_sessions(assessments, cached_issues_by_repo={})
 
         assert _kinds(outcomes) == [

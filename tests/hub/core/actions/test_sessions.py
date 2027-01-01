@@ -252,7 +252,6 @@ def test_run_inactive_deletes_with_workspace_base(
     assert result.message == f"deleted {FOLDER}"
     assert dict(result.refresh) == {"sessions": False}
     assert g2.assessed == [[session]]
-    assert g2.assess_kwargs[0]["fetch_missing"] is False
     assert g2.delete_calls == [(session, WORKSPACE_BASE)]
 
 

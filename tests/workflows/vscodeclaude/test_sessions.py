@@ -5,7 +5,6 @@ from pathlib import Path
 
 import pytest
 
-from mcp_coder.workflows.vscodeclaude.assessment import build_active_session_set
 from mcp_coder.workflows.vscodeclaude.detection import check_vscode_running
 from mcp_coder.workflows.vscodeclaude.sessions import (
     add_session,
@@ -19,12 +18,9 @@ from mcp_coder.workflows.vscodeclaude.sessions import (
     update_session_status,
 )
 from mcp_coder.workflows.vscodeclaude.types import (
-    SessionAction,
-    SessionAssessment,
     VSCodeClaudeSession,
     VSCodeClaudeSessionStore,
 )
-from tests.workflows.vscodeclaude.conftest import make_assessment
 
 
 class TestSessionManagement:
@@ -201,80 +197,6 @@ class TestSessionManagement:
 
         result = remove_session("/nonexistent/folder")
         assert result is False
-
-    def test_build_active_session_set(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """Thin read-only wrapper: projects verdict.active -> dict[folder, bool], no writes.
-
-        Back-compat invariant — the wrapper preserves the legacy
-        ``dict[folder, bool]`` contract (one entry per session) by delegating to
-        ``build_assessments`` and projecting each verdict's ``active`` flag. It
-        is read-only: ``save_sessions`` is never called here.
-        """
-        folder_a = str(tmp_path / "session_a")
-        folder_b = str(tmp_path / "session_b")
-
-        # Control the assessment build; the lazy import inside the wrapper
-        # resolves this attribute from the assessment module at call time.
-        def fake_build_assessments(
-            sessions: list[VSCodeClaudeSession],
-            cached_issues_by_repo: object = None,
-        ) -> dict[str, SessionAssessment]:
-            return {
-                folder_a: make_assessment(
-                    folder_a, active=True, action=SessionAction.SKIP
-                ),
-                folder_b: make_assessment(
-                    folder_b, active=False, action=SessionAction.SKIP
-                ),
-            }
-
-        monkeypatch.setattr(
-            "mcp_coder.workflows.vscodeclaude.assessment.build_assessments",
-            fake_build_assessments,
-        )
-
-        # The wrapper must perform no disk writes.
-        save_calls: list[object] = []
-        monkeypatch.setattr(
-            "mcp_coder.workflows.vscodeclaude.sessions.save_sessions",
-            save_calls.append,
-        )
-
-        sessions: list[VSCodeClaudeSession] = [
-            {
-                "folder": folder_a,
-                "repo": "o/r",
-                "issue_number": 1,
-                "status": "s",
-                "vscode_pid": 1111,
-                "vscode_pid_create_time": None,
-                "last_active": None,
-                "last_active_rule": None,
-                "started_at": "2024-01-01T00:00:00Z",
-                "is_intervention": False,
-            },
-            {
-                "folder": folder_b,
-                "repo": "o/r",
-                "issue_number": 2,
-                "status": "s",
-                "vscode_pid": 2222,
-                "vscode_pid_create_time": None,
-                "last_active": None,
-                "last_active_rule": None,
-                "started_at": "2024-01-01T00:00:00Z",
-                "is_intervention": False,
-            },
-        ]
-
-        result = build_active_session_set(sessions)
-
-        # Legacy dict[folder, bool] contract: one entry per session.
-        assert result == {folder_a: True, folder_b: False}
-        # Read-only: no sessions.json writes.
-        assert save_calls == []
 
     def test_update_session_pid(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch

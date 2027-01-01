@@ -320,29 +320,6 @@ COMMANDS: tuple[CommandEntry, ...] = (
         handler=f"{_CMD}.issue_timeline:execute_issue_timeline",
         configure=f"{_CMD}.issue_timeline:configure_issue_timeline",
     ),
-    CommandEntry(
-        "vscodeclaude",
-        "Manage VSCode/Claude sessions for interactive workflow stages",
-        kind="group",
-        required_error="Please specify a subcommand (e.g., 'launch', 'status')",
-        required_debug="vscodeclaude subcommand required",
-        subcommands_help="VSCodeClaude commands",
-    ),
-    CommandEntry(
-        "vscodeclaude launch",
-        "Launch VSCode/Claude session for issues",
-        handler=f"{_COORD}.commands_vscodeclaude:execute_coordinator_vscodeclaude",
-        configure=f"{_COORD}.commands_vscodeclaude:configure_vscodeclaude_launch",
-    ),
-    CommandEntry(
-        "vscodeclaude status",
-        "Show current VSCode/Claude sessions",
-        handler=(
-            f"{_COORD}.commands_vscodeclaude:execute_coordinator_vscodeclaude_status"
-        ),
-        configure=f"{_COORD}.commands_vscodeclaude:configure_vscodeclaude_status",
-        wide_help=False,
-    ),
 )
 
 ENTRIES: dict[str, CommandEntry] = {entry.name: entry for entry in COMMANDS}
@@ -368,7 +345,7 @@ def load(target: str) -> Callable[..., Any]:
 
 
 def command_name(args: argparse.Namespace) -> str | None:
-    """Return the registry name of the parsed command, e.g. "vscodeclaude launch".
+    """Return the registry name of the parsed command, e.g. "gh-tool set-status".
 
     Returns:
         The command name, followed by its subcommand if any; None when no
@@ -413,7 +390,7 @@ HELP_CATEGORIES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ),
     (
         "INTERACTIVE DEVELOPMENT",
-        ("icoder", "vscodeclaude launch", "vscodeclaude status", "hub"),
+        ("icoder", "hub"),
     ),
     (
         "TOOLS",

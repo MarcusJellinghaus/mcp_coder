@@ -137,7 +137,6 @@ def _delete_run(ctx: ActionContext, row: RowView | None) -> ActionResult:
         assessments = build_assessments(
             [session],
             snapshot_cache(ctx.snapshot, ctx.registry, [session]),
-            fetch_missing=False,
             decision_log_level=logging.DEBUG,
         )
         if assessments[session["folder"]].verdict.active:
@@ -271,7 +270,6 @@ def _open_launch(
         max_sessions=1,
         current_count=0,
         all_cached_issues=[issue],
-        skip_github_install=False,
         outcomes=outcomes,
     )
     if any(outcome.kind == "started" for outcome in outcomes):
@@ -288,7 +286,7 @@ def _open_intervention(
         Whether it started, the status message and the outcomes.
     """
     outcomes: list[LaunchOutcome] = []
-    if run_intervention(ref.name, number, config, skip_github_install=False) != 0:
+    if run_intervention(ref.name, number, config) != 0:
         return False, f"#{number}: intervention not started — see hub.log", outcomes
     record_outcome(outcomes, ref.full_name, number, "started", "intervention")
     return True, f"started intervention session for #{number}", outcomes
@@ -318,7 +316,6 @@ def _open_reopen(ctx: ActionContext, folder: str, row: RowView) -> tuple[bool, s
         assessment = build_assessments(
             [copy],
             cache,
-            fetch_missing=False,
             decision_log_level=logging.DEBUG,
             user_requested=True,
         )[folder]

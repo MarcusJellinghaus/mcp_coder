@@ -209,7 +209,7 @@ def test_pre_assess_passes_sessions_preview_and_to_be_deleted(calls: Calls) -> N
     assert needs == {("owner/repo", 3)}
     assert untrusted == {("owner/repo", 4)}
     assert deleted == {"repo_2"}
-    assert calls.kwargs == {"repo_filter": None}
+    assert not calls.kwargs
 
 
 def test_pre_assess_without_facts_uses_empty_inputs(calls: Calls) -> None:

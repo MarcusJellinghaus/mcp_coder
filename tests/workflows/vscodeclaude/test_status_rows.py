@@ -2,6 +2,8 @@
 
 from dataclasses import replace
 
+import pytest
+
 from mcp_coder.mcp_workspace_github import IssueData
 from mcp_coder.workflows.vscodeclaude.status import status_rows
 from mcp_coder.workflows.vscodeclaude.types import (
@@ -31,7 +33,6 @@ def _rows(
     without_branch: set[tuple[str, int]] | None = None,
     untrusted: set[tuple[str, int]] | None = None,
     to_be_deleted: set[str] | None = None,
-    repo_filter: str | None = None,
 ) -> list[StatusRow]:
     return status_rows(
         sessions or [],
@@ -40,7 +41,6 @@ def _rows(
         without_branch or set(),
         untrusted or set(),
         to_be_deleted or set(),
-        repo_filter=repo_filter,
     )
 
 
@@ -144,6 +144,56 @@ class TestSessionRows:
 
         assert [row.folder for row in rows] == ["/work/issue-42"]
 
+    @pytest.mark.parametrize(
+        ("decided", "text"),
+        [
+            (SessionAction.DELETE, "-> Delete"),
+            (SessionAction.KEEP_ACTIVE, "(active)"),
+        ],
+    )
+    def test_action_text(self, decided: SessionAction, text: str) -> None:
+        session = make_session_at("/work/issue-42")
+        assessment = make_assessment("/work/issue-42", action=decided)
+
+        rows = _rows([session], {"/work/issue-42": assessment})
+
+        assert [(row.kind, row.action) for row in rows] == [(decided, text)]
+
+    def test_running_session_shows_winning_rule(self) -> None:
+        session = make_session_at("/work/issue-42")
+        assessment = make_assessment(
+            "/work/issue-42", active=True, action=SessionAction.KEEP_ACTIVE
+        )
+
+        rows = _rows([session], {"/work/issue-42": assessment})
+
+        assert [row.vscode for row in rows] == ["Running (title)"]
+
+    def test_closed_issue_with_existing_folder_listed(self) -> None:
+        session = make_session_at("/work/issue-42")
+        base = make_assessment("/work/issue-42")
+        assessment = replace(base, issue_state=replace(base.issue_state, is_open=False))
+
+        rows = _rows([session], {"/work/issue-42": assessment})
+
+        assert [row.status for row in rows] == ["(Closed) status-07:code-review"]
+
+    def test_stale_status_shows_target(self) -> None:
+        session = make_session_at("/work/issue-42")
+        base = make_assessment("/work/issue-42")
+        assessment = replace(
+            base,
+            issue_state=replace(
+                base.issue_state,
+                is_stale=True,
+                stale_target="status-08:ready-pr",
+            ),
+        )
+
+        rows = _rows([session], {"/work/issue-42": assessment})
+
+        assert [row.status for row in rows] == ["-> status-08:ready-pr"]
+
 
 class TestNoSessionRows:
     """Rows for eligible issues that have no session."""
@@ -179,26 +229,36 @@ class TestNoSessionRows:
             assert row.git == row.vscode == "-"
             assert row.repo_full_name == "owner/repo"
 
-
-class TestRepoFilter:
-    """``repo_filter`` matches the short repo name in both loops."""
-
-    def test_filter_applies_to_sessions_and_eligible_issues(self) -> None:
-        kept = make_session_at("/work/repo-1", issue_number=1)
-        dropped = make_session_at("/work/other-2", issue_number=2)
-        dropped["repo"] = "owner/other"
-
+    def test_status_01_without_branch_stays_create(self) -> None:
         rows = _rows(
-            [kept, dropped],
-            {
-                "/work/repo-1": make_assessment("/work/repo-1"),
-                "/work/other-2": make_assessment("/work/other-2"),
-            },
-            [("owner/repo", _issue(3)), ("owner/other", _issue(4))],
-            repo_filter="repo",
+            eligible=[("owner/repo", _issue(1, "status-01:created"))],
+            without_branch={("owner/repo", 1)},
         )
 
-        assert [(row.repo_full_name, row.number) for row in rows] == [
-            ("owner/repo", 1),
-            ("owner/repo", 3),
+        assert [(row.kind, row.action) for row in rows] == [
+            ("create", "-> Create and start")
         ]
+
+    def test_untrusted_key_marks_only_create_rows(self) -> None:
+        session = make_session_at("/work/issue-1", issue_number=1)
+        eligible = [
+            ("owner/repo", _issue(2, "status-04:plan-review")),
+            ("owner/repo", _issue(3, "status-10:pr-created")),
+        ]
+
+        rows = _rows(
+            [session],
+            {"/work/issue-1": make_assessment("/work/issue-1")},
+            eligible,
+            without_branch={("owner/repo", 2)},
+            untrusted={("owner/repo", number) for number in (1, 2, 3)},
+        )
+
+        assert [(row.number, row.kind, row.action) for row in rows] == [
+            (1, SessionAction.RESTART, "-> Restart"),
+            (2, "needs_branch", "-> Needs branch"),
+            (3, "awaiting_merge", "(awaiting merge)"),
+        ]
+
+    def test_no_input_gives_no_rows(self) -> None:
+        assert _rows() == []  # pylint: disable=use-implicit-booleaness-not-comparison

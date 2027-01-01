@@ -4,10 +4,7 @@ from pathlib import Path
 from typing import Any
 from unittest.mock import MagicMock, patch
 
-from mcp_coder.workflows.vscodeclaude.status import (
-    check_folder_dirty,
-    get_folder_git_status,
-)
+from mcp_coder.workflows.vscodeclaude.status import get_folder_git_status
 
 _MODULE = "mcp_coder.workflows.vscodeclaude.status"
 
@@ -99,8 +96,6 @@ class TestGetFolderGitStatus:
             ),
         ):
             result = get_folder_git_status(tmp_path)
-            dirty = check_folder_dirty(tmp_path)
 
         assert result == "Error"
-        assert dirty is True  # cleanup never deletes on a git failure
         mock_is_repo.assert_called_with(tmp_path)

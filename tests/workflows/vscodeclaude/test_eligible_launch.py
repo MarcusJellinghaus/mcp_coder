@@ -1,5 +1,6 @@
 """Tests for process_eligible_issues: capacity, outcomes, trust and install flag."""
 
+import logging
 from typing import Any
 from unittest.mock import MagicMock
 
@@ -31,6 +32,26 @@ class TestProcessEligibleIssuesMaxSessions:
         )
 
         assert sessions == []
+
+    def test_process_eligible_issues_at_capacity_log_is_debug(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """The per-repo 'Already at max sessions' line is emitted at DEBUG."""
+        with caplog.at_level(logging.DEBUG):
+            process_eligible_issues(
+                repo_name="test",
+                repo_config={"repo_url": "https://github.com/owner/repo.git"},
+                vscodeclaude_config={"workspace_base": "/tmp", "max_sessions": 2},
+                max_sessions=2,
+                current_count=2,
+            )
+
+        levels = [
+            r.levelno
+            for r in caplog.records
+            if "Already at max sessions" in r.getMessage()
+        ]
+        assert levels == [logging.DEBUG]
 
 
 class TestProcessEligibleIssuesPrefetchedIssues:
@@ -230,65 +251,3 @@ class TestProcessEligibleIssuesTrust:
 
         launch.assert_called_once()
         assert launch.call_args.kwargs["issue_manager"] is issue_manager
-
-
-class TestSkipGithubInstallThreading:
-    """Tests for skip_github_install parameter threading through session launch functions."""
-
-    def test_process_eligible_issues_passes_skip_github_install(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """process_eligible_issues passes skip_github_install=True to prepare_and_launch_session."""
-        mock_issue = make_issue_data(
-            number=123,
-            title="Test Issue",
-            labels=["status-01:created"],
-            assignees=["testuser"],
-        )
-
-        mock_issue_manager = MagicMock()
-        monkeypatch.setattr(
-            "mcp_coder.workflows.vscodeclaude.eligible_launch.IssueManager",
-            lambda **kwargs: mock_issue_manager,
-        )
-        patch_branch_cache(
-            monkeypatch, "mcp_coder.workflows.vscodeclaude.eligible_launch"
-        )
-        monkeypatch.setattr(
-            "mcp_coder.workflows.vscodeclaude.eligible_launch.get_all_cached_issues",
-            lambda *args, **kwargs: [mock_issue],
-        )
-        monkeypatch.setattr(
-            "mcp_coder.workflows.vscodeclaude.eligible_launch._filter_eligible_vscodeclaude_issues",
-            lambda *args, **kwargs: [mock_issue],
-        )
-        monkeypatch.setattr(
-            "mcp_coder.workflows.vscodeclaude.eligible_launch.get_session_for_issue",
-            lambda *args, **kwargs: None,
-        )
-        monkeypatch.setattr(
-            "mcp_coder.workflows.vscodeclaude.eligible_launch.get_github_username",
-            lambda: "testuser",
-        )
-        monkeypatch.setattr(
-            "mcp_coder.workflows.vscodeclaude.eligible_launch.load_repo_vscodeclaude_config",
-            lambda *args, **kwargs: {},
-        )
-
-        mock_launch = MagicMock()
-        monkeypatch.setattr(
-            "mcp_coder.workflows.vscodeclaude.eligible_launch.prepare_and_launch_session",
-            mock_launch,
-        )
-
-        process_eligible_issues(
-            repo_name="test-repo",
-            repo_config={"repo_url": "https://github.com/owner/repo"},
-            vscodeclaude_config={"workspace_base": "/tmp", "max_sessions": 3},
-            max_sessions=3,
-            current_count=0,
-            skip_github_install=True,
-        )
-
-        mock_launch.assert_called_once()
-        assert mock_launch.call_args.kwargs["skip_github_install"] is True

@@ -27,7 +27,7 @@ This guide covers the **mandatory** and **optional** components for integrating 
 
 ## Quick Setup Checklist
 
-- [ ] Configure a GitHub token in `~/.mcp_coder/config.toml` ([Configuration Guide](../configuration/config.md)). The token's GitHub user is "you" for `vscodeclaude`: it only opens issues assigned to that user
+- [ ] Configure a GitHub token in `~/.mcp_coder/config.toml` ([Configuration Guide](../configuration/config.md)). The token's GitHub user is "you" for interactive sessions: the hub only opens sessions for issues assigned to that user
 - [ ] Set up workflow labels with `mcp-coder gh-tool define-labels` ([Label Setup](../getting-started/label-setup.md))
 - [ ] Install the GitHub Actions workflows that label new issues and handle `/approve` (generate them with `mcp-coder gh-tool define-labels --generate-github-actions`)
 - [ ] Configure a toolkit in `[tool.mcp-coder.toolkit]` ([Toolkits](../configuration/toolkits.md#configure-a-toolkit)) before running `init`: `init` deploys `.claude/knowledge_base/python.md` only when the `mcp-tools-py` toolkit is already configured

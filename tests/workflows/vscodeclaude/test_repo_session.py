@@ -283,7 +283,7 @@ class TestCleanupSurvival:
     def test_cleanup_stale_sessions_keeps_folder(
         self, tmp_path: Path, repo_folder: Path
     ) -> None:
-        cleanup_stale_sessions(str(tmp_path), {}, dry_run=False)
+        cleanup_stale_sessions(str(tmp_path), {})
 
         assert (repo_folder / "file.txt").is_file()
 

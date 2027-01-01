@@ -303,10 +303,6 @@ class InteractiveLaunchCycle:
                 result = self._launch(
                     [ref.name for ref in ctx.registry.refs],
                     config,
-                    max_sessions=config["max_sessions"],
-                    cleanup=True,
-                    repo_filter=None,
-                    skip_github_install=False,
                     cached_issues_by_repo=cache,
                     enabled_repos=delivered,
                     log_level=logging.DEBUG,
@@ -362,7 +358,7 @@ class InteractiveLaunchCycle:
             cache = snapshot_cache(ctx.snapshot, ctx.registry, store)
             try:
                 assessments = build_assessments(
-                    store, cache, fetch_missing=False, decision_log_level=logging.DEBUG
+                    store, cache, decision_log_level=logging.DEBUG
                 )
             except GitHubRateLimitError as exc:
                 return CycleResult(
@@ -456,7 +452,6 @@ class InteractiveLaunchCycle:
                 assessment = build_assessments(
                     [session],
                     cache,
-                    fetch_missing=False,
                     decision_log_level=logging.DEBUG,
                 ).get(session["folder"])
             if (

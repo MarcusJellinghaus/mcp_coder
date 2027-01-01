@@ -137,7 +137,7 @@ def test_build_assessments_arguments_and_lock(g2: G2) -> None:
     sessions, cached, kwargs = g2.assess_calls[0]
     assert sessions == [make_session(1, repo="owner/a")]
     assert cached == {"owner/a": {1: cached_a}, "owner/b": {}}
-    assert kwargs == {"fetch_missing": False, "decision_log_level": logging.DEBUG}
+    assert kwargs == {"decision_log_level": logging.DEBUG}
     assert g2.lock_held == [True]
     assert not DETECTION_LOCK.locked()
 

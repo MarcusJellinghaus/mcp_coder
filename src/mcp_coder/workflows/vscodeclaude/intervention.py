@@ -18,8 +18,6 @@ def run_intervention(
     repo_name: str,
     issue_number: int,
     vscodeclaude_config: VSCodeClaudeConfig,
-    *,
-    skip_github_install: bool,
 ) -> int:
     """Launch an intervention session for one issue.
 
@@ -29,15 +27,12 @@ def run_intervention(
         repo_name: Repository config name.
         issue_number: Issue to open the session for.
         vscodeclaude_config: VSCodeClaude config.
-        skip_github_install: Skip the GitHub install in the session.
 
     Returns:
         Exit code (0 success, 1 error)
     """
     try:
-        return _launch_intervention(
-            repo_name, issue_number, vscodeclaude_config, skip_github_install
-        )
+        return _launch_intervention(repo_name, issue_number, vscodeclaude_config)
     except Exception as exc:  # pylint: disable=broad-exception-caught
         rate_limit = rate_limit_or_raise(exc)
         if rate_limit is exc:
@@ -50,7 +45,6 @@ def _launch_intervention(
     repo_name: str,
     issue_number: int,
     vscodeclaude_config: VSCodeClaudeConfig,
-    skip_github_install: bool,
 ) -> int:
     """Handle intervention mode for vscodeclaude.
 
@@ -58,7 +52,6 @@ def _launch_intervention(
         repo_name: Repository config name
         issue_number: Issue number
         vscodeclaude_config: VSCodeClaude config
-        skip_github_install: Skip the GitHub install in the session
 
     Returns:
         Exit code (0 success, 1 error)
@@ -121,7 +114,6 @@ def _launch_intervention(
         branch_name=branch_name,
         issue_manager=issue_manager,
         is_intervention=True,
-        skip_github_install=skip_github_install,
     )
 
     logger.log(OUTPUT, "Started intervention session: #%s", session["issue_number"])

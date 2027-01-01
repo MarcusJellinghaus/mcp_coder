@@ -257,6 +257,21 @@ class TestSessionAssessmentSerializer:
         assert "folder: /path/to/folder" in text
         assert "verdict:" in text
 
+    def test_to_explain_includes_signals_rule_and_action(self) -> None:
+        text = make_sample_assessment().to_explain()
+
+        for signal_field in dataclasses.fields(make_signals()):
+            assert f"  {signal_field.name}: " in text
+        assert "  rule: title\n" in text
+        assert "  action: keep_active\n" in text
+
+    def test_to_explain_transition_block(self) -> None:
+        text = make_sample_assessment().to_explain()
+
+        assert (
+            "transition:\n  flipped_to_inactive: False\n  prior_last_active: False\n"
+        ) in text
+
 
 class TestLabelsJsonVscodeclaudeMetadata:
     """Test that labels.json has required vscodeclaude metadata."""

@@ -49,7 +49,6 @@ def process_eligible_issues(
     max_sessions: int,
     current_count: int,
     all_cached_issues: list[IssueData] | None = None,
-    skip_github_install: bool = False,
     log_level: int | None = None,
     outcomes: list[LaunchOutcome] | None = None,
 ) -> list[VSCodeClaudeSession]:
@@ -61,13 +60,12 @@ def process_eligible_issues(
         vscodeclaude_config: Global VSCodeClaude config (workspace_base, max_sessions, etc.).
         max_sessions: Maximum number of concurrent sessions allowed across all repos.
         current_count: Running count of active+restarted+newly-launched sessions across
-            all repos in this command run. Tracked by the caller so capacity decisions
+            all repos in this cycle. Tracked by the caller so capacity decisions
             are consistent across the per-repo loop.
         all_cached_issues: Pre-fetched list of all issues for the repo. When provided,
             ``get_all_cached_issues`` is not called, avoiding a duplicate-protection
             cache miss. Defaults to ``None``, in which case issues are fetched from
             cache as before (backward-compatible).
-        skip_github_install: If True, skip installing packages from GitHub.
         log_level: Level of the "has no linked branch" log line; ``None``
             logs it at ERROR.
         outcomes: Optional caller-owned sink; gets one ``started`` outcome per
@@ -193,7 +191,6 @@ def process_eligible_issues(
                     branch_name=branch_name,
                     issue_manager=issue_manager,
                     is_intervention=False,
-                    skip_github_install=skip_github_install,
                 )
                 started_sessions.append(session)
                 record_outcome(

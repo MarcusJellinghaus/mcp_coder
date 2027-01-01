@@ -13,9 +13,7 @@ Not here:
 # Assessment (pure layers + orchestration)
 from .assessment import (
     apply_assessments,
-    build_active_session_set,
     build_assessments,
-    render_explain,
 )
 from .assessment_layers import (
     IssueFacts,
@@ -49,10 +47,8 @@ from .config import (
     sanitize_folder_name,
 )
 
-# Launch cycle and status data
+# Launch cycle
 from .cycle import (
-    StatusData,
-    collect_status,
     rate_limit_or_raise,
     run_launch_cycle,
 )
@@ -87,8 +83,6 @@ from .issue_cache import build_cached_issues_by_repo
 # Issue filtering
 from .issues import (
     _filter_eligible_vscodeclaude_issues,
-    get_cached_eligible_vscodeclaude_issues,
-    get_eligible_vscodeclaude_issues,
 )
 
 # Session launch
@@ -120,11 +114,8 @@ from .startup_script import create_startup_script
 
 # Status
 from .status import (
-    check_folder_dirty,
-    display_status_table,
     get_folder_git_status,
     get_issue_current_status,
-    get_next_action,
     is_issue_closed,
     is_session_stale,
     status_rows,
@@ -194,7 +185,6 @@ __all__ = [
     "assess_session",
     "build_assessments",
     "apply_assessments",
-    "render_explain",
     # Audit trail
     "get_audit_file_path",
     "append_run",
@@ -217,7 +207,6 @@ __all__ = [
     "get_session_for_issue",
     "add_session",
     "remove_session",
-    "build_active_session_set",
     "update_session_pid",
     "warn_orphan_folders",
     # Configuration
@@ -226,20 +215,16 @@ __all__ = [
     "get_github_username",
     "sanitize_folder_name",
     "repo_full_name_from_url",
-    # Launch cycle and status data
+    # Launch cycle
     "LaunchCycleResult",
     "LaunchOutcome",
     "LaunchOutcomeKind",
-    "StatusData",
     "build_cached_issues_by_repo",
-    "collect_status",
     "rate_limit_or_raise",
     "run_launch_cycle",
     # Intervention
     "run_intervention",
     # Issue filtering
-    "get_eligible_vscodeclaude_issues",
-    "get_cached_eligible_vscodeclaude_issues",
     "_filter_eligible_vscodeclaude_issues",
     # Workspace setup
     "get_working_folder_path",
@@ -272,10 +257,7 @@ __all__ = [
     "get_issue_current_status",
     "is_issue_closed",
     "is_session_stale",
-    "check_folder_dirty",
     "get_folder_git_status",
-    "get_next_action",
-    "display_status_table",
     "status_rows",
     "StatusRow",
     # Cleanup

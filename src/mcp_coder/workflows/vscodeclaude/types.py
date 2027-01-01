@@ -136,7 +136,7 @@ class SessionAssessment:
     transition: Transition
     decision: Decision
     # Git status string computed once at build time ("Clean"/"Dirty"/"Missing"/
-    # "No Git"/"Error"). Carried so status display reads the SAME snapshot that
+    # "No Git"/"Error"). Carried so later readers see the SAME snapshot that
     # fed ``decide`` instead of re-running git (TOCTOU-free determinism).
     git_status: str = ""
     # Set only when git_status == "Dirty".
@@ -146,7 +146,7 @@ class SessionAssessment:
         """Flatten signals + the four typed sub-results into a JSON-safe dict.
 
         Single shared source for ``to_audit_record`` and ``to_explain`` so the
-        audit trail, ``--explain`` and the enriched VSCode column cannot drift.
+        audit trail and the Next Action tooltip cannot drift.
 
         Returns:
             A JSON-safe dict of the folder, signals, and the four typed
@@ -201,7 +201,7 @@ class SessionAssessment:
         }
 
     def to_audit_record(self, session: "VSCodeClaudeSession") -> dict[str, Any]:
-        """ONE serializer feeding audit trail, --explain, and the VSCode column.
+        """ONE serializer behind the audit trail, matching ``to_explain``.
 
         Returns:
             The flattened assessment dict enriched with the session's repo,
@@ -260,7 +260,6 @@ class LaunchCycleResult(NamedTuple):
     current_count: int  # active + restarted + started
     max_sessions: int
     active_folders: list[str]  # folders whose assessment is active
-    no_repos_configured: bool = False
 
 
 ISSUE_YOUR_TURN_ID = "issue_your_turn"
@@ -272,21 +271,21 @@ StatusRowKind = Literal["create", "create_untrusted", "needs_branch", "awaiting_
 
 
 class StatusRow(NamedTuple):
-    """One status-table row: issue key, folder, action kind and display texts."""
+    """One status row: issue key, folder, action kind and display texts."""
 
     repo_full_name: str
     number: int
     folder: str | None  # session folder path; None for no-session rows
     kind: SessionAction | StatusRowKind  # decided action for session rows
-    status: str  # Status column text
-    git: str  # Git column text ("-" without session)
-    vscode: str  # VSCode column text ("-" without session)
-    action: str  # Next Action column text
+    status: str  # status label text
+    git: str  # git status text ("-" without session)
+    vscode: str  # VSCode liveness text ("-" without session)
+    action: str  # next action text
 
 
 # Kinds of launch-cycle outcomes recorded into a caller-owned sink.
 LaunchOutcomeKind = Literal[
-    "started", "restarted", "deleted", "would_delete", "removed_missing", "skipped"
+    "started", "restarted", "deleted", "removed_missing", "skipped"
 ]
 
 
@@ -347,7 +346,6 @@ class SessionSpec:
     timeout: int
     mcp_config: str  # e.g. ".mcp.json" / ".mcp.linux.json"
     mcp_coder_install_path: str  # coordinator install dir (holds .venv)
-    skip_github_install: bool
     is_intervention: bool
     # Default keeps spec files written before this field loadable.
     untrusted_body: bool = False

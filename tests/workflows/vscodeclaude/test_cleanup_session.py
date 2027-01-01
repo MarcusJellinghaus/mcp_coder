@@ -109,7 +109,10 @@ class TestCleanupSession:
         assert f"Failed to delete: {folder}" in capsys.readouterr().out
 
     def test_remove_missing_unlinks_workspace_file_and_removes_record(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
     ) -> None:
         """REMOVE_MISSING unlinks the orphan launcher and returns "deleted"."""
         folder = tmp_path / "missing_folder"  # not created
@@ -132,6 +135,7 @@ class TestCleanupSession:
         assert not workspace_file.exists()
         assert removed == [str(folder)]
         assert _kinds(outcomes) == [(13, "removed_missing", "folder missing")]
+        assert f"Removed session (folder missing): {folder}" in capsys.readouterr().out
 
     def test_skip_warns_and_records_outcome(
         self,
@@ -175,72 +179,11 @@ class TestCleanupSession:
         assert kind == "skipped"
         assert outcomes == []
 
-    def test_dry_run_delete_returns_none(
-        self,
-        tmp_path: Path,
-        monkeypatch: pytest.MonkeyPatch,
-        capsys: pytest.CaptureFixture[str],
-    ) -> None:
-        """Dry-run DELETE only reports: ``None`` and a ``would_delete`` outcome."""
-        folder = tmp_path / "stale_folder"
-        folder.mkdir()
-        removed: list[str] = []
-        monkeypatch.setattr(
-            "mcp_coder.workflows.vscodeclaude.cleanup.remove_session", removed.append
-        )
-        outcomes: list[LaunchOutcome] = []
-
-        kind = cleanup_session(
-            _session(folder, issue_number=15),
-            _assessment(folder, action=SessionAction.DELETE, reason="closed"),
-            str(tmp_path),
-            dry_run=True,
-            outcomes=outcomes,
-        )
-
-        assert kind is None
-        assert folder.exists()
-        assert removed == []
-        assert _kinds(outcomes) == [(15, "would_delete", "closed")]
-        assert "Add --cleanup to delete (closed)" in capsys.readouterr().out
-
-    def test_dry_run_remove_missing_removes_session(
-        self,
-        tmp_path: Path,
-        monkeypatch: pytest.MonkeyPatch,
-        capsys: pytest.CaptureFixture[str],
-    ) -> None:
-        """A dry run does not hold back REMOVE_MISSING: launcher and record go."""
-        folder = tmp_path / "missing_folder"
-        workspace_file = tmp_path / "missing_folder.code-workspace"
-        workspace_file.write_text("{}")
-        removed: list[str] = []
-        monkeypatch.setattr(
-            "mcp_coder.workflows.vscodeclaude.cleanup.remove_session", removed.append
-        )
-        outcomes: list[LaunchOutcome] = []
-
-        kind = cleanup_session(
-            _session(folder, issue_number=16),
-            _assessment(folder, action=SessionAction.REMOVE_MISSING),
-            str(tmp_path),
-            dry_run=True,
-            outcomes=outcomes,
-        )
-
-        assert kind == "deleted"
-        assert not workspace_file.exists()
-        assert removed == [str(folder)]
-        assert _kinds(outcomes) == [(16, "removed_missing", "folder missing")]
-        assert f"Removed session (folder missing): {folder}" in capsys.readouterr().out
-
-    @pytest.mark.parametrize("dry_run", [True, False])
     def test_remove_missing_locked_workspace_file_still_removes_record(
         self,
         tmp_path: Path,
         monkeypatch: pytest.MonkeyPatch,
         caplog: pytest.LogCaptureFixture,
-        dry_run: bool,
     ) -> None:
         """A locked launcher is logged as a warning; the record still goes."""
         folder = tmp_path / "missing_locked"
@@ -264,7 +207,6 @@ class TestCleanupSession:
                 _session(folder),
                 _assessment(folder, action=SessionAction.REMOVE_MISSING),
                 str(tmp_path),
-                dry_run=dry_run,
             )
 
         assert kind == "deleted"

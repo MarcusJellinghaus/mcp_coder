@@ -1,8 +1,8 @@
 """IO side of the vscodeclaude session assessment.
 
-:func:`_known_issue` is the one issue-data IO boundary here: it finds the
-session's issue in the cache, fetches it singly when allowed, and decides when
-the facts are unknown. :func:`_issue_facts` then derives the facts from a loaded
+:func:`_known_issue` finds the session's issue in the caller's cache (nothing
+is fetched) and decides when the facts are unknown.
+:func:`_issue_facts` then derives the facts from a loaded
 issue with the cached-issue eligibility logic of ``get_stale_sessions``, so the
 pure issue-state layer classifies issues identically to the cleanup path.
 """
@@ -18,12 +18,7 @@ from ...config.label_config import (
     load_label_catalogue,
     status_labels,
 )
-from ...mcp_workspace_github import (
-    IssueData,
-    IssueManager,
-    RepoIdentifier,
-    get_all_cached_issues,
-)
+from ...mcp_workspace_github import IssueData
 from ...workflow_utils.issue_helpers import has_open_blocker
 from ...workflow_utils.rate_limit import raise_if_rate_limited
 from .assessment_layers import IssueFacts, assess_session
@@ -68,7 +63,6 @@ def build_assessments(
     sessions: list[VSCodeClaudeSession],
     cached_issues_by_repo: dict[str, dict[int, IssueData]] | None = None,
     *,
-    fetch_missing: bool = True,
     decision_log_level: int = logging.INFO,
     user_requested: bool = False,
 ) -> dict[str, SessionAssessment]:
@@ -76,24 +70,19 @@ def build_assessments(
 
     Captures a single :class:`DetectionSnapshot` (R4: all detection caches at
     one instant, no age-skew), then per session: gathers signals, derives frozen
-    :class:`IssueFacts` from the cache (with the individual-issue fallback), reads
+    :class:`IssueFacts` from the cache, reads
     the git status, and composes a frozen :class:`SessionAssessment`. The prior
     ``last_active`` baseline is read from the session dict and threaded into the
     transition layer. Performs NO disk writes — every mutation lives in
-    :func:`apply_assessments`, so read-only consumers (status) can call this
-    safely. With ``fetch_missing=True`` an issue fetched singly is merged into
-    the caller's ``cached_issues_by_repo`` dict, so later readers of that dict
-    (restart, launch) use the same issue data as the assessment.
+    :func:`apply_assessments`, so read-only consumers (the hub) can call this
+    safely. No issue is fetched and ``cached_issues_by_repo`` is not modified.
 
     Args:
         sessions: Sessions to assess (typically ``load_sessions()["sessions"]``).
         cached_issues_by_repo: Optional pre-fetched issues for issue-state facts.
-        fetch_missing: When True (default), an issue missing from a non-empty
-            cache is fetched individually. When False, nothing is fetched.
-            Whatever ``fetch_missing`` is, the facts are unknown (and
-            :func:`decide` never deletes, restarts or holds on them) for no
-            cache, an empty cache, a failed or empty fetch or one without the
-            issue, an empty issue (``number`` 0), or a state other than
+            The facts are unknown (and :func:`decide` never deletes, restarts
+            or holds on them) for no cache, an empty cache, an issue missing
+            from it, an empty issue (``number`` 0), or a state other than
             ``open`` / ``closed``.
         decision_log_level: Log level of the per-session decision line and the
             active->inactive flip line.
@@ -114,9 +103,7 @@ def build_assessments(
     for session in sessions:
         signals = gather_signals(session, snapshot)
 
-        found = _known_issue(
-            session, cached_issues_by_repo, fetch_missing=fetch_missing
-        )
+        found = _known_issue(session, cached_issues_by_repo)
         issue_facts = (
             _UNKNOWN_FACTS
             if found is None
@@ -189,48 +176,6 @@ def _log_assessment(
             session["issue_number"],
             session.get("last_active_rule"),
         )
-
-
-def build_active_session_set(
-    sessions: list[VSCodeClaudeSession],
-) -> dict[str, bool]:
-    """Build active-set snapshot (thin read-only wrapper over build_assessments).
-
-    Computes one ``DetectionSnapshot`` and assesses every session, projecting the
-    result onto the legacy ``dict[folder, bool]`` contract that the cleanup,
-    restart, and status consumers still read. READ-ONLY: unlike the apply path
-    this performs no ``sessions.json`` writes — the ``last_active`` advance lives
-    in :func:`apply_assessments`.
-
-    Returns:
-        Mapping of each session's folder path to its liveness ``active`` bool.
-    """
-    return {
-        folder: assessment.verdict.active
-        for folder, assessment in build_assessments(sessions).items()
-    }
-
-
-def render_explain(assessments: dict[str, SessionAssessment]) -> str:
-    """Render full per-session explanation blocks (on-demand transparency).
-
-    One block per session, produced by the shared
-    :meth:`SessionAssessment.to_explain` serializer (the same source feeding the
-    audit trail and the enriched VSCode column, so the three surfaces cannot
-    drift). Each block dumps the full ``DetectionSignals``, the winning liveness
-    rule, the issue-state, transition flip, and the decision/action.
-
-    Pure and READ-ONLY: it consumes the already-built assessments and performs no
-    writes — consistent with status being write-free. It must NOT trigger
-    :func:`apply_assessments`.
-
-    Args:
-        assessments: Folder -> assessment map from :func:`build_assessments`.
-
-    Returns:
-        Newline-separated explanation blocks (empty string when no sessions).
-    """
-    return "\n\n".join(assessment.to_explain() for assessment in assessments.values())
 
 
 def _in_exclude(folder: str, exclude: Collection[str]) -> bool:
@@ -377,73 +322,28 @@ def occupied_count(assessments: Mapping[str, SessionAssessment]) -> int:
     )
 
 
-def _fetch_issue_individually(
-    repo_full_name: str,
-    issue_number: int,
-) -> dict[int, IssueData] | None:
-    """Individual-issue API fallback when a session issue is missing from cache.
-
-    Mirrors ``get_stale_sessions``' fallback (cleanup.py): fetches through the
-    caching layer with ``additional_issues=[issue_number]`` so the missing issue
-    is populated without a double API round-trip.
-
-    Returns:
-        The fetched issues keyed by issue number, or ``None`` when the fetch
-        fails.
-    """
-    try:
-        repo_url = f"https://github.com/{repo_full_name}"
-        issue_manager = IssueManager(repo_url=repo_url)
-        fetched = get_all_cached_issues(
-            RepoIdentifier.from_full_name(repo_full_name),
-            issue_manager=issue_manager,
-            additional_issues=[issue_number],
-        )
-        return {issue["number"]: issue for issue in fetched}
-    except Exception as exc:  # pylint: disable=broad-exception-caught  # TODO: narrow exception type
-        raise_if_rate_limited(exc)
-        logger.debug(
-            "Failed to fetch issue #%d individually; skipping eligibility checks",
-            issue_number,
-        )
-        return None
-
-
 def _known_issue(
     session: VSCodeClaudeSession,
     cached_issues_by_repo: dict[str, dict[int, IssueData]] | None,
-    *,
-    fetch_missing: bool,
 ) -> tuple[IssueData, dict[int, IssueData]] | None:
     """The session's issue and its repo's issues, or None when the facts are unknown.
 
-    No cache or an empty one is unknown without a fetch. An issue missing from
-    a non-empty cache (also when the cache has no entry for the session's repo)
-    is fetched singly when ``fetch_missing`` is set; a failed fetch, or one
-    without the issue, is unknown and writes nothing. A fetch that finds the
-    issue is merged into ``cached_issues_by_repo[repo]`` as a new dict (entries
-    already there win), so restart and launch read the same data. An empty
-    issue (``number`` 0) or a state other than ``open`` / ``closed`` is unknown.
+    The facts are unknown for no cache or an empty one, an issue missing from
+    the cache (also when it has no entry for the session's repo), an empty
+    issue (``number`` 0), or a state other than ``open`` / ``closed``.
 
     Returns:
-        ``(issue, repo_issues)``, or ``None`` when the issue could not be loaded.
+        ``(issue, repo_issues)``, or ``None`` when the issue is not known.
     """
     if not cached_issues_by_repo:
         return None
-    repo = session["repo"]
-    number = session["issue_number"]
-    repo_issues = cached_issues_by_repo.get(repo) or {}
-    issue = repo_issues.get(number)
-    if issue is None:
-        if not fetch_missing:
-            return None
-        fetched = _fetch_issue_individually(repo, number)
-        if not fetched or number not in fetched:
-            return None
-        repo_issues = {**fetched, **repo_issues}
-        cached_issues_by_repo[repo] = repo_issues
-        issue = repo_issues[number]
-    if issue["number"] == 0 or issue["state"] not in ("open", "closed"):
+    repo_issues = cached_issues_by_repo.get(session["repo"], {})
+    issue = repo_issues.get(session["issue_number"])
+    if (
+        issue is None
+        or issue["number"] == 0
+        or issue["state"] not in ("open", "closed")
+    ):
         return None
     return issue, repo_issues
 

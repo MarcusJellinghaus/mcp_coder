@@ -11,9 +11,8 @@ from ...mcp_workspace_github import (
     IssueData,
     IssueManager,
     RepoIdentifier,
-    get_all_cached_issues,
 )
-from ...utils.user_config import get_cache_refresh_minutes, load_config
+from ...utils.user_config import load_config
 from ...workflow_utils.issue_helpers import (
     get_issue_status,
     ignore_reason,
@@ -152,92 +151,17 @@ def _filter_eligible_vscodeclaude_issues(
     return eligible_issues
 
 
-def get_eligible_vscodeclaude_issues(
-    issue_manager: IssueManager,
-    github_username: str,
-) -> list[IssueData]:
-    """Get issues eligible for vscodeclaude sessions.
-
-    This is a convenience function that fetches all open issues from the API
-    and filters them. For better performance with multiple operations,
-    consider using _filter_eligible_vscodeclaude_issues() with cached issues.
-
-    Filters for:
-    - Open issues only
-    - Exactly one human_action label
-    - Assigned to github_username
-    - No ignore_labels and no open native blocker
-
-    Args:
-        issue_manager: IssueManager for GitHub API
-        github_username: Username to filter assignments
-
-    Returns:
-        List of eligible issues sorted by priority (later stages first)
-    """
-    # Get all open issues from API
-    all_issues = issue_manager.list_issues(state="open", include_pull_requests=False)
-
-    # Use shared filtering logic
-    return _filter_eligible_vscodeclaude_issues(all_issues, github_username)
-
-
-def get_cached_eligible_vscodeclaude_issues(
-    repo_full_name: str,
-    issue_manager: IssueManager,
-    github_username: str,
-    force_refresh: bool = False,
-    cache_refresh_minutes: int = 1440,
-) -> list[IssueData]:
-    """Get eligible vscodeclaude issues using cache.
-
-    Thin wrapper that:
-    1. Calls get_all_cached_issues() for cache operations
-    2. Filters results using _filter_eligible_vscodeclaude_issues()
-    3. Falls back to get_eligible_vscodeclaude_issues() on cache errors
-
-    Args:
-        repo_full_name: Repository in "owner/repo" format
-        issue_manager: IssueManager for GitHub API
-        github_username: Username to filter assignments
-        force_refresh: Bypass cache entirely (default: False)
-        cache_refresh_minutes: Full refresh threshold (default: 1440 = 24 hours)
-
-    Returns:
-        List of eligible issues sorted by priority (later stages first)
-    """
-    try:
-        # Get all issues from cache
-        all_issues = get_all_cached_issues(
-            RepoIdentifier.from_full_name(repo_full_name),
-            issue_manager=issue_manager,
-            force_refresh=force_refresh,
-            cache_refresh_minutes=cache_refresh_minutes,
-        )
-
-        # Filter for vscodeclaude eligibility
-        return _filter_eligible_vscodeclaude_issues(all_issues, github_username)
-
-    except (ValueError, KeyError, TypeError) as e:
-        # Fall back to direct API fetch on cache errors
-        logger.warning(f"Cache error for {repo_full_name}: {e}, falling back to API")
-        return get_eligible_vscodeclaude_issues(issue_manager, github_username)
-
-
 def build_eligible_issues_with_branch_check(
     repo_names: list[str],
-    cached_issues_by_repo: dict[str, dict[int, IssueData]] | None = None,
+    cached_issues_by_repo: dict[str, dict[int, IssueData]],
 ) -> tuple[list[tuple[str, IssueData]], set[tuple[str, int]]]:
     """Build eligible issues list with branch requirement checking.
 
     Args:
         repo_names: List of repo config names from coordinator.repos
-        cached_issues_by_repo: Optional pre-fetched issues keyed by
-            ``repo_full_name`` -> ``{issue_number: IssueData}``. When provided,
-            issues are filtered from this dict instead of re-calling
-            ``get_cached_eligible_vscodeclaude_issues()`` per repo. This avoids
-            duplicate cache traversals in the coordinator status flow where
-            ``build_cached_issues_by_repo()`` has already fetched everything.
+        cached_issues_by_repo: Issue cache keyed by ``repo_full_name`` ->
+            ``{issue_number: IssueData}``. Nothing is fetched here, so a repo
+            missing from it has no eligible issues.
 
     Returns:
         Tuple of:
@@ -248,8 +172,7 @@ def build_eligible_issues_with_branch_check(
     This function:
     1. Loops through each repo
     2. Loads repo config and GitHub username
-    3. Gets eligible vscodeclaude issues (from pre-fetched dict when available,
-       otherwise via ``get_cached_eligible_vscodeclaude_issues``)
+    3. Filters the repo's cached issues for vscodeclaude eligibility
     4. For status-04/07 issues, checks for linked branch
     5. Adds to issues_without_branch set if branch missing/multiple
     """
@@ -289,25 +212,10 @@ def build_eligible_issues_with_branch_check(
                 logger.warning(f"Failed to get GitHub username for {repo_name}: {e}")
                 continue
 
-            # Get eligible issues - prefer pre-fetched dict to avoid
-            # re-traversing the cache (see issue #701 Fix #3).
-            issue_manager = IssueManager(repo_url=repo_url)
-            if (
-                cached_issues_by_repo is not None
-                and repo_full_name in cached_issues_by_repo
-            ):
-                all_issues = list(cached_issues_by_repo[repo_full_name].values())
-                eligible_issues = _filter_eligible_vscodeclaude_issues(
-                    all_issues, github_username
-                )
-            else:
-                eligible_issues = get_cached_eligible_vscodeclaude_issues(
-                    repo_full_name=repo_full_name,
-                    issue_manager=issue_manager,
-                    github_username=github_username,
-                    force_refresh=False,
-                    cache_refresh_minutes=get_cache_refresh_minutes(),
-                )
+            all_issues = cached_issues_by_repo.get(repo_full_name, {}).values()
+            eligible_issues = _filter_eligible_vscodeclaude_issues(
+                list(all_issues), github_username
+            )
 
             # Run-scoped branch cache for linked branch checks
             branch_cache = BranchLookupCache.load(IssueBranchManager(repo_url=repo_url))
@@ -338,20 +246,18 @@ def find_untrusted_launch_keys(
     eligible_issues: list[tuple[str, IssueData]],
     sessions: list[VSCodeClaudeSession],
     issues_without_branch: set[tuple[str, int]],
-    repo_filter: str | None,
 ) -> set[tuple[str, int]]:
     """Return (repo_full_name, number) of launchable rows whose body is not trusted.
 
-    Only rows the status table would show as "Create and start" are looked up:
-    rows with a session, rows needing a branch, rows of other repos and
-    status-ineligible rows are skipped. A failed lookup counts as untrusted.
+    Only rows a session could be created for are looked up: rows with a
+    session, rows needing a branch and status-ineligible rows are skipped.
+    A failed lookup counts as untrusted.
 
     Args:
         eligible_issues: Eligible issues as (repo_full_name, issue) tuples
         sessions: Current sessions; their issues are skipped
         issues_without_branch: (repo_full_name, issue_number) of issues that
             require but lack a linked branch; skipped
-        repo_filter: Optional short repo name; other repos are skipped
 
     Returns:
         Set of (repo_full_name, issue_number) for untrusted launchable rows.
@@ -365,8 +271,6 @@ def find_untrusted_launch_keys(
     for repo_full_name, issue in eligible_issues:
         key = (repo_full_name, issue["number"])
         if key in session_keys or key in issues_without_branch:
-            continue
-        if repo_filter and repo_full_name.split("/")[-1] != repo_filter:
             continue
         if not is_status_eligible_for_session(get_issue_status(issue)):
             continue

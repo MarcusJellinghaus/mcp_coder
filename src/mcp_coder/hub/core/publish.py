@@ -167,7 +167,6 @@ def pre_assess(state: StateView) -> tuple[StatusRow, ...]:
             set(preview.needs_branch),
             set(preview.untrusted),
             to_be_deleted,
-            repo_filter=None,
         )
     )
 

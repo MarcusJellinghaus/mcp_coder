@@ -132,32 +132,6 @@ def _patch_sessions_file(
 class TestCleanup:
     """Test cleanup_stale_sessions action dispatch and delete_session_folder."""
 
-    def test_cleanup_stale_sessions_dry_run(
-        self,
-        tmp_path: Path,
-        monkeypatch: pytest.MonkeyPatch,
-        capsys: pytest.CaptureFixture[str],
-    ) -> None:
-        """Dry run reports a DELETE but doesn't delete."""
-        folder = tmp_path / "stale_folder"
-        folder.mkdir()
-        session = _session(folder)
-
-        monkeypatch.setattr(
-            "mcp_coder.workflows.vscodeclaude.cleanup.get_stale_sessions",
-            lambda assessments: [
-                (session, _assessment(folder, action=SessionAction.DELETE))
-            ],
-        )
-
-        result = cleanup_stale_sessions(
-            workspace_base=str(tmp_path), assessments={}, dry_run=True
-        )
-
-        assert folder.exists()
-        assert result.get("deleted", []) == []
-        assert "Add --cleanup to delete" in capsys.readouterr().out
-
     def test_cleanup_stale_sessions_skips_dirty(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -176,9 +150,7 @@ class TestCleanup:
             ],
         )
 
-        result = cleanup_stale_sessions(
-            workspace_base=str(tmp_path), assessments={}, dry_run=False
-        )
+        result = cleanup_stale_sessions(workspace_base=str(tmp_path), assessments={})
 
         assert folder.exists()
         assert str(folder) in result.get("skipped", [])
@@ -199,6 +171,7 @@ class TestCleanup:
         folder = tmp_path / "dirty_folder"
         folder.mkdir()
         session = _session(folder, issue_number=456)
+        _patch_sessions_file(monkeypatch, tmp_path / "sessions.json", [session])
         monkeypatch.setattr(
             "mcp_coder.workflows.vscodeclaude.cleanup.get_stale_sessions",
             lambda assessments: [
@@ -212,7 +185,7 @@ class TestCleanup:
 
         with caplog.at_level(logging.DEBUG):
             cleanup_stale_sessions(
-                workspace_base=str(tmp_path), assessments={}, dry_run=True, **kwargs
+                workspace_base=str(tmp_path), assessments={}, **kwargs
             )
 
         records = [r for r in caplog.records if "Skipping (" in r.getMessage()]
@@ -257,21 +230,18 @@ class TestCleanup:
         result = cleanup_stale_sessions(
             workspace_base=str(tmp_path),
             assessments={str(folder): assessment},
-            dry_run=False,
         )
 
         assert folder.exists()
         assert result == {"deleted": [], "skipped": [str(folder)]}
         assert f"Skipping ({CONFIRMING_REASON})" in capsys.readouterr().out
 
-    @pytest.mark.parametrize("dry_run", [True, False])
     def test_cleanup_stale_sessions_leaves_hold_alone(
         self,
         tmp_path: Path,
         monkeypatch: pytest.MonkeyPatch,
         capsys: pytest.CaptureFixture[str],
         caplog: pytest.LogCaptureFixture,
-        dry_run: bool,
     ) -> None:
         """A HOLD session is kept, not reported as skipped, and raises no warning."""
         folder = tmp_path / "hold_folder"
@@ -286,7 +256,6 @@ class TestCleanup:
         result = cleanup_stale_sessions(
             workspace_base=str(tmp_path),
             assessments={str(folder): hold},
-            dry_run=dry_run,
         )
 
         assert folder.exists()
@@ -313,9 +282,7 @@ class TestCleanup:
             lambda s, workspace_base="": True,
         )
 
-        result = cleanup_stale_sessions(
-            workspace_base=str(tmp_path), assessments={}, dry_run=False
-        )
+        result = cleanup_stale_sessions(workspace_base=str(tmp_path), assessments={})
 
         assert str(folder) in result.get("deleted", [])
 
@@ -392,14 +359,13 @@ class TestCleanup:
         capsys: pytest.CaptureFixture[str],
     ) -> None:
         """Reports when no stale sessions."""
+        _patch_sessions_file(monkeypatch, tmp_path / "sessions.json", [])
         monkeypatch.setattr(
             "mcp_coder.workflows.vscodeclaude.cleanup.get_stale_sessions",
             lambda assessments: [],
         )
 
-        result = cleanup_stale_sessions(
-            workspace_base=str(tmp_path), assessments={}, dry_run=True
-        )
+        result = cleanup_stale_sessions(workspace_base=str(tmp_path), assessments={})
 
         assert result == {"deleted": [], "skipped": []}
         assert "No stale sessions" in capsys.readouterr().out
@@ -422,9 +388,7 @@ class TestCleanup:
             lambda f: True,
         )
 
-        result = cleanup_stale_sessions(
-            workspace_base=str(tmp_path), assessments={}, dry_run=False
-        )
+        result = cleanup_stale_sessions(workspace_base=str(tmp_path), assessments={})
 
         assert str(folder) in result.get("deleted", [])
 
@@ -456,44 +420,11 @@ class TestCleanup:
             removed_folders.append,
         )
 
-        result = cleanup_stale_sessions(
-            workspace_base=str(tmp_path), assessments={}, dry_run=False
-        )
+        result = cleanup_stale_sessions(workspace_base=str(tmp_path), assessments={})
 
         assert not orphan_workspace.exists()
         assert removed_folders == [str(folder)]
         assert str(folder) in result.get("deleted", [])
-
-    def test_cleanup_missing_dry_run_removes_orphan_workspace_file(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """A dry run removes the orphan launcher and session record, too."""
-        folder_name = "missing_folder"
-        folder = tmp_path / folder_name
-        session = _session(folder, issue_number=999)
-
-        orphan_workspace = tmp_path / f"{folder_name}.code-workspace"
-        orphan_workspace.write_text("{}")
-
-        removed_folders: list[str] = []
-        monkeypatch.setattr(
-            "mcp_coder.workflows.vscodeclaude.cleanup.get_stale_sessions",
-            lambda assessments: [
-                (session, _assessment(folder, action=SessionAction.REMOVE_MISSING))
-            ],
-        )
-        monkeypatch.setattr(
-            "mcp_coder.workflows.vscodeclaude.cleanup.remove_session",
-            removed_folders.append,
-        )
-
-        result = cleanup_stale_sessions(
-            workspace_base=str(tmp_path), assessments={}, dry_run=True
-        )
-
-        assert not orphan_workspace.exists()
-        assert removed_folders == [str(folder)]
-        assert result == {"deleted": [str(folder)], "skipped": []}
 
     def test_cleanup_skips_no_git_folder(
         self,
@@ -515,9 +446,7 @@ class TestCleanup:
             ],
         )
 
-        result = cleanup_stale_sessions(
-            workspace_base=str(tmp_path), assessments={}, dry_run=False
-        )
+        result = cleanup_stale_sessions(workspace_base=str(tmp_path), assessments={})
 
         assert folder.exists()
         assert str(folder) in result.get("skipped", [])
@@ -547,9 +476,7 @@ class TestCleanup:
             lambda s, workspace_base="": True,
         )
 
-        result = cleanup_stale_sessions(
-            workspace_base=str(tmp_path), assessments={}, dry_run=False
-        )
+        result = cleanup_stale_sessions(workspace_base=str(tmp_path), assessments={})
 
         assert str(folder) in result.get("deleted", [])
         assert str(folder) not in result.get("skipped", [])
@@ -597,9 +524,7 @@ class TestCompositionScenarios:
                 folder, action=SessionAction.REMOVE_MISSING, reason="folder missing"
             )
         }
-        cleanup_stale_sessions(
-            workspace_base=str(tmp_path), assessments=assessments, dry_run=False
-        )
+        cleanup_stale_sessions(workspace_base=str(tmp_path), assessments=assessments)
 
         # Session record removed from sessions.json.
         assert load_sessions()["sessions"] == []
@@ -649,7 +574,7 @@ class TestCompositionScenarios:
 
         for _ in range(2):  # idempotent on replay
             cleanup_stale_sessions(
-                workspace_base=str(tmp_path), assessments=assessments, dry_run=False
+                workspace_base=str(tmp_path), assessments=assessments
             )
             assert safe_delete_calls == []
             assert folder.exists()

@@ -108,28 +108,23 @@ def build_install_argv(spec: SessionSpec, cwd: Path) -> list[str]:
     """Build the argv that sets up the project via ``mcp-coder setup``.
 
     The steps are the target project's business — ``setup`` reads them from
-    its ``[tool.mcp-coder.setup]`` table. Appends ``--skip-overrides`` iff
-    ``spec.skip_github_install`` is set.
+    its ``[tool.mcp-coder.setup]`` table.
 
     Args:
-        spec: The session spec carrying ``mcp_coder_install_path`` and
-            ``skip_github_install``.
+        spec: The session spec carrying ``mcp_coder_install_path``.
         cwd: The session/project directory.
 
     Returns:
         The argv list to invoke ``setup`` with the coordinator's
         ``mcp-coder`` executable.
     """
-    argv = [
+    return [
         str(_mcp_coder_exe(spec)),
         "setup",
         "--project-dir",
         str(cwd),
         "--refresh",
     ]
-    if spec.skip_github_install:
-        argv.append("--skip-overrides")
-    return argv
 
 
 # Commands whose skill takes the issue number as an explicit target. The session
