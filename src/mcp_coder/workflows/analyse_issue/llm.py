@@ -4,8 +4,9 @@ A persistent **drafter** writes the issue layout and is resumed for the
 supervisor's tasks, for limit repairs and for the final "remaining points"
 turn. A persistent **supervisor** triages each draft into the verdict parsed by
 :func:`mcp_coder.workflows.review.verdict.parse_verdict`. Both receive the
-issue data inline inside five-backtick data fences; neither is asked to read
-the issue from GitHub. LLM exceptions propagate unchanged.
+issue data inline inside five-backtick data fences, and both run with the
+GitHub issue/PR tools blocked (:data:`BLOCKED_TOOLS`), so they see only the
+GitHub text passed to them. LLM exceptions propagate unchanged.
 """
 
 import logging
@@ -36,6 +37,34 @@ VERDICT_REPAIRS = 2
 
 DRAFTER_PROMPT_HEADER = "Issue Analysis Drafter"
 SUPERVISOR_PROMPT_HEADER = "Issue Analysis Supervisor"
+
+# Static, not read from mcp-workspace at runtime: the installed package can
+# differ from the server the session runs. A test keeps it equal to the
+# package's GitHub tools. ``github_label_list`` stays callable.
+BLOCKED_TOOLS: tuple[str, ...] = tuple(
+    f"mcp__mcp-workspace__{name}"
+    for name in (
+        # read
+        "github_issue_view",
+        "github_issue_list",
+        "github_search",
+        "github_pr_view",
+        "github_subissue_list",
+        "check_branch_status",
+        # write
+        "github_issue_create",
+        "github_issue_edit",
+        "github_issue_set_status",
+        "github_issue_comment",
+        "github_subissue_add",
+        "github_subissue_remove",
+        "github_issue_blocked_by_add",
+        "github_issue_blocked_by_remove",
+        "github_review_comment_reply",
+        "github_review_thread_resolve",
+        "github_pr_create",
+    )
+)
 
 DRAFT_START = "<<<DRAFT"
 DRAFT_END = "DRAFT>>>"
@@ -231,6 +260,7 @@ def _turn(
         settings_file=llm.settings_file,
         branch_name=get_branch_name_for_logging(llm.project_dir),
         step_name=step_name,
+        blocked_tools=BLOCKED_TOOLS,
     )
     new_sid = response["session_id"] or session_id
     if new_sid is None:

@@ -41,6 +41,7 @@ class TestPromptLlmInjectPrompts:
             append_system_prompt=None,
             system_prompt_replace=None,
             bash_grants=None,
+            blocked_tools=None,
             on_stream_file=ANY,
         )
 
@@ -95,6 +96,7 @@ class TestPromptLlmInjectPrompts:
             append_system_prompt=expected_combined,
             system_prompt_replace=None,
             bash_grants=None,
+            blocked_tools=None,
             on_stream_file=ANY,
         )
         assert result["text"] == "Response with prompts"

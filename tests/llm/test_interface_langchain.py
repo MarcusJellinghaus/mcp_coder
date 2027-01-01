@@ -1,4 +1,4 @@
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
 
@@ -201,6 +201,75 @@ class TestPromptLlmLangchainRouting:
         assert call_kwargs is not None
         _, kwargs = call_kwargs
         assert kwargs.get("env_vars") == {"KEY": "value"}
+
+    def test_passes_blocked_tools_to_langchain(self) -> None:
+        """blocked_tools parameter is forwarded to ask_langchain()."""
+        blocked = ["mcp__mcp-workspace__github_issue_view"]
+        with patch(
+            "mcp_coder.llm.providers.langchain.ask_langchain",
+            return_value=self._make_langchain_response(),
+        ) as mock_ask:
+            from mcp_coder.llm.interface import prompt_llm
+
+            prompt_llm(
+                "Hello",
+                provider="langchain",
+                blocked_tools=blocked,
+                project_dir=PROJECT_DIR,
+            )
+
+        assert mock_ask.call_args.kwargs["blocked_tools"] == blocked
+
+    @pytest.mark.parametrize("session_id", [None, "resumed-sid"])
+    def test_blocked_tools_reach_run_agent(self, session_id: str | None) -> None:
+        """ask_langchain hands blocked_tools to run_agent, new or resumed."""
+        entry = "mcp_coder.llm.providers.langchain._entry"
+        mode = "mcp_coder.llm.providers.langchain._agent_mode"
+        agent = "mcp_coder.llm.providers.langchain.agent"
+        blocked = ["mcp__mcp-workspace__github_issue_view"]
+        config = {"backend": "openai", "model": "m"}
+        with (
+            patch(f"{entry}._load_langchain_config", return_value=config),
+            patch(f"{entry}.require_langchain_history"),
+            patch(f"{mode}._ollama_preflight"),
+            patch(f"{mode}._create_chat_model"),
+            patch(f"{mode}.load_langchain_history", return_value=[]),
+            patch(f"{agent}._check_agent_dependencies"),
+            patch(
+                f"{agent}.run_agent",
+                new_callable=AsyncMock,
+                return_value=("reply", [], {}, "sid"),
+            ) as mock_run,
+        ):
+            from mcp_coder.llm.providers.langchain import ask_langchain
+
+            ask_langchain(
+                "Hello",
+                session_id=session_id,
+                mcp_config="/path/to/mcp.json",
+                blocked_tools=blocked,
+            )
+
+        assert mock_run.call_args.kwargs["blocked_tools"] == blocked
+
+    def test_text_mode_ignores_blocked_tools(self) -> None:
+        """Without mcp_config there are no tools, so blocked_tools is accepted."""
+        entry = "mcp_coder.llm.providers.langchain._entry"
+        expected = self._make_langchain_response()
+        with (
+            patch(
+                f"{entry}._load_langchain_config",
+                return_value={"backend": "openai"},
+            ),
+            patch(f"{entry}._ask_text", return_value=expected),
+        ):
+            from mcp_coder.llm.providers.langchain import ask_langchain
+
+            result = ask_langchain(
+                "Hello", blocked_tools=["mcp__mcp-workspace__github_issue_view"]
+            )
+
+        assert result["text"] == "langchain reply"
 
     def test_langchain_without_mcp_params_still_works(self) -> None:
         """Calling with provider=langchain and no MCP params works (backward compat)."""

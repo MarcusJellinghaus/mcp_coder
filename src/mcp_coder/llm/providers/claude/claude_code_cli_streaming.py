@@ -53,6 +53,7 @@ def ask_claude_code_cli_stream(  # noqa: C901  # complexity baseline, #1844 sect
     append_system_prompt: str | None = None,
     system_prompt_replace: str | None = None,
     bash_grants: Sequence[str] | None = None,
+    blocked_tools: Sequence[str] | None = None,
 ) -> Iterator[StreamEvent]:
     """Stream Claude CLI responses as events.
 
@@ -65,6 +66,9 @@ def ask_claude_code_cli_stream(  # noqa: C901  # complexity baseline, #1844 sect
 
     ``bash_grants``: exact ``Bash(...)`` grants; enables the Bash tool only when
     non-empty.
+
+    ``blocked_tools``: tool names the session must not use; None or empty blocks
+    nothing.
 
     Yields:
         StreamEvent dicts: text_delta, tool_use_start, tool_result, done, error,
@@ -125,6 +129,7 @@ def ask_claude_code_cli_stream(  # noqa: C901  # complexity baseline, #1844 sect
         system_prompt_replace=system_prompt_replace,
         settings_file=settings_file,
         bash_grants=bash_grants,
+        blocked_tools=blocked_tools,
     )
     stream_file = get_stream_log_path(logs_dir, cwd, branch_name)
     # Announce the stream log path up front so consumers (e.g. the drain-wrapper)

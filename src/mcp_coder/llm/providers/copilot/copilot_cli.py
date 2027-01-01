@@ -9,7 +9,9 @@ import json
 import logging
 import re
 import time
+from collections.abc import Sequence
 from datetime import datetime
+from fnmatch import fnmatchcase
 from pathlib import Path
 from typing import Any, TypedDict
 
@@ -158,6 +160,46 @@ def convert_settings_to_copilot_tools(
     )
 
 
+def _remove_blocked_tools(
+    available_tools: list[str], blocked_tools: Sequence[str]
+) -> list[str]:
+    """Remove the blocked tools from the --available-tools names.
+
+    Raises instead of returning a list that cannot enforce the block: without
+    --available-tools Copilot offers every tool, and a wildcard entry that
+    matches a blocked tool would still offer it.
+
+    Args:
+        available_tools: `<server>-<tool>` names from the settings file
+        blocked_tools: Full `mcp__<server>__<tool>` names to remove
+
+    Returns:
+        The names left after removing the blocked ones.
+
+    Raises:
+        ValueError: If nothing is left, or a left entry covers a blocked tool.
+    """
+    blocked = convert_settings_to_copilot_tools(list(blocked_tools))["available_tools"]
+    left = [tool for tool in available_tools if tool not in blocked]
+    covering = [
+        entry for entry in left if any(fnmatchcase(name, entry) for name in blocked)
+    ]
+    if left and not covering:
+        return left
+
+    cause = (
+        f"these entries also allow blocked tools: {', '.join(covering)}"
+        if covering
+        else "no usable MCP tool entry is left"
+    )
+    message = (
+        f"Cannot block tools for Copilot: {cause}. List the allowed MCP tools "
+        "in permissions.allow in .claude/settings.local.json."
+    )
+    logger.error(message)
+    raise ValueError(message)
+
+
 # Windows CreateProcess limit for .CMD wrappers
 COPILOT_CMD_LINE_LIMIT = 8192
 
@@ -263,6 +305,7 @@ def ask_copilot_cli(
     logs_dir: str | None = None,
     branch_name: str | None = None,
     system_prompt: str | None = None,
+    blocked_tools: Sequence[str] | None = None,
 ) -> LLMResponseDict:
     """Ask Copilot CLI with session support and JSONL logging.
 
@@ -276,12 +319,15 @@ def ask_copilot_cli(
         logs_dir: Log directory for JSONL files
         branch_name: Git branch for log filename context
         system_prompt: System prompt to prepend to question (skipped on resume)
+        blocked_tools: Full `mcp__<server>__<tool>` names the session must not
+            use. None or empty blocks nothing.
 
     Returns:
         LLMResponseDict with text, session_id, provider="copilot", raw_response
 
     Raises:
-        ValueError: If question is empty or command exceeds 8KB
+        ValueError: If question is empty, command exceeds 8KB, or blocked_tools
+            cannot be applied to the permissions.allow entries
         TimeoutExpired: If command times out
         CalledProcessError: If command fails
     """
@@ -313,6 +359,10 @@ def ask_copilot_cli(
         tool_flags = convert_settings_to_copilot_tools(settings_allow)
         available_tools = tool_flags["available_tools"] or None
         allow_tools = tool_flags["allow_tools"] or None
+
+    # Also without readable settings: that must raise, not offer every tool
+    if blocked_tools:
+        available_tools = _remove_blocked_tools(available_tools or [], blocked_tools)
 
     # Build command
     command = build_copilot_command(

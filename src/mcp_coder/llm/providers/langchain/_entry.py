@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from typing import Any
 
 from mcp_coder.llm.storage.session_storage import require_langchain_history
@@ -61,6 +61,7 @@ def ask_langchain(
     env_vars: dict[str, str] | None = None,
     system_prompt: str | None = None,
     project_prompt: str | None = None,
+    blocked_tools: Sequence[str] | None = None,
 ) -> LLMResponseDict:
     """Entry point called by interface.prompt_llm() for provider='langchain'.
 
@@ -76,6 +77,8 @@ def ask_langchain(
         env_vars: Optional environment variables for agent subprocesses.
         system_prompt: Optional system-level prompt text.
         project_prompt: Optional project-level prompt text.
+        blocked_tools: Full ``mcp__<server>__<tool>`` names the agent must not
+            get. Ignored in text mode, which has no tools.
 
     Returns:
         LLMResponseDict with the model's response.
@@ -102,6 +105,7 @@ def ask_langchain(
             env_vars=env_vars,
             timeout=agent_timeout,
             system_messages=sys_msgs,
+            blocked_tools=blocked_tools,
         )
 
     return _ask_text(

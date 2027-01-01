@@ -58,7 +58,7 @@ Background: [how-it-works §5–§10](how-it-works.md#5-skills).
 
 | Tier | Mechanism |
 |---|---|
-| 1 | Same settings as Tier 2 via `--settings` — one allow-list; a separate headless profile would need `deny` rules (`--settings` adds, never narrows: [how-it-works §2](how-it-works.md#2-settings-files)). Plus `--tools ToolSearch`, `--strict-mcp-config`, toolkit grants via `--allowedTools`. Rebase: generated settings — add only, narrow nothing |
+| 1 | Same settings as Tier 2 via `--settings` — one allow-list; a separate headless profile would need `deny` rules (`--settings` adds, never narrows: [how-it-works §2](how-it-works.md#2-settings-files)). Plus `--tools ToolSearch`, `--strict-mcp-config`, toolkit grants via `--allowedTools`. Rebase: generated settings — add only, narrow nothing. `analyse-issue` narrows its headless sessions per run with [blocked tools](../../processes-prompts/processes/11-automated-issue-analysis.md#blocked-github-tools) |
 | 2 | Tracked `.claude/settings.local.json`, allows only (committed `settings.json` layout: backlog [#1433](https://github.com/MarcusJellinghaus/mcp_coder/issues/1433)). `git_*` writes not allowed (ask) — headless runs get the same file, and there Python does all git writes. No `deny` rules: protected files rest on git review, Claude Code's built-in protection (`.mcp.json`, `.claude/` prompt) and `.mcp-file-access` (MCP refuses); gap: §3.1. `defaultMode: acceptEdits` comes from the user file |
 | 3 skill | `allowed-tools` (turn-scoped) + `disable-model-invocation` on every skill with write extras |
 | 3 agent | Agent frontmatter `hooks:` `PreToolUse` (runs only for that agent) — inline one-liner, or a hook command (`mcp-coder gh-tool epic-run-hook`) where the decision depends on the input (`epic-run-operator`: one Bash command), returning `allow` for its extras. The only documented per-agent grant under `acceptEdits` (agent `permissionMode` is ignored there). Not run in untrusted folders or under `-p` ([how-it-works §6](how-it-works.md#6-subagents)) |
@@ -68,7 +68,7 @@ Background: [how-it-works §5–§10](how-it-works.md#5-skills).
 
 | Tier | Gap | Follow-up |
 |---|---|---|
-| 1 | non-rebase commands get the full interactive `settings.local.json` (+ user allows) — one allow-list for both | headless narrowing: [#1434](https://github.com/MarcusJellinghaus/mcp_coder/issues/1434) |
+| 1 | non-rebase commands get the full interactive `settings.local.json` (+ user allows) — one allow-list for both; only `analyse-issue` narrows its sessions per run, with blocked tools | headless narrowing: [#1434](https://github.com/MarcusJellinghaus/mcp_coder/issues/1434) |
 | 2 | no deny rules: native writes to `.mcp-file-access`, `.mcp.linux.json`, `.mcp.macos.json` run unprompted under `acceptEdits`; caught by git review | CI warning: [`check-sensitive-files`](../quality-and-security-checks.md#repo-hygiene); layout: [#1433](https://github.com/MarcusJellinghaus/mcp_coder/issues/1433) |
 | 3 skill | grant ends at the user's reply; does not reach subagents | inherent |
 | 3 agent | no per-agent write limits (needs a path-parsing hook); agent files are MCP-writable → an agent with file write tools can edit another agent's hook | [#1434](https://github.com/MarcusJellinghaus/mcp_coder/issues/1434) |

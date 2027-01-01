@@ -6,6 +6,7 @@ from typing import Any
 from unittest.mock import MagicMock
 
 import pytest
+from mcp_workspace.toolset import tool_specs
 
 from mcp_coder.constants import PROMPTS_FILE_PATH
 from mcp_coder.prompt_manager import get_prompt
@@ -317,9 +318,47 @@ def test_drafter_prompt_has_data_fences_and_no_issue_view_call(
     assert f"{fence}\nAnswer one\n{fence}" in prompt
     assert "issue #42" in prompt
     assert "first run" in prompt
-    assert "Do not call `github_issue_view`" in prompt
-    assert "mcp__mcp-workspace__github_issue_view" not in prompt
     assert "`owner/repo#N`" in prompt
+
+
+def test_first_prompts_forbid_github_lookups(mock_llm: MagicMock) -> None:
+    mock_llm.side_effect = [_draft(DRAFT), _verdict(DISMISS)]
+
+    _run()
+
+    for index in (0, 1):
+        prompt = _prompt(mock_llm, index)
+        assert "no GitHub lookups" in prompt
+        assert "github_issue_view" not in prompt
+
+
+def test_every_turn_blocks_the_github_tools(mock_llm: MagicMock) -> None:
+    tasks = {"decision": "tasks", "tasks": ["Fix"]}
+    mock_llm.side_effect = [
+        _resp("no delimiters", "d1"),
+        _draft(DRAFT),
+        _resp("no verdict", "s1"),
+        _verdict(tasks),
+        _draft(DRAFT),
+        _verdict(tasks),
+        _draft(DRAFT),
+        _verdict(tasks),
+        _draft(DRAFT_3Q),
+    ]
+
+    _run()
+
+    assert mock_llm.call_count == 9
+    for call in mock_llm.call_args_list:
+        assert call.kwargs["blocked_tools"] == llm.BLOCKED_TOOLS
+
+
+def test_blocked_tools_match_mcp_workspace(tmp_path: Path) -> None:
+    names = {spec.name for spec in tool_specs(tmp_path)}
+    expected = {n for n in names if n.startswith("github_")} - {"github_label_list"}
+    expected.add("check_branch_status")
+
+    assert set(llm.BLOCKED_TOOLS) == {f"mcp__mcp-workspace__{n}" for n in expected}
 
 
 def test_later_run_leaves_out_recognised_sections(mock_llm: MagicMock) -> None:

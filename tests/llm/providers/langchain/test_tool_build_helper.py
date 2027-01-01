@@ -18,7 +18,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from mcp_coder.llm.providers.langchain._mcp_tools import _convert_server_tools
-from mcp_coder.llm.providers.langchain.agent import run_agent_stream
+from mcp_coder.llm.providers.langchain.agent import run_agent, run_agent_stream
 from mcp_coder.llm.providers.langchain.mcp_manager import MCPManager
 
 _PATCH_MCP_CLIENT = "langchain_mcp_adapters.client.MultiServerMCPClient"
@@ -303,3 +303,70 @@ class TestRunAgentStreamInlineLoader:
                 pass
 
         boom_client.assert_not_called()
+
+
+class TestRunAgentBlockedTools:
+    """``run_agent`` withholds ``blocked_tools`` from the agent."""
+
+    @pytest.mark.parametrize(
+        ("blocked_tools", "expected"),
+        [
+            (
+                ["mcp__mcp-workspace__github_issue_view"],
+                ["read_file", "github_issue_view"],
+            ),
+            (None, ["github_issue_view", "read_file", "github_issue_view"]),
+        ],
+    )
+    @pytest.mark.asyncio
+    async def test_agent_receives_only_unblocked_tools(
+        self,
+        tmp_path: Path,
+        blocked_tools: list[str] | None,
+        expected: list[str],
+    ) -> None:
+        """A blocked name matches one server; without a block all tools arrive."""
+        server = {"command": "echo", "args": ["hi"]}
+        cfg = {"mcpServers": {"mcp-workspace": server, "other": server}}
+        cfg_file = tmp_path / ".mcp.json"
+        cfg_file.write_text(json.dumps(cfg), encoding="utf-8")
+        mock_client = _build_mock_client(
+            {
+                "mcp-workspace": [
+                    _make_raw_tool("github_issue_view"),
+                    _make_raw_tool("read_file"),
+                ],
+                "other": [_make_raw_tool("github_issue_view")],
+            }
+        )
+
+        # The LangChain name differs from the raw MCP name the block refers to.
+        def _convert(_session: Any, tool: Any, **_kwargs: Any) -> SimpleNamespace:
+            return SimpleNamespace(name=f"lc_{tool.name}", metadata=None)
+
+        mock_agent = MagicMock()
+
+        async def _empty_events() -> Any:
+            for _ in []:
+                yield
+
+        mock_agent.astream_events.return_value = _empty_events()
+
+        with (
+            patch(_PATCH_MCP_CLIENT, return_value=mock_client),
+            patch(_PATCH_CONVERT_TOOL, side_effect=_convert),
+            patch(_PATCH_CREATE_AGENT, return_value=mock_agent) as mock_create,
+            patch(_PATCH_FROM_DICT, return_value=[]),
+            patch(_PATCH_STORE_HISTORY, MagicMock()),
+        ):
+            await run_agent(
+                question="test",
+                chat_model=MagicMock(),
+                messages=[],
+                mcp_config_path=str(cfg_file),
+                session_id="s1",
+                blocked_tools=blocked_tools,
+            )
+
+        received = [tool.name for tool in mock_create.call_args.args[1]]
+        assert received == [f"lc_{name}" for name in expected]

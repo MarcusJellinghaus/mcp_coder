@@ -162,6 +162,7 @@ def build_cli_command(
     system_prompt_replace: str | None = None,
     settings_file: str | None = None,
     bash_grants: Sequence[str] | None = None,
+    blocked_tools: Sequence[str] | None = None,
 ) -> list[str]:
     """Build CLI command arguments for stdin input (pure function).
 
@@ -192,6 +193,8 @@ def build_cli_command(
             overriding matching keys in lower-precedence settings files for the session.
         bash_grants: Exact `Bash(...)` grants; enables the Bash tool only when
             non-empty. Passed last via --allowedTools (a variadic flag).
+        blocked_tools: Tool names the session must not use, passed via
+            --disallowedTools. None or empty blocks nothing.
 
     Returns:
         Command list ready for subprocess execution with stdin
@@ -272,6 +275,11 @@ def build_cli_command(
     if system_prompt_replace:
         command.extend(["--system-prompt", system_prompt_replace])
 
+    # Both this and --allowedTools are variadic. Each takes values up to the next
+    # flag; this one goes first so the --allowedTools values stay last.
+    if blocked_tools:
+        command.extend(["--disallowedTools", *blocked_tools])
+
     # Exact Bash grants. Last on purpose: --allowedTools is variadic, and the
     # prompt arrives on stdin, so nothing positional follows it.
     if bash_grants:
@@ -342,6 +350,7 @@ def ask_claude_code_cli(  # noqa: C901  # complexity baseline, #1844 section C
     system_prompt_replace: str | None = None,
     bash_grants: Sequence[str] | None = None,
     on_stream_file: Callable[[str], None] | None = None,
+    blocked_tools: Sequence[str] | None = None,
 ) -> LLMResponseDict:
     """Ask Claude via CLI with native session support and stream logging.
 
@@ -381,6 +390,8 @@ def ask_claude_code_cli(  # noqa: C901  # complexity baseline, #1844 section C
             soon as the stream starts (before any later event), so callers can
             record it for steps that fail or are killed. Not called when the
             run fails before the stream starts.
+        blocked_tools: Tool names the session must not use. None or empty
+            blocks nothing.
 
     This is a thin drain-wrapper over :func:`ask_claude_code_cli_stream`: it
     consumes the streaming generator to completion, assembles the result via
@@ -474,6 +485,7 @@ def ask_claude_code_cli(  # noqa: C901  # complexity baseline, #1844 section C
             append_system_prompt=append_system_prompt,
             system_prompt_replace=system_prompt_replace,
             bash_grants=bash_grants,
+            blocked_tools=blocked_tools,
         ):
             assembler.add(event)
             event_type = event.get("type")
