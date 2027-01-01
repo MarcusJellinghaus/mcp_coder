@@ -143,7 +143,7 @@ _.mock_ignore
 _.mock_username
 _.mock_git
 
-# vscodeclaude/test_active_set_invariant.py + test_explain.py - build_assessments
+# vscodeclaude/test_active_set_invariant.py - build_assessments
 # mock side_effect lambda param mirroring the (sessions, cached_issues_by_repo)
 # call signature; receives the positional arg but is unused in the body
 _.cached
