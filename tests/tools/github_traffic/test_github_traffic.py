@@ -456,7 +456,7 @@ class TestWatchReport:
         monkeypatch.setattr(live_spenders.time, "monotonic", lambda: clock[0])
         monkeypatch.setattr(live_spenders.time, "sleep", sleep)
         monkeypatch.setattr(live_spenders, "read_budget", lambda quiet=False: budget)
-        monkeypatch.setattr(live_spenders, "connected_pids", lambda addresses: set())
+        monkeypatch.setattr(live_spenders, "connected_pids", lambda _addresses: set())
         monkeypatch.setattr(live_spenders, "note_gh_runs", lambda runs: None)
         monkeypatch.setattr(live_spenders, "github_addresses", set)
         monkeypatch.setattr(live_spenders, "DEFAULT_DIR", folder)
