@@ -37,8 +37,8 @@ All four appear in the audit record and in `_log_assessment`.
 - One new module, `macos_windows.py`: silent check, `code --status`, memory. It does not
   match titles and does not import `detection.py`.
 - The memory holds three answers per folder: **listed** (until replaced), **can't tell**
-  (30 min), **action failed** (30 min). "Not listed" removes the entry. A silent "closed"
-  removes it too.
+  (30 min), **action failed** (30 min, macOS only). "Not listed" removes the entry, except
+  an "action failed" one. A silent "closed" removes any entry.
 - Asking happens inside `build_assessments`, only when the caller passes a `WindowAsker`.
   The regular poll passes none, so it can never start `code --status`. The asker is one
   object per run and reuses one answer for 60 s.
