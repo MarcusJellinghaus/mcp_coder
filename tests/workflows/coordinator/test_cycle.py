@@ -184,7 +184,7 @@ class TestRecords:
         ]
 
     def test_label_rate_limited_dispatch_is_recorded(self, env: _Env) -> None:
-        env.dispatch.return_value = DispatchResult.STARTED_LABEL_RATE_LIMITED
+        env.dispatch.return_value = DispatchResult.STARTED_LABEL_NOT_UPDATED
         records: list[DispatchRecord] = []
 
         result = env.run(records=records)
@@ -192,7 +192,7 @@ class TestRecords:
         assert result.failed is True
         assert records == [
             DispatchRecord(
-                "dispatch", REPO_A, 1, DispatchResult.STARTED_LABEL_RATE_LIMITED
+                "dispatch", REPO_A, 1, DispatchResult.STARTED_LABEL_NOT_UPDATED
             )
         ]
 
@@ -288,7 +288,7 @@ class TestHold:
         self, env: _Env, _no_dispatch_sleep: MagicMock
     ) -> None:
         env.set_issues(1, 2)
-        env.dispatch.return_value = DispatchResult.STARTED_LABEL_RATE_LIMITED
+        env.dispatch.return_value = DispatchResult.STARTED_LABEL_NOT_UPDATED
 
         result = env.run(delay=15)
 

@@ -16,6 +16,7 @@ from ...jenkins_operations.client import JenkinsClient
 from ...jenkins_operations.diagnostics import job_url_path
 from ...jenkins_operations.executor import build_jenkins_label
 from ...mcp_workspace_github import (
+    GitHubRateLimitError,
     IssueBranchManager,
     IssueData,
     IssueManager,
@@ -23,7 +24,7 @@ from ...mcp_workspace_github import (
 )
 from ...utils.log_utils import OUTPUT
 from ...workflow_utils.issue_helpers import ignore_reason
-from ...workflow_utils.rate_limit import as_rate_limit
+from ...workflow_utils.label_transitions import update_workflow_label
 from .command_templates import PRIORITY_ORDER, WORKFLOW_TEMPLATES
 from .park import ParkCandidate, issues_to_park
 
@@ -111,7 +112,7 @@ class DispatchResult(Enum):
 
     STARTED = "started"
     NOT_STARTED = "not_started"  # no linked branch, or invalid repo URL
-    STARTED_LABEL_RATE_LIMITED = "started_label_rate_limited"
+    STARTED_LABEL_NOT_UPDATED = "started_label_not_updated"
 
 
 def dispatch_workflow(
@@ -139,8 +140,8 @@ def dispatch_workflow(
     Returns:
         STARTED when the Jenkins job started and the label was swapped;
         NOT_STARTED when no job was started (no linked branch, or invalid
-        repo URL); STARTED_LABEL_RATE_LIMITED when the job started but the
-        label swap hit a GitHub rate limit.
+        repo URL); STARTED_LABEL_NOT_UPDATED when the job started but the
+        label update failed, a GitHub rate limit included.
 
     Raises:
         ValueError: If linked branch missing for implement/create-pr
@@ -212,6 +213,12 @@ def dispatch_workflow(
         ),
     }
 
+    # Resolve the label IDs first: a lookup error must not leave a started job
+    next_label = workflow_config["next_label"]
+    statuses = load_label_catalogue().statuses
+    from_label_id = statuses[current_label].internal_id
+    to_label_id = statuses[next_label].internal_id
+
     # Step 5: Trigger Jenkins job
     queue_id = jenkins_client.start_job(repo_config["executor_job_path"], params)
 
@@ -229,22 +236,28 @@ def dispatch_workflow(
         # Build still queued - show pipeline URL only
         jenkins_link = f"Pipeline: {pipeline_url}"
 
-    # Step 7: Update issue labels (remove old, add new)
+    # Step 7: Replace the status label in one write, so the issue never has none
+    cause, updated = "GitHub update failed", False
     try:
-        issue_manager.remove_labels(issue["number"], current_label)
-        issue_manager.add_labels(issue["number"], workflow_config["next_label"])
-    except Exception as exc:  # pylint: disable=broad-exception-caught
-        if as_rate_limit(exc) is None:
-            raise
+        updated = update_workflow_label(
+            issue_manager,
+            from_label_id,
+            to_label_id,
+            validated_issue_number=issue["number"],
+            log_level=logging.DEBUG,
+        )
+    except GitHubRateLimitError as exc:
+        cause = str(exc)
+    if not updated:
         logger.error(
-            "Issue #%d: Jenkins job started, label not updated "
+            "Issue #%d: Jenkins job started, label update failed "
             "(old label '%s', intended label '%s'): %s",
             issue["number"],
             current_label,
-            workflow_config["next_label"],
-            exc,
+            next_label,
+            cause,
         )
-        return DispatchResult.STARTED_LABEL_RATE_LIMITED
+        return DispatchResult.STARTED_LABEL_NOT_UPDATED
 
     # Step 8: Log success with issue and Jenkins links
     issue_url = issue["url"]

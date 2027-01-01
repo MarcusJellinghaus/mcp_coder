@@ -123,6 +123,7 @@ class TestCoordinatorTrustGate:
         assert mocks["update_cache"].call_count == 1
         assert mocks["update_cache"].call_args.kwargs["issue_number"] == 1
         issue_mgr = mocks["issue_mgr"]
+        issue_mgr.transition_issue_label.assert_not_called()
         issue_mgr.add_labels.assert_not_called()
         issue_mgr.remove_labels.assert_not_called()
         issue_mgr.set_labels.assert_not_called()
@@ -288,11 +289,11 @@ class TestCoordinatorDispatchResult:
         ]
         assert cached == [1, 2]
 
-    def test_label_rate_limited_stops_run_with_exit_1(
+    def test_label_not_updated_stops_run_with_exit_1(
         self, mocks: dict[str, MagicMock]
     ) -> None:
         mocks["get_cached"].return_value = [_issue(1), _issue(2)]
-        mocks["dispatch"].return_value = DispatchResult.STARTED_LABEL_RATE_LIMITED
+        mocks["dispatch"].return_value = DispatchResult.STARTED_LABEL_NOT_UPDATED
 
         result = execute_coordinator_run(_args())
 

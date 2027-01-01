@@ -443,7 +443,7 @@ class DispatchCycleResult(NamedTuple):
     """Outcome of one dispatch cycle."""
 
     started: int  # workflows started
-    failed: bool  # fail-fast stop: label swap rate-limited, or a dispatch raised
+    failed: bool  # fail-fast stop: label not updated, or a dispatch raised
     stopped: bool = False  # cycle ended early by the stop event
     lock_skipped: bool = False  # another driver held the dispatch lock
     holder: LockHolder | None = None  # that holder; None = unknown or not skipped
@@ -586,8 +586,8 @@ def _dispatch_one(
                     "dispatch", repo.repo_identifier.full_name, issue["number"], result
                 )
             )
-        if result is DispatchResult.STARTED_LABEL_RATE_LIMITED:
-            # Job started, label swap hit a rate limit: no cache update
+        if result is DispatchResult.STARTED_LABEL_NOT_UPDATED:
+            # Job started, label update failed: no cache update
             return result
 
         # Update cache with new labels immediately after the dispatch
@@ -693,8 +693,8 @@ def _run_cycle(
             result = _dispatch_one(
                 issue, repo, current_label, jenkins_client, log_level, records
             )
-            if result is None or result is DispatchResult.STARTED_LABEL_RATE_LIMITED:
-                # Fail-fast: a raised dispatch or a rate-limited label swap.
+            if result is None or result is DispatchResult.STARTED_LABEL_NOT_UPDATED:
+                # Fail-fast: a raised dispatch or a failed label update.
                 # A job may have started, so the delay is held below.
                 failed = True
                 pending = repo

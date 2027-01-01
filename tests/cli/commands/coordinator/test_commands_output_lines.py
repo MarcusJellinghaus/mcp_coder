@@ -165,6 +165,8 @@ class TestDispatchLines:
         jenkins.start_job.return_value = 1
         jenkins.get_job_status.return_value = MagicMock(url="https://j/b/1/")
         issue = make_issue_data(number=7, labels=["status-02:awaiting-planning"])
+        issue_manager = MagicMock()
+        issue_manager.transition_issue_label.return_value = True
 
         result = dispatch_workflow(
             issue=issue,
@@ -176,7 +178,7 @@ class TestDispatchLines:
             },
             repo_name="repo",
             jenkins_client=jenkins,
-            issue_manager=MagicMock(),
+            issue_manager=issue_manager,
             branch_manager=MagicMock(),
             log_level="INFO",
         )

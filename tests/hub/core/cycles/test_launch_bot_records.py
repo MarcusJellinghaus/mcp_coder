@@ -161,7 +161,7 @@ def test_started_replaces_the_label_without_touching_the_snapshot() -> None:
     ("dispatch_result", "labels"),
     [
         (DispatchResult.NOT_STARTED, [S03]),
-        (DispatchResult.STARTED_LABEL_RATE_LIMITED, None),
+        (DispatchResult.STARTED_LABEL_NOT_UPDATED, None),
     ],
 )
 def test_other_dispatch_results(
@@ -244,7 +244,7 @@ def test_record_lines_text_and_level(bot_log: pytest.LogCaptureFixture) -> None:
     records = [
         _dispatched(1),
         _dispatched(2, DispatchResult.NOT_STARTED),
-        _dispatched(3, DispatchResult.STARTED_LABEL_RATE_LIMITED),
+        _dispatched(3, DispatchResult.STARTED_LABEL_NOT_UPDATED),
         _parked(4),
     ]
     issues = {_key(n): _issue(n, S02) for n in (1, 2, 3, 4)}
@@ -252,7 +252,7 @@ def test_record_lines_text_and_level(bot_log: pytest.LogCaptureFixture) -> None:
     assert _messages(bot_log) == [
         (logging.INFO, "owner/a#1 started: create-plan"),
         (logging.WARNING, "owner/a#2 not_started: create-plan"),
-        (logging.WARNING, "owner/a#3 started_label_rate_limited: create-plan"),
+        (logging.WARNING, "owner/a#3 started_label_not_updated: create-plan"),
         (logging.INFO, f"owner/a#4 parked: {S01B}"),
         (logging.INFO, "0 started"),
     ]

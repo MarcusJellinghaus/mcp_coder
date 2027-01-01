@@ -598,10 +598,19 @@ class TestExecuteCoordinatorRunRateLimit:
         mocks["jenkins"].start_job.assert_not_called()
         assert len(_reset_lines(caplog)) == 1
 
+    @pytest.mark.parametrize(
+        "transition",
+        [{"return_value": False}, {"side_effect": _rest_rate_limit()}],
+        ids=["update-fails", "rate-limit"],
+    )
     def test_partial_dispatch_returns_1_without_cache_update(
-        self, mocks: dict[str, MagicMock], caplog: pytest.LogCaptureFixture
+        self,
+        transition: dict[str, object],
+        mocks: dict[str, MagicMock],
+        caplog: pytest.LogCaptureFixture,
     ) -> None:
-        mocks["issue_mgr_cls"].return_value.add_labels.side_effect = _rest_rate_limit()
+        issue_mgr = mocks["issue_mgr_cls"].return_value
+        issue_mgr.transition_issue_label.configure_mock(**transition)
 
         with caplog.at_level(logging.DEBUG):
             result = execute_coordinator_run(self._args())

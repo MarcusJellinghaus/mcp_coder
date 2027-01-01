@@ -495,7 +495,7 @@ Sessions are tracked in:
 
 `coordinator`, `vscodeclaude launch` and `vscodeclaude status` share one GitHub API budget when they use the same token; the Jenkins coordinator may use a different one (e.g. a machine user). On the first rate-limit error they stop all remaining GitHub work, log one line with the reset time (`reset time unknown` for GraphQL and retry errors) and exit 0.
 
-- **Coordinator partial dispatch** is the exception: if the Jenkins job was started but the label update hit the limit, one ERROR names the issue and the command exits non-zero.
+- **Coordinator partial dispatch** is the exception: if the Jenkins job was started but the label update failed for any reason (rate limit included), an ERROR names the issue and the command exits non-zero.
 - **`vscodeclaude launch`**: cleanup and session bookkeeping still run, so orphaned sessions are still removed; restart and new launches are skipped until the next run.
 - **`vscodeclaude status`** (also with `--explain`) prints only the rate-limit line, no table.
 - A session whose issue state cannot be fetched is skipped (neither restarted nor deleted); one whose folder is gone is still removed.

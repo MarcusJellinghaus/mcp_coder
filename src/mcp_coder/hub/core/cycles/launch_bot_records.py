@@ -99,7 +99,8 @@ def _apply_records(
     """Log every record; return the replacement issues (cache patches mirrored).
 
     Records apply in order, each on the issue as left by the previous ones.
-    ``STARTED_LABEL_RATE_LIMITED`` gets no replacement (no label was written).
+    ``STARTED_LABEL_NOT_UPDATED`` gets no replacement (the label update did
+    not succeed).
     The promotions are read only when a park record exists.
 
     Returns:
@@ -124,7 +125,7 @@ def _apply_records(
             key is None
             or issue is None
             or pair is None
-            or record.result is DispatchResult.STARTED_LABEL_RATE_LIMITED
+            or record.result is DispatchResult.STARTED_LABEL_NOT_UPDATED
         ):
             continue
         current[key] = _swap(issue, *pair)
