@@ -53,6 +53,9 @@ separately. Treating them as free rests on GitHub's documentation until
 MarcusJellinghaus/mcp-workspace#543 measures it. A redirect ending in 304 counts
 as free.
 
+`hub_log_report.py` warns about hub log lines that start with a date and are not
+readable records; lines without a date, such as tracebacks, are ignored.
+
 ## Limits
 
 - The traffic log needs `[github] traffic_log = true` in the `config.toml` of

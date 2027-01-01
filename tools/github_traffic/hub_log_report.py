@@ -19,12 +19,19 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+sys.path.append(str(Path(__file__).resolve().parents[1]))
+from _log_input import (  # type: ignore[import-not-found]  # noqa: E402
+    Skipped,
+    read_text,
+)
+
 DEFAULT_LOG = Path.home() / ".mcp_coder" / "logs" / "hub.log"
 CORE_BUDGET = 5000
 
 _LINE = re.compile(
     r"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}),\d+ ([A-Z]+) ([\w.]+): (.*)$"
 )
+_DATED = re.compile(r"\d{4}-\d{2}-\d{2}")
 _START = re.compile(r"^mcp-coder hub (\S+)")
 _RESET = re.compile(
     r"rate limit hit.*reset at (\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}) UTC"
@@ -41,12 +48,28 @@ class Record:
     message: str
 
 
-def parse_record(raw: str) -> Record | None:
-    """Parse a log line; return ``None`` for tracebacks and other continuations."""
-    match = _LINE.match(raw.rstrip("\n"))
+def parse_record(raw: str, path: Path, skipped: Skipped) -> Record | None:
+    """Parse one line of ``hub.log``.
+
+    Args:
+        raw: The line.
+        path: The log file.
+        skipped: Records why a line that starts with a date gives no record.
+
+    Returns:
+        The record, or ``None`` for a left-out line and for lines without a
+        date (tracebacks and other continuations).
+    """
+    match = _LINE.match(raw.rstrip("\r\n"))
     if match is None:
+        if _DATED.match(raw):
+            skipped.add("unknown format", path)
         return None
-    ts = datetime.strptime(match[1], "%Y-%m-%d %H:%M:%S").astimezone()
+    try:
+        ts = datetime.strptime(match[1], "%Y-%m-%d %H:%M:%S").astimezone()
+    except ValueError:
+        skipped.add("unreadable timestamp", path)
+        return None
     return Record(ts, match[2], match[3], match[4])
 
 
@@ -91,10 +114,14 @@ def main(argv: list[str] | None = None) -> int:
     if not args.log.is_file():
         print(f"No hub log at {args.log}", file=sys.stderr)
         return 1
-    with args.log.open(encoding="utf-8", errors="replace") as fh:
-        everything = [r for raw in fh if (r := parse_record(raw)) is not None]
+    skipped = Skipped()
+    lines = (read_text(args.log, skipped) or "").split("\n")
+    everything = [r for raw in lines if (r := parse_record(raw, args.log, skipped))]
+    skipped.report()
     if not everything:
-        print(f"No log records in {args.log}", file=sys.stderr)
+        seen = any(raw.strip() for raw in lines)
+        problem = "Lines found but not readable" if seen else "No log records"
+        print(f"{problem} in {args.log}", file=sys.stderr)
         return 1
 
     print("## Hub starts (last 5)")

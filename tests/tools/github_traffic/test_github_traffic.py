@@ -30,6 +30,13 @@ def _not_modified(minute: int, used: str) -> str:
     return _line(minute, used, status="304")
 
 
+_HUB_LOG = Path("hub.log")
+
+
+def _hub_line(message: str, day: str = "2026-12-25") -> str:
+    return f"{day} 08:01:00,123 OUTPUT mcp_coder.hub: {message}\n"
+
+
 def _requests(*lines: str) -> list[Any]:
     skipped = log_input.Skipped()
     parsed = [unlogged_spend.parse_line(line, _LOG, skipped) for line in lines]
@@ -312,9 +319,85 @@ class TestHubLogReport:
         assert first == hit
         assert round(minutes) == 42
 
-    def test_continuation_lines_are_skipped(self) -> None:
-        """Traceback lines have no timestamp and are no records."""
-        assert hub_log_report.parse_record("  File x, line 1\n") is None
+    @pytest.mark.parametrize(
+        "raw",
+        [
+            "Traceback (most recent call last):\n",
+            '  File "x.py", line 1\n',
+            "ValueError: boom\n",
+            "\n",
+        ],
+    )
+    def test_continuation_lines_are_ignored(self, raw: str) -> None:
+        """Lines without a date are neither records nor left out."""
+        skipped = log_input.Skipped()
+
+        assert hub_log_report.parse_record(raw, _HUB_LOG, skipped) is None
+        assert skipped.count(expected=False) == 0
+        assert skipped.count(expected=True) == 0
+
+    @pytest.mark.parametrize(
+        ("raw", "reason"),
+        [
+            ("2026-12-25T08:01:00 OUTPUT x: secret\n", "unknown format"),
+            (_hub_line("secret", day="2026-02-30"), "unreadable timestamp"),
+        ],
+    )
+    def test_dated_unreadable_line_is_recorded(self, raw: str, reason: str) -> None:
+        """A line that starts like a record and is none gets a reason."""
+        skipped = log_input.Skipped()
+
+        assert hub_log_report.parse_record(raw, _HUB_LOG, skipped) is None
+        assert skipped.reasons(expected=False) == f"{reason}: 1"
+
+
+class TestHubLogReportMain:
+    """What ``hub_log_report.main`` says about the lines it cannot use."""
+
+    def test_warns_and_uses_the_good_lines(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """The warning holds no line content; readable records are reported."""
+        log = tmp_path / "hub.log"
+        log.write_text(
+            _hub_line("mcp-coder hub 1.2.3")
+            + "Traceback (most recent call last):\n"
+            + "2026-12-25 secret\n"
+            + _hub_line("secret", day="2026-02-30"),
+            encoding="utf-8",
+        )
+
+        assert hub_log_report.main(["--log", str(log)]) == 0
+
+        captured = capsys.readouterr()
+        assert "mcp-coder hub 1.2.3" in captured.out
+        assert captured.err == (
+            "Warning: 2 line(s) left out "
+            "(unknown format: 1, unreadable timestamp: 1) in hub.log\n"
+        )
+
+    def test_only_unreadable_lines(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """A log with lines but no record is not reported as empty."""
+        log = tmp_path / "hub.log"
+        log.write_text("2026-12-25 secret\n", encoding="utf-8")
+
+        assert hub_log_report.main(["--log", str(log)]) == 1
+
+        assert capsys.readouterr().err == (
+            "Warning: 1 line(s) left out (unknown format: 1) in hub.log\n"
+            f"Lines found but not readable in {log}\n"
+        )
+
+    def test_no_lines(self, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+        """A log of blank lines has no records."""
+        log = tmp_path / "hub.log"
+        log.write_text("\n  \n", encoding="utf-8")
+
+        assert hub_log_report.main(["--log", str(log)]) == 1
+
+        assert capsys.readouterr().err == f"No log records in {log}\n"
 
 
 class TestLiveSpenders:

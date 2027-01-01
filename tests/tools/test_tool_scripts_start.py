@@ -17,8 +17,9 @@ _REPO = Path(__file__).resolve().parents[2]
 @pytest.mark.parametrize(
     ("script", "flags"),
     [
-        # -S hides site-packages: this script must run without a working venv.
+        # -S hides site-packages: these scripts must run without a working venv.
         ("tools/github_traffic/unlogged_spend.py", ["-S"]),
+        ("tools/github_traffic/hub_log_report.py", ["-S"]),
         ("tools/github_traffic/live_spenders.py", []),
     ],
 )
