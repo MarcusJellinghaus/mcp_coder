@@ -83,8 +83,6 @@ from .issue_cache import build_cached_issues_by_repo
 # Issue filtering
 from .issues import (
     _filter_eligible_vscodeclaude_issues,
-    get_cached_eligible_vscodeclaude_issues,
-    get_eligible_vscodeclaude_issues,
 )
 
 # Session launch
@@ -227,8 +225,6 @@ __all__ = [
     # Intervention
     "run_intervention",
     # Issue filtering
-    "get_eligible_vscodeclaude_issues",
-    "get_cached_eligible_vscodeclaude_issues",
     "_filter_eligible_vscodeclaude_issues",
     # Workspace setup
     "get_working_folder_path",
