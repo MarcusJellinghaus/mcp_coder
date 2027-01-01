@@ -53,5 +53,3 @@ Both toolbar switches are **off by default and have to be switched on**. Each re
 | [open-decisions.md](open-decisions.md) | Decided questions (`D-nn`) |
 | [watch-contract.md](watch-contract.md) | Contract of mcp-coder watch: modes, line formats, exit codes, deliberate differences (WX-nn), scenarios (WC-nn) |
 | [data-inventory/](data-inventory/README.md) | Field-by-field analysis of sources, owners and gaps (snapshot) |
-
-Work is tracked in epic [#1561](https://github.com/MarcusJellinghaus/mcp_coder/issues/1561) (label `hub`); the issues are the source of truth for scope.

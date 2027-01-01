@@ -106,7 +106,7 @@ The automated steps are started by the scheduled `mcp-coder coordinator --all` j
 
 - The session does the issue analysis, follow-up and watching. It starts no bot steps.
 - It merges through [`gh-tool merge-pr`](../cli-reference.md#gh-tool-merge-pr) when merging is on for the run ([`[epic_run] merge`](../configuration/config.md#epic_run), default: asks at start).
-- It stops for your plan review and code review (except small, clear-cut fixes), merges, refused merges and failures.
+- It stops for your plan review and code review (except small, clear-cut fixes), refused merges and failures, and at ready-to-merge when merging is off for the run or you merge that issue yourself.
 - An epic's sub-issues stay unassigned, so the hub opens no sessions for them.
 
 Details: [cheat sheet](claude_cheat_sheet.md).
