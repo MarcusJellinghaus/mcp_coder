@@ -2,9 +2,10 @@
 
 Topics: status label, ignore reasons (ignore labels and open native blockers;
 issues at an analyse-issue status are exempt from the blocker reason),
-comment marker, linked branch.
+comment marker, linked branch, label swap.
 """
 
+import copy
 import logging
 from collections.abc import Iterable
 
@@ -33,6 +34,7 @@ __all__ = [
     "is_marked",
     "lookup_branch",
     "lookup_branch_status",
+    "swap_label",
 ]
 
 BLOCKED_BY_DEPENDENCY = "blocked by dependency"
@@ -56,6 +58,28 @@ def get_issue_status(issue: IssueData) -> str:
         Status label string or empty string if none found
     """
     return next(iter(status_labels(issue["labels"])), "")
+
+
+def swap_label(issue: IssueData, old: str, new: str) -> IssueData:
+    """Return a copy of ``issue`` without ``old`` and with ``new`` once.
+
+    The input dict and its labels list are shared with caches and snapshots,
+    so neither is mutated.
+
+    Args:
+        issue: Issue data dict
+        old: Label to remove; may be absent
+        new: Label to add
+
+    Returns:
+        A shallow copy of the issue with a new labels list
+    """
+    labels = [label for label in issue["labels"] if label != old]
+    if new not in labels:
+        labels.append(new)
+    swapped = copy.copy(issue)
+    swapped["labels"] = labels
+    return swapped
 
 
 def has_open_blocker(issue: IssueData) -> bool:

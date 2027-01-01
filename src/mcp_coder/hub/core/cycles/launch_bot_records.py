@@ -7,7 +7,6 @@ coordinator's cache patch.
 
 from __future__ import annotations
 
-import copy
 import logging
 from collections.abc import Sequence
 from datetime import datetime
@@ -15,6 +14,7 @@ from datetime import datetime
 from mcp_coder.config.label_config import Promotion, load_label_catalogue
 from mcp_coder.config.workflow_mapping import WORKFLOW_MAPPING
 from mcp_coder.mcp_workspace_github import IssueData
+from mcp_coder.workflow_utils.issue_helpers import swap_label
 from mcp_coder.workflows.coordinator.core import DispatchResult
 from mcp_coder.workflows.coordinator.cycle import DispatchRecord
 
@@ -48,18 +48,6 @@ def _label_pair(
         if label in WORKFLOW_MAPPING:
             return (label, WORKFLOW_MAPPING[label]["next_label"])
     return None
-
-
-def _swap(issue: IssueData, old: str, new: str) -> IssueData:
-    """Return a copy of ``issue`` with ``old`` replaced by ``new``.
-
-    The input dict and its labels list are never mutated: they are shared with
-    the snapshot.
-    """
-    swapped = copy.copy(issue)
-    labels = [label for label in issue["labels"] if label != old]
-    swapped["labels"] = labels if new in labels else [*labels, new]
-    return swapped
 
 
 def _log_record(record: DispatchRecord, pair: LabelPair | None) -> None:
@@ -128,6 +116,6 @@ def _apply_records(
             or record.result is DispatchResult.STARTED_LABEL_NOT_UPDATED
         ):
             continue
-        current[key] = _swap(issue, *pair)
+        current[key] = swap_label(issue, *pair)
         out[key] = Fact(current[key], _fetched_at(record, ctx))
     return out

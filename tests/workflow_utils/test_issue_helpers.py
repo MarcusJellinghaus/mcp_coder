@@ -26,6 +26,7 @@ from mcp_coder.workflow_utils.issue_helpers import (
     is_marked,
     lookup_branch,
     lookup_branch_status,
+    swap_label,
 )
 from tests.github_factories import BLOCKER_CASES, make_issue_data
 from tests.label_data import minimal_labels_config
@@ -171,6 +172,33 @@ class TestIssueStatus:
             url="",
         )
         assert get_issue_status(issue) == ""
+
+
+class TestSwapLabel:
+    """Test the label swap on issue data."""
+
+    @pytest.mark.parametrize(
+        "labels,expected",
+        [
+            (["old", "bug"], ["bug", "new"]),
+            (["old", "new", "bug"], ["new", "bug"]),
+            (["bug"], ["bug", "new"]),
+        ],
+        ids=["old-replaced", "new-already-present", "old-absent"],
+    )
+    def test_swap_label(self, labels: list[str], expected: list[str]) -> None:
+        """Removes the old label and holds the new one once."""
+        issue = make_issue_data(labels=labels)
+        assert swap_label(issue, "old", "new")["labels"] == expected
+
+    def test_input_not_mutated(self) -> None:
+        """Neither the input dict nor its labels list changes."""
+        labels = ["old", "bug"]
+        issue = make_issue_data(labels=labels)
+        swapped = swap_label(issue, "old", "new")
+        assert swapped is not issue
+        assert issue["labels"] is labels
+        assert labels == ["old", "bug"]
 
 
 class TestIsMarked:

@@ -4,7 +4,6 @@ Collects the eligible issues of the configured repositories, sorts them by
 stage and config order, and dispatches them through the Jenkins executor jobs.
 """
 
-import copy
 import logging
 import threading
 from time import sleep  # module-level name so tests patch cycle.sleep only
@@ -33,6 +32,7 @@ from ...mcp_workspace_github import (
 from ...utils.log_utils import OUTPUT
 from ...utils.repo_config import load_repo_config, validate_repo_config
 from ...utils.user_config import get_cache_refresh_minutes
+from ...workflow_utils.issue_helpers import swap_label
 from ...workflow_utils.issue_trust import evaluate_body_trust
 from ...workflow_utils.rate_limit import raise_if_rate_limited
 from ..pr_health import PR_CREATED_LABEL, check_pr_health
@@ -189,36 +189,6 @@ def _drop_issue_conversation(
     ]
 
 
-def _apply_escalations(
-    issues: list[IssueData], escalated: dict[int, str]
-) -> list[IssueData]:
-    """Return the issues with each PR-health escalation applied as a label swap.
-
-    Mirrors update_issue_labels_in_cache(old=status-10, new=target): escalated
-    issues are shallow copies with a new labels list; other labels are kept.
-    The input dicts and their labels lists are never mutated: they are shared
-    with the issue cache.
-
-    Args:
-        issues: Cached issues of the repository.
-        escalated: Issue number -> target label, as returned by check_pr_health.
-
-    Returns:
-        The issues in the same order; only escalated entries are new dicts.
-    """
-    result: list[IssueData] = []
-    for issue in issues:
-        target = escalated.get(issue["number"])
-        if target is None:
-            result.append(issue)
-            continue
-        swapped = copy.copy(issue)
-        labels = [label for label in issue["labels"] if label != PR_CREATED_LABEL]
-        swapped["labels"] = labels if target in labels else [*labels, target]
-        result.append(swapped)
-    return result
-
-
 class DispatchRecord(NamedTuple):
     """One dispatch_workflow return or one parked issue, for the hub's log line."""
 
@@ -352,9 +322,15 @@ def _collect_work(
             _log_multiple_status_labels(repo_name, all_issues)
             to_park = issues_to_park(all_issues, labels)
             if escalated := check_pr_health(repo_name, validated_config, all_issues):
-                eligible_issues = _filter_eligible_issues(
-                    _apply_escalations(all_issues, escalated)
-                )
+                swapped = [
+                    (
+                        swap_label(i, PR_CREATED_LABEL, escalated[i["number"]])
+                        if i["number"] in escalated
+                        else i
+                    )
+                    for i in all_issues
+                ]
+                eligible_issues = _filter_eligible_issues(swapped)
             # After PR-health, so an alerts rate limit never loses an escalation.
             log_repo_alerts(
                 repo_identifier,
