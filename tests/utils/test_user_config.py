@@ -1,15 +1,20 @@
 """Tests for user_config module."""
 
+import traceback
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
 
 from mcp_coder.utils.user_config import (
+    UserConfigError,
     get_cache_refresh_minutes,
     get_config_file_path,
     get_config_values,
     load_config,
 )
+
+_SECRET = "sk-made-up-secret-123"
 
 
 class TestLoadConfig:
@@ -52,7 +57,7 @@ class TestLoadConfig:
     def test_load_config_raises_with_detailed_error_on_invalid_toml(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """Raises ValueError with file path and line content on TOML parse error."""
+        """Raises ValueError with file path and line number, without line content."""
         # Setup
         config_file = tmp_path / "config.toml"
         config_file.write_text('my_unique_key = "unclosed\n', encoding="utf-8")
@@ -67,7 +72,98 @@ class TestLoadConfig:
         error_message = str(exc_info.value)
         assert "TOML parse error" in error_message  # formatted error
         assert str(config_file) in error_message  # file path included
-        assert "my_unique_key" in error_message  # line content included
+        assert "line 1" in error_message
+        assert "my_unique_key" not in error_message  # line content withheld
+
+    @pytest.mark.parametrize(
+        ("content", "line"),
+        [
+            pytest.param(f'[github]\ntoken = "{_SECRET}\n', 2, id="unclosed-value"),
+            pytest.param(f'["{_SECRET}"]\n["{_SECRET}"]\n', 2, id="table-twice"),
+            pytest.param(
+                f'a = {{ "{_SECRET}" = 1, "{_SECRET}" = 2 }}\n',
+                1,
+                id="duplicate-inline-key",
+            ),
+            pytest.param(
+                f'["{_SECRET}".b]\nc = 1\n["{_SECRET}"]\nb.d = 2\n',
+                4,
+                id="redefined-namespace",
+            ),
+            pytest.param(
+                f'"{_SECRET}" = {{ a = 1 }}\n"{_SECRET}".b = 2\n',
+                2,
+                id="mutated-inline-table",
+            ),
+            pytest.param(f'token = "{_SECRET}', None, id="end-of-document"),
+        ],
+    )
+    def test_load_config_error_never_shows_file_content(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        content: str,
+        line: int | None,
+    ) -> None:
+        """Neither the message nor a logged traceback quotes the broken file."""
+        config_file = tmp_path / "config.toml"
+        config_file.write_text(content, encoding="utf-8")
+        monkeypatch.setattr(
+            "mcp_coder.utils.user_config.get_config_file_path", lambda: config_file
+        )
+        readers: list[Callable[[], object]] = [
+            load_config,
+            lambda: get_config_values([("github", "token", "UNSET_TEST_VAR")]),
+        ]
+        monkeypatch.delenv("UNSET_TEST_VAR", raising=False)
+        monkeypatch.delenv("GITHUB_TOKEN", raising=False)
+
+        for read in readers:
+            with pytest.raises(UserConfigError) as exc_info:
+                read()
+            exc = exc_info.value
+            assert _SECRET not in str(exc)
+            assert _SECRET not in "".join(traceback.format_exception(exc))
+            assert exc.path == config_file
+            assert exc.line == line
+
+    def test_load_config_not_utf8_names_file_and_line(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A file that is not UTF-8 reports the line of the first bad byte."""
+        config_file = tmp_path / "config.toml"
+        config_file.write_bytes(
+            b'[github]\ntoken = "' + _SECRET.encode() + b'\xff"\nx = 1\n'
+        )
+        monkeypatch.setattr(
+            "mcp_coder.utils.user_config.get_config_file_path", lambda: config_file
+        )
+
+        with pytest.raises(UserConfigError) as exc_info:
+            load_config()
+
+        exc = exc_info.value
+        message = str(exc)
+        assert str(config_file) in message
+        assert "line 2" in message
+        assert "TOML parse error: not valid UTF-8" in message
+        assert exc.line == 2
+        assert _SECRET not in "".join(traceback.format_exception(exc))
+
+    def test_load_config_unreadable_path_has_no_line(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A config path that can't be opened raises without a line number."""
+        monkeypatch.setattr(
+            "mcp_coder.utils.user_config.get_config_file_path", lambda: tmp_path
+        )
+
+        with pytest.raises(UserConfigError) as exc_info:
+            load_config()
+
+        assert exc_info.value.line is None
+        assert exc_info.value.path == tmp_path
+        assert "Error reading config file" in str(exc_info.value)
 
     def test_load_config_preserves_nested_structure(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch

@@ -16,6 +16,13 @@ logger = logging.getLogger(__name__)
 # Curly quotes pasted from chat windows or documents (U+201C/U+201D/U+2018/U+2019)
 _SMART_QUOTES = "“”‘’"
 
+# The tomllib messages that quote a key or table name
+_QUOTED_NAME = re.compile(
+    r"^(Cannot declare|Cannot mutate immutable namespace|Cannot redefine namespace"
+    r"|Duplicate inline table key) .*?"
+    r"(?P<tail>(?: twice)? \((?:at line \d+, column \d+|at end of document)\))$"
+)
+
 # Project files that may hold [tool.mcp-coder.*] tables, in lookup order
 MCP_CODER_CONFIG_FILES = ("pyproject.toml", "mcp-coder.toml")
 
@@ -156,12 +163,42 @@ def find_mcp_coder_table_lenient(project_dir: Path, key: str) -> tuple[str, Any]
         return None
 
 
-def format_toml_error(file_path: Path, error: tomllib.TOMLDecodeError) -> str:
+def toml_error_line(error: tomllib.TOMLDecodeError) -> int | None:
+    """Return the line number of a TOML parse error.
+
+    The pattern is anchored at the end because a quoted key name in the
+    message can itself contain "at line 9".
+
+    Args:
+        error: The TOMLDecodeError from tomllib
+
+    Returns:
+        The 1-based line, or None for an error at the end of the document.
+    """
+    match = re.search(r"\(at line (\d+), column \d+\)$", str(error))
+    return int(match.group(1)) if match else None
+
+
+def _without_names(message: str) -> str:
+    """Cut the quoted key or table name out of a tomllib error message.
+
+    Returns:
+        The message without the name, which is file content.
+    """
+    reason = _QUOTED_NAME.sub(r"\1\g<tail>", message)
+    return reason.replace("Cannot declare twice", "Cannot declare a table twice")
+
+
+def format_toml_error(
+    file_path: Path, error: tomllib.TOMLDecodeError, *, show_content: bool = True
+) -> str:
     """Format TOML parse error in Python SyntaxError style.
 
     Args:
         file_path: Path to the config file that failed to parse
         error: The TOMLDecodeError from tomllib
+        show_content: False for files holding secrets: the message then has no
+            line content, no pointer and no key or table names.
 
     Returns:
         Formatted error string with file path, line content, and pointer
@@ -182,8 +219,14 @@ def format_toml_error(file_path: Path, error: tomllib.TOMLDecodeError) -> str:
         if match:
             col_num = int(match.group(1))
 
+    if not show_content:
+        line_num = toml_error_line(error)
+
     # Build the file/line header
-    lines = [f'  File "{file_path}", line {line_num}']
+    header = f'  File "{file_path}"'
+    if show_content or line_num is not None:
+        header += f", line {line_num}"
+    lines = [header]
 
     # Offending line content - stays empty when the file can't be read
     error_line = ""
@@ -196,18 +239,19 @@ def format_toml_error(file_path: Path, error: tomllib.TOMLDecodeError) -> str:
         # Check if line number is valid (1-based)
         if line_num is not None and 1 <= line_num <= len(file_lines):
             error_line = file_lines[line_num - 1].rstrip()
-            lines.append(f"    {error_line}")
+            if show_content:
+                lines.append(f"    {error_line}")
 
-            # Add pointer at column position (1-based to 0-based)
-            if col_num is not None and col_num >= 1:
-                pointer_pos = col_num - 1
-                lines.append("    " + " " * pointer_pos + "^")
-    except OSError:
+                # Add pointer at column position (1-based to 0-based)
+                if col_num is not None and col_num >= 1:
+                    pointer_pos = col_num - 1
+                    lines.append("    " + " " * pointer_pos + "^")
+    except (OSError, UnicodeDecodeError):
         # File can't be read - skip line content
         pass
 
     # Add the error message
-    error_str = str(error)
+    error_str = str(error) if show_content else _without_names(str(error))
     lines.append(f"TOML parse error: {error_str}")
 
     # Add hint for common Windows path backslash issues

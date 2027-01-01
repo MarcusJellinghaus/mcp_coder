@@ -29,6 +29,24 @@ class TestConfigTypeValidation:
         with pytest.raises(ValueError, match="expected bool.*got str"):
             get_config_values([("mlflow", "enabled", None)])
 
+    def test_wrong_type_message_omits_value(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A secret of the wrong type is not quoted in the error."""
+        config_file = tmp_path / "config.toml"
+        config_file.write_text(
+            '[github]\ntoken = ["sk-made-up-secret-123"]\n', encoding="utf-8"
+        )
+        monkeypatch.setattr(
+            "mcp_coder.utils.user_config.get_config_file_path", lambda: config_file
+        )
+        monkeypatch.delenv("GITHUB_TOKEN", raising=False)
+
+        with pytest.raises(ValueError, match="expected str.*got list") as exc_info:
+            get_config_values([("github", "token", None)])
+
+        assert "sk-made-up-secret-123" not in str(exc_info.value)
+
     def test_string_in_int_field_raises_valueerror(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -139,7 +157,7 @@ class TestConfigTypeValidation:
             "mcp_coder.utils.user_config.get_config_file_path", lambda: config_file
         )
 
-        with pytest.raises(ValueError, match=r"\[mlflow\].*enabled.*bool.*str.*yes"):
+        with pytest.raises(ValueError, match=r"\[mlflow\].*enabled.*bool.*str"):
             get_config_values([("mlflow", "enabled", None)])
 
     def test_wildcard_section_validates(
