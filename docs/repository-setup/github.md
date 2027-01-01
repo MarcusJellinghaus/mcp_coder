@@ -403,7 +403,7 @@ A failed trust lookup is handled like an untrusted body.
 
 | Consumer | Untrusted body |
 |---|---|
-| `coordinator run` | Skips the issue for every workflow, including `fix-conflict` and `fix-ci`. One INFO summary per repo; no comment, no label change. |
+| `coordinator` | Skips the issue for every workflow, including `fix-conflict` and `fix-ci`. One WARNING summary per repo; no comment, no label change. |
 | `vscodeclaude launch` / restart | Opens a review-only session: a fixed prompt that tells Claude not to read the issue; banner and status file without title and `Branch:` line. |
 | `vscodeclaude status` | Marks the "Create and start" row `(untrusted body: review-only)`. |
 | `create-plan` | Logs a warning and runs. |

@@ -1,6 +1,6 @@
 # Hub
 
-Design documents for `mcp-coder hub`, a PySide6 window that shows and drives active work across repos and replaces `mcp-coder vscodeclaude launch` / `status` and the scheduled `mcp-coder coordinator --all` job.
+Design documents for `mcp-coder hub`, a PySide6 window that shows and drives active work across repos and replaces `mcp-coder vscodeclaude launch` / `status`; it can also do the work of the scheduled `mcp-coder coordinator --all` job, which stays (D-32).
 
 | Document | Contents |
 |---|---|

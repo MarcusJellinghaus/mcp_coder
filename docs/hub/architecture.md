@@ -145,7 +145,7 @@ Bot work runs in one of three modes (R-63): hub only; scheduled `mcp-coder coord
 
 - **One lock helper** (D-29) for all three locks below: MW2's `file_lock` (OS lock on a sidecar file, `msvcrt` / `fcntl`, released when the process dies; no PID or age-based takeover), reached through mcp_coder's `mcp_workspace` shim.
 - **Dispatch lock**: `~/.mcp_coder/coordinator_dispatch.lock`, held for the duration of a coordinator cycle by both `mcp-coder coordinator` and the hub (taken inside `run_dispatch_cycle`, G6). A cycle that can't get the lock skips and logs it. This prevents double dispatch when both run. Hub close waits for a running bot cycle (`engine.stop()` joins it), so a started dispatch finishes its label write.
-- **Same Windows user assumed**: the locks and caches live under `~/.mcp_coder` (`get_user_app_data_dir`), so they are shared only if the hub and the Jenkins agent running `mcp-coder coordinator --all` run as the same user. Both log the lock path; G6 checks they match.
+- **Same Windows user assumed**: the locks and caches live under `~/.mcp_coder` (`get_user_app_data_dir`), so they are shared only if the hub and the Jenkins agent running `mcp-coder coordinator --all` run as the same user. Only the coordinator cycle logs the lock path (the hub mutes that line) and no code compares the paths; check by hand.
 - **"Both" mode caveat**: the scheduled job dispatches every configured repo; the hub's per-repo Launch bot toggle doesn't stop it.
 - **Issue cache files** have no cross-process lock today (last writer wins), and the hub, the CLI and Jenkins jobs all write them. `get_all_cached_issues` loads, fetches over the network, then saves, so a lock alone is not enough: mcp-workspace W-2 reloads and merges under the lock before saving. Part of Phase 1.
 - **Single instance** (N-05): `~/.mcp_coder/hub.lock` through the same helper; a second `mcp-coder hub` exits with a message.
@@ -223,7 +223,8 @@ Not done: moving the engine into a separate process. It would remove GIL content
 Removals only:
 
 - `mcp-coder vscodeclaude launch` / `status` and the `.bat` loop.
-- Possibly the scheduled `mcp-coder coordinator --all` job, once the hub's Launch bot carries all bot work; otherwise it stays as the fallback for when the hub is closed. No new mode (D-27). The logic stays in `workflows/coordinator`.
+
+The scheduled `mcp-coder coordinator --all` job stays (D-32).
 
 ## 10. Risks
 
@@ -232,7 +233,7 @@ Removals only:
 | GitHub rate limit with many repos, edge fetches and full PR health | Edges only for issues with non-zero counts; PR health served from final cache slots, non-final ones re-polled at a throttled rate (F3); Jenkins carries the fast polling; budget in the footer, polls stretch when low (W-4, R-109). |
 | Moving coordinator logic out of `cli` breaks the scheduled job | The move (G1) is a pure refactor with existing tests; the CLI keeps its behaviour. G6's two stated changes (lock, gate) land as their own step. |
 | Several writers on the cache files | Dispatch lock for dispatch; locked reload-merge-save in mcp-workspace (W-2). |
-| Jenkins agent runs as another Windows user | Locks and caches under `~/.mcp_coder` would not be shared, and "both" mode could double-dispatch. Hub and coordinator log the lock path; G6 checks they match before "both" mode is used. |
+| Jenkins agent runs as another Windows user | Locks and caches under `~/.mcp_coder` would not be shared, and "both" mode could double-dispatch. No code compares the lock paths; check by hand before using "both" mode. |
 | Cache schema bump (W-1, v2 → v3) | An install still on the old mcp-workspace forces a full refresh on every poll; update the hub machine and the Jenkins agents together. |
 | PR-health checks write labels as they go | Read-only assessment split from escalation before the PR column. |
 | Parallel feature issues conflict in shared files | Extension points (§3), including toolbar, menu, dock and row-selector registries: features add modules plus one registration line; nobody edits the main window. |

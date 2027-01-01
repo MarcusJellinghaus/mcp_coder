@@ -4,7 +4,7 @@ Status: agreed; work tracked in epic [#1561](https://github.com/MarcusJellinghau
 
 ## 1. Purpose
 
-One desktop window (`mcp-coder hub`, PySide6) that shows and drives active work across all configured repos: live status, interactive sessions and bot runs. It replaces `mcp-coder vscodeclaude launch` / `status` (and the `.bat` loop around them) and the scheduled `mcp-coder coordinator --all` job.
+One desktop window (`mcp-coder hub`, PySide6) that shows and drives active work across all configured repos: live status, interactive sessions and bot runs. It replaces `mcp-coder vscodeclaude launch` / `status` (and the `.bat` loop around them). It can also do the work of the scheduled `mcp-coder coordinator --all` job; the job stays (D-32).
 
 Goal: Jenkins never needs to be opened. Its summary lives in the hub; the console link is only for digging into a failure.
 
@@ -42,7 +42,7 @@ The hub is not a GitHub client and not a config editor.
 ## 5. Phases
 
 - **Phase 1** — every requirement below except those listed under Phase 3. The hub runs next to today's CLI commands; both use the same logic. Released as one, once all its steps have landed (each step is its own PR on `main`).
-- **Phase 2** — clean-up after a successful rollout: removing `mcp-coder vscodeclaude launch` / `status` and the `.bat` loop, possibly the scheduled `mcp-coder coordinator --all` job, and the `Overview` label.
+- **Phase 2** — clean-up after a successful rollout: removing `mcp-coder vscodeclaude launch` / `status` and the `.bat` loop, and the `Overview` label. The scheduled job stays (D-32).
 - **Phase 3** — ideas for further features: IDE / assistant setting (R-107), task-list progress (R-110).
 
 Something goes into Phase 2 or 3 only once it is agreed (D-96).
