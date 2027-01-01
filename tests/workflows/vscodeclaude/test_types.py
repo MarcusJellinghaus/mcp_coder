@@ -153,6 +153,7 @@ class TestAssessmentEnums:
         assert LivenessRule.CMDLINE.value == "cmdline"
         assert LivenessRule.NO_ARTIFACTS.value == "no_artifacts"
         assert LivenessRule.NO_MATCH.value == "no_match"
+        assert LivenessRule.SETUP.value == "setup_process"
 
     def test_session_action_values(self) -> None:
         assert SessionAction.KEEP_ACTIVE.value == "keep_active"

@@ -56,6 +56,8 @@ def assess_liveness(signals: DetectionSignals) -> LivenessVerdict:
     Ordering is the contract:
 
     - A title match always wins (``TITLE``).
+    - A running setup process for the folder is next (``SETUP``), ahead of any
+      title miss: it proves the session is open where titles cannot.
     - Past launch grace with an authoritative title, a title miss is decisive:
       ``NO_ARTIFACTS`` when the folder is gone, ``NO_WINDOW`` when only VSCode's
       shared main process still references the folder (pid/cmdline), else
@@ -70,6 +72,8 @@ def assess_liveness(signals: DetectionSignals) -> LivenessVerdict:
     """
     if signals.title_match:
         return LivenessVerdict(active=True, rule=LivenessRule.TITLE)
+    if signals.setup_match:
+        return LivenessVerdict(active=True, rule=LivenessRule.SETUP)
     if signals.title_authoritative and not signals.within_grace:
         if not signals.folder_exists:
             return LivenessVerdict(active=False, rule=LivenessRule.NO_ARTIFACTS)

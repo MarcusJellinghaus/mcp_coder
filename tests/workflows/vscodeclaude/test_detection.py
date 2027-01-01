@@ -10,14 +10,19 @@ detection helpers, so no real VSCode is required. The key behaviours under test:
   the result into immutable tuples.
 """
 
+import os
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from unittest.mock import MagicMock
 
+import psutil
 import pytest
 
 from mcp_coder.workflows.vscodeclaude.assessment_layers import assess_liveness
 from mcp_coder.workflows.vscodeclaude.detection import (
+    SETUP_MODULE,
+    _scan_setup_folders,
     capture_detection_snapshot,
     clear_vscode_window_cache,
     gather_signals,
@@ -217,8 +222,13 @@ class TestCaptureDetectionSnapshot:
         monkeypatch.setattr(f"{DETECTION}._get_vscode_processes", fake_processes)
         monkeypatch.setattr(f"{DETECTION}._get_vscode_window_titles", fake_titles)
         monkeypatch.setattr(f"{DETECTION}._get_vscode_pids", fake_pids)
+        monkeypatch.setattr(
+            f"{DETECTION}._scan_setup_folders", lambda: frozenset({"/work/a"})
+        )
 
         snapshot = capture_detection_snapshot()
+
+        assert snapshot.setup_folders == frozenset({"/work/a"})
 
         assert calls == ["processes:True", "titles:True", "pids"]
         assert isinstance(snapshot.processes, tuple)
@@ -239,6 +249,7 @@ class TestCaptureDetectionSnapshot:
         monkeypatch.setattr(f"{DETECTION}.win32gui", fake_win32gui, raising=False)
         monkeypatch.setattr(f"{DETECTION}._get_vscode_processes", lambda **_: [])
         monkeypatch.setattr(f"{DETECTION}._get_vscode_pids", lambda: {1})
+        monkeypatch.setattr(f"{DETECTION}._scan_setup_folders", frozenset)
 
         snapshot = capture_detection_snapshot()
         clear_vscode_window_cache()
@@ -253,7 +264,134 @@ class TestCaptureDetectionSnapshot:
         _force_windows(monkeypatch, enabled=False)
         monkeypatch.setattr(f"{DETECTION}._get_vscode_processes", lambda **_: [])
         monkeypatch.setattr(f"{DETECTION}._get_vscode_pids", set)
+        monkeypatch.setattr(f"{DETECTION}._scan_setup_folders", frozenset)
 
         snapshot = capture_detection_snapshot()
 
         assert snapshot.window_enum_ok is False
+
+
+def _proc(argv: list[str]) -> MagicMock:
+    """A psutil process double returning ``argv`` from ``cmdline()``."""
+    proc = MagicMock()
+    proc.cmdline.return_value = argv
+    return proc
+
+
+def _setup_proc(folder: str) -> MagicMock:
+    """A process running the session setup module for ``folder``."""
+    return _proc(["/venv/bin/python", "-m", SETUP_MODULE, folder])
+
+
+def _stub_processes(
+    monkeypatch: pytest.MonkeyPatch, procs: list[MagicMock], system: str = "Darwin"
+) -> MagicMock:
+    """Serve ``procs`` from ``process_iter`` on the given platform.
+
+    Returns:
+        The ``process_iter`` mock.
+    """
+    process_iter = MagicMock(return_value=procs)
+    monkeypatch.setattr(f"{DETECTION}.platform.system", lambda: system)
+    monkeypatch.setattr(f"{DETECTION}.psutil.process_iter", process_iter)
+    return process_iter
+
+
+class TestScanSetupFolders:
+    """A running setup process marks its folder argument."""
+
+    def test_match_marks_session(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The folder argument of a setup process sets ``setup_match``."""
+        folder = str(tmp_path)
+        _stub_processes(monkeypatch, [_setup_proc(folder)])
+        _force_windows(monkeypatch, enabled=False)
+        _stub_pid_alive(monkeypatch, False)
+
+        folders = _scan_setup_folders()
+        signals = gather_signals(
+            _session(folder), replace(_snapshot(), setup_folders=folders)
+        )
+
+        assert folders == frozenset({os.path.realpath(folder)})
+        assert signals.setup_match is True
+
+    def test_prefix_folder_does_not_match(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A setup process for ``repo_262`` does not match ``repo_26``."""
+        _stub_processes(monkeypatch, [_setup_proc(str(tmp_path / "repo_262"))])
+        _force_windows(monkeypatch, enabled=False)
+        _stub_pid_alive(monkeypatch, False)
+        snapshot = replace(_snapshot(), setup_folders=_scan_setup_folders())
+
+        signals = gather_signals(_session(str(tmp_path / "repo_26")), snapshot)
+
+        assert signals.setup_match is False
+
+    def test_folder_with_spaces(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A folder argument containing spaces stays one path."""
+        folder = str(tmp_path / "my work folder")
+        _stub_processes(monkeypatch, [_setup_proc(folder)])
+
+        assert _scan_setup_folders() == frozenset({os.path.realpath(folder)})
+
+    def test_folder_behind_symlink(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Both sides are resolved, so a symlinked folder still matches."""
+        target = tmp_path / "real"
+        target.mkdir()
+        link = tmp_path / "link"
+        try:
+            link.symlink_to(target, target_is_directory=True)
+        except OSError:
+            pytest.skip("symlinks not permitted")
+        _stub_processes(monkeypatch, [_setup_proc(str(target))])
+        _force_windows(monkeypatch, enabled=False)
+        _stub_pid_alive(monkeypatch, False)
+        snapshot = replace(_snapshot(), setup_folders=_scan_setup_folders())
+
+        signals = gather_signals(_session(str(link)), snapshot)
+
+        assert signals.setup_match is True
+
+    @pytest.mark.parametrize(
+        "error",
+        [
+            psutil.NoSuchProcess(1),
+            psutil.AccessDenied(1),
+            psutil.ZombieProcess(1),
+            OSError("unreadable"),
+        ],
+    )
+    def test_unreadable_process_skipped(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, error: Exception
+    ) -> None:
+        """A process whose cmdline cannot be read does not abort the scan."""
+        unreadable = MagicMock()
+        unreadable.cmdline.side_effect = error
+        _stub_processes(monkeypatch, [unreadable, _setup_proc(str(tmp_path))])
+
+        assert _scan_setup_folders() == frozenset({os.path.realpath(tmp_path)})
+
+    def test_module_without_folder_argument(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The module name as last element names no folder."""
+        _stub_processes(monkeypatch, [_proc(["python", "-m", SETUP_MODULE])])
+
+        assert _scan_setup_folders() == frozenset()
+
+    def test_windows_does_not_iterate_processes(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Windows never scans, whether or not pywin32 works."""
+        process_iter = _stub_processes(monkeypatch, [], system="Windows")
+        _force_windows(monkeypatch, enabled=False)
+
+        assert _scan_setup_folders() == frozenset()
+        process_iter.assert_not_called()

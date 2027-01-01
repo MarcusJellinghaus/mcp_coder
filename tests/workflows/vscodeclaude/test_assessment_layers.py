@@ -92,6 +92,17 @@ class TestAssessLiveness:
         )
         assert verdict == LivenessVerdict(active=True, rule=LivenessRule.PID)
 
+    def test_setup_wins_over_authoritative_title_miss(self) -> None:
+        """A running setup process is active even when no window title binds."""
+        verdict = assess_liveness(
+            make_signals(setup_match=True, title_authoritative=True)
+        )
+        assert verdict == LivenessVerdict(active=True, rule=LivenessRule.SETUP)
+
+    def test_title_wins_over_setup(self) -> None:
+        verdict = assess_liveness(make_signals(title_match=True, setup_match=True))
+        assert verdict == LivenessVerdict(active=True, rule=LivenessRule.TITLE)
+
     def test_returns_frozen_verdict(self) -> None:
         """The verdict is a LivenessVerdict instance."""
         verdict = assess_liveness(make_signals(title_match=True))
@@ -329,6 +340,7 @@ class TestSerializer:
         assert record["verdict"]["rule"] == "title"
         assert record["decision"]["action"] == SessionAction.KEEP_ACTIVE.value
         assert record["signals"]["found_pid"] == 99
+        assert record["signals"]["setup_match"] is False
         assert record["repo"] == "owner/repo"
         assert record["issue_number"] == 42
 

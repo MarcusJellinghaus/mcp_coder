@@ -5,14 +5,17 @@ render/apply pipeline and is the **only** place that touches psutil/win32. It
 produces :class:`DetectionSignals`; everything downstream is pure.
 
 The whole point of :class:`DetectionSnapshot` is R4 (no age-skew): all three
-module caches (processes, window titles, PIDs) are populated in immediate
-succession so no signal ages relative to another. ``gather_signals`` then reads
+module caches (processes, window titles, PIDs) are populated, and the folders of
+running setup processes scanned, in immediate succession so no signal ages
+relative to another. ``gather_signals`` then reads
 only the frozen snapshot + the session dict + ``Path`` existence + the stored
 PID, computing the raw signals plus ``directory_empty`` / ``within_grace`` /
 ``window_count`` / ``title_authoritative`` as plain values.
 """
 
 import logging
+import os
+import platform
 import re
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -46,6 +49,9 @@ VSCODE_PROCESS_NAMES = {"code.exe", "code"}  # Windows / Linux+macOS
 # available, window enumeration succeeded, the session has a repo, and at
 # least one VSCode window was seen while Code.exe runs.
 LAUNCH_GRACE_SECONDS = 60.0
+
+# Module the session's startup script runs; its argument is the session folder.
+SETUP_MODULE = "mcp_coder.workflows.vscodeclaude.session_setup"
 
 
 def check_vscode_running(
@@ -292,6 +298,36 @@ def get_pid_create_time(pid: int) -> float | None:
         return None
 
 
+def _scan_setup_folders() -> frozenset[str]:
+    """Resolved folders that a running setup process was started for.
+
+    Processes are not filtered by name, because the interpreter's name varies.
+    The argument list stays unjoined so a folder with spaces stays one path.
+    Windows relies on window titles and returns nothing, also without pywin32.
+
+    Returns:
+        The ``realpath`` of each argument following :data:`SETUP_MODULE`.
+    """
+    if platform.system() == "Windows":
+        return frozenset()
+    folders: set[str] = set()
+    for proc in psutil.process_iter():
+        try:
+            argv = proc.cmdline()
+        except (
+            psutil.NoSuchProcess,
+            psutil.AccessDenied,
+            psutil.ZombieProcess,
+            OSError,
+        ):
+            continue
+        if SETUP_MODULE in argv:
+            index = argv.index(SETUP_MODULE) + 1
+            if index < len(argv):
+                folders.add(os.path.realpath(argv[index]))
+    return frozenset(folders)
+
+
 @dataclass(frozen=True)
 class DetectionSnapshot:
     """Immutable snapshot of all VSCode detection state at one instant.
@@ -305,14 +341,16 @@ class DetectionSnapshot:
     pids: frozenset[int]
     window_enum_ok: bool
     captured_at: datetime
+    setup_folders: frozenset[str] = frozenset()  # resolved paths
 
 
 def capture_detection_snapshot() -> DetectionSnapshot:
     """Populate ALL THREE caches at one instant and freeze the result.
 
     Refreshes the process cache, then the window-title cache (which also
-    refreshes the PID cache), then reads the PID cache. Capturing them in
-    immediate succession is what guarantees R4 (no age-skew between signals).
+    refreshes the PID cache), then reads the PID cache and scans for setup
+    processes. Capturing them in immediate succession is what guarantees R4
+    (no age-skew between signals).
 
     Returns:
         A frozen :class:`DetectionSnapshot` over the just-refreshed caches.
@@ -326,6 +364,7 @@ def capture_detection_snapshot() -> DetectionSnapshot:
         pids=frozenset(pids),
         window_enum_ok=window_enum_ok,
         captured_at=datetime.now(UTC),
+        setup_folders=_scan_setup_folders(),
     )
 
 
@@ -589,4 +628,5 @@ def gather_signals(
         window_count=window_count,
         title_authoritative=title_authoritative,
         inactive_seconds=inactive_seconds,
+        setup_match=os.path.realpath(folder) in snapshot.setup_folders,
     )

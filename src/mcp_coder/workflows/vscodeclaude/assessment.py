@@ -156,7 +156,7 @@ def _log_assessment(
     logger.debug(
         "assess #%s signals: folder_exists=%s title=%s cmdline=%s pid_alive=%s "
         "found_pid=%s age=%.0fs within_grace=%s directory_empty=%s "
-        "window_count=%s title_authoritative=%s",
+        "window_count=%s title_authoritative=%s setup_match=%s",
         session["issue_number"],
         signals.folder_exists,
         signals.title_match,
@@ -168,6 +168,7 @@ def _log_assessment(
         signals.directory_empty,
         signals.window_count,
         signals.title_authoritative,
+        signals.setup_match,
     )
     if assessment.transition.flipped_to_inactive:
         logger.log(
