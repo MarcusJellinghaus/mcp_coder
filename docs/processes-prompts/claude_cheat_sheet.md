@@ -56,13 +56,15 @@ Comments on the GitHub issue, not skills ([details](processes/01-issue-discussio
 
 ## Happy Path
 
+The [hub](../hub/README.md) opens the interactive sessions (**Launch interactive**), and its **Launch bot** can start the same bot steps as the coordinator. Both are toolbar switches, off by default.
+
 1. **Issue discussion:** refine and approve the issue before planning.
 
    `/issue_analyse` → `/discuss` → `/issue_update` → `/issue_approve`
 
    New issue instead: `/issue_create` → `/discuss` → `/issue_update` → `/issue_approve`
 
-   > 🤖 *bot: mcp-coder coordinate → `create_plan`*
+   > 🤖 *bot: mcp-coder coordinator → `create-plan`*
 
 2. **Plan review:** review and refine the implementation plan.
 
@@ -70,7 +72,7 @@ Comments on the GitHub issue, not skills ([details](processes/01-issue-discussio
 
    Not ready? Repeat the review, starting with a cleared context. Ready when a review brings no new insights, or you are comfortable with the approach.
 
-   > 🤖 *bot: mcp-coder coordinate → `implement`*
+   > 🤖 *bot: mcp-coder coordinator → `implement`*
 
 3. **Code review:** review the code, then approve or request rework.
 
@@ -84,7 +86,7 @@ Comments on the GitHub issue, not skills ([details](processes/01-issue-discussio
 
    Smaller changes: ask the LLM to fix it directly, verify, then `/commit_push`.
 
-   > 🤖 *bot: mcp-coder coordinate → `create_pr`*
+   > 🤖 *bot: mcp-coder coordinator → `create-pr`*
 
 4. **PR follow-up** (while the PR waits at status-10):
 
@@ -93,7 +95,7 @@ Comments on the GitHub issue, not skills ([details](processes/01-issue-discussio
    - code-scanning alerts → `/pr_comment_triage`
    - review comments → `/pr_comment_triage`
 
-   > 🤖 *bot: mcp-coder coordinate → `fix-conflict` / `fix-ci`*
+   > 🤖 *bot: mcp-coder coordinator → `fix-conflict` / `fix-ci`*
 
 5. **Review and merge:** in GitHub.
 

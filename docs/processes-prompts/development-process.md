@@ -91,9 +91,25 @@ Either way, the stage ends with `/plan_approve` or `/implementation_approve`.
 
 `/issue_analyse_supervisor` works the same way for the issue. It runs the analysis through the `issue-analyst` agent and escalates scope and requirements questions to you. Once no questions remain, it approves (→ 02; → 01b while the issue has an open native blocker, re-analysed after it merges) through the `issue-approver` agent; otherwise approve with `/issue_approve`.
 
-`/epic_run <epic>` runs an epic's sub-issues in one session, in work order (the sub-issue that unblocks most first) and gated by native blockers (`/epic_run --issues <N,N,...>`: a list of issues, in list order), merges through [`gh-tool merge-pr`](../cli-reference.md#gh-tool-merge-pr) when merging is on for the run ([`[epic_run] merge`](../configuration/config.md#epic_run), default: asks at start), and stops for plan and code review approval, merges, refused merges and failures (see the [cheat sheet](claude_cheat_sheet.md)).
-
 Full state machine incl. failure labels: [workflow matrix](https://htmlpreview.github.io/?https://github.com/MarcusJellinghaus/mcp_coder/blob/main/docs/processes-prompts/github_Issue_Workflow_Matrix.html).
+
+## Hub and `/epic_run`
+
+Both take you from a created issue to its merge:
+
+- [Hub](../hub/README.md): you work on single issues assigned to you.
+- `/epic_run`: one session works through an epic or a list of issues.
+
+The automated steps are started by the scheduled `mcp-coder coordinator --all` job or by the hub's **Launch bot** (toolbar switch, off by default; needs Jenkins).
+
+`/epic_run <epic>` runs an epic's sub-issues in work order (the sub-issue that unblocks most first); `/epic_run --issues <N,N,...>` runs a list of issues in list order. Both are gated by native blockers.
+
+- The session does the issue analysis, follow-up and watching. It starts no bot steps.
+- It merges through [`gh-tool merge-pr`](../cli-reference.md#gh-tool-merge-pr) when merging is on for the run ([`[epic_run] merge`](../configuration/config.md#epic_run), default: asks at start).
+- It stops for your plan review and code review (except small, clear-cut fixes), merges, refused merges and failures.
+- An epic's sub-issues stay unassigned, so the hub opens no sessions for them.
+
+Details: [cheat sheet](claude_cheat_sheet.md).
 
 ## Processes
 

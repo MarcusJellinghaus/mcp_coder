@@ -32,7 +32,9 @@ Complete documentation for MCP Coder.
 
 - **[CLI Reference](cli-reference.md)** - Complete command documentation with examples
 - **[CLI Command Details](cli-details.md)** - Details that don't fit the CLI Reference
-- **[Development Process](processes-prompts/development-process.md)** - Process overview; per-process docs hold details and prompt links
+- **[Development Process](processes-prompts/development-process.md)** - Process overview, the hub and `/epic_run`; per-process docs hold details and prompt links
+- **[Hub](hub/README.md)** - Window showing and driving the active work of all repos
+- **[Coordinator and VSCodeClaude](coordinator-vscodeclaude.md)** - Unattended runs and interactive sessions
 - **[Claude Code Cheat Sheet](processes-prompts/claude_cheat_sheet.md)** - Quick reference for slash commands
 - **[GitHub Issue Workflow Matrix](https://htmlpreview.github.io/?https://github.com/MarcusJellinghaus/mcp_coder/blob/main/docs/processes-prompts/github_Issue_Workflow_Matrix.html)** - Visual workflow state diagram
 
