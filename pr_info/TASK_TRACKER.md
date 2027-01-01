@@ -25,4 +25,61 @@ This tracks **Feature Implementation** consisting of multiple **Tasks**.
 
 <!-- Tasks populated from pr_info/steps/ by prepare_task_tracker -->
 
+### Step 1: [One helper for the first workflow label](./steps/step_1.md)
+
+- [ ] Implementation (tests + production code)
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared
+
+### Step 2: [One helper for the label swap](./steps/step_2.md)
+
+- [ ] Implementation (tests + production code)
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared
+
+### Step 3: [Labels on `DispatchRecord`, hub cleanup](./steps/step_3.md)
+
+- [ ] Implementation (tests + production code)
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared
+
+### Step 4: [Drop `dispatch_workflow`'s unused `workflow_name`](./steps/step_4.md)
+
+- [ ] Implementation (tests + production code)
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared
+
+### Step 5: [`check_pr_health` takes `repo_url`](./steps/step_5.md)
+
+- [ ] Implementation (tests + production code)
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared
+
+### Step 6: [`validate_repo_config` returns the config](./steps/step_6.md)
+
+- [ ] Implementation (tests + production code)
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared
+
+### Step 7: [Remove the direct-fetch fallback](./steps/step_7.md)
+
+- [ ] Implementation (tests + production code)
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared
+
+### Step 8: [Split `_collect_work`](./steps/step_8.md)
+
+- [ ] Implementation (production code; existing tests pass unchanged)
+- [ ] Quality checks — fix all issues, incl. the issue's limits: C901 ≤ 8 for `_collect_work`, `_collect_repo`, `_check_capacity`, `_read_issues`; `cycle.py` under 750 lines
+- [ ] Commit message prepared
+
+### Step 9: [Stale docs and "Step N" comments](./steps/step_9.md)
+
+- [ ] Implementation (docs and comments only)
+- [ ] Quality checks — fix all issues
+- [ ] Commit message prepared
+
 ## Pull Request
+
+- [ ] PR review: check the full diff against `pr_info/steps/summary.md`
+- [ ] PR summary prepared
