@@ -12,11 +12,11 @@ from mcp_coder.jenkins_operations.models import BuildInfo
 
 from ..model import HubSnapshot, IssueKey
 from ..repos import RepoName
-from ..sources.jenkins import EXECUTORS
+from ..sources.jenkins import BUILD_LIST, EXECUTORS
 from ..sources.jenkins import SOURCE_NAME as JENKINS_SOURCE
 from .builds import BuildKey
 from .lines import stamped
-from .options import Entry
+from .options import LISTING_FRESH, Entry
 from .since import Finding
 
 JenkinsState = Literal["good", "failed"]
@@ -73,6 +73,10 @@ class WatchState:  # pylint: disable=too-many-instance-attributes
     repo_errors: dict[RepoName, str | None] = field(default_factory=dict)
     fetched: dict[RepoName, datetime | None] = field(default_factory=dict)
     listed_at: datetime | None = None
+    old_list_since: datetime | None = None
+    """First step that saw the build list old; ``None`` while it is fresh."""
+    old_list_said: bool = False
+    """The ``Jenkins build list is old`` line was printed."""
     idle_anchor: datetime | None = None
     entries: dict[IssueKey, EntryState] = field(default_factory=dict)
     label_keys: set[IssueKey] = field(default_factory=set)
@@ -121,6 +125,19 @@ def jenkins_state(snapshot: HubSnapshot) -> tuple[JenkinsState | None, str | Non
     if fact is None and error is not None:
         return "failed", error
     return None, None
+
+
+def listing_fresh(snapshot: HubSnapshot, now: datetime) -> bool:
+    """Return whether Jenkins is good and ``BUILD_LIST`` was fetched within ``LISTING_FRESH``."""
+    jenkins, _ = jenkins_state(snapshot)
+    fact = snapshot.global_facts.get(BUILD_LIST)
+    return (
+        jenkins == "good"
+        and fact is not None
+        and fact.error is None
+        and fact.fetched_at is not None
+        and now - fact.fetched_at <= LISTING_FRESH
+    )
 
 
 def any_running(builds: Iterable[BuildInfo]) -> bool:

@@ -383,7 +383,7 @@ mcp-coder watch --follow FILE [--important-only]
 | all builds | none of the above | the first result of any executor build |
 
 - A bare `N` is in the repo of `--repo` (section name or `owner/repo`), else of the current folder's git remote. `--repo` needs `--issue`, `--issues` or `--epic`.
-- `--idle MINUTES` (20): nothing running and no label holding the watch → `idle`. `--stall MINUTES` (60): a running build without log output → `stalled`. `--report MINUTES` (120): a build still running → `heartbeat`.
+- `--idle MINUTES` (20): nothing running and no label holding the watch → `idle`. The idle time restarts while the Jenkins build list is older than 2 min or Jenkins fails. `--stall MINUTES` (60): a running build without log output → `stalled`. `--report MINUTES` (120): a build still running → `heartbeat`.
 - `--since MINUTES|HH:MM[:SS]` (not with `--issue`) also reports failures since then. `--watch-only` reports only what happens after start.
 - Failed and stalled builds' logs are saved to `--log-dir` (default `.scratch`). `--output FILE` also writes stdout to FILE, which must not exist.
 - `--epic N` keeps its run folder `.scratch/epic_run_<N>/` (an epic in another repo than the git remote: `.scratch/epic_run_<owner>_<repo>_<N>/`), created at start: `run.toml` (written by `/epic_run`), `status.md` and the saved logs. `--issues`, `--watch-only` and `--since` are not allowed with `--epic`, nor `--log-dir` unless it is the default.

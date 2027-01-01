@@ -115,6 +115,8 @@ List mode. Per-entry results name the entries as passed: `RESULT: <name> <entrie
 |---|---|
 | `GitHub check failed: <error>; watching the builds only` | Report. Label results wait for the next good read; the watch goes on |
 | `GitHub check works again` | Nothing |
+| `Jenkins build list is old: …` | Report; the watch goes on |
+| `Jenkins build list is fresh again: …` | Nothing |
 | Any other `note:` | Report, continue |
 
 ## Exit codes

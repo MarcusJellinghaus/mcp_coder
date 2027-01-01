@@ -39,6 +39,7 @@ BOTH = (E43, E12)
 
 PLANNING = "status-03:planning"
 PLAN_REVIEW = "status-04:plan-review"
+REVIEW = "status-07:code-review"
 PLAN_READY = "status-05:plan-ready"
 IMPL = "status-06:implementing"
 READY_PR = "status-08:ready-pr"
@@ -556,3 +557,38 @@ def test_wc69_entries_keep_their_spelling(make_harness: MakeHarness) -> None:
         ts("watching 43,Owner/Repo#12; 0 builds known"),
     ]
     assert lines[-1].startswith(ts("RESULT: stuck 43,Owner/Repo#12 "))
+
+
+def test_wc116_no_stuck_or_waiting_on_an_old_build_list(
+    make_harness: MakeHarness,
+) -> None:
+    harness = make_harness()
+    harness.cache.set_issue(43, [IMPL])
+    harness.cache.set_issue(12, [READY_PR], section="other")
+    harness.jenkins.builds = [make_build(1, status="running")]
+    harness.start()
+    harness.freeze_list()
+    harness.advance(3 * MINUTE)
+    harness.cache.set_issue(43, [REVIEW])
+    harness.cache.set_issue(12, [PLAN_READY], section="other")
+    for _ in range(10):
+        harness.advance()
+    assert harness.exit_code is None
+    assert not [x for x in harness.lines() if "waiting:" in x or "stuck" in x]
+    harness.thaw_list()
+
+    assert harness.run(LONG) == 0
+    assert harness.lines() == [
+        ts(line43("running")),
+        ts(f"43 label: {IMPL}"),
+        ts(f"owner/repo#12 label: {READY_PR}"),
+        ts("watching 43,owner/repo#12; 1 builds known"),
+        ts(f"43 label: {REVIEW}"),
+        ts(f"owner/repo#12 label: {PLAN_READY}"),
+        ts("Jenkins build list is old: listed HH:MM:SS"),
+        ts("Jenkins build list is fresh again: listed HH:MM:SS"),
+        ts(
+            f"RESULT: stuck 43 {REVIEW} "
+            f"(build #1 implement still running, label already {REVIEW}){LISTED}"
+        ),
+    ]

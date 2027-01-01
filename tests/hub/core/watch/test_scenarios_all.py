@@ -532,3 +532,32 @@ def test_wc95_label_without_failure_gives_no_result(
         since_line(START - timedelta(minutes=120), 1),
         ts("watching all builds; 1 builds known"),
     ]
+
+
+def test_wc118_no_idle_on_an_old_build_list(make_harness: MakeHarness) -> None:
+    harness = make_harness(idle=timedelta(minutes=5))
+    harness.jenkins.builds = [make_build(7, status="success")]
+    harness.start()
+    harness.freeze_list()
+    harness.advance(3 * MINUTE)
+    harness.advance(10 * MINUTE)
+    assert harness.exit_code is None
+    harness.thaw_list()
+    harness.advance()
+
+    harness.jenkins.error = "down"
+    for _ in range(3):  # shorter than the 5 min error window
+        harness.advance()
+    last_old = harness.clock()
+    harness.jenkins.error = None
+
+    assert harness.run(LONG) == 0
+    assert harness.lines() == [
+        ts(f"newest {line('success')}"),
+        WATCHING_ONE,
+        ts("Jenkins build list is old: listed HH:MM:SS"),
+        ts("Jenkins build list is fresh again: listed HH:MM:SS"),
+        ts("Jenkins error: down"),
+        ts(f"RESULT: idle; newest {line('success')}{LISTED}"),
+    ]
+    assert harness.clock() - last_old == timedelta(minutes=5)

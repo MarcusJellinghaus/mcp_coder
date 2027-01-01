@@ -68,7 +68,6 @@ from .epic_run import (
 from .lines import entry_prefix, event_text, result_text, stamped
 from .options import (
     JENKINS_ERROR_WINDOW,
-    LISTING_FRESH,
     QUIET_LINE_AFTER,
     Entry,
     WatchOptions,
@@ -79,7 +78,7 @@ from .state import (
     Out,
     StepOutput,
     any_running,
-    jenkins_state,
+    listing_fresh,
     wait_start,
 )
 from .step import Watch
@@ -204,19 +203,6 @@ class EpicWatch(Watch):  # pylint: disable=too-many-instance-attributes
             out.say(f"jenkins-down: {error}")
         return None
 
-    @staticmethod
-    def _listing_fresh(snapshot: HubSnapshot, now: datetime) -> bool:
-        """Return whether Jenkins is good and ``BUILD_LIST`` was fetched within ``LISTING_FRESH``."""
-        jenkins, _ = jenkins_state(snapshot)
-        fact = snapshot.global_facts.get(BUILD_LIST)
-        return (
-            jenkins == "good"
-            and fact is not None
-            and fact.error is None
-            and fact.fetched_at is not None
-            and now - fact.fetched_at <= LISTING_FRESH
-        )
-
     def _track_freshness(self, snapshot: HubSnapshot | None, now: datetime) -> None:
         """Record the first fresh listing after a stale spell in ``_fresh_since``.
 
@@ -225,7 +211,7 @@ class EpicWatch(Watch):  # pylint: disable=too-many-instance-attributes
         """
         if snapshot is None:
             return
-        if not self._listing_fresh(snapshot, now):
+        if not listing_fresh(snapshot, now):
             self._stale = True
             return
         if self._stale:
@@ -695,7 +681,7 @@ class EpicWatch(Watch):  # pylint: disable=too-many-instance-attributes
         is decided on a stale build listing.
         """
         row = self._row(snapshot, entry.key)
-        if row is None or not self._listing_fresh(snapshot, out.now):
+        if row is None or not listing_fresh(snapshot, out.now):
             return
         es = self._state.entries[entry.key]
         mismatch = row.cells.get(MISMATCH)

@@ -30,7 +30,7 @@ from mcp_coder.hub.core.settings import SETTINGS_VERSION, SETTINGS_VERSION_KEY
 from mcp_coder.hub.core.sources import issue_cache
 from mcp_coder.hub.core.sources.base import FactSource
 from mcp_coder.hub.core.sources.issue_cache import IssueCacheSource
-from mcp_coder.hub.core.sources.jenkins import JenkinsSource
+from mcp_coder.hub.core.sources.jenkins import BUILD_LIST, JenkinsSource
 from mcp_coder.hub.core.watch.options import Entry, WatchOptions
 from mcp_coder.hub.core.watch.run import create_watch
 from mcp_coder.jenkins_operations.client import JenkinsClient
@@ -294,6 +294,7 @@ class WatchHarness:  # pylint: disable=too-many-instance-attributes
         """Every ``StepOutput.keys`` the watch asked for, in order."""
         self._engine: HubEngine | None = None
         self._scope: WatchScope | None = None
+        self._frozen_list: datetime | None = None
         self.watch = create_watch(
             options,
             log_cache=self.log_cache,
@@ -372,7 +373,7 @@ class WatchHarness:  # pylint: disable=too-many-instance-attributes
         """Step the watch on the latest snapshot; collect its output."""
         if self.exit_code is not None:
             return
-        output = self.watch.step(self.recorder.last, self.clock())
+        output = self.watch.step(self._seen_snapshot(), self.clock())
         self.out.extend(output.lines)
         self.err.extend(output.errors)
         if output.keys is not None:
@@ -380,6 +381,24 @@ class WatchHarness:  # pylint: disable=too-many-instance-attributes
             if self._scope is not None:
                 self._scope.set_keys(output.keys)
         self.exit_code = output.exit_code
+
+    def _seen_snapshot(self) -> HubSnapshot | None:
+        """Return the latest snapshot, with the frozen list's ``fetched_at``."""
+        snapshot = self.recorder.last
+        if snapshot is None or self._frozen_list is None:
+            return snapshot
+        facts = dict(snapshot.global_facts)
+        facts[BUILD_LIST] = replace(facts[BUILD_LIST], fetched_at=self._frozen_list)
+        return replace(snapshot, global_facts=facts)
+
+    def freeze_list(self) -> None:
+        """Keep showing the watch the current listing's ``fetched_at``."""
+        assert self.recorder.last is not None
+        self._frozen_list = self.recorder.last.global_facts[BUILD_LIST].fetched_at
+
+    def thaw_list(self) -> None:
+        """Show the watch the engine's snapshot again."""
+        self._frozen_list = None
 
     def advance(self, delta: timedelta = MINUTE) -> None:
         """Move the clock, tick the engine, wait for the publish, step the watch."""

@@ -3,8 +3,9 @@
 Each check reads the snapshot and the watch state and returns the ``RESULT:``
 it ends the watch with, or ``None``: ``stalled`` / ``heartbeat``, the label
 results, the ``MISMATCH`` cell (``stuck``, ``waiting:``) with the follow-up
-label timer, mode ``all``'s GitHub failure label, and ``idle``. ``step.Watch``
-decides the order.
+label timer, mode ``all``'s GitHub failure label, and ``idle``. The report of a
+build list that stays old (``_check_listing``) ends nothing and comes before
+any result. ``step.Watch`` decides the order.
 """
 
 from __future__ import annotations
@@ -32,13 +33,38 @@ from .labels import (
     waiting_line,
     waiting_text,
 )
-from .lines import entry_prefix
-from .options import IDLE_MINUTES, Entry
-from .state import Out, StepOutput, any_running, newest, wait_start
+from .lines import entry_prefix, listed
+from .options import IDLE_MINUTES, JENKINS_ERROR_WINDOW, Entry
+from .state import Out, StepOutput, any_running, listing_fresh, newest, wait_start
 
 
 class WatchChecks(WatchBase):
     """The checks that end a started watch with a result."""
+
+    def _check_listing(self, out: Out, snapshot: HubSnapshot) -> bool:
+        """Print when the build list stays old, and when it is fresh again.
+
+        The error window counts from the first step that saw the old list, not
+        from the list's age, so nothing prints right after the computer wakes.
+
+        Returns:
+            Whether the build list is fresh.
+        """
+        state = self._state
+        at = listed(state.listed_at).removeprefix("; ")
+        if listing_fresh(snapshot, out.now):
+            if state.old_list_said:
+                out.say(f"Jenkins build list is fresh again: {at}")
+            state.old_list_since, state.old_list_said = None, False
+            return True
+        state.old_list_since = state.old_list_since or out.now
+        if (
+            not state.old_list_said
+            and out.now - state.old_list_since >= JENKINS_ERROR_WINDOW
+        ):
+            out.say(f"Jenkins build list is old: {at}")
+            state.old_list_said = True
+        return False
 
     def _label_turn(self, out: Out, label: str, build: BuildInfo) -> StepOutput:
         """Print ``next:`` (when the label has commands), then ``your-turn``.
