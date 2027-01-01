@@ -26,6 +26,9 @@ growth every ``CHECK_EVERY`` (``LogGrowth``); the tail and since when the log
 is quiet travel as ``JenkinsPart.log_tail``. Progress errors are logged and
 never fail the source.
 
+Nodes: ``JobNodes`` reads which agents each shown job path's newest finished
+build ran on; ``JenkinsExecutors.repo_nodes`` carries them per repo.
+
 Response time: ``get_executor_summary`` is timed; the last ``POLL_HISTORY``
 polls (``None`` = failed poll) are kept in a ``PollHistory`` the published
 ``JenkinsExecutors.polls`` refers to. It is cleared when the client is rebuilt.
@@ -39,6 +42,7 @@ import time
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
+from functools import partial
 from typing import Any, Literal
 
 from mcp_coder.jenkins_operations.builds import (
@@ -68,13 +72,14 @@ from mcp_coder.jenkins_operations.models import BuildInfo, ExecutorSummary
 from mcp_coder.utils import user_config
 
 from ..memory import BuildExcerpt, PendingLabel, RowMemory
-from ..model import Fact, IssueKey, PartKey
+from ..model import Fact, IssueKey, PartKey, RepoName
 from ..rate_budget import utc_now
 from ..redaction import scrub_text
 from ..repos import RepoRegistry
 from ..results import MemoryUpdate, SourceResult
 from ..settings import Settings
 from .base import PollContext
+from .job_nodes import JobNodes
 from .log_growth import QUIET_AFTER, BuildKey, LogGrowth, LogTail
 
 logger = logging.getLogger(__name__)
@@ -145,6 +150,11 @@ class JenkinsExecutors:
 
     Not compared: it is the same live object across polls, so equality of two
     published values must not depend on it.
+    """
+    repo_nodes: tuple[tuple[RepoName, frozenset[str] | None], ...] = ()
+    """Agent nodes of each repo with an ``executor_job_path``, in registry order.
+
+    ``None``: not known. An empty set: known, no agent (built-in node only).
     """
 
 
@@ -429,6 +439,8 @@ class JenkinsSource:
         self._started: frozenset[StartKey] = frozenset()
         """Pairs published as ``STARTED_BUILDS``."""
         self._growth = LogGrowth(quiet_after)
+        self._job_nodes = JobNodes()
+        """Kept across client rebuilds: the last known node stays."""
 
     def enabled(self, settings: Settings) -> bool:
         """Return ``True``; without credentials the poll reports not configured."""
@@ -461,25 +473,30 @@ class JenkinsSource:
         self._loaded = True
         return self._cached
 
+    def _console_log(self, client: JenkinsClient, job_path: str, number: int) -> str:
+        """Return a finished build's console log; the cache opens on first use.
+
+        Raises:
+            JenkinsError: The download failed.
+        """  # noqa: DOC502 - raised by the client call
+        if self._logs is None:
+            self._logs = self._log_cache_factory()
+        return self._logs.get(job_path, number, True, client.get_console_output)
+
     def _read_log(
         self, client: JenkinsClient, build: BuildInfo
     ) -> tuple[str | None, LogExcerpt | None]:
         """Return the label a finished build's console log ended on, and its excerpt.
 
-        The log cache is opened on the first download. A failed download logs
-        one warning and is not retried.
+        A failed download logs one warning and is not retried.
 
         Returns:
             ``(label, excerpt)``: the label is ``None`` when the log changed no
             label; both are ``None`` when the log is unavailable. The
             excerpt's lines are scrubbed before warnings are cut.
         """
-        if self._logs is None:
-            self._logs = self._log_cache_factory()
         try:
-            text = self._logs.get(
-                build.job_path, build.number, True, client.get_console_output
-            )
+            text = self._console_log(client, build.job_path, build.number)
         except JenkinsError as exc:
             logger.warning(
                 "Console log of %s #%d unavailable: %s",
@@ -682,6 +699,14 @@ class JenkinsSource:
                 self._overlays[entry.key] = max(end, self._overlays.get(entry.key, end))
         memory = self._overlay_memory(ctx, new, memory)
         self._update_started(ctx, _start_pairs(by_issue, queued))
+        nodes = self._job_nodes.update(
+            builds, paths, partial(self._console_log, client)
+        )
+        repo_nodes = tuple(
+            (ref.name, nodes.get(ref.executor_job_path))
+            for ref in ctx.repos.refs
+            if ref.executor_job_path
+        )
 
         self._previous = builds
         self._previous_paths = frozenset(paths)
@@ -693,6 +718,7 @@ class JenkinsSource:
                     _waiting(builds),
                     capacity=self._capacity,
                     polls=self._polls,
+                    repo_nodes=repo_nodes,
                 ),
                 now,
             ),

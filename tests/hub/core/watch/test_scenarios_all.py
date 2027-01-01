@@ -472,7 +472,7 @@ def test_since_limits_the_log_blocks(make_harness: MakeHarness) -> None:
     "exc", [JenkinsError("boom"), ValueError("Jenkins not configured")]
 )
 def test_since_failed_download_still_prints_the_finding(
-    make_harness: MakeHarness, exc: Exception
+    make_harness: MakeHarness, exc: Exception, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     harness = make_harness(since=120.0)
     harness.jenkins.builds = [
@@ -483,7 +483,13 @@ def test_since_failed_download_still_prints_the_finding(
         del job_path, number
         raise exc
 
+    def source_fail(job_path: str, number: int) -> str:
+        del job_path, number
+        raise JenkinsError("unavailable")
+
     harness.watch.fetch_log = fail
+    # The jenkins source reads the same log into the shared cache.
+    monkeypatch.setattr(harness.jenkins, "get_console_output", source_fail)
 
     harness.start()
 

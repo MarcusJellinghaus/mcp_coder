@@ -10,7 +10,7 @@ from datetime import timedelta
 from typing import Any, cast
 
 from mcp_coder.hub.core.engine import HubEngine
-from mcp_coder.hub.core.model import Fact, HubSnapshot, PartKey
+from mcp_coder.hub.core.model import Fact, HubSnapshot, PartKey, RepoName
 from mcp_coder.hub.core.repos import RepoRegistry
 from mcp_coder.hub.core.results import RefreshOutcome, SourceResult
 from mcp_coder.hub.core.sources.jenkins import (
@@ -93,6 +93,11 @@ class FakeClient:
         """Return the scripted builds."""
         del paths, recent_limit
         return list(self.builds)
+
+    def get_console_output(self, job_path: str, build_number: int) -> str:
+        """Return an empty log."""
+        del job_path, build_number
+        return ""
 
     def get_console_progress(
         self, job_path: str, number: int, start: int
@@ -223,7 +228,9 @@ def test_failed_jenkins_poll_marks_facts_with_error(
     assert state.last_ok == last_ok
     executors = snapshot.global_facts[EXECUTORS]
     assert executors.error == message
-    assert executors.value == JenkinsExecutors(client.summary, build)
+    assert executors.value == JenkinsExecutors(
+        client.summary, build, repo_nodes=((RepoName("repo"), None),)
+    )
     finished = snapshot.global_facts[FINISHED_BUILDS]
     assert finished.error == message
     assert finished.value == ()
