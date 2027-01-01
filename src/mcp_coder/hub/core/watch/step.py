@@ -12,6 +12,9 @@ GitHub-read ``label:`` lines, repo-error lines, ``Jenkins error:`` lines, then
 ``watching`` line, then results: ``problem`` (wins over labels), ``stalled``,
 ``heartbeat``, label results, ``stuck``, ``waiting:`` lines and the follow-up
 label timer, ``idle``. The result checks themselves are ``checks.WatchChecks``.
+
+``stuck``, ``waiting:``, the follow-up timer and ``idle`` are decided only on a
+fresh build listing (``listing_fresh``).
 """
 
 from __future__ import annotations
@@ -50,6 +53,7 @@ from .state import (
     any_running,
     display_name,
     jenkins_state,
+    listing_fresh,
     newest,
 )
 
@@ -151,9 +155,14 @@ class Watch(WatchChecks):
             return self._end(out, "problem", self._ordered(problems), "")
         if turns:
             return self._label_turn(out, *turns[0])
-        if any(any_running(own) for own in builds.values()):
+        # An old build list may miss a running build: it decides no row, no idle.
+        fresh = listing_fresh(snapshot, out.now)
+        if not fresh or any(any_running(own) for own in builds.values()):
             self._state.idle_anchor = out.now
-        for check in (self._running_checks, self._label_results, self._row_checks):
+        checks = [self._running_checks, self._label_results]
+        if fresh:
+            checks.append(self._row_checks)
+        for check in checks:
             if (ended := check(out, snapshot, builds)) is not None:
                 return ended
         if (
