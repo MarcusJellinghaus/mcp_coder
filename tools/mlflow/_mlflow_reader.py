@@ -20,8 +20,11 @@ carries ``stream_file``, that NDJSON file is its only source, checked as in
 (2); otherwise the step has no sources at all.
 
 Each source gets exactly one status — ``found``, ``also present``,
-``missing``, ``empty`` or ``unsupported shape (<kind>)`` — so an empty result
-always says why it is empty.
+``missing``, ``unreadable``, ``empty`` or ``unsupported shape (<kind>)`` — so
+an empty result always says why it is empty.
+
+Files and lines that exist but cannot be used are recorded in the caller's
+``Skipped``, which this module re-exports for the scripts.
 
 ``StepRecord["raw_response"]`` holds the logged ``raw_response`` dict as is
 (``{}`` when the conversation is missing or unreadable, or ``raw_response`` is
@@ -32,10 +35,17 @@ not a dict), so callers can read keys no message source carries, such as
 import json
 import re
 import sqlite3
+import sys
 from collections import Counter
 from pathlib import Path
 from typing import Any, TypedDict
 
+sys.path.append(str(Path(__file__).resolve().parents[1]))
+from _log_input import (  # type: ignore[import-not-found]  # noqa: E402
+    Skipped,
+    json_objects,
+    read_text,
+)
 from _mlflow_trace import (  # type: ignore[import-not-found]
     detect_shape,
     has_init,
@@ -47,7 +57,7 @@ from mcp_coder.llm.mlflow_reader import artifact_dir
 from mcp_coder.utils.user_app_data import get_user_app_data_dir
 
 SOURCE_ORDER = ("messages", "stream_file", "tool_trace")
-_STATUS_ORDER = ("found", "also present", "missing", "empty")
+_STATUS_ORDER = ("found", "also present", "missing", "unreadable", "empty")
 _STEP_FILE = re.compile(r"^step_(\d+)_(?:prompt\.txt|conversation\.json)$")
 
 CONVERSATION_MISSING = "conversation artifact missing (step failed?)"
@@ -151,11 +161,12 @@ def find_run(
     return None, f"No run found matching '{prefix}'"
 
 
-def read_ndjson(path: Path) -> list[dict[str, Any]] | None:
-    """Read an NDJSON file, skipping blank, invalid and non-object lines.
+def read_ndjson(path: Path, skipped: Skipped) -> list[dict[str, Any]] | None:
+    """Read an NDJSON file, leaving out blank, invalid and non-object lines.
 
     Args:
         path: The file.
+        skipped: Records an unreadable file and broken or non-object lines.
 
     Returns:
         The parsed objects, or None when the file does not exist or cannot
@@ -164,21 +175,10 @@ def read_ndjson(path: Path) -> list[dict[str, Any]] | None:
     """
     if not path.is_file():
         return None
-    try:
-        text = path.read_bytes().decode("utf-8", errors="replace")
-    except OSError:
+    text = read_text(path, skipped)
+    if text is None:
         return None
-    items: list[dict[str, Any]] = []
-    for line in text.splitlines():
-        if not line.strip():
-            continue
-        try:
-            value = json.loads(line)
-        except json.JSONDecodeError:
-            continue
-        if isinstance(value, dict):
-            items.append(value)
-    return items
+    return list(json_objects(text, path, skipped))
 
 
 def _status(
@@ -196,7 +196,7 @@ def _list_shape(value: Any) -> str:
 
 
 def _stream_file_source(
-    raw: dict[str, Any], found: bool
+    raw: dict[str, Any], found: bool, skipped: Skipped
 ) -> tuple[SourceStatus, list[dict[str, Any]] | None]:
     """Check ``raw["stream_file"]``; return its status and messages if found."""
     value = raw.get("stream_file")
@@ -209,9 +209,9 @@ def _stream_file_source(
         return _status("stream_file", "missing", value), None
     if found:
         return _status("stream_file", "also present", value), None
-    items = read_ndjson(path)
+    items = read_ndjson(path, skipped)
     if items is None:
-        return _status("stream_file", "missing", value), None
+        return _status("stream_file", "unreadable", value), None
     shape = _list_shape(items)
     if shape == "claude":
         messages = list(items)
@@ -245,7 +245,7 @@ def _tool_trace_source(
 
 
 def _sources(
-    raw: Any, step: int
+    raw: Any, step: int, skipped: Skipped
 ) -> tuple[str | None, list[dict[str, Any]], list[SourceStatus]]:
     """Check all sources of one ``raw_response`` in order.
 
@@ -270,7 +270,9 @@ def _sources(
         else:
             statuses.append(_status("messages", _unsupported(shape)))
 
-    stream_status, stream_messages = _stream_file_source(raw_dict, source is not None)
+    stream_status, stream_messages = _stream_file_source(
+        raw_dict, source is not None, skipped
+    )
     statuses.append(stream_status)
     if stream_messages is not None:
         source, messages = "stream_file", stream_messages
@@ -285,28 +287,34 @@ def _sources(
     return source, messages, statuses
 
 
-def _read_text(path: Path) -> str | None:
+def _read_text(path: Path, skipped: Skipped) -> str | None:
     if not path.is_file():
         return None
-    try:
-        return path.read_bytes().decode("utf-8", errors="replace")
-    except OSError:
-        return None
+    text: str | None = read_text(path, skipped)
+    return text
 
 
-def _read_json_object(path: Path) -> dict[str, Any] | None:
-    text = _read_text(path)
+def _read_json_object(path: Path, skipped: Skipped) -> dict[str, Any] | None:
+    text = _read_text(path, skipped)
     if text is None:
         return None
     try:
         value = json.loads(text)
-    except json.JSONDecodeError:
+    except ValueError:
+        skipped.add("invalid JSON", path, kind="file")
         return None
-    return value if isinstance(value, dict) else None
+    if not isinstance(value, dict):
+        skipped.add("not a JSON object", path, kind="file")
+        return None
+    return value
 
 
 def _record(
-    step: int, prompt: str | None, params: dict[str, Any], conv_file: Path
+    step: int,
+    prompt: str | None,
+    params: dict[str, Any],
+    conv_file: Path,
+    skipped: Skipped,
 ) -> StepRecord:
     record: StepRecord = {
         "step": step,
@@ -324,12 +332,14 @@ def _record(
         record["conversation_error"] = CONVERSATION_MISSING
         path = params.get("stream_file")
         if isinstance(path, str) and path:
-            status, messages = _stream_file_source({"stream_file": path}, False)
+            status, messages = _stream_file_source(
+                {"stream_file": path}, False, skipped
+            )
             record["sources"] = [status]
             if messages is not None:
                 record["source"], record["messages"] = "stream_file", messages
         return record
-    conversation = _read_json_object(conv_file)
+    conversation = _read_json_object(conv_file, skipped)
     if conversation is None:
         record["conversation_error"] = CONVERSATION_UNREADABLE
         return record
@@ -344,30 +354,35 @@ def _record(
     trace = raw.get("tool_trace") if isinstance(raw, dict) else None
     if isinstance(trace, list):
         record["tool_trace"] = [e for e in trace if isinstance(e, dict)]
-    source, messages, statuses = _sources(raw, step)
+    source, messages, statuses = _sources(raw, step, skipped)
     record["source"] = source
     record["messages"] = messages
     record["sources"] = statuses
     return record
 
 
-def read_step(conv_dir: Path, step: int) -> StepRecord:
+def read_step(conv_dir: Path, step: int, skipped: Skipped) -> StepRecord:
     """Read one step's prompt, params and conversation from ``conv_dir``.
 
     Args:
         conv_dir: The run's ``conversation_data`` directory.
         step: The step number.
+        skipped: Records files and lines that cannot be used.
 
     Returns:
         The step record; ``conversation_error`` says why there is no
         conversation.
     """
-    prompt = _read_text(conv_dir / f"step_{step}_prompt.txt")
-    params = _read_json_object(conv_dir / f"step_{step}_all_params.json") or {}
-    return _record(step, prompt, params, conv_dir / f"step_{step}_conversation.json")
+    prompt = _read_text(conv_dir / f"step_{step}_prompt.txt", skipped)
+    params_file = conv_dir / f"step_{step}_all_params.json"
+    params = _read_json_object(params_file, skipped) or {}
+    conv_file = conv_dir / f"step_{step}_conversation.json"
+    return _record(step, prompt, params, conv_file, skipped)
 
 
-def read_run_steps(artifact_uri: str) -> tuple[list[StepRecord], str | None]:
+def read_run_steps(
+    artifact_uri: str, skipped: Skipped
+) -> tuple[list[StepRecord], str | None]:
     """Read every step of a run, numerically ordered.
 
     Falls back to the legacy single ``conversation_data/conversation.json``
@@ -375,6 +390,7 @@ def read_run_steps(artifact_uri: str) -> tuple[list[StepRecord], str | None]:
 
     Args:
         artifact_uri: The run's artifact URI.
+        skipped: Records files and lines that cannot be used.
 
     Returns:
         ``(records, None)``, or ``([], problem)`` when the artifact directory
@@ -391,14 +407,15 @@ def read_run_steps(artifact_uri: str) -> tuple[list[StepRecord], str | None]:
             if match:
                 steps.add(int(match.group(1)))
     if steps:
-        return [read_step(conv, n) for n in sorted(steps)], None
+        return [read_step(conv, n, skipped) for n in sorted(steps)], None
     legacy = conv / "conversation.json"
     if legacy.is_file():
-        data = _read_json_object(legacy) or {}
+        data = _read_json_object(legacy, skipped) or {}
         prompt = data.get("prompt")
-        return [
-            _record(0, prompt if isinstance(prompt, str) else None, {}, legacy)
-        ], None
+        record = _record(
+            0, prompt if isinstance(prompt, str) else None, {}, legacy, skipped
+        )
+        return [record], None
     return [], "no conversation artifacts"
 
 

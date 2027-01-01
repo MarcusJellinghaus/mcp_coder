@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Any, cast
 
 from _mlflow_reader import (  # type: ignore[import-not-found]
+    Skipped,
     find_run,
     format_sources,
     get_mlflow_db_path,
@@ -411,7 +412,8 @@ def main() -> None:
     finally:
         conn.close()
 
-    found, problem = read_run_steps(str(run["artifact_uri"]))
+    with Skipped() as skipped:
+        found, problem = read_run_steps(str(run["artifact_uri"]), skipped)
     if problem:
         print(f"\n{problem} ({run['artifact_uri']})")
         return

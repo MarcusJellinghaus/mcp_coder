@@ -47,6 +47,16 @@ python tools/workflow_timing/analyze_llm_timing.py --repo mcp_coder --outcomes p
 
 Outputs go to `.ml_flow_analysis/` (git-ignored).
 
+`extract_llm_timing.py` (also through `llm_time_report.py`) warns once per run on
+stderr about what the outputs lack: unreadable transcripts, broken or non-object
+lines, and turns whose prompt has no readable timestamp. The warning names the
+files, never their content; the exit code stays the same.
+
+`build_timeline.py` warns the same way about lines of the MCP server logs that
+start with `{` but are broken or have no usable `asctime`; other lines are plain
+text and give no warning. The phases it reads through `src/` (the
+`mcp_coder_*.jsonl` logs and the console) still skip broken lines silently.
+
 ### Tools CSV columns
 
 `llm_timing_tools.csv`, one row per tool call:

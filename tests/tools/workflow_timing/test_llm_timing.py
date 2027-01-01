@@ -5,6 +5,7 @@ import json
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -16,6 +17,7 @@ _extract = importlib.import_module("extract_llm_timing")
 _common = importlib.import_module("_llm_timing_common")
 _join = importlib.import_module("_jenkins_join")
 _sources = importlib.import_module("_sources")
+_log_input = importlib.import_module("_log_input")
 
 classify_prompt = _common.classify_prompt
 tool_bucket = _common.tool_bucket
@@ -26,6 +28,8 @@ exclusive_seconds = _extract.exclusive_seconds
 split_turns = _extract.split_turns
 _resolve_review_kind = _extract._resolve_review_kind
 _pytest_columns = _extract._pytest_columns
+load_entries = _extract.load_entries
+Skipped = _log_input.Skipped
 
 T0 = datetime(2026, 12, 1, 10, 0, 0, tzinfo=UTC)
 
@@ -336,6 +340,72 @@ def test_join_builds_matches_issue_and_time_window() -> None:
     assert first["outside_llm_s"] == pytest.approx(30 * 60 - 60)
 
 
+def test_load_entries_counts_broken_and_non_object_lines(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = tmp_path / "s1.jsonl"
+    path.write_text(
+        '{"type": "user"}\n\n{broken\n[1]\n{"isSidechain": true}\n   \n',
+        encoding="utf-8",
+    )
+    with Skipped() as skipped:
+        entries = load_entries(path, skipped)
+
+    assert entries == [{"type": "user"}]
+    assert capsys.readouterr().err == (
+        "Warning: 2 line(s) left out (invalid JSON: 1, not a JSON object: 1)"
+        " in s1.jsonl\n"
+    )
+
+
+def test_load_entries_keeps_u2028_and_invalid_utf8(tmp_path: Path) -> None:
+    path = tmp_path / "s1.jsonl"
+    path.write_bytes('{"a": "x\u2028y"}\n{"b": "'.encode() + b'\xff"}\n')
+    skipped = Skipped()
+
+    assert load_entries(path, skipped) == [{"a": "x\u2028y"}, {"b": "\ufffd"}]
+    assert skipped.count(expected=False) == 0
+
+
+def test_load_entries_names_unreadable_transcript(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = tmp_path / "gone.jsonl"
+    with Skipped() as skipped:
+        assert load_entries(path, skipped) == []
+
+    assert capsys.readouterr().err == (
+        "Warning: 1 file(s) left out (FileNotFoundError: 1) in gone.jsonl\n"
+    )
+
+
+def test_main_reports_dropped_turns_once(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    project = tmp_path / "projects" / "repo"
+    project.mkdir(parents=True)
+    prompt = {"type": "user", "message": {"content": "Do it."}}
+    for name in ("s1.jsonl", "s2.jsonl"):
+        (project / name).write_text(json.dumps(prompt) + "\n", encoding="utf-8")
+
+    code = _extract.main(
+        [
+            "--projects-root",
+            str(tmp_path / "projects"),
+            "--project-glob",
+            "*",
+            "--output",
+            str(tmp_path / "out"),
+        ]
+    )
+
+    assert code == 0
+    assert capsys.readouterr().err == (
+        "Warning: 2 turn(s) left out (no readable prompt timestamp: 2)"
+        " in s1.jsonl, s2.jsonl\n"
+    )
+
+
 def test_server_check_spans_pairs_start_and_completion() -> None:
     def line(ts: str, message: str, **fields: Any) -> str:
         return json.dumps({"asctime": ts, "message": message, "module": "m", **fields})
@@ -353,7 +423,7 @@ def test_server_check_spans_pairs_start_and_completion() -> None:
             line("2026-12-08 11:43:43,150", "Starting pytest check"),
         ]
     )
-    spans = server_check_spans(log)
+    spans = server_check_spans(log, Path("server.log"), Skipped())
     assert [(s[2], round(s[1] - s[0], 3)) for s in spans] == [
         ("mypy", 57.634),
         ("pytest", 0.0),
@@ -361,3 +431,95 @@ def test_server_check_spans_pairs_start_and_completion() -> None:
     assert '"issues_found": false' in spans[0][3]
     assert "timestamp" not in spans[0][3]
     assert "no completion line" in spans[1][3]
+
+
+def _server_line(ts: str, message: str) -> str:
+    return json.dumps({"asctime": ts, "message": message}, ensure_ascii=False)
+
+
+_CHECK_LINES = [
+    _server_line("2026-12-08 11:42:31,000", "Starting mypy check"),
+    _server_line("2026-12-08 11:42:41,000", "Mypy check completed"),
+]
+
+
+def test_server_check_spans_ignores_plain_text_and_other_records(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    log = "\n".join(
+        [
+            "Traceback (most recent call last):",
+            '  File "x.py", line 1',
+            "",
+            _server_line("2026-12-08 11:42:30,000", "Server started"),
+            *_CHECK_LINES,
+        ]
+    )
+    with Skipped() as skipped:
+        spans = server_check_spans(log, Path("server.log"), skipped)
+
+    assert [(s[2], s[1] - s[0]) for s in spans] == [("mypy", pytest.approx(10.0))]
+    assert capsys.readouterr().err == ""
+
+
+def test_server_check_spans_counts_broken_and_undated_lines(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    log = "\n".join(
+        [
+            _CHECK_LINES[0],
+            "{broken",
+            '{"message": "Starting pytest check"}',
+            _CHECK_LINES[1],
+        ]
+    )
+    with Skipped() as skipped:
+        spans = server_check_spans(log, Path("logs/server.log"), skipped)
+
+    assert spans == server_check_spans(
+        "\n".join(_CHECK_LINES), Path("server.log"), Skipped()
+    )
+    assert capsys.readouterr().err == (
+        "Warning: 2 line(s) left out (invalid JSON: 1, no usable asctime: 1)"
+        " in server.log\n"
+    )
+
+
+def test_server_check_spans_keeps_u2028_in_a_message() -> None:
+    log = "\n".join(
+        [
+            _server_line("2026-12-08 11:42:31,000", "Starting mypy check"),
+            _server_line("2026-12-08 11:42:41,000", "Mypy check completed\u2028{x"),
+        ]
+    )
+    skipped = Skipped()
+    spans = server_check_spans(log, Path("server.log"), skipped)
+
+    assert [(s[2], s[1] - s[0]) for s in spans] == [("mypy", pytest.approx(10.0))]
+    assert skipped.count(expected=False) == 0
+
+
+def test_build_timeline_main_reports_broken_server_logs_once(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    build_timeline = importlib.import_module("build_timeline")
+    client = MagicMock()
+    client.get_build.return_value = _build(7, "repo - #1 - implement - #7", T0, 30)
+    client.get_build_artifacts.return_value = [
+        "repo/logs/mcp_tools_py_a.log",
+        "repo/logs/mcp_tools_py_b.log",
+    ]
+    client.get_console_output.return_value = ""
+    client.download_artifact.return_value = b"{broken\n"
+    monkeypatch.setattr(build_timeline, "create_jenkins_client", lambda: client)
+    monkeypatch.setattr(build_timeline, "resolve_job", lambda job: "W/Executor")
+
+    code = build_timeline.main(["7", "--input", str(tmp_path)])
+
+    assert code == 0
+    assert capsys.readouterr().err == (
+        "Warning: 2 line(s) left out (invalid JSON: 2)"
+        " in mcp_tools_py_a.log, mcp_tools_py_b.log\n"
+    )

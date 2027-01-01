@@ -17,7 +17,7 @@ _SYSTEM = {"session_id": "sess-2", "model": "claude-x", "tools": ["Read"]}
 def _record(tmp_path: Path, raw: dict[str, Any]) -> dict[str, Any]:
     conv = tmp_path / "conversation_data"
     write_step(conv, 1, raw)
-    record: dict[str, Any] = reader.read_step(conv, 1)
+    record: dict[str, Any] = reader.read_step(conv, 1, reader.Skipped())
     return record
 
 
@@ -200,7 +200,7 @@ def test_raw_response_is_the_logged_dict(tmp_path: Path) -> None:
 def test_raw_response_empty_for_missing_conversation(tmp_path: Path) -> None:
     conv = tmp_path / "conversation_data"
     write_step(conv, 1, None)
-    record = reader.read_step(conv, 1)
+    record = reader.read_step(conv, 1, reader.Skipped())
     assert record["raw_response"] == {}
 
 
@@ -208,7 +208,7 @@ def test_failed_step_reads_params_stream_file(tmp_path: Path) -> None:
     stream = write_ndjson(tmp_path / "s.ndjson", claude_messages())
     conv = tmp_path / "conversation_data"
     write_step(conv, 1, None, params={"stream_file": str(stream)})
-    record = reader.read_step(conv, 1)
+    record = reader.read_step(conv, 1, reader.Skipped())
     assert record["conversation_error"] == reader.CONVERSATION_MISSING
     assert record["source"] == "stream_file"
     assert record["messages"] == claude_messages()
@@ -220,7 +220,7 @@ def test_failed_step_params_stream_file_gone(tmp_path: Path) -> None:
     gone = tmp_path / "gone.ndjson"
     conv = tmp_path / "conversation_data"
     write_step(conv, 1, None, params={"stream_file": str(gone)})
-    record = reader.read_step(conv, 1)
+    record = reader.read_step(conv, 1, reader.Skipped())
     assert record["source"] is None
     assert record["messages"] == []
     assert reader.format_sources(record) == [
@@ -234,7 +234,7 @@ def test_failed_step_without_params_stream_file_has_no_sources(
 ) -> None:
     conv = tmp_path / "conversation_data"
     write_step(conv, 1, None, params={"step_name": "implement"})
-    record = reader.read_step(conv, 1)
+    record = reader.read_step(conv, 1, reader.Skipped())
     assert record["sources"] == []
     assert record["source"] is None
     assert reader.format_sources(record) == [
@@ -249,7 +249,7 @@ def test_raw_response_empty_when_not_a_dict(tmp_path: Path) -> None:
         json.dumps({"response_data": {"text": "a", "raw_response": ["x"]}}),
         encoding="utf-8",
     )
-    record = reader.read_step(conv, 1)
+    record = reader.read_step(conv, 1, reader.Skipped())
     assert record["raw_response"] == {}
 
 
@@ -257,7 +257,7 @@ def test_format_sources_lines(tmp_path: Path) -> None:
     stream = write_ndjson(tmp_path / "s.ndjson", claude_messages())
     conv = tmp_path / "conversation_data"
     write_step(conv, 1, {"stream_file": str(stream)}, prompt=None)
-    lines = reader.format_sources(reader.read_step(conv, 1))
+    lines = reader.format_sources(reader.read_step(conv, 1, reader.Skipped()))
     assert "  prompt: missing" in lines
     assert "  messages: missing" in lines
     assert f"  stream_file: found ({stream})" in lines
@@ -267,7 +267,7 @@ def test_format_sources_lines(tmp_path: Path) -> None:
 def test_format_sources_conversation_error(tmp_path: Path) -> None:
     conv = tmp_path / "conversation_data"
     write_step(conv, 1, None)
-    lines = reader.format_sources(reader.read_step(conv, 1))
+    lines = reader.format_sources(reader.read_step(conv, 1, reader.Skipped()))
     assert lines == ["  conversation artifact missing (step failed?)"]
 
 
@@ -283,7 +283,7 @@ def test_source_summary_counts(tmp_path: Path) -> None:
         {"tool_trace": [{"type": "tool_result", "name": "A", "tool_run_id": "r"}]},
     )
     write_step(conv, 5, None)
-    records, _ = reader.read_run_steps(tmp_path.as_uri())
+    records, _ = reader.read_run_steps(tmp_path.as_uri(), reader.Skipped())
     problems = ["artifact directory missing"] * 4 + ["no conversation artifacts"]
     lines = reader.source_summary(records, problems)
     head = lines[0]

@@ -68,6 +68,13 @@ from _llm_timing_common import (  # type: ignore[import-not-found]  # noqa: E402
     tool_bucket,
 )
 
+sys.path.append(str(Path(__file__).resolve().parents[1]))
+from _log_input import (  # type: ignore[import-not-found]  # noqa: E402
+    Skipped,
+    json_objects,
+    read_text,
+)
+
 DEFAULT_GLOB = "C--Jenkins-workspace-*"
 
 
@@ -81,23 +88,15 @@ def parse_ts(value: Any) -> float | None:
         return None
 
 
-def load_entries(path: Path) -> list[dict[str, Any]]:
-    """Read a transcript, skipping unreadable lines and sidechain entries."""
-    entries: list[dict[str, Any]] = []
-    try:
-        text = path.read_bytes().decode("utf-8", errors="replace")
-    except OSError:
-        return entries
-    for line in text.splitlines():
-        if not line.strip():
-            continue
-        try:
-            obj = json.loads(line)
-        except json.JSONDecodeError:
-            continue
-        if isinstance(obj, dict) and not obj.get("isSidechain"):
-            entries.append(obj)
-    return entries
+def load_entries(path: Path, skipped: Skipped) -> list[dict[str, Any]]:
+    """Read a transcript without its sidechain entries.
+
+    What cannot be read is recorded in ``skipped``.
+    """
+    text = read_text(path, skipped)
+    if text is None:
+        return []
+    return [o for o in json_objects(text, path, skipped) if not o.get("isSidechain")]
 
 
 def _content(entry: dict[str, Any]) -> Any:
@@ -200,8 +199,8 @@ def analyse_turn(  # noqa: C901  # complexity baseline, #1894
     """Rebuild one turn's timeline.
 
     Returns:
-        ``(turn_row, api_rows, tool_rows)``, or None when the turn has no
-        timestamps.
+        ``(turn_row, api_rows, tool_rows)``, or None when the prompt has no
+        readable timestamp.
     """
     prompt_entry = next(e for e in turn if is_prompt(e))
     prompt_ts = parse_ts(prompt_entry.get("timestamp"))
@@ -550,22 +549,24 @@ def main(argv: list[str] | None = None) -> int:
     turns_out: list[dict[str, Any]] = []
     api_out: list[dict[str, Any]] = []
     tools_out: list[dict[str, Any]] = []
-    for i, path in enumerate(sorted(files), 1):
-        entries = load_entries(path)
-        for n, turn in enumerate(split_turns(entries)):
-            result = analyse_turn(turn, path.stem, path)
-            if result is None:
-                continue
-            turn_row, api_rows, tool_rows = result
-            for row in [turn_row, *api_rows, *tool_rows]:
-                row["turn_id"] = f"{path.stem}#{n}"
-            if datetime.fromisoformat(turn_row["start"]).timestamp() < cutoff:
-                continue
-            turns_out.append(turn_row)
-            api_out.extend(api_rows)
-            tools_out.extend(tool_rows)
-        if i % 200 == 0:
-            print(f"  ...{i}/{len(files)} transcripts, {len(turns_out)} turns")
+    with Skipped() as skipped:
+        for i, path in enumerate(sorted(files), 1):
+            entries = load_entries(path, skipped)
+            for n, turn in enumerate(split_turns(entries)):
+                result = analyse_turn(turn, path.stem, path)
+                if result is None:
+                    skipped.add("no readable prompt timestamp", path, kind="turn")
+                    continue
+                turn_row, api_rows, tool_rows = result
+                for row in [turn_row, *api_rows, *tool_rows]:
+                    row["turn_id"] = f"{path.stem}#{n}"
+                if datetime.fromisoformat(turn_row["start"]).timestamp() < cutoff:
+                    continue
+                turns_out.append(turn_row)
+                api_out.extend(api_rows)
+                tools_out.extend(tool_rows)
+            if i % 200 == 0:
+                print(f"  ...{i}/{len(files)} transcripts, {len(turns_out)} turns")
 
     _resolve_review_kind(turns_out)
 

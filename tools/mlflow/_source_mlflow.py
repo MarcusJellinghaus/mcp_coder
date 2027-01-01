@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import Any
 
 from _mlflow_reader import (  # type: ignore[import-not-found]
+    Skipped,
     get_mlflow_db_path,
     read_run_steps,
     source_summary,
@@ -263,15 +264,16 @@ def collect_headless(args: argparse.Namespace) -> list[dict[str, Any]]:
     try:
         runs = get_runs(conn, args.limit)
         print(f"Scanning {len(runs)} runs...")
-        for i, run in enumerate(runs, 1):
-            records, problem = read_run_steps(run["artifact_uri"])
-            if problem:
-                run_problems.append(problem)
-            else:
-                all_records.extend(records)
-                events.extend(extract_run_events(run, records))
-            if i % 200 == 0:
-                print(f"  ...{i}/{len(runs)} runs, {len(events)} events so far")
+        with Skipped() as skipped:
+            for i, run in enumerate(runs, 1):
+                records, problem = read_run_steps(run["artifact_uri"], skipped)
+                if problem:
+                    run_problems.append(problem)
+                else:
+                    all_records.extend(records)
+                    events.extend(extract_run_events(run, records))
+                if i % 200 == 0:
+                    print(f"  ...{i}/{len(runs)} runs, {len(events)} events so far")
     finally:
         conn.close()
     print("\n".join(source_summary(all_records, run_problems)))

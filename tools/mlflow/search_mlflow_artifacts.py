@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any, cast
 
 from _mlflow_reader import (  # type: ignore[import-not-found]
+    Skipped,
     get_mlflow_db_path,
     read_run_steps,
     source_summary,
@@ -145,6 +146,7 @@ def extract_searchable_text(step: dict[str, Any], field: str) -> list[dict[str, 
 def search_runs(
     runs: list[dict[str, Any]],
     query: str,
+    skipped: Skipped,
     field: str = "all",
     case_sensitive: bool = False,
 ) -> tuple[list[dict[str, Any]], list[str]]:
@@ -153,6 +155,7 @@ def search_runs(
     Args:
         runs: Runs from ``get_all_runs``.
         query: Text or regex to search for.
+        skipped: Records conversation input that cannot be used.
         field: Which field to search.
         case_sensitive: Match case.
 
@@ -166,7 +169,7 @@ def search_runs(
     problems: list[str] = []
 
     for run in runs:
-        found, problem = read_run_steps(run["artifact_uri"])
+        found, problem = read_run_steps(run["artifact_uri"], skipped)
         if problem:
             problems.append(cast(str, problem))
             continue
@@ -267,9 +270,10 @@ def main() -> None:
     try:
         runs = get_all_runs(conn, args.limit, args.branch, args.working_dir)
         print(f"Scanning {len(runs)} runs...")
-        matches, summary = search_runs(
-            runs, args.query, args.field, args.case_sensitive
-        )
+        with Skipped() as skipped:
+            matches, summary = search_runs(
+                runs, args.query, skipped, args.field, args.case_sensitive
+            )
 
         print(f"Found {len(matches)} runs with matches.\n")
         print("=" * 80)
