@@ -157,8 +157,8 @@ def _launch_op(  # pylint: disable=too-many-arguments,too-many-positional-argume
     The caller holds ``SESSIONS_LOCK``. The occupied slots are recounted
     over a fresh assessment of every stored session (``DETECTION_LOCK``
     held only for that), so a session started since the batch began, by
-    an Open-session action or the CLI, takes a slot; ``batch.occupied``
-    never drops below the batch's own count.
+    an Open-session action, takes a slot; ``batch.occupied`` never drops
+    below the batch's own count.
 
     Returns:
         ``"capacity"`` at capacity (with one repo-level ``skipped``

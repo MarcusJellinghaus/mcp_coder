@@ -60,7 +60,7 @@ def process_eligible_issues(
         vscodeclaude_config: Global VSCodeClaude config (workspace_base, max_sessions, etc.).
         max_sessions: Maximum number of concurrent sessions allowed across all repos.
         current_count: Running count of active+restarted+newly-launched sessions across
-            all repos in this command run. Tracked by the caller so capacity decisions
+            all repos in this cycle. Tracked by the caller so capacity decisions
             are consistent across the per-repo loop.
         all_cached_issues: Pre-fetched list of all issues for the repo. When provided,
             ``get_all_cached_issues`` is not called, avoiding a duplicate-protection

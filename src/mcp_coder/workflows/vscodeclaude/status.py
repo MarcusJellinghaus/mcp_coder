@@ -335,21 +335,21 @@ def status_rows(  # noqa: C901  # complexity baseline, #1893
         repo_full = session["repo"]
         status = session["status"]
 
-        # Status column: (Closed) prefix for closed issues, else show the current
+        # Status text: (Closed) prefix for closed issues, else show the current
         # GitHub status when the stored status is stale (status changed).
         if not is_open:
             status = f"(Closed) {status}"
         elif assessment.issue_state.is_stale:
             status = f"-> {assessment.issue_state.stale_target or status}"
 
-        # Git column reads the status captured on the assessment at build time
+        # Git text reads the status captured on the assessment at build time
         # (the SAME snapshot that fed ``decide``) instead of re-running git here,
         # so the row cannot drift from the decision and stays TOCTOU-free.
         git_status = assessment.git_status
 
         decided_action = assessment.decision.action
 
-        # VSCode column: enrich with the winning liveness rule.
+        # VSCode text: enrich with the winning liveness rule.
         if decided_action == SessionAction.INVESTIGATE_ZOMBIE:
             vscode_status = f"Running (zombie: {assessment.verdict.rule.value})"
         elif is_running:
@@ -357,7 +357,7 @@ def status_rows(  # noqa: C901  # complexity baseline, #1893
         else:
             vscode_status = f"Closed ({assessment.verdict.rule.value})"
 
-        # Next Action column: derived from the decided action; SKIP surfaces its
+        # Next action text: derived from the decided action; SKIP surfaces its
         # reason so the user sees why the session was held back.
         if decided_action == SessionAction.SKIP:
             next_action = f"!! {assessment.decision.reason}"

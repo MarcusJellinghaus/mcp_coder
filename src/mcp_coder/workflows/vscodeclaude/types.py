@@ -146,8 +146,7 @@ class SessionAssessment:
         """Flatten signals + the four typed sub-results into a JSON-safe dict.
 
         Single shared source for ``to_audit_record`` and ``to_explain`` so the
-        audit trail, the Next Action tooltip and the enriched VSCode column cannot
-        drift.
+        audit trail and the Next Action tooltip cannot drift.
 
         Returns:
             A JSON-safe dict of the folder, signals, and the four typed
@@ -202,7 +201,7 @@ class SessionAssessment:
         }
 
     def to_audit_record(self, session: "VSCodeClaudeSession") -> dict[str, Any]:
-        """ONE serializer feeding audit trail, Next Action tooltip and VSCode column.
+        """ONE serializer behind the audit trail, matching ``to_explain``.
 
         Returns:
             The flattened assessment dict enriched with the session's repo,
@@ -272,16 +271,16 @@ StatusRowKind = Literal["create", "create_untrusted", "needs_branch", "awaiting_
 
 
 class StatusRow(NamedTuple):
-    """One status-table row: issue key, folder, action kind and display texts."""
+    """One status row: issue key, folder, action kind and display texts."""
 
     repo_full_name: str
     number: int
     folder: str | None  # session folder path; None for no-session rows
     kind: SessionAction | StatusRowKind  # decided action for session rows
-    status: str  # Status column text
-    git: str  # Git column text ("-" without session)
-    vscode: str  # VSCode column text ("-" without session)
-    action: str  # Next Action column text
+    status: str  # status label text
+    git: str  # git status text ("-" without session)
+    vscode: str  # VSCode liveness text ("-" without session)
+    action: str  # next action text
 
 
 # Kinds of launch-cycle outcomes recorded into a caller-owned sink.

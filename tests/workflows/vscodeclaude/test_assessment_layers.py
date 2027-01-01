@@ -314,7 +314,7 @@ class TestAssessSession:
 
 
 class TestSerializer:
-    """The single serializer feeding audit / Next Action tooltip / VSCode column."""
+    """The single serializer feeding audit / Next Action tooltip."""
 
     def test_to_audit_record_flattens(self) -> None:
         assessment = assess_session(

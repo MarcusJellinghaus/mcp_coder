@@ -404,8 +404,8 @@ A failed trust lookup is handled like an untrusted body.
 | Consumer | Untrusted body |
 |---|---|
 | `coordinator` | Skips the issue for every workflow, including `fix-conflict` and `fix-ci`. One WARNING summary per repo; no comment, no label change. |
-| `vscodeclaude launch` / restart | Opens a review-only session: a fixed prompt that tells Claude not to read the issue; banner and status file without title and `Branch:` line. |
-| `vscodeclaude status` | Marks the "Create and start" row `(untrusted body: review-only)`. |
+| Hub session start / restart | Opens a review-only session: a fixed prompt that tells Claude not to read the issue; banner and status file without title and `Branch:` line. |
+| Hub row of an issue without a session | Next Action reads `your turn: review only (untrusted body)`. |
 | `create-plan` | Logs a warning and runs. |
 | `analyse-issue` | Sets `status-11f:issue-analysis-failed` with a comment; nothing is passed to the LLM. |
 
@@ -434,7 +434,7 @@ Trust results are never cached.
 
 - Untrusted issues keep their label. The trust lookup runs only for issues reached while their executor job is free (repos of a busy job are not fetched), so an untrusted issue costs at most one lookup and one summary entry per coordinator run.
 - A `/approve`d or `/analyse`d untrusted issue is explained only in the coordinator log.
-- `vscodeclaude status` makes one lookup per launchable row whose author is not trusted.
+- The hub makes one lookup per launchable issue without a session whose author is not trusted, on each issue poll.
 
 **Stale cache:** a cached issue without `author_association`, written by a maintainer and never edited, stays skipped until the next full refresh (`cache_refresh_minutes`) or `--force-refresh`. A maintainer edit fixes it at once.
 

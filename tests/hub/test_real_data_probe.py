@@ -2,9 +2,8 @@
 
 Builds the engine over the user's ``config.toml``, vscodeclaude sessions file
 and issue cache (with a temporary ``hub.json``), prints the rows as the hub
-shows them and compares them against the ``STATUS_ROWS`` global fact — the rows
-``vscodeclaude status`` shows. Like ``vscodeclaude status``, the run writes the
-shared issue cache.
+shows them and compares them against the ``STATUS_ROWS`` global fact (the rows
+of ``status_rows``). The run writes the shared issue cache.
 
 Run it through MCP:
 ``run_pytest_check(markers=["hub_probe_integration"],
