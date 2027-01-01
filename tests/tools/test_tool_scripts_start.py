@@ -28,6 +28,7 @@ _REPO = Path(__file__).resolve().parents[2]
         ("tools/mlflow/extract_permission_events.py", []),
         ("tools/workflow_timing/extract_llm_timing.py", []),
         ("tools/workflow_timing/llm_time_report.py", []),
+        ("tools/workflow_timing/build_timeline.py", []),
     ],
 )
 def test_script_starts(script: str, flags: list[str]) -> None:

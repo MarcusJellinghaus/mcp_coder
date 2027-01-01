@@ -36,6 +36,7 @@ from typing import Any
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _jenkins_join import resolve_job  # type: ignore[import-not-found]  # noqa: E402
 from _sources import (  # type: ignore[import-not-found]  # noqa: E402
+    Skipped,
     artifact_text,
     server_check_spans,
 )
@@ -191,11 +192,14 @@ def main(argv: list[str] | None = None) -> int:
 
     server: list[tuple[float, float, str]] = []
     if not args.no_server_logs:
-        for path in paths:
-            if "/logs/mcp_tools_py_" in path:
-                text = artifact_text(client, job, args.build, path)
-                for s0, s1, check, detail in server_check_spans(text):
-                    server.append((s0, s1, f"  [mcp-tools-py] {check} {detail}"))
+        with Skipped() as skipped:
+            for path in paths:
+                if "/logs/mcp_tools_py_" in path:
+                    text = artifact_text(client, job, args.build, path)
+                    for s0, s1, check, detail in server_check_spans(
+                        text, Path(path), skipped
+                    ):
+                        server.append((s0, s1, f"  [mcp-tools-py] {check} {detail}"))
 
     print(f"\n{'offset':>8s} {'duration':>8s}  what")
     for t0, t1, label in sorted(events + timeline + server):

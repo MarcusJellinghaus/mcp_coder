@@ -10,9 +10,17 @@
 
 import json
 import re
+import sys
 from datetime import datetime
+from pathlib import Path
 
 from mcp_coder.jenkins_operations import JenkinsClient
+
+sys.path.append(str(Path(__file__).resolve().parents[1]))
+from _log_input import (  # type: ignore[import-not-found]  # noqa: E402
+    Skipped,
+    json_objects,
+)
 
 
 def artifact_text(client: JenkinsClient, job: str, number: int, path: str) -> str:
@@ -26,8 +34,14 @@ _START = re.compile(r"^Starting (\w+) check", re.IGNORECASE)
 _END = re.compile(r"^(\w+) (?:check|execution) completed", re.IGNORECASE)
 
 
-def server_check_spans(log_text: str) -> list[tuple[float, float, str, str]]:
+def server_check_spans(
+    log_text: str, path: Path, skipped: Skipped
+) -> list[tuple[float, float, str, str]]:
     """Pair start/completed lines of an MCP server log into check spans.
+
+    Only lines starting with ``{`` are records; the rest of the log is plain
+    text. A record that is broken or has no usable ``asctime`` is recorded in
+    ``skipped`` under ``path``.
 
     Returns:
         ``(start, end, check, detail)`` in epoch seconds; ``detail`` holds the
@@ -35,19 +49,15 @@ def server_check_spans(log_text: str) -> list[tuple[float, float, str, str]]:
     """
     open_checks: dict[str, float] = {}
     spans: list[tuple[float, float, str, str]] = []
-    for line in log_text.splitlines():
-        try:
-            rec = json.loads(line)
-        except json.JSONDecodeError:
-            continue
-        if not isinstance(rec, dict):
-            continue
+    braced = "\n".join(line for line in log_text.split("\n") if line.startswith("{"))
+    for rec in json_objects(braced, path, skipped):
         message = str(rec.get("message", ""))
         try:
             ts = datetime.strptime(
                 str(rec.get("asctime")), "%Y-%m-%d %H:%M:%S,%f"
             ).timestamp()
         except ValueError:
+            skipped.add("no usable asctime", path)
             continue
         if m := _START.match(message):
             open_checks[m.group(1).lower()] = ts
