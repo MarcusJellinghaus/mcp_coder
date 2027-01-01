@@ -3,8 +3,6 @@
 import logging
 from pathlib import Path
 
-from tabulate import tabulate
-
 from ...config.label_config import load_label_catalogue
 from ...mcp_workspace_git import (
     get_working_tree_status,
@@ -408,7 +406,10 @@ def display_status_table(
 
     # Print table
     if table:
-        print(tabulate(table, headers=headers, tablefmt="simple"))
+        widths = [max(map(len, column)) for column in zip(headers, *table, strict=True)]
+        for line in [headers, ["-" * width for width in widths], *table]:
+            cells = [c.ljust(w) for c, w in zip(line, widths, strict=True)]
+            print("  ".join(cells).rstrip())
     else:
         print("No sessions or eligible issues found.")
 

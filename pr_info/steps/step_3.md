@@ -2,8 +2,8 @@
 
 ## LLM prompt
 > Read `pr_info/steps/summary.md` and `pr_info/steps/step_3.md`, then implement step 3.
-> Adapt the tests first, then the source. Do not edit `pyproject.toml`: removing `tabulate`
-> there is an open item for the owner, so an "unused dependency" finding for it is expected.
+> Adapt the tests first, then the source. Do not edit `pyproject.toml`: `tabulate` and
+> `types-tabulate` are already removed there.
 
 ## TESTS (first)
 - `test_status_rows.py`: expect `-> Delete`; drop `TestRepoFilter` and the `repo_filter`
@@ -20,8 +20,9 @@
 All under `tests/workflows/vscodeclaude/` unless stated. Slow / integration: none.
 
 ## WHERE / WHAT
-- `wf/status.py`: delete `display_status_table`, `get_next_action`, `check_folder_dirty`,
-  the `tabulate` and `load_to_be_deleted` imports. New signature:
+- `wf/status.py`: delete `display_status_table` (with its plain column formatting, the
+  stand-in for `tabulate`), `get_next_action`, `check_folder_dirty` and the
+  `load_to_be_deleted` import. New signature:
   ```python
   def status_rows(sessions, assessments, eligible_issues, issues_without_branch,
                   untrusted_keys, to_be_deleted) -> list[StatusRow]

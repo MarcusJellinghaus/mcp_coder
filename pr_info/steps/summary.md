@@ -78,14 +78,15 @@ Paths under `src/mcp_coder/`; `wf/` = `workflows/vscodeclaude/`.
 - `docs/repository-setup/github.md`, `docs/configuration/{config,project-config}.md`
 - `docs/hub/architecture.md`, `docs/hub/data-model.md`
 
+## Already done on the branch
+
+- `tabulate` and `types-tabulate` are removed from `pyproject.toml` (owner's decision; a
+  step may not change dependencies). `display_status_table` no longer imports `tabulate`:
+  until step 3 deletes it, it prints the table with plain column formatting, so steps 1–2
+  work in a fresh environment and deptry stays green.
+
 ## Open items for the owner
 
-- **Remove `tabulate` and `types-tabulate` from `pyproject.toml`** after step 3 has run
-  (`dependencies` and the `types` extra). The issue wants this in the same commit as
-  `display_status_table`, but a step may not change dependencies. Doing it in the plan
-  commit would break steps 1–2 in a fresh environment: only `mcp-coder` installs
-  `tabulate`, and the code imports it until step 3. Until it is done, deptry reports
-  `tabulate` as unused.
 - **Delete the local `.bat` loop script** (not in this repo).
 
 ## Not changed, noticed while planning
