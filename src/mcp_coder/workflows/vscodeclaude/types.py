@@ -136,7 +136,7 @@ class SessionAssessment:
     transition: Transition
     decision: Decision
     # Git status string computed once at build time ("Clean"/"Dirty"/"Missing"/
-    # "No Git"/"Error"). Carried so status display reads the SAME snapshot that
+    # "No Git"/"Error"). Carried so later readers see the SAME snapshot that
     # fed ``decide`` instead of re-running git (TOCTOU-free determinism).
     git_status: str = ""
     # Set only when git_status == "Dirty".
@@ -146,7 +146,8 @@ class SessionAssessment:
         """Flatten signals + the four typed sub-results into a JSON-safe dict.
 
         Single shared source for ``to_audit_record`` and ``to_explain`` so the
-        audit trail, ``--explain`` and the enriched VSCode column cannot drift.
+        audit trail, the Next Action tooltip and the enriched VSCode column cannot
+        drift.
 
         Returns:
             A JSON-safe dict of the folder, signals, and the four typed
@@ -201,7 +202,7 @@ class SessionAssessment:
         }
 
     def to_audit_record(self, session: "VSCodeClaudeSession") -> dict[str, Any]:
-        """ONE serializer feeding audit trail, --explain, and the VSCode column.
+        """ONE serializer feeding audit trail, Next Action tooltip and VSCode column.
 
         Returns:
             The flattened assessment dict enriched with the session's repo,

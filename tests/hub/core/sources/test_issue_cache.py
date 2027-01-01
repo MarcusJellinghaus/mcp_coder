@@ -295,7 +295,7 @@ def test_preview_built_from_repos_with_a_cache(g2: G2) -> None:
     result = IssueCacheSource().poll(_ctx())
     assert g2.eligible_calls == [(["a"], {"owner/a": hit})]
     assert g2.untrusted_calls == [
-        ([("owner/a", hit[1])], [SESSION], {("owner/a", 1)}, {"repo_filter": None})
+        ([("owner/a", hit[1])], [SESSION], {("owner/a", 1)}, {})
     ]
     preview = result.global_facts[LAUNCH_PREVIEW].value
     assert preview == LaunchPreview(

@@ -13,9 +13,7 @@ Not here:
 # Assessment (pure layers + orchestration)
 from .assessment import (
     apply_assessments,
-    build_active_session_set,
     build_assessments,
-    render_explain,
 )
 from .assessment_layers import (
     IssueFacts,
@@ -49,10 +47,8 @@ from .config import (
     sanitize_folder_name,
 )
 
-# Launch cycle and status data
+# Launch cycle
 from .cycle import (
-    StatusData,
-    collect_status,
     rate_limit_or_raise,
     run_launch_cycle,
 )
@@ -191,7 +187,6 @@ __all__ = [
     "assess_session",
     "build_assessments",
     "apply_assessments",
-    "render_explain",
     # Audit trail
     "get_audit_file_path",
     "append_run",
@@ -214,7 +209,6 @@ __all__ = [
     "get_session_for_issue",
     "add_session",
     "remove_session",
-    "build_active_session_set",
     "update_session_pid",
     "warn_orphan_folders",
     # Configuration
@@ -223,13 +217,11 @@ __all__ = [
     "get_github_username",
     "sanitize_folder_name",
     "repo_full_name_from_url",
-    # Launch cycle and status data
+    # Launch cycle
     "LaunchCycleResult",
     "LaunchOutcome",
     "LaunchOutcomeKind",
-    "StatusData",
     "build_cached_issues_by_repo",
-    "collect_status",
     "rate_limit_or_raise",
     "run_launch_cycle",
     # Intervention

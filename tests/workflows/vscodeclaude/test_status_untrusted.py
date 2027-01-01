@@ -47,7 +47,7 @@ class TestFindUntrustedLaunchKeys:
         )
 
         keys = find_untrusted_launch_keys(
-            [("owner/repo", _issue(n)) for n in (1, 2, 3)], [], set(), None
+            [("owner/repo", _issue(n)) for n in (1, 2, 3)], [], set()
         )
 
         assert keys == {("owner/repo", 2), ("owner/repo", 3)}
@@ -63,12 +63,10 @@ class TestFindUntrustedLaunchKeys:
                 ("owner/repo", _issue(1)),  # has a session
                 ("owner/repo", _issue(2, "status-04:plan-review")),  # needs branch
                 ("owner/repo", _issue(3, "status-10:pr-created")),  # ineligible
-                ("owner/other", _issue(4)),  # filtered repo
                 ("owner/repo", _issue(5)),  # looked up
             ],
             [session],
             {("owner/repo", 2)},
-            "repo",
         )
 
         assert keys == set()
@@ -89,7 +87,6 @@ class TestFindUntrustedLaunchKeys:
             ],
             [],
             set(),
-            None,
         )
 
         assert trust.call_count == 3

@@ -216,9 +216,7 @@ class IssueCacheSource:
             eligible, needs_branch = build_eligible_issues_with_branch_check(
                 [ref.name for ref in shown if ref.full_name in cached_ok], cached_ok
             )
-            untrusted = find_untrusted_launch_keys(
-                eligible, sessions, needs_branch, repo_filter=None
-            )
+            untrusted = find_untrusted_launch_keys(eligible, sessions, needs_branch)
             global_facts[LAUNCH_PREVIEW] = Fact(
                 LaunchPreview(
                     tuple(eligible), frozenset(needs_branch), frozenset(untrusted)

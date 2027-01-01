@@ -80,7 +80,7 @@ def build_assessments(
     the git status, and composes a frozen :class:`SessionAssessment`. The prior
     ``last_active`` baseline is read from the session dict and threaded into the
     transition layer. Performs NO disk writes — every mutation lives in
-    :func:`apply_assessments`, so read-only consumers (status) can call this
+    :func:`apply_assessments`, so read-only consumers (the hub) can call this
     safely. With ``fetch_missing=True`` an issue fetched singly is merged into
     the caller's ``cached_issues_by_repo`` dict, so later readers of that dict
     (restart, launch) use the same issue data as the assessment.
@@ -189,48 +189,6 @@ def _log_assessment(
             session["issue_number"],
             session.get("last_active_rule"),
         )
-
-
-def build_active_session_set(
-    sessions: list[VSCodeClaudeSession],
-) -> dict[str, bool]:
-    """Build active-set snapshot (thin read-only wrapper over build_assessments).
-
-    Computes one ``DetectionSnapshot`` and assesses every session, projecting the
-    result onto the legacy ``dict[folder, bool]`` contract that the cleanup,
-    restart, and status consumers still read. READ-ONLY: unlike the apply path
-    this performs no ``sessions.json`` writes — the ``last_active`` advance lives
-    in :func:`apply_assessments`.
-
-    Returns:
-        Mapping of each session's folder path to its liveness ``active`` bool.
-    """
-    return {
-        folder: assessment.verdict.active
-        for folder, assessment in build_assessments(sessions).items()
-    }
-
-
-def render_explain(assessments: dict[str, SessionAssessment]) -> str:
-    """Render full per-session explanation blocks (on-demand transparency).
-
-    One block per session, produced by the shared
-    :meth:`SessionAssessment.to_explain` serializer (the same source feeding the
-    audit trail and the enriched VSCode column, so the three surfaces cannot
-    drift). Each block dumps the full ``DetectionSignals``, the winning liveness
-    rule, the issue-state, transition flip, and the decision/action.
-
-    Pure and READ-ONLY: it consumes the already-built assessments and performs no
-    writes — consistent with status being write-free. It must NOT trigger
-    :func:`apply_assessments`.
-
-    Args:
-        assessments: Folder -> assessment map from :func:`build_assessments`.
-
-    Returns:
-        Newline-separated explanation blocks (empty string when no sessions).
-    """
-    return "\n\n".join(assessment.to_explain() for assessment in assessments.values())
 
 
 def _in_exclude(folder: str, exclude: Collection[str]) -> bool:

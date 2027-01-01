@@ -338,20 +338,18 @@ def find_untrusted_launch_keys(
     eligible_issues: list[tuple[str, IssueData]],
     sessions: list[VSCodeClaudeSession],
     issues_without_branch: set[tuple[str, int]],
-    repo_filter: str | None,
 ) -> set[tuple[str, int]]:
     """Return (repo_full_name, number) of launchable rows whose body is not trusted.
 
-    Only rows the status table would show as "Create and start" are looked up:
-    rows with a session, rows needing a branch, rows of other repos and
-    status-ineligible rows are skipped. A failed lookup counts as untrusted.
+    Only rows a session could be created for are looked up: rows with a
+    session, rows needing a branch and status-ineligible rows are skipped.
+    A failed lookup counts as untrusted.
 
     Args:
         eligible_issues: Eligible issues as (repo_full_name, issue) tuples
         sessions: Current sessions; their issues are skipped
         issues_without_branch: (repo_full_name, issue_number) of issues that
             require but lack a linked branch; skipped
-        repo_filter: Optional short repo name; other repos are skipped
 
     Returns:
         Set of (repo_full_name, issue_number) for untrusted launchable rows.
@@ -365,8 +363,6 @@ def find_untrusted_launch_keys(
     for repo_full_name, issue in eligible_issues:
         key = (repo_full_name, issue["number"])
         if key in session_keys or key in issues_without_branch:
-            continue
-        if repo_filter and repo_full_name.split("/")[-1] != repo_filter:
             continue
         if not is_status_eligible_for_session(get_issue_status(issue)):
             continue

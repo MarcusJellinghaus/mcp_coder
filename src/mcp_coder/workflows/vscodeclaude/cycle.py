@@ -1,14 +1,13 @@
-"""VSCodeClaude launch cycle and status data collection.
+"""VSCodeClaude launch cycle.
 
-The cleanup → restart → apply → launch cycle and the status data gathering.
-Rate limits are raised as ``GitHubRateLimitError``; the caller logs the stop
-line.
+The cleanup → restart → apply → launch cycle. Rate limits are raised as
+``GitHubRateLimitError``; the caller logs the stop line.
 """
 
 import logging
 from collections.abc import Collection
 from pathlib import Path
-from typing import Any, NamedTuple
+from typing import Any
 
 from ...mcp_workspace_github import GitHubRateLimitError, IssueData
 from ...utils.log_utils import OUTPUT
@@ -19,7 +18,6 @@ from .cleanup import cleanup_stale_sessions
 from .config import repo_full_name_from_url
 from .eligible_launch import process_eligible_issues
 from .issue_cache import build_cached_issues_by_repo
-from .issues import build_eligible_issues_with_branch_check, find_untrusted_launch_keys
 from .session_restart import (
     RestartResult,
     record_restarted,
@@ -163,7 +161,7 @@ def run_launch_cycle(
     rate_limit_cause: Exception | None = None
 
     # Build cached issues for all repos (used for staleness checks)
-    # Pass sessions so closed session issues are included (mirrors status command)
+    # Pass sessions so closed session issues are included
     # Build the full assessment for every session once at command entry
     # (read-only: snapshot taken once, no disk writes here). Cleanup and
     # restart consume the assessments directly; the active_set projection
@@ -250,8 +248,8 @@ def run_launch_cycle(
         )
 
     # Apply the assessment (last_active advance, inactive_since stamps) in one
-    # atomic write. This is the single mutation point of the pipeline; status
-    # never calls it (it is write-free). ``sessions_list`` is the build-time
+    # atomic write. This is the single mutation point of the pipeline.
+    # ``sessions_list`` is the build-time
     # set (captured before cleanup/restart removed any), so the audit trail
     # still records the destructive deletes that cleanup persisted out of the
     # store. The audit gets a run block only when this run acted or a stamp
@@ -550,69 +548,3 @@ def _launch_for_repos(
             current_count,
             max_sessions,
         )
-
-
-class StatusData(NamedTuple):
-    """Data the status command renders."""
-
-    assessments: dict[str, SessionAssessment]
-    cached_issues_by_repo: dict[str, dict[int, IssueData]]
-    eligible_issues: list[tuple[str, IssueData]]
-    issues_without_branch: set[tuple[str, int]]
-    untrusted_keys: set[tuple[str, int]]
-
-
-def collect_status(
-    repo_names: list[str],
-    sessions: list[VSCodeClaudeSession],
-    *,
-    repo_filter: str | None,
-    with_launch_preview: bool = True,
-) -> StatusData:
-    """Gather the data of the status command (write-free).
-
-    Args:
-        repo_names: Configured repository names.
-        sessions: Sessions from the store.
-        repo_filter: Only look up trust for this repository name, if given.
-        with_launch_preview: Also gather the eligible issues, the issues
-            without branch and the untrusted launch keys.
-
-    Returns:
-        The assessments and the cache; the launch-preview fields are empty
-        without ``with_launch_preview``.
-    """
-    # Build cached issues for staleness checks, including session issues
-    # to ensure closed issues from existing sessions are properly detected
-    cached_issues_by_repo, _ = build_cached_issues_by_repo(repo_names, sessions)
-
-    # Build the assessment for every session once at command entry. Status is
-    # WRITE-FREE: it never calls apply_assessments, so no last_active
-    # advance happens here. The display consumes the assessments directly
-    # now, so the legacy active_set shim is no longer built here.
-    assessments = build_assessments(sessions, cached_issues_by_repo)
-
-    # --explain skips the branch-check network traversal needed only for the
-    # status table.
-    if not with_launch_preview:
-        return StatusData(assessments, cached_issues_by_repo, [], set(), set())
-
-    # Build eligible issues list and issues_without_branch set.
-    # Pass the pre-fetched cached_issues_by_repo so
-    # build_eligible_issues_with_branch_check does not re-traverse the cache
-    # via get_cached_eligible_vscodeclaude_issues() (issue #701 Fix #3).
-    eligible_issues, issues_without_branch = build_eligible_issues_with_branch_check(
-        repo_names, cached_issues_by_repo=cached_issues_by_repo
-    )
-
-    # Trust lookups only for rows the table shows as "Create and start".
-    untrusted_keys = find_untrusted_launch_keys(
-        eligible_issues, sessions, issues_without_branch, repo_filter
-    )
-    return StatusData(
-        assessments,
-        cached_issues_by_repo,
-        eligible_issues,
-        issues_without_branch,
-        untrusted_keys,
-    )

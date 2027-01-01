@@ -7,8 +7,8 @@ written **only** by ``apply()`` runs. Reuses the ``sessions.json`` write discipl
 
 The serializer is NOT re-implemented here: :func:`assessment_to_record` delegates to
 the ONE serializer (:meth:`SessionAssessment.to_audit_record`) so the audit trail,
-``--explain``, and the enriched VSCode column all read the same source and cannot
-drift.
+the Next Action tooltip, and the enriched VSCode column all read the same source
+and cannot drift.
 """
 
 import json
@@ -91,9 +91,9 @@ def assessment_to_record(
 ) -> dict[str, Any]:
     """Build one audit record by delegating to the ONE serializer.
 
-    Do NOT re-flatten here: the audit trail, ``--explain``, and the VSCode column
-    must all read the same source (:meth:`SessionAssessment.to_audit_record`) so
-    they cannot drift.
+    Do NOT re-flatten here: the audit trail, the Next Action tooltip, and the
+    VSCode column must all read the same source
+    (:meth:`SessionAssessment.to_audit_record`) so they cannot drift.
 
     Args:
         a: The assessment to serialize.

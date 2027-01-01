@@ -1,4 +1,4 @@
-"""Tests for the vscodeclaude launch cycle and status collection."""
+"""Tests for the vscodeclaude launch cycle."""
 
 import logging
 from types import SimpleNamespace
@@ -11,10 +11,7 @@ from mcp_coder.mcp_workspace_github import (
     GitHubRateLimitError,
     IssueData,
 )
-from mcp_coder.workflows.vscodeclaude.cycle import (
-    collect_status,
-    run_launch_cycle,
-)
+from mcp_coder.workflows.vscodeclaude.cycle import run_launch_cycle
 from mcp_coder.workflows.vscodeclaude.session_restart import RestartResult
 from mcp_coder.workflows.vscodeclaude.types import (
     LaunchCycleResult,
@@ -294,31 +291,3 @@ class TestRunLaunchCycleCapacityLog:
 
         assert "No new sessions started (active: 0/3)" in caplog.text
         assert "at capacity" not in caplog.text
-
-
-class TestCollectStatus:
-    """collect_status gathers the status data."""
-
-    def test_without_launch_preview_skips_branch_check_and_trust(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setattr(
-            f"{_MOD}.build_cached_issues_by_repo", MagicMock(return_value=({}, set()))
-        )
-        monkeypatch.setattr(f"{_MOD}.build_assessments", MagicMock(return_value={}))
-        branch_check = MagicMock(return_value=([], set()))
-        finder = MagicMock(return_value=set())
-        monkeypatch.setattr(
-            f"{_MOD}.build_eligible_issues_with_branch_check", branch_check
-        )
-        monkeypatch.setattr(f"{_MOD}.find_untrusted_launch_keys", finder)
-
-        data = collect_status(
-            ["repo1"], [], repo_filter=None, with_launch_preview=False
-        )
-
-        branch_check.assert_not_called()
-        finder.assert_not_called()
-        assert data.eligible_issues == []
-        assert data.issues_without_branch == set()
-        assert data.untrusted_keys == set()
