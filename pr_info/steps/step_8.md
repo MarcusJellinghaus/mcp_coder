@@ -47,5 +47,8 @@ Return value is unchanged.
 - `test_llm_timing.py`: plain text lines and JSON lines not about checks give no
   warning; a broken `{` line and one without usable `asctime` are counted; U+2028
   inside a message; spans from good lines unchanged. Update the existing call.
+  A test of `build_timeline.main` with a fake Jenkins client
+  (`create_jenkins_client` and `resolve_job` patched, `--input` under
+  `tmp_path`) and two broken server logs asserts exactly one warning on stderr.
 - `test_tool_scripts_start.py`: add `build_timeline.py`.
 - Slow or integration tests: none.

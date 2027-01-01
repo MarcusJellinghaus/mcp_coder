@@ -63,6 +63,9 @@ docstring. Return types are unchanged.
   non-object `step_N_all_params.json` reported; legacy `conversation.json` read
   twice counts once; missing files give no warning. Update existing calls in
   both test files.
+- Also in `test_mlflow_reader.py`: one test each for `collect_headless` and at
+  least one of the four script mains, run over two broken files, asserting with
+  `capsys` that each prints exactly one skip-summary warning.
 - `test_tool_scripts_start.py`: add the four scripts and
   `extract_permission_events.py`.
 - Slow or integration tests: none.

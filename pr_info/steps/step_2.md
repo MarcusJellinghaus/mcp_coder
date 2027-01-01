@@ -86,5 +86,8 @@ after the loop: last.report(), or if None print to stderr
 - `test_tool_scripts_start.py`: parameterized, runs `[sys.executable, <script>,
   "--help"]` through `mcp_coder.utils.subprocess_runner` and expects exit code 0.
   `unlogged_spend.py` with `-S` (standard library only), `live_spenders.py`
-  without.
+  without. The subprocess env sets `PYTHONPATH=<repo>/src`, so the scripts import
+  `mcp_coder` from the source tree, not from an installed copy (pytest's
+  `pythonpath` does not reach a subprocess). Later steps' scripts use the same
+  env.
 - Slow or integration tests: none.
